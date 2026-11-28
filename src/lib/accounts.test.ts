@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildAccountPayload } from './accounts';
+import { accountCurrency, buildAccountPayload, currencyLabel } from './accounts';
 
 describe('buildAccountPayload', () => {
   it('creates a cash account tracked by transactions, the type Spending can follow', () => {
@@ -16,5 +16,26 @@ describe('buildAccountPayload', () => {
 
   it('omits the account number when the bank does not provide an IBAN', () => {
     expect(buildAccountPayload('B', { name: 'A', currency: 'EUR' })).not.toHaveProperty('accountNumber');
+  });
+});
+
+describe('accountCurrency', () => {
+  it('keeps a currency code the bank sent', () => {
+    expect(accountCurrency('SEK')).toEqual({ code: 'SEK', assumed: false });
+  });
+
+  it('assumes EUR when the bank sends none, or XXX, the ISO code for no currency', () => {
+    expect(accountCurrency(undefined)).toEqual({ code: 'EUR', assumed: true });
+    expect(accountCurrency('')).toEqual({ code: 'EUR', assumed: true });
+    expect(accountCurrency('XXX')).toEqual({ code: 'EUR', assumed: true });
+  });
+
+  it('says when the currency is assumed', () => {
+    expect(currencyLabel('XXX')).toBe('EUR (assumed, the bank sends no currency)');
+    expect(currencyLabel('EUR')).toBe('EUR');
+  });
+
+  it('never creates an account in XXX', () => {
+    expect(buildAccountPayload('Boursorama', { name: 'M DOE', currency: 'XXX' }).currency).toBe('EUR');
   });
 });
