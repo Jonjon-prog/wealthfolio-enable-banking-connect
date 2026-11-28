@@ -48,7 +48,13 @@ After you authorise access, your bank sends your browser back to a URL you white
 https://<your-wealthfolio-host>/addons/enable-banking-sync
 ```
 
-Enable Banking requires **HTTPS**, so your Wealthfolio needs a real TLS hostname. The redirect is handled by the addon page itself, which reads the `code` and `state` from the URL, so it works for a self-hosted Wealthfolio served over HTTPS. It does not work for the desktop app, which has no public address to come back to.
+Enable Banking requires **HTTPS**, so your Wealthfolio needs a real TLS hostname. The redirect is handled by the addon page itself, which reads the `code` and `state` from the URL, so it works for a self-hosted Wealthfolio served over HTTPS.
+
+### Desktop app
+
+The desktop app has no address for the bank to return to. Whitelist instead an HTTPS page you control that does nothing but show the address it was opened with, for example `https://example.com/wf-callback/`, and enter that URL as the addon's redirect URL. After you authorise at the bank, copy the full address of that page and paste it into the addon, which checks the `state` and finishes the connection.
+
+Keep that page static: no analytics or third-party scripts, and a `no-referrer` policy, because its address carries the one-time authorisation code. The code is useless without your private key, but it has no reason to leave the page.
 
 You can edit the whitelisted URLs of an application in the Control Panel at any time.
 

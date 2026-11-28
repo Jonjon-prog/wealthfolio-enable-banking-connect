@@ -2,7 +2,7 @@ import type { Account, ActivityDetails, AddonContext } from '@wealthfolio/addon-
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { buildAccountPayload } from '../lib/accounts';
 import { createClient, createSyncDeps } from '../lib/api-deps';
-import { parseCallback } from '../lib/auth-callback';
+import { parseCallback, searchFromPasted, type Callback } from '../lib/auth-callback';
 import { defaultBankColor, removeConnection, renewConnection, setBankColor, updateAccount } from '../lib/bank';
 import type { Aspsp } from '../lib/client';
 import { consentValidUntil } from '../lib/consent';
@@ -107,10 +107,8 @@ export function useBankSync(ctx: AddonContext, search: string) {
     return () => clearInterval(tick);
   }, [reload, fail]);
 
-  useEffect(() => {
-    const callback = parseCallback(search);
-    if (!callback) return;
-    (async () => {
+  const completeAuthorisation = useCallback(
+    async (callback: Callback) => {
       if ('error' in callback) throw new Error(`Bank authorisation failed: ${callback.error}`);
       const pending = await consumePending(api.storage, callback.state);
       if (!pending) throw new Error('Unknown authorisation state; start the connection again');
@@ -138,10 +136,34 @@ export function useBankSync(ctx: AddonContext, search: string) {
         detail: pending.name,
       });
       setLog(await loadLog(api.storage));
+      setAuthUrl(undefined);
       setView('add');
       api.toast.success(`Connected ${pending.name}. Link its accounts below.`);
-    })().catch(fail);
-  }, [search, api, persist, fail]);
+    },
+    [api, persist],
+  );
+
+  useEffect(() => {
+    const callback = parseCallback(search);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- finishes the bank redirect on mount, setState runs after awaiting the API
+    if (callback) completeAuthorisation(callback).catch(fail);
+  }, [search, completeAuthorisation, fail]);
+
+  /** Desktop has no address for the bank to return to, so the user pastes the one their redirect page shows. */
+  const submitReturnUrl = async (pasted: string) => {
+    const callback = parseCallback(searchFromPasted(pasted));
+    if (!callback) {
+      api.toast.error('This address has no answer from the bank. Paste the full address of the page you came back to.');
+      return false;
+    }
+    try {
+      await completeAuthorisation(callback);
+      return true;
+    } catch (e) {
+      fail(e);
+      return false;
+    }
+  };
 
   const saveCredentials = async (appId: string, privateKey: string, redirect: string) => {
     try {
@@ -349,6 +371,7 @@ export function useBankSync(ctx: AddonContext, search: string) {
     saveAccount,
     setColor,
     removeBank,
+    submitReturnUrl,
     sync,
     fetchEntries,
     importEntry,

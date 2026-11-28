@@ -107,8 +107,8 @@ duplicates does not change, so editing a rule never imports anything twice.
   banks only go back about 90 days unless you re-authenticate, others go back
   more than a year. The addon always asks for the longest, and uses whatever the bank returns.
   If the bank refuses a requested period (`Wrong transactions period requested`), the addon retries with the longest period the bank allows, then with the bank's own default, and the sync log says the history was limited.
-- **Tested on** a self-hosted Wealthfolio 3.13 in the browser. The desktop app
-  has no public address for the bank to return to, so the redirect flow does not
-  apply there.
+- **Tested on** a self-hosted Wealthfolio 3.13 in the browser. On the desktop
+  app, the bank returns to a page you host, and you paste its address into the
+  addon (see [Desktop app](enable-banking.md#desktop-app)).
 
 See also [Connecting Enable Banking](enable-banking.md).

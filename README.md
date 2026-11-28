@@ -21,7 +21,7 @@ It only imports. Deciding what a transaction is, a transfer, groceries, salary, 
 
 ## Install
 
-You need Wealthfolio 3.13 or newer, served over HTTPS.
+You need Wealthfolio 3.13 or newer, either served over HTTPS or the desktop app with a small redirect page of your own ([desktop setup](docs/enable-banking.md#desktop-app)).
 
 1. Download the zip from the [latest release](../../releases/latest).
 2. In Wealthfolio, go to **Settings → Extensions**, install it from the file and approve the permissions, including the host `api.enablebanking.com`.
