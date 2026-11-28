@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { BankSync } from '../hooks/useBankSync';
+import { currencyLabel } from '../lib/accounts';
 import { Modal, Note, Switch } from './ui';
 
 export function EditAccountDialog({ app, sessionId, uid }: { app: BankSync; sessionId: string; uid: string }) {
@@ -24,7 +25,7 @@ export function EditAccountDialog({ app, sessionId, uid }: { app: BankSync; sess
         <div className="ebs-col">
           <strong style={{ fontSize: 17 }}>Edit account {account.name}</strong>
           <span className="ebs-muted ebs-small">
-            {account.currency} · these settings apply to this account only, from the next sync
+            {currencyLabel(account.currency)} · these settings apply to this account only, from the next sync
           </span>
         </div>
       </div>
