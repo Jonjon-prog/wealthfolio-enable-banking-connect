@@ -56,11 +56,23 @@ describe('mapTransactions', () => {
     expect(row.amount).toBe(3);
   });
 
-  it('falls back to transaction_id, then to value_date when booking_date is missing', () => {
-    const [a] = mapTransactions('w', [{ ...base, entry_reference: undefined, transaction_id: 'tid' }]);
-    const [b] = mapTransactions('w', [{ ...base, booking_date: undefined, value_date: '2026-11-19' }]);
-    expect(a.sourceRecordId).toBe('tid');
-    expect(b.date).toBe('2026-11-19');
+  it('falls back to value_date when booking_date is missing', () => {
+    const [row] = mapTransactions('w', [{ ...base, booking_date: undefined, value_date: '2026-11-19' }]);
+    expect(row.date).toBe('2026-11-19');
+  });
+
+  it('never uses transaction_id as the id, because Enable Banking says it can change between fetches', () => {
+    const noRef = { ...base, entry_reference: undefined };
+    const [first] = mapTransactions('w', [{ ...noRef, transaction_id: 'tid-1' }]);
+    const [again] = mapTransactions('w', [{ ...noRef, transaction_id: 'tid-2' }]);
+
+    expect(first.sourceRecordId).not.toBe('tid-1');
+    expect(again.sourceRecordId).toBe(first.sourceRecordId);
+  });
+
+  it('keeps both entries when a bank repeats an entry_reference in one fetch', () => {
+    const rows = mapTransactions('w', [base, { ...base, transaction_amount: { amount: '4.00', currency: 'EUR' } }]);
+    expect(rows.map((r) => r.sourceRecordId)).toEqual(['ref-1', 'ref-1#1']);
   });
 
   it('builds a deterministic id for transactions without references, distinguishing identical ones', () => {

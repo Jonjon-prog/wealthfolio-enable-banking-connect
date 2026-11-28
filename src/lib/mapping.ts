@@ -85,8 +85,14 @@ function sourceRecordId(
   remittance: string,
   seen: Map<string, number>,
 ) {
-  const reference = tx.entry_reference ?? tx.transaction_id;
-  if (reference) return reference;
+  // transaction_id is left out: Enable Banking documents that it can change between fetches.
+  // An entry_reference repeated in one fetch keeps a suffix, so a bank's duplicate never hides an entry.
+  const reference = tx.entry_reference;
+  if (reference) {
+    const occurrence = seen.get(`r:${reference}`) ?? 0;
+    seen.set(`r:${reference}`, occurrence + 1);
+    return occurrence ? `${reference}#${occurrence}` : reference;
+  }
 
   const key = [
     date,
