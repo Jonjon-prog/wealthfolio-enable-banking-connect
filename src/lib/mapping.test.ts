@@ -19,7 +19,7 @@ describe('mapTransactions', () => {
       activityType: 'WITHDRAWAL',
       amount: 12.5,
       currency: 'EUR',
-      date: '2026-11-20',
+      date: '2026-11-20T12:00:00Z',
       sourceRecordId: 'ref-1',
       comment: 'Boulangerie — CB BOULANGERIE 20/11',
       isValid: true,
@@ -56,9 +56,21 @@ describe('mapTransactions', () => {
     expect(row.amount).toBe(3);
   });
 
+  it('dates each row at noon UTC, so the day stays the same in every time zone from UTC-11 to UTC+11', () => {
+    const [row] = mapTransactions('w', [base]);
+    const dayIn = (timeZone: string) =>
+      new Intl.DateTimeFormat('en-CA', { timeZone }).format(new Date(row.date as string));
+
+    expect(['America/Los_Angeles', 'Europe/Paris', 'Asia/Tokyo'].map(dayIn)).toEqual([
+      '2026-11-20',
+      '2026-11-20',
+      '2026-11-20',
+    ]);
+  });
+
   it('falls back to value_date when booking_date is missing', () => {
     const [row] = mapTransactions('w', [{ ...base, booking_date: undefined, value_date: '2026-11-19' }]);
-    expect(row.date).toBe('2026-11-19');
+    expect(row.date).toBe('2026-11-19T12:00:00Z');
   });
 
   it('never uses transaction_id as the id, because Enable Banking says it can change between fetches', () => {
