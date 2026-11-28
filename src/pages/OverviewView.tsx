@@ -1,9 +1,10 @@
 import { bankInitials, consentTone, daysLeft, defaultBankColor, syncLabel, timeAgo } from '../lib/bank';
 import { minutesUntilNextSync } from '../lib/log';
+import { MIN_INTERVAL_HOURS } from '../lib/settings';
 import type { BankSync } from '../hooks/useBankSync';
 import { Avatar, IconButton, PencilIcon, Switch, SyncIcon } from '../components/ui';
 
-const INTERVALS = [1, 6, 24];
+const INTERVALS = [MIN_INTERVAL_HOURS, 24];
 const CONSENT_SPAN_DAYS = 90;
 const TONE_COLOR = { ok: '#5e8a1f', soon: '#c98a1b', expired: '#b3261e' };
 

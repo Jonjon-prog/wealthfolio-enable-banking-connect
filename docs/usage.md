@@ -63,7 +63,7 @@ neither spending nor income. The addon creates cash accounts when you ask it to.
 | Setting             | Where        | Default     | What it does                                                                               |
 | ------------------- | ------------ | ----------- | ------------------------------------------------------------------------------------------ |
 | Auto sync           | Overview     | off         | Syncs every linked account on a timer, **only while Wealthfolio is open in a browser tab** |
-| Interval            | Overview     | 6 h         | 1, 6 or 24 hours                                                                           |
+| Interval            | Overview     | 6 h         | 6 or 24 hours                                                                              |
 | Sync this account   | Edit account | on          | Pauses one account without unlinking it                                                    |
 | Import from         | Edit account | none        | Skips entries booked before this date, for an account that already holds them from a CSV   |
 | Bank color          | Manage bank  | by position | The dot that marks a bank in the overview                                                  |

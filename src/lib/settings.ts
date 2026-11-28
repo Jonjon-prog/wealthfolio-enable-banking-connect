@@ -1,6 +1,8 @@
 import { parseRewrites, type Rewrite } from './rewrite';
 
 const SETTINGS_KEY = 'eb-settings';
+/** Many banks allow about four fetches a day when the user is not present. */
+export const MIN_INTERVAL_HOURS = 6;
 
 export interface Settings {
   autoSync: boolean;
@@ -26,7 +28,7 @@ export async function loadSettings(store: KeyValueStore): Promise<Settings> {
     const stored = JSON.parse(raw);
     return {
       autoSync: stored.autoSync ?? DEFAULT_SETTINGS.autoSync,
-      intervalHours: stored.intervalHours ?? DEFAULT_SETTINGS.intervalHours,
+      intervalHours: Math.max(MIN_INTERVAL_HOURS, stored.intervalHours ?? DEFAULT_SETTINGS.intervalHours),
       rewrites: parseRewrites(stored.rewrites),
     };
   } catch {
