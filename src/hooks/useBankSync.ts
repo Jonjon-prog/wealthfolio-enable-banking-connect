@@ -107,6 +107,13 @@ export function useBankSync(ctx: AddonContext, search: string) {
     return () => clearInterval(tick);
   }, [reload, fail]);
 
+  const revokeSession = useCallback(
+    async (sessionId: string) => {
+      await (await createClient(api)).deleteSession(sessionId);
+    },
+    [api],
+  );
+
   const completeAuthorisation = useCallback(
     async (callback: Callback) => {
       if ('error' in callback) throw new Error(`Bank authorisation failed: ${callback.error}`);
@@ -127,20 +134,31 @@ export function useBankSync(ctx: AddonContext, search: string) {
           currency: a.currency ?? 'EUR',
         })),
       };
+      const replaced = existing.find(
+        (c) =>
+          c.aspsp.name === pending.name && c.aspsp.country === pending.country && c.sessionId !== session.session_id,
+      );
       await persist(renewConnection(existing, connection));
+      // A renewal opens a new session; close the old one rather than leave it open until it expires.
+      const revokeFailed = replaced
+        ? await revokeSession(replaced.sessionId).then(
+            () => null,
+            (e: unknown) => (e instanceof Error ? e.message : String(e)),
+          )
+        : null;
       await appendLog(api.storage, {
         at: Date.now(),
         kind: 'bank',
-        ok: true,
+        ok: revokeFailed === null,
         title: 'Bank connected',
-        detail: pending.name,
+        detail: revokeFailed ? `${pending.name}; previous consent not closed: ${revokeFailed}` : pending.name,
       });
       setLog(await loadLog(api.storage));
       setAuthUrl(undefined);
       setView('add');
       api.toast.success(`Connected ${pending.name}. Link its accounts below.`);
     },
-    [api, persist],
+    [api, persist, revokeSession],
   );
 
   useEffect(() => {
@@ -240,14 +258,23 @@ export function useBankSync(ctx: AddonContext, search: string) {
 
   const removeBank = async (sessionId: string) => {
     const bank = connectionsRef.current.find((c) => c.sessionId === sessionId);
+    let revokeFailed: string | null = null;
+    if (bank) {
+      try {
+        await revokeSession(sessionId);
+      } catch (e) {
+        revokeFailed = e instanceof Error ? e.message : String(e);
+        api.toast.error(`The consent at ${bank.aspsp.name} could not be closed. Revoke it from your bank.`);
+      }
+    }
     await persist(removeConnection(connectionsRef.current, sessionId)).catch(fail);
     if (bank)
       await appendLog(api.storage, {
         at: Date.now(),
         kind: 'bank',
-        ok: true,
+        ok: revokeFailed === null,
         title: 'Bank removed',
-        detail: bank.aspsp.name,
+        detail: revokeFailed ? `${bank.aspsp.name}; consent not closed: ${revokeFailed}` : bank.aspsp.name,
       });
     setLog(await loadLog(api.storage));
     setDialog(null);

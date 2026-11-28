@@ -56,6 +56,21 @@ describe('EnableBankingClient', () => {
     expect(JSON.parse(request.mock.calls[0][0].body!)).toEqual({ code: 'code-1' });
   });
 
+  it('deletes a session to close the bank consent', async () => {
+    const { client, request } = setup([json({ message: 'OK' })]);
+
+    await client.deleteSession('s 1');
+
+    expect(request).toHaveBeenCalledWith(
+      expect.objectContaining({ url: 'https://api.enablebanking.com/sessions/s%201', method: 'DELETE' }),
+    );
+  });
+
+  it('accepts an empty body on success', async () => {
+    const { client } = setup([{ status: 204, headers: {}, body: '' }]);
+    await expect(client.deleteSession('s1')).resolves.toBeUndefined();
+  });
+
   it('follows continuation keys and only asks for booked transactions', async () => {
     const { client, request } = setup([
       json({ transactions: [{ entry_reference: 'a' }], continuation_key: 'k1' }),
