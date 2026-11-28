@@ -22,7 +22,7 @@ export function updateAccount(
   connections: Connection[],
   sessionId: string,
   uid: string,
-  patch: Partial<Pick<LinkedAccount, 'accountId' | 'syncEnabled'>>,
+  patch: Partial<Pick<LinkedAccount, 'accountId' | 'syncEnabled' | 'importFrom'>>,
 ): Connection[] {
   return connections.map((c) =>
     c.sessionId === sessionId ? { ...c, accounts: c.accounts.map((a) => (a.uid === uid ? { ...a, ...patch } : a)) } : c,
@@ -49,7 +49,7 @@ export function timeAgo(timestamp: number | undefined, now: number): string {
   return `${Math.floor(seconds / 86_400)} d ago`;
 }
 
-const CARRIED = ['accountId', 'syncEnabled', 'lastSyncedOn', 'lastSyncedAt'] as const;
+const CARRIED = ['accountId', 'syncEnabled', 'importFrom', 'lastSyncedOn', 'lastSyncedAt'] as const;
 
 export function renewConnection(connections: Connection[], fresh: Connection): Connection[] {
   const index = connections.findIndex(

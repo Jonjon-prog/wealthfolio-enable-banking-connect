@@ -21,6 +21,8 @@ export interface AccountReport {
   imported?: number;
   duplicates?: number;
   limited?: boolean;
+  /** Entries the bank returned that were booked before the account start date. */
+  beforeStart?: number;
   error?: string;
 }
 
@@ -56,7 +58,10 @@ export async function syncConnection(connection: Connection, deps: SyncDeps): Pr
     }
     try {
       const { transactions, limited } = await fetchLongestHistory(deps, account.uid);
-      const checked = await deps.checkImport(mapTransactions(account.accountId, transactions, deps.rewrites));
+      const mapped = mapTransactions(account.accountId, transactions, deps.rewrites);
+      // Filter after mapping, so ids that count repeated entries stay the same whatever the start date.
+      const rows = account.importFrom ? mapped.filter((r) => String(r.date) >= account.importFrom!) : mapped;
+      const checked = await deps.checkImport(rows);
       const { summary } = await deps.importActivities(checked);
 
       reports.push({
@@ -65,6 +70,7 @@ export async function syncConnection(connection: Connection, deps: SyncDeps): Pr
         imported: summary.imported,
         duplicates: summary.duplicates,
         ...(limited && { limited }),
+        ...(rows.length < mapped.length && { beforeStart: mapped.length - rows.length }),
       });
       accounts.push({ ...account, lastSyncedOn: today, lastSyncedAt: (deps.now ?? Date.now)() });
     } catch (error) {

@@ -109,6 +109,7 @@ describe('renewConnection', () => {
         iban: 'FR76A',
         accountId: 'wf-1',
         syncEnabled: false,
+        importFrom: '2026-12-01',
         lastSyncedOn: '2026-11-26',
         lastSyncedAt: 9,
       },
@@ -138,6 +139,7 @@ describe('renewConnection', () => {
     expect(courant).toMatchObject({
       accountId: 'wf-1',
       syncEnabled: false,
+      importFrom: '2026-12-01',
       lastSyncedOn: '2026-11-26',
       lastSyncedAt: 9,
     });

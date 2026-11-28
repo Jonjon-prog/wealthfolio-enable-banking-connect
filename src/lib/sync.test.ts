@@ -31,6 +31,23 @@ function deps(overrides: Partial<SyncDeps> = {}): SyncDeps {
 }
 
 describe('syncConnection', () => {
+  it('does not import entries booked before the account start date', async () => {
+    const checkImport = vi.fn(async (rows: ActivityImport[]) => rows);
+    const d = deps({
+      checkImport,
+      getTransactions: vi.fn(async () => [
+        { ...tx('old'), booking_date: '2026-11-30' },
+        { ...tx('new'), booking_date: '2026-12-01' },
+      ]),
+    });
+    const fromDecember = { ...connection, accounts: [{ ...connection.accounts[0], importFrom: '2026-12-01' }] };
+
+    const { reports } = await syncConnection(fromDecember, d);
+
+    expect(checkImport.mock.calls[0][0].map((r) => r.sourceRecordId)).toEqual(['new']);
+    expect(reports[0]).toMatchObject({ fetched: 2, beforeStart: 1 });
+  });
+
   it('imports only linked accounts', async () => {
     const d = deps();
     await syncConnection(connection, d);

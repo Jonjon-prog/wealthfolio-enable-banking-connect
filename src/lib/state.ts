@@ -9,6 +9,8 @@ export interface LinkedAccount {
   lastSyncedOn?: string;
   lastSyncedAt?: number;
   syncEnabled?: boolean;
+  /** First booking date to import (YYYY-MM-DD); older entries stay with whatever was imported before. */
+  importFrom?: string;
 }
 
 export interface Connection {
