@@ -109,8 +109,9 @@ export function ManageBankDialog({ app, sessionId }: { app: BankSync; sessionId:
       <div className="ebs-note ebs-bad" style={{ flexDirection: 'column' }}>
         <strong>Remove this bank</strong>
         <span>
-          Stops syncing {connection.accounts.length === 1 ? 'its account' : 'all its accounts'} and forgets the
-          connection. The {imported} imported transactions stay in Wealthfolio. You can reconnect the bank later.
+          Closes the consent at the bank, stops syncing{' '}
+          {connection.accounts.length === 1 ? 'its account' : 'all its accounts'} and forgets the connection. The{' '}
+          {imported} imported transactions stay in Wealthfolio. You can reconnect the bank later.
         </span>
         {confirming ? (
           <div className="ebs-row">

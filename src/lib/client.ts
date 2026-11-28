@@ -6,7 +6,7 @@ const MAX_PAGES = 50;
 export interface NetworkLike {
   request(req: {
     url: string;
-    method?: 'GET' | 'POST';
+    method?: 'GET' | 'POST' | 'DELETE';
     headers?: Record<string, string>;
     body?: string;
     auth?: { type: 'bearer'; secretKey: string };
@@ -80,6 +80,10 @@ export class EnableBankingClient {
     return this.call<Session>('POST', '/sessions', { code });
   }
 
+  async deleteSession(sessionId: string): Promise<void> {
+    await this.call<unknown>('DELETE', `/sessions/${encodeURIComponent(sessionId)}`);
+  }
+
   async getTransactions(accountUid: string, { dateFrom, strategy }: TransactionsOptions): Promise<Transaction[]> {
     const all: Transaction[] = [];
     let continuationKey: string | null | undefined;
@@ -102,7 +106,7 @@ export class EnableBankingClient {
     throw new Error(`Transactions exceeded ${MAX_PAGES} pages for account ${accountUid}`);
   }
 
-  private async call<R>(method: 'GET' | 'POST', path: string, body?: unknown): Promise<R> {
+  private async call<R>(method: 'GET' | 'POST' | 'DELETE', path: string, body?: unknown): Promise<R> {
     const response = await this.network.request({
       url: `${BASE_URL}${path}`,
       method,
@@ -118,7 +122,7 @@ export class EnableBankingClient {
         ? new TransactionsPeriodError(message)
         : new Error(message);
     }
-    return JSON.parse(response.body) as R;
+    return (response.body ? JSON.parse(response.body) : undefined) as R;
   }
 }
 

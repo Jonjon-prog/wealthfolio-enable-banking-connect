@@ -17,4 +17,4 @@ Please do not open a public issue. Use [GitHub's private vulnerability reporting
 
 - Keep the Enable Banking private key out of version control and chat; it only belongs in the addon's credentials form.
 - Register your own Enable Banking application and whitelist only the redirect URL of your Wealthfolio instance.
-- Revoke a bank consent from the bank or from the addon (Manage bank → Remove) when you stop using it.
+- Revoke a bank consent from the addon (Manage bank → Remove closes the session at Enable Banking) or from the bank when you stop using it. If the addon reports that it could not close it, revoke it from the bank.
