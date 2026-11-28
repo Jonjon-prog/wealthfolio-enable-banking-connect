@@ -234,7 +234,11 @@ export function useBankSync(ctx: AddonContext, search: string) {
     }
   };
 
-  const saveAccount = async (sessionId: string, uid: string, patch: { accountId?: string; syncEnabled?: boolean }) => {
+  const saveAccount = async (
+    sessionId: string,
+    uid: string,
+    patch: { accountId?: string; syncEnabled?: boolean; importFrom?: string },
+  ) => {
     try {
       let accountId = patch.accountId;
       if (accountId === 'new') {
@@ -359,6 +363,11 @@ export function useBankSync(ctx: AddonContext, search: string) {
   const importEntry = async (item: EntryItem) => {
     const account = connectionsRef.current.flatMap((c) => c.accounts).find((a) => a.uid === item.accountUid);
     if (!account?.accountId) return api.toast.error('Link this bank account to a Wealthfolio account first');
+    if (account.importFrom && item.date < account.importFrom) {
+      return api.toast.error(
+        `This entry is before the start date of the account (${account.importFrom}), so it is not imported.`,
+      );
+    }
     try {
       const checked = await api.activities.checkImport(
         mapTransactions(account.accountId, [item.raw], settings.rewrites),

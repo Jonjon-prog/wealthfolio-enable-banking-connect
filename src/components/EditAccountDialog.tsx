@@ -8,6 +8,7 @@ export function EditAccountDialog({ app, sessionId, uid }: { app: BankSync; sess
   const account = connection?.accounts.find((a) => a.uid === uid);
   const [target, setTarget] = useState(account?.accountId ?? '');
   const [syncEnabled, setSyncEnabled] = useState(account?.syncEnabled !== false);
+  const [importFrom, setImportFrom] = useState(account?.importFrom ?? '');
   if (!connection || !account) return null;
 
   const close = () => app.setDialog(null);
@@ -15,7 +16,11 @@ export function EditAccountDialog({ app, sessionId, uid }: { app: BankSync; sess
   const others = connection.accounts.length - 1;
 
   const save = async () => {
-    await app.saveAccount(sessionId, uid, { accountId: target || undefined, syncEnabled });
+    await app.saveAccount(sessionId, uid, {
+      accountId: target || undefined,
+      syncEnabled,
+      importFrom: importFrom || undefined,
+    });
     close();
   };
 
@@ -53,6 +58,20 @@ export function EditAccountDialog({ app, sessionId, uid }: { app: BankSync; sess
       <label className="ebs-row" style={{ gap: 12 }}>
         <Switch on={syncEnabled} label="Sync this account" onChange={setSyncEnabled} />
         Sync this account
+      </label>
+      <label className="ebs-col">
+        <span className="ebs-label">Import entries booked from</span>
+        <input
+          className="ebs-input"
+          type="date"
+          aria-label="Import entries booked from"
+          value={importFrom}
+          onChange={(e) => setImportFrom(e.target.value)}
+        />
+        <span className="ebs-small ebs-muted">
+          Leave empty to import everything the bank returns. Set it when the account already holds older transactions
+          imported another way, such as a CSV, so they are not imported twice.
+        </span>
       </label>
       <span className="ebs-small ebs-muted">
         Every sync fetches as far back as the bank allows. Changing the linked account only affects future imports:
