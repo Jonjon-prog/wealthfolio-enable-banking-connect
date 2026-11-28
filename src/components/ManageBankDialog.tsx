@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { BANK_COLORS, bankInitials, consentTone, daysLeft, syncLabel } from '../lib/bank';
 import type { BankSync } from '../hooks/useBankSync';
+import { AuthHandoff } from './AuthHandoff';
 import { Modal } from './ui';
 
 export function ManageBankDialog({ app, sessionId }: { app: BankSync; sessionId: string }) {
@@ -60,11 +61,7 @@ export function ManageBankDialog({ app, sessionId }: { app: BankSync; sessionId:
         >
           Renew consent
         </button>
-        {app.authUrl && (
-          <a href={app.authUrl} target="_blank" rel="noreferrer" className="ebs-small">
-            Continue at your bank →
-          </a>
-        )}
+        <AuthHandoff app={app} />
       </div>
 
       <div className="ebs-col" style={{ gap: 10 }}>

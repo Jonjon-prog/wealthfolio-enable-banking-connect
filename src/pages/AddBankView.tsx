@@ -3,6 +3,7 @@ import { filterAspsps } from '../lib/aspsps';
 import type { Aspsp } from '../lib/client';
 import { bankInitials } from '../lib/bank';
 import type { BankSync } from '../hooks/useBankSync';
+import { AuthHandoff } from '../components/AuthHandoff';
 import { Note } from '../components/ui';
 
 const COUNTRIES = [
@@ -122,16 +123,7 @@ export function AddBankView({ app }: { app: BankSync }) {
             </button>
           ))}
         </div>
-        {app.authUrl && (
-          <Note tone="info">
-            <span>
-              Authorise access at your bank, then you come back here.{' '}
-              <a href={app.authUrl} target="_blank" rel="noreferrer">
-                Continue at your bank →
-              </a>
-            </span>
-          </Note>
-        )}
+        <AuthHandoff app={app} />
         <span className="ebs-muted ebs-small">
           Consent length follows each bank's own limit, never more than 90 days.
         </span>

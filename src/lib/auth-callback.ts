@@ -11,3 +11,10 @@ export function parseCallback(search: string): Callback | null {
   const state = params.get('state');
   return code && state ? { code, state } : null;
 }
+
+/** Turns the return address the user pasted, when the app has no address of its own, into a query string. */
+export function searchFromPasted(input: string): string {
+  const text = input.trim();
+  const start = text.indexOf('?');
+  return (start >= 0 ? text.slice(start) : `?${text}`).split('#')[0];
+}
