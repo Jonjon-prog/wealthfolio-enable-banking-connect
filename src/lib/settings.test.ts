@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_SETTINGS, isSyncDue, loadSettings, saveSettings } from './settings';
+import { DEFAULT_SETTINGS, isSyncDue, loadSettings, MIN_INTERVAL_HOURS, saveSettings } from './settings';
 
 const memory = () => {
   const m = new Map<string, string>();
@@ -24,7 +24,7 @@ describe('settings', () => {
       'eb-settings',
       JSON.stringify({ autoSync: true, intervalHours: 1, historyDays: 365, longestHistory: true }),
     );
-    expect(await loadSettings(s)).toEqual({ autoSync: true, intervalHours: 1, rewrites: [] });
+    expect(await loadSettings(s)).toMatchObject({ autoSync: true, rewrites: [] });
   });
 
   it('stores the rewrite rules and ignores malformed ones', async () => {
@@ -35,6 +35,13 @@ describe('settings', () => {
 
     await s.set('eb-settings', JSON.stringify({ rewrites: [{ pattern: 'a', replacement: 'b' }, 42] }));
     expect((await loadSettings(s)).rewrites).toEqual([{ pattern: 'a', replacement: 'b' }]);
+  });
+
+  it('raises an interval below 6 hours to 6, because many banks allow about 4 background fetches a day', async () => {
+    const s = memory();
+    await s.set('eb-settings', JSON.stringify({ autoSync: true, intervalHours: 1 }));
+    expect((await loadSettings(s)).intervalHours).toBe(MIN_INTERVAL_HOURS);
+    expect(MIN_INTERVAL_HOURS).toBe(6);
   });
 
   it('falls back to defaults on corrupt data', async () => {
