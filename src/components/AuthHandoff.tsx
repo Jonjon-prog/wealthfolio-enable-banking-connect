@@ -57,6 +57,7 @@ export function AuthHandoff({ app }: { app: BankSync }) {
             Copy
           </button>
         </div>
+        {app.authNote && <strong role="status">{app.authNote}</strong>}
         <span>
           2. If you are not brought back here, your bank sent you to your redirect page. Paste the full address shown
           there.
