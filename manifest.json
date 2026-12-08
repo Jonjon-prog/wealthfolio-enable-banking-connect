@@ -71,6 +71,14 @@
       "purpose": "Call the Enable Banking API"
     },
     {
+      "category": "external-links",
+      "functions": [
+        "openExternal",
+        "startRedirectFlow"
+      ],
+      "purpose": "Open your bank's sign-in page in your browser and bring its answer back to the addon"
+    },
+    {
       "category": "spending",
       "functions": [
         "getContext"
@@ -85,7 +93,8 @@
   "license": "MIT",
   "network": {
     "allowedHosts": [
-      "api.enablebanking.com"
+      "api.enablebanking.com",
+      "tilisy.enablebanking.com"
     ]
   }
 }
