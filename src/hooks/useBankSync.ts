@@ -54,6 +54,8 @@ export function useBankSync(ctx: AddonContext, search: string) {
   const [busy, setBusy] = useState<string | null>(null);
   const [authUrl, setAuthUrl] = useState<string>();
   const [authStatus, setAuthStatus] = useState<AuthStatus>();
+  /** Why the latest sign-in fell back to pasting, kept on screen since a toast is gone when the user returns. */
+  const [authNote, setAuthNote] = useState<string>();
   const [now, setNow] = useState(() => Date.now());
   const connectionsRef = useRef<Connection[]>([]);
   const attemptRef = useRef(0);
@@ -164,6 +166,7 @@ export function useBankSync(ctx: AddonContext, search: string) {
       attemptRef.current++;
       setAuthUrl(undefined);
       setAuthStatus(undefined);
+      setAuthNote(undefined);
       setView('add');
       api.toast.success(`Connected ${pending.name}. Link its accounts below.`);
     },
@@ -248,6 +251,7 @@ export function useBankSync(ctx: AddonContext, search: string) {
     if (attempt !== attemptRef.current) return;
     setAuthUrl(url);
     setAuthStatus('waiting');
+    setAuthNote(undefined);
 
     const outcome = await openAuthPage(hostNavigation(api.navigation), url, state);
     const latest = attempt === attemptRef.current;
@@ -264,7 +268,10 @@ export function useBankSync(ctx: AddonContext, search: string) {
     // A newer sign-in owns the screen; this one was replaced or overtaken.
     if (!latest) return;
     setAuthStatus(outcome.kind);
-    if (outcome.kind === 'manual' && outcome.reason) api.toast.info(outcome.reason);
+    if (outcome.kind === 'manual' && outcome.reason) {
+      setAuthNote(outcome.reason);
+      api.toast.info(outcome.reason);
+    }
   };
 
   /** A new sign-in, with a new state, since the provider ties each link to one state. */
@@ -436,6 +443,7 @@ export function useBankSync(ctx: AddonContext, search: string) {
     busy,
     authUrl,
     authStatus,
+    authNote,
     now,
     spending,
     saveCredentials,
