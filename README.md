@@ -21,10 +21,10 @@ It only imports. Deciding what a transaction is, a transfer, groceries, salary, 
 
 ## Install
 
-You need Wealthfolio 3.13 or newer, either served over HTTPS or the desktop app with a small redirect page of your own ([desktop setup](docs/enable-banking.md#desktop-app)).
+You need Wealthfolio 3.13 or newer, either served over HTTPS or the desktop app with a small redirect page of your own ([desktop setup](docs/enable-banking.md#desktop-app)). On a desktop app that offers sign-in redirects, you come back from your bank automatically; otherwise you paste the address your bank returned to.
 
 1. Download the zip from the [latest release](../../releases/latest).
-2. In Wealthfolio, go to **Settings → Extensions**, install it from the file and approve the permissions, including the host `api.enablebanking.com`.
+2. In Wealthfolio, go to **Settings → Extensions**, install it from the file and approve the permissions, including the hosts `api.enablebanking.com` and `tilisy.enablebanking.com`. Opening your bank's page in your browser is the `external-links` permission.
 3. Open **Bank Sync → Settings** and enter your Enable Banking application. [This guide](docs/enable-banking.md) shows how to get one.
 4. Open **Add a bank**, pick yours, authorise it and link each account.
 5. In Wealthfolio's **Settings → Suivi des dépenses**, turn on tracking for the new accounts, so they count as spending.

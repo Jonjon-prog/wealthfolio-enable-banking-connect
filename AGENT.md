@@ -49,8 +49,9 @@ demo/           harness that renders BankSyncApp against a mocked AddonContext
 - **Bank fields.** Some banks, Crédit Agricole among them, send no IBAN and no counterparty, only free text in `remittance_information`.
 - **Consent renewal** creates a new session with new account uids; `renewConnection` carries links over by IBAN, else by name.
 - **Versions and changelog** are owned by release-please. Never edit `version` in `package.json` or `manifest.json`, or `CHANGELOG.md`, by hand: merge the release PR it opens. `src/release.test.ts` checks that the two versions match.
+- **Bank sign-in.** `openAuthPage` (`src/lib/navigation.ts`) tries `navigation.startRedirectFlow`, then `openExternal`, then nothing, and the copy and paste fields stay on screen in every case. The published SDK does not declare these methods yet, so `navigation.ts` holds the only local declaration. An older host rejects with "Unknown addon host API method" and its sandbox proxy defeats `typeof` checks, so detect by calling. Only an unsupported host moves on to `openExternal`: after a refusal, a second dialog would ask again. Their URL must be on an exact `network.allowedHosts` entry, hence `tilisy.enablebanking.com`. Never log the return address, the code or the state.
 - Changing `manifest.json` permissions triggers a consent dialog at install; keep the set minimal. `src/release.test.ts` pins the host and the permission categories.
 
 ## Verifying a change in a real Wealthfolio
 
-`task bundle`, install `dist/*.zip` from Settings → Extensions, approve `api.enablebanking.com`, open Bank Sync. The demo harness does not exercise the real host.
+`task bundle`, install `dist/*.zip` from Settings → Extensions, approve `api.enablebanking.com` and `tilisy.enablebanking.com`, open Bank Sync. The demo harness does not exercise the real host.

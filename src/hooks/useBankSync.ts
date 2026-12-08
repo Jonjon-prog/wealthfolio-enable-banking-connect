@@ -10,6 +10,7 @@ import { importedRefs, toEntryRows, type EntryRow } from '../lib/entries';
 import { appendLog, loadLog, type LogEntry } from '../lib/log';
 import { summarizeRun } from '../lib/run-summary';
 import { mapTransactions } from '../lib/mapping';
+import { hostNavigation, openAuthPage } from '../lib/navigation';
 import { consumePending, savePending } from '../lib/pending';
 import { DEFAULT_SETTINGS, loadSettings, saveSettings, type Settings } from '../lib/settings';
 import { spendingWarning, type SpendingContextLike } from '../lib/spending-check';
@@ -22,6 +23,8 @@ const LAST_AUTO_KEY = 'eb-last-auto-sync';
 const RECENT_DAYS = 30;
 const DAY_MS = 86_400_000;
 
+/** Where the bank sign-in stands: waiting on the host, opened in the browser, or left to copy and paste. */
+export type AuthStatus = 'waiting' | 'opened' | 'manual';
 export type View = 'overview' | 'add' | 'entries' | 'settings';
 export type Dialog = { kind: 'account'; sessionId: string; uid: string } | { kind: 'bank'; sessionId: string } | null;
 export interface AccountStats {
@@ -50,8 +53,11 @@ export function useBankSync(ctx: AddonContext, search: string) {
   const [stats, setStats] = useState<Record<string, AccountStats>>({});
   const [busy, setBusy] = useState<string | null>(null);
   const [authUrl, setAuthUrl] = useState<string>();
+  const [authStatus, setAuthStatus] = useState<AuthStatus>();
   const [now, setNow] = useState(() => Date.now());
   const connectionsRef = useRef<Connection[]>([]);
+  const attemptRef = useRef(0);
+  const authAspspRef = useRef<Pick<Aspsp, 'name' | 'country' | 'maximum_consent_validity'>>(undefined);
 
   const fail = useCallback((e: unknown) => api.toast.error(e instanceof Error ? e.message : String(e)), [api]);
 
@@ -154,7 +160,10 @@ export function useBankSync(ctx: AddonContext, search: string) {
         detail: revokeFailed ? `${pending.name}; previous consent not closed: ${revokeFailed}` : pending.name,
       });
       setLog(await loadLog(api.storage));
+      // Sign-ins still waiting, such as one answered by pasting instead, no longer speak for the screen.
+      attemptRef.current++;
       setAuthUrl(undefined);
+      setAuthStatus(undefined);
       setView('add');
       api.toast.success(`Connected ${pending.name}. Link its accounts below.`);
     },
@@ -217,22 +226,49 @@ export function useBankSync(ctx: AddonContext, search: string) {
   };
 
   const connect = async (aspsp: Pick<Aspsp, 'name' | 'country' | 'maximum_consent_validity'>) => {
+    const attempt = ++attemptRef.current;
+    authAspspRef.current = aspsp;
+    const state = crypto.randomUUID();
+    let url: string;
     try {
-      const state = crypto.randomUUID();
-      const { url } = await (
+      ({ url } = await (
         await createClient(api)
       ).startAuth({
         aspsp,
         redirectUrl,
         state,
         validUntil: consentValidUntil(aspsp.maximum_consent_validity, Date.now()),
-      });
+      }));
       await savePending(api.storage, state, { name: aspsp.name, country: aspsp.country });
-      setAuthUrl(url);
     } catch (e) {
       fail(e);
+      return;
     }
+    // A double click: the later sign-in opens the bank, this one stays valid for pasting.
+    if (attempt !== attemptRef.current) return;
+    setAuthUrl(url);
+    setAuthStatus('waiting');
+
+    const outcome = await openAuthPage(hostNavigation(api.navigation), url, state);
+    const latest = attempt === attemptRef.current;
+    if (outcome.kind === 'returned') {
+      // An earlier sign-in that still comes back is valid: its state is in the pending store.
+      // Once overtaken, its failure is not worth a toast: the user already moved on.
+      await completeAuthorisation(outcome.callback).catch((e: unknown) => {
+        if (!latest) return;
+        fail(e);
+        setAuthStatus('manual');
+      });
+      return;
+    }
+    // A newer sign-in owns the screen; this one was replaced or overtaken.
+    if (!latest) return;
+    setAuthStatus(outcome.kind);
+    if (outcome.kind === 'manual' && outcome.reason) api.toast.info(outcome.reason);
   };
+
+  /** A new sign-in, with a new state, since the provider ties each link to one state. */
+  const reopenAuth = () => (authAspspRef.current ? connect(authAspspRef.current) : Promise.resolve());
 
   const saveAccount = async (
     sessionId: string,
@@ -399,11 +435,13 @@ export function useBankSync(ctx: AddonContext, search: string) {
     stats,
     busy,
     authUrl,
+    authStatus,
     now,
     spending,
     saveCredentials,
     listBanks,
     connect,
+    reopenAuth,
     saveAccount,
     setColor,
     removeBank,

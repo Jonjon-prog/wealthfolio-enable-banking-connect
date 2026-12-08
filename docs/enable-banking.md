@@ -52,7 +52,14 @@ Enable Banking requires **HTTPS**, so your Wealthfolio needs a real TLS hostname
 
 ### Desktop app
 
-The desktop app has no address for the bank to return to. Whitelist instead an HTTPS page you control that does nothing but show the address it was opened with, for example `https://example.com/wf-callback/`, and enter that URL as the addon's redirect URL. After you authorise at the bank, copy the full address of that page and paste it into the addon, which checks the `state` and finishes the connection.
+The desktop app has no HTTPS address for the bank to return to. Whitelist instead an HTTPS page you control, for example `https://example.com/wf-callback`, and enter that URL as the addon's redirect URL.
+
+How you come back from the bank depends on your Wealthfolio:
+
+- **Automatic return**, on a desktop app whose addon API offers sign-in redirects. After you confirm in Wealthfolio's dialog, which says the result comes back to this extension, your bank opens in your browser. Once you authorise, your page forwards its query string unchanged to `wealthfolio://addon/<addon-id>/callback`, where `<addon-id>` is the `id` in the addon's `manifest.json`. Wealthfolio checks the `state` and hands the answer to the addon, which finishes the connection.
+- **Copy and paste**, on any other version, or when your page only shows the address it was opened with. Your bank opens in your browser if Wealthfolio can open it, otherwise copy the link the addon shows. After you authorise, copy the full address of your page and paste it into the addon, which checks the `state` and finishes the connection.
+
+The link and the paste field stay on screen in both cases, so you can always fall back to copy and paste, for example after declining the dialog or after the 10 minutes Wealthfolio waits for an automatic return.
 
 Keep that page static: no analytics or third-party scripts, and a `no-referrer` policy, because its address carries the one-time authorisation code. The code is useless without your private key, but it has no reason to leave the page.
 
@@ -79,8 +86,8 @@ Open **Bank Sync → Add a bank**:
 ![Choosing a bank](img/add-bank.png)
 
 1. Pick the country and press **List banks**, then search by name. The list is whatever your Enable Banking environment offers.
-2. Pick your bank, then **Continue at your bank**. A new tab opens on your bank's own authorisation page.
-3. Log in and approve access, as you would for any open-banking app. You are sent back to the addon page.
+2. Pick your bank. Confirm in Wealthfolio's dialog, and your bank's own authorisation page opens in your browser. If it does not, copy the link the addon shows into your browser.
+3. Log in and approve access, as you would for any open-banking app. You are sent back to the addon page. On the desktop app, see [Desktop app](#desktop-app) for how you come back.
 4. The addon lists the accounts your bank shared. For each one, **link it to a Wealthfolio account**, or create a new cash account.
 5. If you created accounts, turn on **Spending** for them in Wealthfolio under Settings → Suivi des dépenses, otherwise their activities show under Investments. The addon warns you when an account is not tracked.
 
@@ -110,6 +117,6 @@ Open banking consents expire. The addon asks each bank for the longest consent i
 | `Unknown authorisation state; start the connection again` | You came back from the bank in another browser or after clearing the addon's storage. Start **Add a bank** again.     |
 | Your bank is not in the list                              | It is not available in the chosen environment or country. Sandbox only lists test banks.                              |
 | `Bank consent for ... expired`                            | Renew it from **Manage bank**.                                                                                        |
-| Network error on the first call                           | Approve the host `api.enablebanking.com` in the install dialog.                                                       |
+| Network error on the first call                           | Approve the hosts `api.enablebanking.com` and `tilisy.enablebanking.com` in the install dialog.                       |
 
 If you hit something else, open an issue with the error text and no credentials.
