@@ -37,4 +37,8 @@ Releases are automated with [release-please](https://github.com/googleapis/relea
 3. Merge that pull request when you want to ship. release-please tags `vX.Y.Z` and creates the GitHub release.
 4. The same workflow then builds the addon and attaches the zip and a `SHA256SUMS` file to the release.
 
-A pull request opened with the default Actions token does not run CI by itself, or waits for a manual approval. So the `release-please` workflow starts CI on the release branch each time it updates the PR, and the checks appear on the PR without any approval. If you would rather have a normal pull request run, store a personal access token with `repo` scope as the `RELEASE_PLEASE_TOKEN` repository secret.
+## Protecting `main`
+
+The `protect-main` ruleset applies to `main`: no deletion, no force push, a linear history, changes only through a pull request merged with **Rebase and merge** (so release-please reads every commit), and the `check` and `conventional commits` jobs must pass. A repository admin can bypass it only when merging a pull request, for an emergency.
+
+A pull request opened with the default Actions token waits for a manual approval before its CI runs. The `release-please` workflow also starts CI on the release branch, so the results show in Actions, but those runs do not count as the PR's required checks. Before merging a release pull request, open it and click **Approve and run workflows**. To skip that step, store a fine-grained personal access token with read and write access to contents and pull requests on this repository as the `RELEASE_PLEASE_TOKEN` secret.
