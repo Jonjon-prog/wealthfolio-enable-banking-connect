@@ -44,22 +44,24 @@ You can change the redirect URLs of an application in the Control Panel later.
 
 Sign in at [enablebanking.com/sign-in](https://enablebanking.com/sign-in): enter your email and follow the one-time link they send you. A new account is created the first time. Then open **API applications** in the Control Panel and fill in the form to register a new application.
 
-| Field                 | What to enter                                                                                                                          |
-| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| Environment           | **Production**.                                                                                                                        |
-| Private key           | Let your web browser generate it. The key is saved on your machine and not transmitted.                                                |
-| Application name      | Shown to you at your bank when you authorise access. Pick something you will recognise, such as `My Wealthfolio`.                      |
-| Redirect URLs         | The address from [step 1](#1-choose-your-return-address), exactly as the addon will use it.                                            |
-| Description           | Shown to end users during consent. One sentence is enough, for example `Personal import of my own bank transactions into Wealthfolio`. |
-| Data protection email | Your own email address.                                                                                                                |
-| Privacy policy URL    | A full `https://` URL, for example a page you host that says the data stays on your own Wealthfolio.                                   |
-| Terms of service URL  | A full `https://` URL, for example a short page you host.                                                                              |
+| Field                             | What to enter                                                                                                                          |
+| --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| Environment                       | **Production**.                                                                                                                        |
+| Private key                       | Choose **Generate in the browser** and export the private key. The key is saved on your machine and not transmitted.                   |
+| Application name                  | Shown to you at your bank when you authorise access. Pick something you will recognise, such as `My Wealthfolio`.                      |
+| Allowed redirect URLs             | The address from [step 1](#1-choose-your-return-address), exactly as the addon will use it. One URL per line.                          |
+| Description                       | Shown to end users during consent. One sentence is enough, for example `Personal import of my own bank transactions into Wealthfolio`. |
+| Email for data protection matters | Your own email address.                                                                                                                |
+| Privacy URL                       | A full `https://` URL, for example a page you host that says the data stays on your own Wealthfolio.                                   |
+| Terms URL                         | A full `https://` URL, for example a short page you host.                                                                              |
 
-Enable Banking says it does not check the privacy and terms links or the email for an application activated in restricted mode. The form still asks for them, so give real values.
+Enable Banking says it does not check the privacy and terms links or the email for an application activated in restricted mode. On a Production application the form does not mark them optional, unlike on a Sandbox one, so give real values.
+
+If you choose **Generate outside the browser** instead, you create the key yourself and paste its public certificate. The addon then needs the private key file, not the certificate, and the application id is on the application's page in the Control Panel.
 
 Press **Register**. Your browser saves a file named after the application id, for example `aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee.pem`. **That file is the only copy of the private key.** Store it somewhere safe, and note the application id: it is the file name without `.pem`.
 
-The application now shows as **Inactive**. It cannot return any account yet.
+The application now shows as **Inactive**. It cannot return any account yet. Once activated, its page shows the id with an **active** status, the environment **Production**, the service **Account Information Restricted**, and a **Linked accounts** list.
 
 ## 3. Activate the application
 
@@ -67,7 +69,7 @@ In the Control Panel, open your new application and press **Activate by linking 
 
 Two things to know:
 
-- **Link every account you want to import.** In restricted mode the API only returns the accounts you linked here. An account you leave out will not show up in the addon. Enable Banking's guide only describes the first activation, so link them all at that point. If you need to add one later, look for the control that links accounts on your application in the Control Panel.
+- **Link every account you want to import.** In restricted mode the API only returns the accounts you linked here. An account you leave out will not show up in the addon. Link them all at activation. You can link another one later from your application's **Linked accounts**, by choosing a country, a bank and a usage type (**Personal** or **Business**), and you can unlink an account there too.
 - **You will authorise your bank a second time, from the addon, and that is normal.** Activation does not grant the addon any access: Enable Banking states that access must still be authorised through the API, even with the same account. You do that in [step 5](#5-connect-a-bank).
 
 The application stays in restricted mode until an agreement is signed with Enable Banking, which this addon does not need.
