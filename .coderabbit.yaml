@@ -1,0 +1,27 @@
+# yaml-language-server: $schema=https://docs.coderabbit.ai/schema/schema.v3.json
+# Wealthfolio runs CodeRabbit with its defaults and the chill profile; this keeps
+# that. Review rules specific to this addon are in .coderabbit/instructions/.
+version: 3
+language: en-US
+reviews:
+  behavior:
+    profile: chill
+    auto_approvals:
+      enabled: false
+    path_filters:
+      - '!dist/**'
+      - '!pnpm-lock.yaml'
+      - '!CHANGELOG.md'
+      - '!docs/img/**'
+  auto_review:
+    enabled: true
+    drafts: false
+  output:
+    # In the walkthrough comment, so the PR template stays as written.
+    summary:
+      placement: walkthrough
+    metadata:
+      reviewers:
+        mode: 'off'
+fun:
+  in_progress_fortune: false
