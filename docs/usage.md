@@ -96,7 +96,7 @@ duplicates does not change, so editing a rule never imports anything twice.
   server, so syncing happens only while someone has Wealthfolio open. If you
   need unattended syncing, run the import from a scheduler against Wealthfolio's
   API instead.
-- **Consents expire**, after 90 days at most, or sooner if the bank allows less. The overview counts them down and
+- **Consents expire**. Adding a bank asks for 90 days, or less if the bank allows less; a renewal asks for 90 days ([details](enable-banking.md#renewing-a-consent)). The overview counts them down and
   [renewing](enable-banking.md#renewing-a-consent) keeps your links.
 - **New accounts are not tracked by Spending.** Wealthfolio does not let an addon
   turn that on. Until you do, activities appear under Investments. The addon

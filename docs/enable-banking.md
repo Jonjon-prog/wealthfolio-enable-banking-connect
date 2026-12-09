@@ -59,7 +59,7 @@ Enable Banking says it does not check the privacy and terms links or the email f
 
 If you choose **Generate outside the browser** instead, you create the key yourself and paste its public certificate. The addon then needs the private key file, not the certificate, and the application id is on the application's page in the Control Panel.
 
-Press **Register**. Your browser saves a file named after the application id, for example `aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee.pem`. **That file is the only copy of the private key.** Store it somewhere safe, and note the application id: it is the file name without `.pem`.
+Press **Register**. With a key generated in the browser, your browser saves a file named after the application id, for example `aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee.pem`. **That file is the only copy of the private key.** Store it somewhere safe, and note the application id: it is the file name without `.pem`.
 
 The application now shows as **Inactive**. It cannot return any account yet. Once activated, its page shows the id with an **active** status, the environment **Production**, the service **Account Information Restricted**, and a **Linked accounts** list.
 
@@ -69,7 +69,7 @@ In the Control Panel, open your new application and press **Activate by linking 
 
 Two things to know:
 
-- **Link every account you want to import.** In restricted mode the API only returns the accounts you linked here. An account you leave out will not show up in the addon. Link them all at activation. You can link another one later from your application's **Linked accounts**, by choosing a country, a bank and a usage type (**Personal** or **Business**), and you can unlink an account there too.
+- **Link every account you want to import.** In restricted mode the API only returns the accounts you linked here. An account you leave out will not show up in the addon. Link them all at activation. You can link another one later from your application's **Linked accounts**, by choosing a country, a bank and a usage type (**Personal** or **Business**), and you can unlink an account there too. Then, in the addon, open **Manage bank → Renew consent** for that bank and approve all its accounts, the new one included: an account left out of the new session loses its link.
 - **You will authorise your bank a second time, from the addon, and that is normal.** Activation does not grant the addon any access: Enable Banking states that access must still be authorised through the API, even with the same account. You do that in [step 5](#5-connect-a-bank).
 
 The application stays in restricted mode until an agreement is signed with Enable Banking, which this addon does not need.
