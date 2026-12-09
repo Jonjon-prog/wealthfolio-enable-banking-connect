@@ -121,7 +121,7 @@ Register it like in [step 2](#2-create-a-production-application), but choose **S
 
 ## Renewing a consent
 
-Open banking consents expire. The addon asks for 90 days, or less if the bank allows less. Enable Banking says the maximum is set by each bank. The overview shows a countdown for every bank. Before it ends, open **Manage bank → Renew consent** and authorise again. The new session replaces the old one and **keeps** your account links, import dates and bank color. A consent that ends does not delete anything already imported.
+Open banking consents expire. When you add a bank, the addon asks for 90 days, or less if the bank allows less. Enable Banking says the maximum is set by each bank. A renewal does not know the bank's maximum yet and asks for 90 days, so for a bank that allows less, check the date the overview shows. The overview shows a countdown for every bank. Before it ends, open **Manage bank → Renew consent** and authorise again. The new session replaces the old one and **keeps** your account links, import dates and bank color. A consent that ends does not delete anything already imported.
 
 ## Troubleshooting
 
