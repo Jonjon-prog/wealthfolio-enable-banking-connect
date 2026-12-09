@@ -45,7 +45,7 @@ Two things it will refuse, with a message that says why: a **certificate** (`BEG
 After you authorise access, your bank sends your browser back to a URL you whitelisted. For this addon it is the addon's own page on your Wealthfolio:
 
 ```
-https://<your-wealthfolio-host>/addons/enable-banking-sync
+https://<your-wealthfolio-host>/addons/enable-banking-connect
 ```
 
 Enable Banking requires **HTTPS**, so your Wealthfolio needs a real TLS hostname. The redirect is handled by the addon page itself, which reads the `code` and `state` from the URL, so it works for a self-hosted Wealthfolio served over HTTPS.
@@ -56,7 +56,7 @@ The desktop app has no HTTPS address for the bank to return to. Whitelist instea
 
 How you come back from the bank depends on your Wealthfolio:
 
-- **Automatic return**, on a desktop app whose addon API offers sign-in redirects. After you confirm in Wealthfolio's dialog, which says the result comes back to this extension, your bank opens in your browser. Once you authorise, your page forwards its query string unchanged to `wealthfolio://addon/<addon-id>/callback`, where `<addon-id>` is the `id` in the addon's `manifest.json`. Wealthfolio checks the `state` and hands the answer to the addon, which finishes the connection.
+- **Automatic return**, on a desktop app whose addon API offers sign-in redirects. After you confirm in Wealthfolio's dialog, which says the result comes back to this extension, your bank opens in your browser. Once you authorise, your page forwards its query string unchanged to `wealthfolio://addon/enable-banking-connect/callback`, exactly, with no trailing slash. `enable-banking-connect` is the `id` in the addon's `manifest.json`. Wealthfolio checks the `state` and hands the answer to the addon, which finishes the connection.
 - **Copy and paste**, on any other version, or when your page only shows the address it was opened with. Your bank opens in your browser if Wealthfolio can open it, otherwise copy the link the addon shows. After you authorise, copy the full address of your page and paste it into the addon, which checks the `state` and finishes the connection.
 
 The link and the paste field stay on screen in both cases, so you can always fall back to copy and paste, for example after declining the dialog or after the 10 minutes Wealthfolio waits for an automatic return.

@@ -1,9 +1,9 @@
 {
-  "id": "enable-banking-sync",
+  "id": "enable-banking-connect",
   "name": "Enable Banking Sync",
   "version": "1.4.0",
   "description": "Sync bank transactions from any bank supported by Enable Banking into Wealthfolio cash accounts",
-  "author": "merlindorin",
+  "author": "Jonjon-prog",
   "main": "dist/addon.js",
   "sdkVersion": "3.13.1",
   "minWealthfolioVersion": "3.13.0",
@@ -11,14 +11,14 @@
   "contributes": {
     "routes": [
       {
-        "id": "enable-banking-sync"
+        "id": "enable-banking-connect"
       }
     ],
     "links": {
       "sidebar": [
         {
-          "id": "enable-banking-sync",
-          "route": "enable-banking-sync",
+          "id": "enable-banking-connect",
+          "route": "enable-banking-connect",
           "label": "Bank Sync",
           "icon": "bank",
           "order": 100

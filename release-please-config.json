@@ -3,7 +3,7 @@
   "release-type": "node",
   "packages": {
     ".": {
-      "package-name": "wealthfolio-enable-banking-sync",
+      "package-name": "wealthfolio-enable-banking-connect",
       "include-component-in-tag": false,
       "changelog-path": "CHANGELOG.md",
       "extra-files": [{ "type": "json", "path": "manifest.json", "jsonpath": "$.version" }],

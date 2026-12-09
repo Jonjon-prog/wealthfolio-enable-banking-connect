@@ -20,6 +20,7 @@ function setup(
 
   const syncDeps = {
     getTransactions: vi.fn(async () => []),
+    getActivities: vi.fn(async () => []),
     checkImport: vi.fn(async (r: never[]) => r),
     importActivities: vi.fn(async () => ({ summary: { imported: 0, duplicates: 0, skipped: 0 } })),
     today: () => '2026-11-27',

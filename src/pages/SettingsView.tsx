@@ -74,7 +74,7 @@ export function SettingsView({ app }: { app: BankSync }) {
 
         <input
           className="ebs-input"
-          placeholder="Redirect URL registered at Enable Banking, e.g. https://wealthfolio.example.com/addons/enable-banking-sync"
+          placeholder="Redirect URL registered at Enable Banking, e.g. https://wealthfolio.example.com/addons/enable-banking-connect"
           value={redirect}
           onChange={(e) => setRedirect(e.target.value)}
         />

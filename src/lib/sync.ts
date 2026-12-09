@@ -1,4 +1,5 @@
 import type { ActivityImport } from '@wealthfolio/addon-sdk';
+import { legacyRefs } from './entries';
 import { mapTransactions, type BankTransaction } from './mapping';
 import { TransactionsPeriodError, type TransactionsOptions } from './client';
 import type { Rewrite } from './rewrite';
@@ -6,6 +7,7 @@ import type { Connection } from './state';
 
 export interface SyncDeps {
   getTransactions(uid: string, options: TransactionsOptions): Promise<BankTransaction[]>;
+  getActivities(accountId: string): Promise<Array<{ sourceRecordId?: string }>>;
   checkImport(rows: ActivityImport[]): Promise<ActivityImport[]>;
   importActivities(
     rows: ActivityImport[],
@@ -61,14 +63,16 @@ export async function syncConnection(connection: Connection, deps: SyncDeps): Pr
       const mapped = mapTransactions(account.accountId, transactions, deps.rewrites);
       // Filter after mapping, so ids that count repeated entries stay the same whatever the start date.
       const rows = account.importFrom ? mapped.filter((r) => String(r.date) >= account.importFrom!) : mapped;
-      const checked = await deps.checkImport(rows);
+      const known = legacyRefs(await deps.getActivities(account.accountId));
+      const fresh = known.size ? rows.filter((r) => !known.has(r.sourceRecordId!)) : rows;
+      const checked = await deps.checkImport(fresh);
       const { summary } = await deps.importActivities(checked);
 
       reports.push({
         uid: account.uid,
         fetched: transactions.length,
         imported: summary.imported,
-        duplicates: summary.duplicates,
+        duplicates: summary.duplicates + rows.length - fresh.length,
         ...(limited && { limited }),
         ...(rows.length < mapped.length && { beforeStart: mapped.length - rows.length }),
       });

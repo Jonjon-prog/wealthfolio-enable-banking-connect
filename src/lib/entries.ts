@@ -1,6 +1,5 @@
+import { LEGACY_SOURCE_PREFIX, SOURCE_PREFIX } from './addon-id';
 import { resolveEntry, type BankTransaction } from './mapping';
-
-const SOURCE_PREFIX = 'addon:enable-banking-sync:';
 
 export type EntryStatus = 'imported' | 'not-imported';
 
@@ -15,10 +14,41 @@ export interface EntryRow {
   raw: BankTransaction;
 }
 
-export function importedRefs(activities: Array<{ sourceRecordId?: string }>): Set<string> {
+type Stored = { sourceRecordId?: string };
+
+// The other addon that used the former id stores `ref:<entry_reference>|<date>|<amount>`.
+const OTHER_ADDON_REF = /^ref:([^|]+)\|/;
+
+function legacyRef(sourceRecordId: string | undefined): string | undefined {
+  if (!sourceRecordId?.startsWith(LEGACY_SOURCE_PREFIX)) return undefined;
+  const id = sourceRecordId.slice(LEGACY_SOURCE_PREFIX.length);
+  return OTHER_ADDON_REF.exec(id)?.[1] ?? id;
+}
+
+/** The bank reference of an activity this addon imported, under its id or its former one. */
+export function importedRef(sourceRecordId: string | undefined): string | undefined {
+  if (sourceRecordId?.startsWith(SOURCE_PREFIX)) return sourceRecordId.slice(SOURCE_PREFIX.length);
+  return legacyRef(sourceRecordId);
+}
+
+export function importedRefs(activities: Stored[]): Set<string> {
   const refs = new Set<string>();
   for (const { sourceRecordId } of activities) {
-    if (sourceRecordId?.startsWith(SOURCE_PREFIX)) refs.add(sourceRecordId.slice(SOURCE_PREFIX.length));
+    const ref = importedRef(sourceRecordId);
+    if (ref !== undefined) refs.add(ref);
+  }
+  return refs;
+}
+
+/**
+ * References imported under the former id. Wealthfolio matches ids within one
+ * addon id only, so it would import these entries again.
+ */
+export function legacyRefs(activities: Stored[]): Set<string> {
+  const refs = new Set<string>();
+  for (const { sourceRecordId } of activities) {
+    const ref = legacyRef(sourceRecordId);
+    if (ref !== undefined) refs.add(ref);
   }
   return refs;
 }

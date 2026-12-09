@@ -12,6 +12,7 @@ const connection = (account: Partial<Connection['accounts'][number]> = {}): Conn
 
 const deps = (getTransactions: SyncDeps['getTransactions']): SyncDeps => ({
   getTransactions,
+  getActivities: vi.fn(async () => []),
   checkImport: vi.fn(async (rows) => rows),
   importActivities: vi.fn(async () => ({ summary: { imported: 0, duplicates: 0, skipped: 0 } })),
   today: () => '2026-11-27',

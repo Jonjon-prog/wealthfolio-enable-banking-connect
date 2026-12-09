@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { SOURCE_PREFIX } from '../lib/addon-id';
 import { summarizeEntries, type EntryStatus } from '../lib/entries';
 import type { BankSync, EntryItem } from '../hooks/useBankSync';
 
@@ -208,7 +209,7 @@ export function EntriesView({ app }: { app: BankSync }) {
                         : [
                             ['Status', 'Not imported yet'],
                             ['Would be', e.amount < 0 ? 'WITHDRAWAL' : 'DEPOSIT'],
-                            ['Source record id', `addon:enable-banking-sync:${e.ref}`],
+                            ['Source record id', `${SOURCE_PREFIX}${e.ref}`],
                           ]
                       ).map(([k, v]) => (
                         <div

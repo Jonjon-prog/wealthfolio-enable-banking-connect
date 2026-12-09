@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { ADDON_ID } from './lib/addon-id';
 
 const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 const manifest = JSON.parse(read('manifest.json'));
@@ -12,6 +13,14 @@ describe('release consistency', () => {
 
   it('has a changelog entry for the current version', () => {
     expect(read('CHANGELOG.md')).toContain(`## [${pkg.version}]`);
+  });
+
+  it('declares the addon id, its route and its sidebar link with the id the code uses', () => {
+    expect(manifest.id).toBe(ADDON_ID);
+    expect(manifest.contributes.routes.map((r: { id: string }) => r.id)).toEqual([ADDON_ID]);
+    expect(manifest.contributes.links.sidebar.map((l: { id: string; route: string }) => [l.id, l.route])).toEqual([
+      [ADDON_ID, ADDON_ID],
+    ]);
   });
 
   it('only ever talks to Enable Banking', () => {

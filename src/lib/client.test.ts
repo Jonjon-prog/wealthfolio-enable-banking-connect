@@ -30,7 +30,7 @@ describe('EnableBankingClient', () => {
 
     const out = await client.startAuth({
       aspsp: { name: 'Boursorama', country: 'FR' },
-      redirectUrl: 'https://wf.example.com/addons/enable-banking-sync',
+      redirectUrl: 'https://wf.example.com/addons/enable-banking-connect',
       state: 'st-1',
       validUntil: new Date('2027-01-01T00:00:00Z'),
     });
@@ -43,7 +43,7 @@ describe('EnableBankingClient', () => {
       access: { valid_until: '2027-01-01T00:00:00.000Z' },
       aspsp: { name: 'Boursorama', country: 'FR' },
       state: 'st-1',
-      redirect_url: 'https://wf.example.com/addons/enable-banking-sync',
+      redirect_url: 'https://wf.example.com/addons/enable-banking-connect',
       psu_type: 'personal',
     });
   });
