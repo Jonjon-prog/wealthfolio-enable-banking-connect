@@ -2,19 +2,20 @@ import { useState, type CSSProperties } from 'react';
 import { codeFor, signIns, type DemoSignIn } from './mock-context';
 import { SCENARIOS } from './scenarios';
 import { useStore } from './store';
+import { applyTheme, GAIN_COLORS, THEMES, themeFrom, withTheme, type DemoTheme } from './theme';
 
 const panel: CSSProperties = {
   maxWidth: 1280,
   margin: '0 auto',
   padding: '0 32px 120px',
   fontSize: 12,
-  color: '#151515',
+  color: 'var(--foreground)',
   display: 'flex',
   flexDirection: 'column',
   gap: 16,
 };
 const box: CSSProperties = {
-  border: '1px dashed #8d8a78',
+  border: '1px dashed var(--muted-foreground)',
   borderRadius: 10,
   padding: 16,
   display: 'flex',
@@ -25,9 +26,9 @@ const button: CSSProperties = {
   font: 'inherit',
   padding: '6px 12px',
   borderRadius: 8,
-  border: '1px solid #8d8a78',
-  background: '#ffffff',
-  color: '#151515',
+  border: '1px solid var(--input)',
+  background: 'var(--input-bg)',
+  color: 'var(--foreground)',
   cursor: 'pointer',
 };
 
@@ -77,13 +78,54 @@ function FictionalBank({ signIn }: { signIn: DemoSignIn }) {
   );
 }
 
+/** Stands in for Wealthfolio's Settings → Appearance: the theme and the gain and loss colours. */
+function HostTheme({ value, onChange }: { value: DemoTheme; onChange: (next: DemoTheme) => void }) {
+  const choice = <K extends keyof DemoTheme>(key: K, label: string, options: readonly DemoTheme[K][]) => (
+    <div
+      role="radiogroup"
+      aria-label={label}
+      style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}
+    >
+      <span style={{ minWidth: 150 }}>{label}</span>
+      {options.map((option) => (
+        <button
+          key={option}
+          role="radio"
+          aria-checked={value[key] === option}
+          style={{ ...button, fontWeight: value[key] === option ? 700 : 400 }}
+          onClick={() => onChange({ ...value, [key]: option })}
+        >
+          {option}
+        </button>
+      ))}
+    </div>
+  );
+
+  return (
+    <section style={box} aria-label="Host theme">
+      <strong>Host theme</strong>
+      {choice('theme', 'Theme', THEMES)}
+      {choice('gain', 'Gain and loss colors', GAIN_COLORS)}
+    </section>
+  );
+}
+
 export function DemoPanel({ current }: { current: string }) {
   const list = useStore(signIns);
   const latest = list.at(-1);
   const known = SCENARIOS.find((s) => s.id === current);
+  const [theme, setTheme] = useState(() => themeFrom(new URLSearchParams(window.location.search)));
+  const changeTheme = (next: DemoTheme) => {
+    applyTheme(next);
+    setTheme(next);
+    const params = withTheme(new URLSearchParams(window.location.search), next).toString();
+    window.history.replaceState(null, '', params ? `?${params}` : window.location.pathname);
+  };
+  const linkTo = (scenario: string) => `?${withTheme(new URLSearchParams({ scenario }), theme).toString()}`;
 
   return (
     <footer style={panel}>
+      <HostTheme value={theme} onChange={changeTheme} />
       {latest && <FictionalBank signIn={latest} />}
       <nav style={box} aria-label="Demo scenarios">
         <strong>Demo scenarios</strong>
@@ -102,13 +144,13 @@ export function DemoPanel({ current }: { current: string }) {
           {SCENARIOS.map((s) => (
             <li key={s.id}>
               <a
-                href={`?scenario=${s.id}`}
+                href={linkTo(s.id)}
                 aria-current={s.id === current ? 'page' : undefined}
-                style={{ color: '#234e78', fontWeight: s.id === current ? 700 : 400 }}
+                style={{ color: 'var(--foreground)', fontWeight: s.id === current ? 700 : 400 }}
               >
                 {s.title}
               </a>{' '}
-              <code style={{ color: '#6b6a5e' }}>{s.id}</code>
+              <code style={{ color: 'var(--muted-foreground)' }}>{s.id}</code>
             </li>
           ))}
         </ul>

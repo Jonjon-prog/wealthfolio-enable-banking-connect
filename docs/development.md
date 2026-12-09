@@ -20,6 +20,8 @@ Changes follow [Conventional Commits](https://www.conventionalcommits.org/) and 
 
 Add `?scenario=<name>` to the address to start the demo in a given state. Without it, the demo opens `connected`. Every scenario is listed, with a link, at the bottom of the page. The addon's toasts show in a stack at the bottom right, so they appear in screenshots; messages labeled "Demo host" come from the mocked Wealthfolio, not from the addon.
 
+The **Host theme** box at the bottom switches between light and dark, and between the three gain and loss colors (`green-up`, `red-up`, `red-up-blue-down`). It sets the `dark` class and `data-gain-colors` on `<html>`, as Wealthfolio does in the addon's frame, and keeps the choice in the address (`&theme=dark&gain=red-up`), so another scenario opens with it. The variables come from `demo/host-theme.css`, a copy of Wealthfolio v3.13.1's Classic theme limited to what the addon reads. With `red-up`, an error must stay red and a success green: statuses never use `--gain` or `--loss`.
+
 | Scenario              | What it shows                                                                                                                |
 | --------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
 | `connected`           | One bank, two linked accounts, auto sync on. Two entries are not imported yet: **Sync all now** imports them.                |

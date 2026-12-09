@@ -1,0 +1,164 @@
+/*
+ * The host theme variables the addon reads, copied from Wealthfolio v3.13.1:
+ * - apps/frontend/src/themes/generated/themes.css, Classic theme (`:root` and `.dark`), which
+ *   apps/frontend/src/globals.css imports, with the --flexoki-* values the roles are made of;
+ * - apps/frontend/src/globals.css: the palette entries from `@theme` that the subtle roles
+ *   point at, and the `:root[data-gain-colors=…]` blocks.
+ * In Wealthfolio the iframe loads globals.css and the host copies its computed variables, its
+ * `light` or `dark` class and data-gain-colors onto <html>. The demo panel sets the class and
+ * the attribute the same way.
+ */
+
+:root {
+  --color-black: #100f0f;
+  --color-green-50: #edeecf;
+  --color-green-200: #bec97e;
+  --color-green-700: #536907;
+  --color-green-800: #3d4c07;
+  --color-green-950: #1a1e0c;
+  --color-yellow-50: #faeec6;
+  --color-yellow-200: #eccb60;
+  --color-yellow-800: #664d01;
+  --color-yellow-950: #241e08;
+  --color-red-50: #ffe1d5;
+  --color-red-200: #f89a8a;
+  --color-red-700: #942822;
+  --color-red-800: #6c201c;
+  --color-red-950: #261312;
+  --color-blue-50: #e1eceb;
+  --color-blue-200: #92bfdb;
+  --color-blue-300: #66a0c8;
+  --color-blue-600: #205ea6;
+  --color-blue-700: #1a4f8c;
+  --color-blue-800: #163b66;
+  --color-blue-950: #101a24;
+}
+
+:root {
+  --flexoki-bg: 48 100% 97%;
+  --flexoki-bg-2: 51 59% 95%;
+  --flexoki-ui: 51 21% 88%;
+  --flexoki-ui-2: 50 14% 83%;
+  --flexoki-ui-3: 55 10% 79%;
+  --flexoki-tx: 0 3% 6%;
+  --flexoki-tx-2: 50 3% 36%;
+  --flexoki-tx-3: 49 7% 70%;
+  --flexoki-re: 3 62% 42%;
+  --flexoki-gr: 73 84% 26%;
+  --flexoki-ye: 45 99% 28%;
+  --flexoki-bl: 214 67% 39%;
+  --background: hsl(var(--flexoki-bg));
+  --foreground: hsl(var(--flexoki-tx));
+  --card: hsl(var(--flexoki-bg-2));
+  --card-foreground: hsl(var(--flexoki-tx));
+  --popover: hsl(var(--flexoki-bg-2));
+  --popover-foreground: hsl(var(--flexoki-tx));
+  --primary: hsl(var(--flexoki-tx));
+  --primary-foreground: hsl(var(--flexoki-bg));
+  --secondary: hsl(var(--flexoki-ui-2));
+  --secondary-foreground: hsl(var(--flexoki-tx-2));
+  --muted: hsl(var(--flexoki-ui));
+  --muted-foreground: hsl(var(--flexoki-tx-2));
+  --accent: hsl(var(--flexoki-ui));
+  --accent-foreground: hsl(var(--flexoki-tx-2));
+  --destructive: hsl(var(--flexoki-re));
+  --destructive-foreground: hsl(var(--flexoki-bg));
+  --success: hsl(var(--flexoki-gr));
+  --success-foreground: hsl(var(--flexoki-bg));
+  --warning: hsl(var(--flexoki-ye));
+  --warning-foreground: hsl(var(--flexoki-bg));
+  --info: hsl(var(--flexoki-bl));
+  --info-foreground: hsl(var(--flexoki-bg));
+  --border: hsl(var(--flexoki-ui));
+  --input: hsl(var(--flexoki-ui));
+  --input-bg: var(--background);
+  --ring: hsl(var(--flexoki-tx-2));
+  --success-subtle: var(--color-green-50);
+  --success-subtle-foreground: var(--color-green-700);
+  --success-subtle-border: var(--color-green-200);
+  --warning-subtle: var(--color-yellow-50);
+  --warning-subtle-foreground: var(--color-yellow-800);
+  --warning-subtle-border: var(--color-yellow-200);
+  --destructive-subtle: var(--color-red-50);
+  --destructive-subtle-foreground: var(--color-red-700);
+  --destructive-subtle-border: var(--color-red-200);
+  --info-subtle: var(--color-blue-50);
+  --info-subtle-foreground: var(--color-blue-700);
+  --info-subtle-border: var(--color-blue-200);
+  --loss-blue: var(--color-blue-600);
+  --loss-blue-subtle: var(--color-blue-50);
+  --loss-blue-subtle-foreground: var(--color-blue-700);
+  --loss-blue-subtle-border: var(--color-blue-200);
+}
+
+.dark {
+  --flexoki-bg: 0 3% 6%;
+  --flexoki-bg-2: 30 4% 11%;
+  --flexoki-ui: 30 3% 15%;
+  --flexoki-ui-2: 40 3% 20%;
+  --flexoki-ui-3: 30 3% 24%;
+  --flexoki-tx: 55 10% 79%;
+  --flexoki-tx-2: 43 3% 60.5%;
+  --flexoki-tx-3: 45 2% 33%;
+  --flexoki-re: 5 61% 58.5%;
+  --flexoki-gr: 72 46% 41%;
+  --flexoki-ye: 45 82% 45%;
+  --flexoki-bl: 210 47% 50%;
+  --input: hsl(var(--flexoki-ui-2));
+  --success-subtle: var(--color-green-950);
+  --success-subtle-foreground: var(--color-green-200);
+  --success-subtle-border: var(--color-green-800);
+  --warning-subtle: var(--color-yellow-950);
+  --warning-subtle-foreground: var(--color-yellow-200);
+  --warning-subtle-border: var(--color-yellow-800);
+  --destructive-subtle: var(--color-red-950);
+  --destructive-subtle-foreground: var(--color-red-200);
+  --destructive-subtle-border: var(--color-red-800);
+  --info-subtle: var(--color-blue-950);
+  --info-subtle-foreground: var(--color-blue-200);
+  --info-subtle-border: var(--color-blue-800);
+  --loss-blue: var(--color-blue-300);
+  --loss-blue-subtle: var(--color-blue-950);
+  --loss-blue-subtle-foreground: var(--color-blue-200);
+  --loss-blue-subtle-border: var(--color-blue-800);
+}
+
+/* The addon must not read these: they follow the user's gain and loss colours, not a status. */
+:root {
+  --gain: var(--success);
+  --gain-subtle: var(--success-subtle);
+  --gain-subtle-foreground: var(--success-subtle-foreground);
+  --gain-subtle-border: var(--success-subtle-border);
+  --loss: var(--destructive);
+  --loss-subtle: var(--destructive-subtle);
+  --loss-subtle-foreground: var(--destructive-subtle-foreground);
+  --loss-subtle-border: var(--destructive-subtle-border);
+}
+
+:root[data-gain-colors='red-up'],
+:root[data-gain-colors='red-up-blue-down'] {
+  --gain: var(--destructive);
+  --gain-subtle: var(--destructive-subtle);
+  --gain-subtle-foreground: var(--destructive-subtle-foreground);
+  --gain-subtle-border: var(--destructive-subtle-border);
+}
+
+:root[data-gain-colors='red-up'] {
+  --loss: var(--success);
+  --loss-subtle: var(--success-subtle);
+  --loss-subtle-foreground: var(--success-subtle-foreground);
+  --loss-subtle-border: var(--success-subtle-border);
+}
+
+:root[data-gain-colors='red-up-blue-down'] {
+  --loss: var(--loss-blue);
+  --loss-subtle: var(--loss-blue-subtle);
+  --loss-subtle-foreground: var(--loss-blue-subtle-foreground);
+  --loss-subtle-border: var(--loss-blue-subtle-border);
+}
+
+/* globals.css (`@layer base`) and the iframe's addon-sandbox.css paint the page like this. */
+body {
+  background: var(--background);
+  color: var(--foreground);
+}

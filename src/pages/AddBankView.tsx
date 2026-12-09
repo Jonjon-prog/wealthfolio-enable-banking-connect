@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { filterAspsps } from '../lib/aspsps';
 import type { Aspsp } from '../lib/client';
-import { bankInitials } from '../lib/bank';
+import { BANK_INK, bankInitials, defaultBankColor } from '../lib/bank';
 import type { BankSync } from '../hooks/useBankSync';
 import { AuthHandoff } from '../components/AuthHandoff';
 import { currencyLabel } from '../lib/accounts';
@@ -108,8 +108,8 @@ export function AddBankView({ app }: { app: BankSync }) {
           {filterAspsps(banks, query).map((b) => (
             <button key={b.name} className="ebs-chip" style={{ cursor: 'pointer' }} onClick={() => app.connect(b)}>
               <svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true">
-                <circle cx="14" cy="14" r="14" fill="#234e78" />
-                <text x="14" y="18" textAnchor="middle" fontSize="11" fontWeight="700" fill="#fffcf0">
+                <circle cx="14" cy="14" r="14" fill={defaultBankColor(1)} />
+                <text x="14" y="18" textAnchor="middle" fontSize="11" fontWeight="700" fill={BANK_INK}>
                   {bankInitials(b.name)}
                 </text>
               </svg>
@@ -139,7 +139,7 @@ export function AddBankView({ app }: { app: BankSync }) {
           </span>
           {unlinked.flatMap((c) =>
             c.accounts.map((a) => (
-              <div key={a.uid} className="ebs-card" style={{ background: '#fffcf0', padding: 16, gap: 12 }}>
+              <div key={a.uid} className="ebs-card" style={{ background: 'var(--background)', padding: 16, gap: 12 }}>
                 <div className="ebs-row ebs-between">
                   <div className="ebs-col" style={{ gap: 2, minWidth: 0 }}>
                     <strong>{a.name}</strong>

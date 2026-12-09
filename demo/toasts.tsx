@@ -34,7 +34,12 @@ export const toastApi = {
 
 export const hostNotice = (message: string) => push('info', message, true);
 
-const ACCENT: Record<Kind, string> = { success: '#4d6b14', error: '#b3261e', warning: '#c98a1b', info: '#234e78' };
+const ACCENT: Record<Kind, string> = {
+  success: 'var(--success)',
+  error: 'var(--destructive)',
+  warning: 'var(--warning)',
+  info: 'var(--info)',
+};
 
 export function Toasts() {
   const list = useStore(toasts);
@@ -62,12 +67,12 @@ export function Toasts() {
             gap: 10,
             alignItems: 'flex-start',
             padding: '10px 12px',
-            background: '#ffffff',
-            color: '#151515',
-            border: '1px solid #d8d3bd',
+            background: 'var(--popover)',
+            color: 'var(--popover-foreground)',
+            border: '1px solid var(--border)',
             borderLeft: `4px solid ${ACCENT[t.kind]}`,
             borderRadius: 8,
-            boxShadow: '0 4px 14px rgba(0,0,0,.12)',
+            boxShadow: '0 4px 14px color-mix(in oklab, var(--color-black) 12%, transparent)',
             fontSize: 12,
             lineHeight: 1.45,
           }}
@@ -81,7 +86,13 @@ export function Toasts() {
           <button
             aria-label="Dismiss"
             onClick={() => dismiss(t.id)}
-            style={{ border: 0, background: 'transparent', cursor: 'pointer', fontSize: 14, color: '#6b6a5e' }}
+            style={{
+              border: 0,
+              background: 'transparent',
+              cursor: 'pointer',
+              fontSize: 14,
+              color: 'var(--muted-foreground)',
+            }}
           >
             ×
           </button>

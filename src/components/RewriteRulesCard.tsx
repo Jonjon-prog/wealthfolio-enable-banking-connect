@@ -40,7 +40,7 @@ export function RewriteRulesCard({ rules, onSave }: { rules: Rewrite[]; onSave: 
                 placeholder="Text to find"
                 value={rule.pattern}
                 onChange={(e) => change(i, { pattern: e.target.value })}
-                style={invalid ? { borderColor: 'var(--warn)' } : undefined}
+                style={invalid ? { borderColor: 'var(--warning)' } : undefined}
               />
               <span className="ebs-muted">→</span>
               <input
@@ -59,7 +59,7 @@ export function RewriteRulesCard({ rules, onSave }: { rules: Rewrite[]; onSave: 
               </button>
             </div>
             {invalid && (
-              <span className="ebs-small" style={{ color: 'var(--warn)' }}>
+              <span className="ebs-small" style={{ color: 'var(--warning)' }}>
                 Not a valid pattern, this rule is skipped.
               </span>
             )}
@@ -78,7 +78,7 @@ export function RewriteRulesCard({ rules, onSave }: { rules: Rewrite[]; onSave: 
       </div>
 
       {draft.some((rule) => rule.pattern) && (
-        <div className="ebs-col" style={{ gap: 6, borderTop: '1px solid var(--line)', paddingTop: 14 }}>
+        <div className="ebs-col" style={{ gap: 6, borderTop: '1px solid var(--border)', paddingTop: 14 }}>
           <span className="ebs-label">Preview</span>
           {EXAMPLES.map((example) => {
             const after = applyRewrites(example, draft);
