@@ -49,6 +49,8 @@ After you authorise, your bank opens that page with `?code=…&state=…`. The p
 - also show its own address with a copy button. On any other Wealthfolio, or in a browser, you paste that address into the addon instead.
 - log nothing and load nothing from elsewhere, with a `no-referrer` policy. Its address carries a one-time code, useless without your private key, but it has no reason to leave the page.
 
+[`docs/return-page.html`](docs/return-page.html) does all of this: put it on any static HTTPS host as it is. If your host lets you set headers, also send `Referrer-Policy: no-referrer` and `Cache-Control: no-store`.
+
 A self-hosted Wealthfolio served over HTTPS needs no such page: the bank returns to `https://<your-wealthfolio-host>/addons/enable-banking-connect`. Details in [Connecting Enable Banking](docs/enable-banking.md#1-choose-your-return-address).
 
 ## Good to know

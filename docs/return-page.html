@@ -1,0 +1,170 @@
+<!doctype html>
+<!--
+  Return page for the Enable Banking Sync addon (id enable-banking-connect) on the
+  Wealthfolio desktop app. Host it on any static HTTPS address, whitelist that exact
+  address at Enable Banking and enter it in Bank Sync -> Settings.
+  Serve it with a no-referrer policy and no caching; see the README.
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="referrer" content="no-referrer" />
+    <meta name="robots" content="noindex, nofollow" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"
+    />
+    <title>Back from your bank</title>
+    <style>
+      body {
+        font:
+          16px/1.5 system-ui,
+          sans-serif;
+        max-width: 640px;
+        margin: 48px auto;
+        padding: 0 20px;
+        color: #1d1d1f;
+      }
+      textarea {
+        width: 100%;
+        height: 120px;
+        font:
+          13px ui-monospace,
+          monospace;
+        padding: 10px;
+        box-sizing: border-box;
+      }
+      button,
+      .open {
+        font: inherit;
+        padding: 8px 16px;
+        margin-top: 12px;
+        cursor: pointer;
+      }
+      .open {
+        display: inline-block;
+        border: 1px solid #c7c7cc;
+        border-radius: 6px;
+        color: inherit;
+        text-decoration: none;
+        margin-right: 8px;
+      }
+      /* A display rule above would otherwise show elements marked hidden. */
+      [hidden] {
+        display: none !important;
+      }
+      .bad {
+        color: #b3261e;
+      }
+      .muted {
+        color: #6e6e73;
+        font-size: 14px;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Back from your bank</h1>
+    <p id="opening" hidden>
+      Opening Wealthfolio… On a desktop app that offers sign-in redirects, the connection finishes on its own and you
+      can close this page.
+    </p>
+    <a id="open" class="open" hidden>Open Wealthfolio</a>
+    <p id="error" class="bad" hidden></p>
+    <div id="ok" hidden>
+      <p>Otherwise, copy the address below and paste it into Wealthfolio (Bank Sync).</p>
+      <textarea id="url" readonly></textarea>
+      <button id="copy" type="button">Copy</button>
+      <p id="copied" class="muted" hidden>Copied.</p>
+      <p class="muted">
+        This code works once and is useless without the private key that stays in Wealthfolio. The address was removed
+        from the address bar and the history; it stays in this tab only, long enough to copy it.
+      </p>
+    </div>
+    <p id="empty" hidden>No answer from a bank in this address. Start the connection from Wealthfolio.</p>
+    <script>
+      (function () {
+        // Wealthfolio expects this exact address, without a trailing slash, followed by the bank's query string.
+        var RETURN = 'wealthfolio://addon/enable-banking-connect/callback';
+        // Kept in this tab only, so the address survives a browser that shows an error page
+        // for an unknown wealthfolio:// link and then comes back here without the query.
+        var KEPT = 'wf-callback-address';
+
+        var answer = function (query) {
+          var p = new URLSearchParams(query);
+          return p.get('error') || (p.get('code') && p.get('state'));
+        };
+
+        var href = window.location.href;
+        var search = window.location.search;
+        var fresh = !!answer(search);
+
+        if (fresh) {
+          try {
+            sessionStorage.setItem(KEPT, href);
+          } catch (e) {}
+        } else if (!search) {
+          try {
+            href = sessionStorage.getItem(KEPT) || '';
+            sessionStorage.removeItem(KEPT);
+          } catch (e) {
+            href = '';
+          }
+          search = href ? new URL(href).search : '';
+        }
+        // Drop the code from the address bar and the browser history.
+        history.replaceState(null, '', window.location.pathname);
+
+        var params = new URLSearchParams(search);
+        var error = params.get('error');
+        if (!answer(search)) {
+          document.getElementById('empty').hidden = false;
+          return;
+        }
+
+        var target = RETURN + search;
+        var open = document.getElementById('open');
+        open.href = target;
+        open.hidden = false;
+
+        if (error) {
+          var description = params.get('error_description');
+          var el = document.getElementById('error');
+          el.textContent =
+            'Your bank refused or cancelled: ' +
+            error +
+            (description ? ' (' + description + ')' : '') +
+            '. Start the connection again from Wealthfolio, now or a bit later.';
+          el.hidden = false;
+        } else {
+          var field = document.getElementById('url');
+          field.value = href;
+          document.getElementById('ok').hidden = false;
+          document.getElementById('copy').addEventListener('click', function () {
+            field.select();
+            var done = function () {
+              document.getElementById('copied').hidden = false;
+            };
+            if (navigator.clipboard)
+              navigator.clipboard.writeText(href).then(done, function () {
+                document.execCommand('copy');
+                done();
+              });
+            else {
+              document.execCommand('copy');
+              done();
+            }
+          });
+        }
+
+        // Only on the first visit: coming back from an error page must not try again.
+        if (fresh) {
+          document.getElementById('opening').hidden = false;
+          setTimeout(function () {
+            window.location.href = target;
+          }, 300);
+        }
+      })();
+    </script>
+  </body>
+</html>

@@ -25,7 +25,7 @@ After you authorise access, your bank sends your browser back to a **redirect UR
 
 **In a browser**, the addon page reads the `code` and `state` from the URL itself, so there is nothing else to set up. Your Wealthfolio needs a real TLS hostname.
 
-**On the desktop app** there is no address for the bank to return to, so you host a tiny static page. What it must do is described in [The return page (desktop app)](../README.md#the-return-page-desktop-app).
+**On the desktop app** there is no address for the bank to return to, so you host a tiny static page. What it must do is described in [The return page (desktop app)](../README.md#the-return-page-desktop-app), and [`return-page.html`](return-page.html) is a ready-made one.
 
 ### Desktop app
 
