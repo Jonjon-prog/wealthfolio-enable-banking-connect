@@ -1,5 +1,34 @@
 # Changelog
 
+## [2.0.0](https://github.com/Jonjon-prog/wealthfolio-enable-banking-connect/compare/v1.4.0...v2.0.0) (2026-12-09)
+
+
+### ⚠ BREAKING CHANGES
+
+* the addon installs as a new addon with the id enable-banking-connect. Storage and secrets do not carry over: enter the Enable Banking application and key again, reconnect each bank and link each account to its existing Wealthfolio account. The return address becomes wealthfolio://addon/enable-banking-connect/callback, or /addons/enable-banking-connect on a self-hosted Wealthfolio. Set Import from for entries the old addon imported without a bank reference. See docs/usage.md.
+
+### Features
+
+* **auth:** bring the bank's answer back automatically on desktop ([1eed860](https://github.com/Jonjon-prog/wealthfolio-enable-banking-connect/commit/1eed860f134820bdcc11f409914c57c2fe99fb18))
+* **auth:** keep why a sign-in fell back to pasting on screen ([89a429d](https://github.com/Jonjon-prog/wealthfolio-enable-banking-connect/commit/89a429df48eebe6adf81920f1d7dfedd3c612463))
+* connect from the desktop app by pasting the return address ([633103a](https://github.com/Jonjon-prog/wealthfolio-enable-banking-connect/commit/633103adbfed88a16a712f8a0f5e379cac82697d))
+* rename the addon id to enable-banking-connect ([6736dfa](https://github.com/Jonjon-prog/wealthfolio-enable-banking-connect/commit/6736dfab03628cf0e95d6ab0313f9e9623a430de))
+* skip entries booked before a start date per account ([4307e10](https://github.com/Jonjon-prog/wealthfolio-enable-banking-connect/commit/4307e102c7104287fdcf95bc6d8d05bfed85531a))
+
+
+### Bug Fixes
+
+* close the bank consent when a bank is removed or renewed ([77bf469](https://github.com/Jonjon-prog/wealthfolio-enable-banking-connect/commit/77bf46910c5b4b84780f729b5abd5db7ea4feca8))
+* date imported entries at noon UTC ([d457682](https://github.com/Jonjon-prog/wealthfolio-enable-banking-connect/commit/d457682f53a721803945014dd93253b917d9e728))
+* keep automatic syncs at least 6 hours apart ([dbeceee](https://github.com/Jonjon-prog/wealthfolio-enable-banking-connect/commit/dbeceeed71dff26ab402ff1bad4a7f2be803af0d))
+* never create an account in the XXX currency ([80c6097](https://github.com/Jonjon-prog/wealthfolio-enable-banking-connect/commit/80c609708c963f523cf8ecffbda1c8bbb1192d3f))
+* stop using transaction_id as the dedup id ([a902469](https://github.com/Jonjon-prog/wealthfolio-enable-banking-connect/commit/a9024691969deb23765c9f6abc1eec440cd0e712))
+
+
+### Documentation
+
+* explain the main branch rules and the release PR approval ([16f61cd](https://github.com/Jonjon-prog/wealthfolio-enable-banking-connect/commit/16f61cd7c574fbb62ec4fd6d7fb95123cb4c0b3b))
+
 ## [1.4.0](https://github.com/merlindorin/wealthfolio-enable-banking-sync/compare/v1.3.0...v1.4.0) (2026-11-27)
 
 

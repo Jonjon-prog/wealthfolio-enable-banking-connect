@@ -1,6 +1,6 @@
 {
   "name": "wealthfolio-enable-banking-connect",
-  "version": "1.4.0",
+  "version": "2.0.0",
   "description": "Wealthfolio addon that syncs bank transactions from any bank supported by Enable Banking",
   "type": "module",
   "main": "dist/addon.js",
