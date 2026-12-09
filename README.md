@@ -27,9 +27,10 @@ You need Wealthfolio 3.13 or newer, either served over HTTPS or the desktop app 
 
 1. Download the zip from the [latest release](../../releases/latest).
 2. In Wealthfolio, go to **Settings → Extensions**, install it from the file and approve the permissions, including the hosts `api.enablebanking.com` and `tilisy.enablebanking.com`. Opening your bank's page in your browser is the `external-links` permission.
-3. Open **Bank Sync → Settings** and enter your Enable Banking application. [This guide](docs/enable-banking.md) shows how to get one.
-4. Open **Add a bank**, pick yours, authorise it and link each account.
-5. In Wealthfolio's **Settings → Suivi des dépenses**, turn on tracking for the new accounts, so they count as spending.
+3. Create an Enable Banking **production application** in restricted mode and activate it with **Activate by linking accounts**, authorising your own accounts. Until then it is Inactive and returns no account. [This guide](docs/enable-banking.md) walks through it, starting with your return address.
+4. Open **Bank Sync → Settings** and enter the application id and its private key.
+5. Open **Add a bank**, pick yours and authorise it again, this time from the addon, then link each account.
+6. In Wealthfolio's **Settings → Suivi des dépenses**, turn on tracking for the new accounts, so they count as spending.
 
 ## The return page (desktop app)
 
@@ -48,12 +49,12 @@ After you authorise, your bank opens that page with `?code=…&state=…`. The p
 - also show its own address with a copy button. On any other Wealthfolio, or in a browser, you paste that address into the addon instead.
 - log nothing and load nothing from elsewhere, with a `no-referrer` policy. Its address carries a one-time code, useless without your private key, but it has no reason to leave the page.
 
-A self-hosted Wealthfolio served over HTTPS needs no such page: the bank returns to `https://<your-wealthfolio-host>/addons/enable-banking-connect`. Details in [Connecting Enable Banking](docs/enable-banking.md#4-whitelist-the-redirect-url).
+A self-hosted Wealthfolio served over HTTPS needs no such page: the bank returns to `https://<your-wealthfolio-host>/addons/enable-banking-connect`. Details in [Connecting Enable Banking](docs/enable-banking.md#1-choose-your-return-address).
 
 ## Good to know
 
 - Automatic sync only runs while Wealthfolio is open in a browser tab.
-- Bank consents expire after at most 90 days. The addon counts them down and renewing keeps your setup.
+- Bank consents expire, after a delay set by each bank. The addon counts them down and renewing keeps your setup.
 - How far back you get depends on your bank.
 
 More in [Using the addon](docs/usage.md).

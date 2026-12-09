@@ -2,57 +2,32 @@
 
 This addon reads your accounts through [Enable Banking](https://enablebanking.com), a PSD2 open-banking provider. You register **your own application** with them, which gives you a private key the addon uses to sign its requests. Nothing goes through a server of mine: the key stays in your Wealthfolio.
 
-This guide takes you from nothing to a first synced bank.
+This guide takes you from nothing to a first synced bank, with your real accounts. It uses Enable Banking's **restricted production mode**, meant for evaluation and individual non-commercial use. A production application starts **Inactive** and only becomes usable once you link your own accounts to it (step 3). Skipping that step is the usual reason for a bank that returns no account.
 
-- [1. Create an Enable Banking account](#1-create-an-enable-banking-account)
-- [2. Register an application](#2-register-an-application)
-- [3. Check the private key](#3-check-the-private-key)
-- [4. Whitelist the redirect URL](#4-whitelist-the-redirect-url)
-- [5. Give the credentials to the addon](#5-give-the-credentials-to-the-addon)
-- [6. Connect a bank](#6-connect-a-bank)
-- [7. Sandbox or real banks](#7-sandbox-or-real-banks)
+- [1. Choose your return address](#1-choose-your-return-address)
+- [2. Create a production application](#2-create-a-production-application)
+- [3. Activate the application](#3-activate-the-application)
+- [4. Give the credentials to the addon](#4-give-the-credentials-to-the-addon)
+- [5. Connect a bank](#5-connect-a-bank)
+- [6. Optional: try the Sandbox](#6-optional-try-the-sandbox)
 - [Renewing a consent](#renewing-a-consent)
 - [Troubleshooting](#troubleshooting)
+- [Sources](#sources)
 
-## 1. Create an Enable Banking account
+## 1. Choose your return address
 
-Go to the [sign-in page](https://enablebanking.com/sign-in), enter your email and follow the one-time link they send you. A new account is created automatically the first time. You land in the **Control Panel**, where you manage applications.
+After you authorise access, your bank sends your browser back to a **redirect URL** that you declare on your Enable Banking application. Decide on it first, because the application form asks for it.
 
-## 2. Register an application
+| You run Wealthfolio…            | Your return address                                                           |
+| ------------------------------- | ----------------------------------------------------------------------------- |
+| in a browser, served over HTTPS | `https://<your-wealthfolio-host>/addons/enable-banking-connect`               |
+| as the desktop app              | a small page you host yourself, for example `https://example.com/wf-callback` |
 
-In the Control Panel, open **API applications** and fill in **Add a new application**:
+**In a browser**, the addon page reads the `code` and `state` from the URL itself, so there is nothing else to set up. Your Wealthfolio needs a real TLS hostname.
 
-- **Environment**: keep **Sandbox** for now. It gives you fake banks so you can try everything without touching a real account. See [step 7](#7-sandbox-or-real-banks) for real banks.
-- **Private key**: keep the default option, where your web browser generates the key.
-- **Application name**: shown to you at your bank when you authorise access, so pick something you will recognise, such as `My Wealthfolio`.
-- **Redirect URLs**: the page your bank sends you back to. See [step 4](#4-whitelist-the-redirect-url).
-
-Press **Register**. Your browser saves a file named after the application id, for example `aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee.pem`. **That file is the only copy of the private key**: Enable Banking does not keep it. Store it somewhere safe, and note the application id (the file name without `.pem`).
-
-## 3. Check the private key
-
-Nothing to convert. The addon accepts the key as a **`.pem` file or as pasted text**, in either format:
-
-| First line                        | What happens                        |
-| --------------------------------- | ----------------------------------- |
-| `-----BEGIN PRIVATE KEY-----`     | Used as is.                         |
-| `-----BEGIN RSA PRIVATE KEY-----` | Converted for you when you save it. |
-
-Two things it will refuse, with a message that says why: a **certificate** (`BEGIN CERTIFICATE`), which is not the private key, and a key **encrypted with a passphrase**.
-
-## 4. Whitelist the redirect URL
-
-After you authorise access, your bank sends your browser back to a URL you whitelisted. For this addon it is the addon's own page on your Wealthfolio:
-
-```
-https://<your-wealthfolio-host>/addons/enable-banking-connect
-```
-
-Enable Banking requires **HTTPS**, so your Wealthfolio needs a real TLS hostname. The redirect is handled by the addon page itself, which reads the `code` and `state` from the URL, so it works for a self-hosted Wealthfolio served over HTTPS.
+**On the desktop app** there is no address for the bank to return to, so you host a tiny static page. What it must do is described in [The return page (desktop app)](../README.md#the-return-page-desktop-app).
 
 ### Desktop app
-
-The desktop app has no HTTPS address for the bank to return to. Whitelist instead an HTTPS page you control, for example `https://example.com/wf-callback`, and enter that URL as the addon's redirect URL.
 
 How you come back from the bank depends on your Wealthfolio:
 
@@ -63,9 +38,41 @@ The link and the paste field stay on screen in both cases, so you can always fal
 
 Keep that page static: no analytics or third-party scripts, and a `no-referrer` policy, because its address carries the one-time authorisation code. The code is useless without your private key, but it has no reason to leave the page.
 
-You can edit the whitelisted URLs of an application in the Control Panel at any time.
+You can change the redirect URLs of an application in the Control Panel later.
 
-## 5. Give the credentials to the addon
+## 2. Create a production application
+
+Sign in at [enablebanking.com/sign-in](https://enablebanking.com/sign-in): enter your email and follow the one-time link they send you. A new account is created the first time. Then open **API applications** in the Control Panel and fill in the form to register a new application.
+
+| Field                 | What to enter                                                                                                                          |
+| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| Environment           | **Production**.                                                                                                                        |
+| Private key           | Let your web browser generate it. The key is saved on your machine and not transmitted.                                                |
+| Application name      | Shown to you at your bank when you authorise access. Pick something you will recognise, such as `My Wealthfolio`.                      |
+| Redirect URLs         | The address from [step 1](#1-choose-your-return-address), exactly as the addon will use it.                                            |
+| Description           | Shown to end users during consent. One sentence is enough, for example `Personal import of my own bank transactions into Wealthfolio`. |
+| Data protection email | Your own email address.                                                                                                                |
+| Privacy policy URL    | A full `https://` URL, for example a page you host that says the data stays on your own Wealthfolio.                                   |
+| Terms of service URL  | A full `https://` URL, for example a short page you host.                                                                              |
+
+Enable Banking says it does not check the privacy and terms links or the email for an application activated in restricted mode. The form still asks for them, so give real values.
+
+Press **Register**. Your browser saves a file named after the application id, for example `aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee.pem`. **That file is the only copy of the private key.** Store it somewhere safe, and note the application id: it is the file name without `.pem`.
+
+The application now shows as **Inactive**. It cannot return any account yet.
+
+## 3. Activate the application
+
+In the Control Panel, open your new application and press **Activate by linking accounts**. Enable Banking sends you through its authorisation page to your bank's, where you approve the accounts you want to use. When you confirm an account link, the application becomes **Active** in restricted mode.
+
+Two things to know:
+
+- **Link every account you want to import.** In restricted mode the API only returns the accounts you linked here. An account you leave out will not show up in the addon.
+- **You will authorise your bank a second time, from the addon, and that is normal.** Activation does not grant the addon any access: Enable Banking states that access must still be authorised through the API, even with the same account. You do that in [step 5](#5-connect-a-bank).
+
+The application stays in restricted mode until an agreement is signed with Enable Banking, which this addon does not need.
+
+## 4. Give the credentials to the addon
 
 Open **Bank Sync → Settings** in Wealthfolio and fill in the credentials card:
 
@@ -75,48 +82,69 @@ Open **Bank Sync → Settings** in Wealthfolio and fill in the credentials card:
 | -------------- | ----------------------------------------------------------------------------------------- |
 | Application ID | The id from step 2                                                                        |
 | Private key    | Choose the `.pem` file, or paste its whole content, including the `BEGIN` and `END` lines |
-| Redirect URL   | The URL from step 4, exactly as whitelisted                                               |
+| Redirect URL   | The address from step 1, exactly as declared on the application                           |
 
 Choosing the file also fills the application id, because Enable Banking names the file after it. The form tells you whether the key is valid before you save. Press **Save credentials**. The key goes into Wealthfolio's secrets vault and is never shown again, which is why the form is empty afterwards and the title only gains a ✓.
 
-## 6. Connect a bank
+The addon accepts the key as a **`.pem` file or as pasted text**, in either format:
+
+| First line                        | What happens                        |
+| --------------------------------- | ----------------------------------- |
+| `-----BEGIN PRIVATE KEY-----`     | Used as is.                         |
+| `-----BEGIN RSA PRIVATE KEY-----` | Converted for you when you save it. |
+
+Two things it will refuse, with a message that says why: a **certificate** (`BEGIN CERTIFICATE`), which is not the private key, and a key **encrypted with a passphrase**.
+
+## 5. Connect a bank
 
 Open **Bank Sync → Add a bank**:
 
 ![Choosing a bank](img/add-bank.png)
 
-1. Pick the country and press **List banks**, then search by name. The list is whatever your Enable Banking environment offers.
-2. Pick your bank. Confirm in Wealthfolio's dialog, and your bank's own authorisation page opens in your browser. If it does not, copy the link the addon shows into your browser.
-3. Log in and approve access, as you would for any open-banking app. You are sent back to the addon page. On the desktop app, see [Desktop app](#desktop-app) for how you come back.
+1. Pick the country and press **List banks**, then search by name.
+2. Pick the bank whose accounts you linked in step 3. Confirm in Wealthfolio's dialog, and your bank's own authorisation page opens in your browser. If it does not, copy the link the addon shows into your browser.
+3. Log in and approve access again. You are sent back to the addon page. On the desktop app, see [Desktop app](#desktop-app) for how you come back.
 4. The addon lists the accounts your bank shared. For each one, **link it to a Wealthfolio account**, or create a new cash account.
 5. If you created accounts, turn on **Spending** for them in Wealthfolio under Settings → Suivi des dépenses, otherwise their activities show under Investments. The addon warns you when an account is not tracked.
 
+If the list of accounts is empty, see [Troubleshooting](#troubleshooting).
+
 The first sync starts when you press **Sync** on an account, or on the next automatic sync. See the [usage guide](usage.md#how-transactions-are-imported) for what gets imported.
 
-## 7. Sandbox or real banks
+## 6. Optional: try the Sandbox
 
-A **Sandbox** application only talks to Enable Banking's fake banks. It is the right place to check that your key, redirect URL and the whole flow work.
+A **Sandbox** application only talks to Enable Banking's fake banks. Use it to check that your key, return address and the whole flow work, without any real account.
 
-To link your own real accounts, you need an application in the **Production** environment. Enable Banking offers a restricted production mode meant for connecting your own accounts for personal use, without a commercial contract. Their [quick start](https://enablebanking.com/docs/api/quick-start) and [FAQ](https://enablebanking.com/docs/faq) describe how to request it. Registering a production application can ask for a description, a data-protection contact email and privacy and terms URLs, as their API reference lists.
-
-Once you have a production application, repeat steps 2 to 5 with its id, key and redirect URL.
+Register it like in [step 2](#2-create-a-production-application), but choose **Sandbox**. The form then only asks for an application name and the redirect URLs. Use another application id and key in the addon, and switch back to your production application when you are done. Test credentials for the fake banks are on Enable Banking's [Sandbox page](https://enablebanking.com/docs/api/sandbox/).
 
 ## Renewing a consent
 
-Open banking consents expire. The addon asks each bank for the longest consent it allows, never more than 90 days, and shows the countdown on the overview. Before it ends, open **Manage bank → Renew consent** and authorise again. The new session replaces the old one and **keeps** your account links, import dates and bank color. A consent that ends does not delete anything already imported.
+Open banking consents expire. How long one lasts depends on the bank. The addon asks each bank for the longest consent it allows and shows the countdown on the overview. Before it ends, open **Manage bank → Renew consent** and authorise again. The new session replaces the old one and **keeps** your account links, import dates and bank color. A consent that ends does not delete anything already imported.
 
 ## Troubleshooting
 
-| What you see                                              | What it means                                                                                                         |
-| --------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| `This is a certificate, not the private key`              | You picked the wrong file. Use the `.pem` downloaded when you registered the application.                             |
-| `This key is encrypted with a passphrase`                 | Remove the passphrase from the key first, then use it here.                                                           |
-| `Enable Banking credentials are not configured`           | Application id or key is missing. Save them in Settings.                                                              |
-| `... failed (401)`                                        | The id and the key do not match, or the key was regenerated. Use the id that matches the `.pem` file name.            |
-| The bank page says the redirect URL is not allowed        | The redirect URL in the addon is not exactly one of the whitelisted URLs, including the scheme and the trailing path. |
-| `Unknown authorisation state; start the connection again` | You came back from the bank in another browser or after clearing the addon's storage. Start **Add a bank** again.     |
-| Your bank is not in the list                              | It is not available in the chosen environment or country. Sandbox only lists test banks.                              |
-| `Bank consent for ... expired`                            | Renew it from **Manage bank**.                                                                                        |
-| Network error on the first call                           | Approve the hosts `api.enablebanking.com` and `tilisy.enablebanking.com` in the install dialog.                       |
+| What you see                                              | What it means                                                                                                                                                                                                               |
+| --------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `This is a certificate, not the private key`              | You picked the wrong file. Use the `.pem` downloaded when you registered the application.                                                                                                                                   |
+| `This key is encrypted with a passphrase`                 | Remove the passphrase from the key first, then use it here.                                                                                                                                                                 |
+| `Enable Banking credentials are not configured`           | Application id or key is missing. Save them in Settings.                                                                                                                                                                    |
+| `... failed (401)`                                        | The id and the key do not match, or the key was regenerated. Use the id that matches the `.pem` file name.                                                                                                                  |
+| The bank returns no account                               | The application is not activated, or the account is not linked to it in the Control Panel. In restricted mode the API only returns linked accounts. Do [step 3](#3-activate-the-application) again for the missing account. |
+| The bank page says the redirect URL is not allowed        | The redirect URL in the addon is not exactly one of the URLs declared on the application, including the scheme and the trailing path.                                                                                       |
+| `Unknown authorisation state; start the connection again` | You came back from the bank in another browser or after clearing the addon's storage. Start **Add a bank** again.                                                                                                           |
+| Your bank is not in the list                              | It is not available in the chosen environment or country. Sandbox only lists test banks.                                                                                                                                    |
+| `Bank consent for ... expired`                            | Renew it from **Manage bank**.                                                                                                                                                                                              |
+| Network error on the first call                           | Approve the hosts `api.enablebanking.com` and `tilisy.enablebanking.com` in the install dialog.                                                                                                                             |
 
 If you hit something else, open an issue with the error text and no credentials.
+
+## Sources
+
+What this guide says about Enable Banking comes from their documentation:
+
+- [Whitelisting own accounts for restricted API usage in production](https://enablebanking.com/docs/api/linked-accounts/): the Inactive and Active states, **Activate by linking accounts**, and the extra authorisation through the API.
+- [Control Panel](https://enablebanking.com/docs/api/control-panel/): the application form, the key generated in the browser and the restricted mode.
+- [Quick start](https://enablebanking.com/docs/api/quick-start): the application name, redirect URLs and the `.pem` file named after the application id.
+- [FAQ](https://enablebanking.com/docs/faq): the empty account list in restricted mode, the checks on the privacy and terms links, and the consent validity, which depends on the bank.
+
+Enable Banking may change its portal. If a field differs from this guide, follow their documentation.
