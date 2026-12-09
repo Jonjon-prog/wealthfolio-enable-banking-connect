@@ -181,7 +181,7 @@ export function EntriesView({ app }: { app: BankSync }) {
                   style={{
                     flex: '0 0 110px',
                     textAlign: 'right',
-                    color: e.amount < 0 ? 'var(--destructive)' : 'var(--success)',
+                    color: e.amount < 0 ? 'var(--destructive-subtle-foreground)' : 'var(--success-subtle-foreground)',
                   }}
                 >
                   {eur(e.amount, e.currency)}
