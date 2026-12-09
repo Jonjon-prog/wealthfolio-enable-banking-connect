@@ -23,6 +23,10 @@ describe('release consistency', () => {
     ]);
   });
 
+  it('points the return page callback at the addon id', () => {
+    expect(read('docs/return-page.html')).toContain(`wealthfolio://addon/${ADDON_ID}/callback`);
+  });
+
   it('only ever talks to Enable Banking', () => {
     expect(manifest.network.allowedHosts).toEqual(['api.enablebanking.com', 'tilisy.enablebanking.com']);
   });
