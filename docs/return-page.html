@@ -76,6 +76,9 @@
       <textarea id="url" readonly></textarea>
       <button id="copy" type="button">Copy</button>
       <p id="copied" class="muted" hidden>Copied.</p>
+      <p id="not-copied" class="bad" hidden>
+        The copy did not work. The address is selected: copy it yourself, for example with Ctrl+C or Cmd+C.
+      </p>
       <p class="muted">
         This code works once and is useless without the private key that stays in Wealthfolio. The address was removed
         from the address bar and the history; it stays in this tab only, long enough to copy it.
@@ -140,20 +143,26 @@
           var field = document.getElementById('url');
           field.value = href;
           document.getElementById('ok').hidden = false;
+          var copied = document.getElementById('copied');
+          var notCopied = document.getElementById('not-copied');
           document.getElementById('copy').addEventListener('click', function () {
+            copied.hidden = true;
+            notCopied.hidden = true;
             field.select();
             var done = function () {
-              document.getElementById('copied').hidden = false;
+              copied.hidden = false;
             };
-            if (navigator.clipboard)
-              navigator.clipboard.writeText(href).then(done, function () {
-                document.execCommand('copy');
-                done();
-              });
-            else {
-              document.execCommand('copy');
-              done();
-            }
+            // The older copy command reports whether it worked; only then say so.
+            var fallback = function () {
+              var ok = false;
+              try {
+                ok = document.execCommand('copy');
+              } catch (e) {}
+              if (ok) done();
+              else notCopied.hidden = false;
+            };
+            if (navigator.clipboard) navigator.clipboard.writeText(href).then(done, fallback);
+            else fallback();
           });
         }
 
