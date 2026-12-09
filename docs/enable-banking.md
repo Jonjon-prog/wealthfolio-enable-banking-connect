@@ -115,11 +115,11 @@ The first sync starts when you press **Sync** on an account, or on the next auto
 
 A **Sandbox** application only talks to Enable Banking's fake banks. Use it to check that your key, return address and the whole flow work, without any real account.
 
-Register it like in [step 2](#2-create-a-production-application), but choose **Sandbox**. The form then only asks for an application name and the redirect URLs. Use another application id and key in the addon, and switch back to your production application when you are done. Test credentials for the fake banks are on Enable Banking's [Sandbox page](https://enablebanking.com/docs/api/sandbox/).
+Register it like in [step 2](#2-create-a-production-application), but choose **Sandbox**. The form then only asks for an application name and the redirect URLs. Use another application id and key in the addon, and switch back to your production application when you are done. Link Sandbox accounts only to a separate test account in Wealthfolio, and remove the Sandbox connection before you switch back. A sync imports fake transactions into any account it is linked to, and switching back does not remove them. Test credentials for the fake banks are on Enable Banking's [Sandbox page](https://enablebanking.com/docs/api/sandbox/).
 
 ## Renewing a consent
 
-Open banking consents expire. How long one lasts depends on the bank. The addon asks each bank for the longest consent it allows and shows the countdown on the overview. Before it ends, open **Manage bank → Renew consent** and authorise again. The new session replaces the old one and **keeps** your account links, import dates and bank color. A consent that ends does not delete anything already imported.
+Open banking consents expire. The addon asks for 90 days, or less if the bank allows less. Enable Banking says the maximum is set by each bank. The overview shows a countdown for every bank. Before it ends, open **Manage bank → Renew consent** and authorise again. The new session replaces the old one and **keeps** your account links, import dates and bank color. A consent that ends does not delete anything already imported.
 
 ## Troubleshooting
 
