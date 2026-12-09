@@ -11,6 +11,7 @@ const connection = (accounts: Connection['accounts']): Connection => ({
 
 const deps = (): SyncDeps => ({
   getTransactions: vi.fn(async () => []),
+  getActivities: vi.fn(async () => []),
   checkImport: vi.fn(async (rows) => rows),
   importActivities: vi.fn(async () => ({ summary: { imported: 0, duplicates: 0, skipped: 0 } })),
   today: () => '2026-11-27',

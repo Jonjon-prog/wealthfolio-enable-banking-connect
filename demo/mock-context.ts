@@ -1,9 +1,9 @@
 import type { AddonContext } from '@wealthfolio/addon-sdk';
+import { SOURCE_PREFIX } from '../src/lib/addon-id';
 import type { BankTransaction } from '../src/lib/mapping';
 import type { Connection } from '../src/lib/state';
 
 const DAY = 86_400_000;
-const SOURCE_PREFIX = 'addon:enable-banking-sync:';
 
 const WF_ACCOUNTS = [
   {
@@ -73,7 +73,7 @@ export async function createDemoContext({ empty = false } = {}): Promise<AddonCo
     ['eb-app-id', '00000000-0000-0000-0000-000000000000'],
     ['eb-private-key', await demoPrivateKey()],
   ]);
-  storage.set('eb-redirect-url', 'https://wealthfolio.example.com/addons/enable-banking-sync');
+  storage.set('eb-redirect-url', 'https://wealthfolio.example.com/addons/enable-banking-connect');
 
   const transactions: Record<string, BankTransaction[]> = {
     'uid-checking': fakeTransactions('9100', 42),

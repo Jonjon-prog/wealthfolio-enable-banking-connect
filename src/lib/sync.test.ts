@@ -23,6 +23,7 @@ const tx = (ref: string) => ({
 function deps(overrides: Partial<SyncDeps> = {}): SyncDeps {
   return {
     getTransactions: vi.fn(async () => [tx('a'), tx('b')]),
+    getActivities: vi.fn(async () => []),
     checkImport: vi.fn(async (rows) => rows),
     importActivities: vi.fn(async (rows) => ({ summary: { imported: rows.length, duplicates: 0, skipped: 0 } })),
     today: () => '2026-11-27',
@@ -46,6 +47,21 @@ describe('syncConnection', () => {
 
     expect(checkImport.mock.calls[0][0].map((r) => r.sourceRecordId)).toEqual(['new']);
     expect(reports[0]).toMatchObject({ fetched: 2, beforeStart: 1 });
+  });
+
+  it('skips entries the addon already imported under its former id, and counts them as known', async () => {
+    const checkImport = vi.fn(async (rows: ActivityImport[]) => rows);
+    const getActivities = vi.fn(async () => [
+      { sourceRecordId: 'addon:enable-banking-sync:a' },
+      { sourceRecordId: 'addon:enable-banking-sync:other' },
+    ]);
+    const d = deps({ checkImport, getActivities });
+
+    const { reports } = await syncConnection(connection, d);
+
+    expect(getActivities).toHaveBeenCalledWith('wf-1');
+    expect(checkImport.mock.calls[0][0].map((r) => r.sourceRecordId)).toEqual(['b']);
+    expect(reports[0]).toMatchObject({ fetched: 2, imported: 1, duplicates: 1 });
   });
 
   it('imports only linked accounts', async () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { importedRefs, summarizeEntries, toEntryRows } from './entries';
+import { importedRefs, legacyRefs, summarizeEntries, toEntryRows } from './entries';
 import type { BankTransaction } from './mapping';
 
 const tx = (ref: string | undefined, amount: string, indicator: 'DBIT' | 'CRDT' = 'DBIT'): BankTransaction => ({
@@ -13,12 +13,41 @@ const tx = (ref: string | undefined, amount: string, indicator: 'DBIT' | 'CRDT' 
 describe('importedRefs', () => {
   it('collects the bank references of activities this addon imported, without the host prefix', () => {
     const refs = importedRefs([
-      { sourceRecordId: 'addon:enable-banking-sync:111' },
+      { sourceRecordId: 'addon:enable-banking-connect:111' },
       { sourceRecordId: 'addon:other-addon:222' },
       { sourceRecordId: undefined },
       { sourceRecordId: 'csv:333' },
     ]);
     expect([...refs]).toEqual(['111']);
+  });
+
+  it('also counts the entries imported under the former id, so they show as imported', () => {
+    const refs = importedRefs([
+      { sourceRecordId: 'addon:enable-banking-sync:111' },
+      { sourceRecordId: 'addon:enable-banking-connect:222' },
+    ]);
+    expect([...refs]).toEqual(['111', '222']);
+  });
+});
+
+describe('legacyRefs', () => {
+  it('reads the references stored under the former id, in this addon’s format', () => {
+    const refs = legacyRefs([
+      { sourceRecordId: 'addon:enable-banking-sync:111' },
+      { sourceRecordId: 'addon:enable-banking-sync:h:2026-11-26|DBIT|5.00|EUR||COFFEE#0' },
+      { sourceRecordId: 'addon:enable-banking-connect:333' },
+      { sourceRecordId: 'addon:other-addon:444' },
+      {},
+    ]);
+    expect([...refs]).toEqual(['111', 'h:2026-11-26|DBIT|5.00|EUR||COFFEE#0']);
+  });
+
+  it('reads the bank reference out of the other Enable Banking Sync addon’s format', () => {
+    const refs = legacyRefs([
+      { sourceRecordId: 'addon:enable-banking-sync:ref:ABC123|2026-11-26|-5.00' },
+      { sourceRecordId: 'addon:enable-banking-sync:fp:0a1b2c:1' },
+    ]);
+    expect([...refs]).toEqual(['ABC123', 'fp:0a1b2c:1']);
   });
 });
 

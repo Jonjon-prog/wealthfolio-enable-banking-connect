@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { AddonContext, AddonEnableFunction } from '@wealthfolio/addon-sdk';
 import { createSyncDeps } from './lib/api-deps';
+import { ADDON_ID } from './lib/addon-id';
 import { autoSyncIfDue } from './lib/auto-sync';
 import { BankSyncApp } from './pages/BankSyncApp';
 
@@ -18,8 +19,8 @@ const enable: AddonEnableFunction = (ctx) => {
   addonCtx = ctx;
 
   ctx.router.add({
-    id: 'enable-banking-sync',
-    path: '/addons/enable-banking-sync',
+    id: ADDON_ID,
+    path: `/addons/${ADDON_ID}`,
     component: AddonRoute,
   });
 

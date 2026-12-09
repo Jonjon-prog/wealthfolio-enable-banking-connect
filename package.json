@@ -1,5 +1,5 @@
 {
-  "name": "wealthfolio-enable-banking-sync",
+  "name": "wealthfolio-enable-banking-connect",
   "version": "1.4.0",
   "description": "Wealthfolio addon that syncs bank transactions from any bank supported by Enable Banking",
   "type": "module",
@@ -69,14 +69,14 @@
     "vite": "^7.1.5",
     "vitest": "^5.1.2"
   },
-  "author": "merlindorin",
+  "author": "Jonjon-prog",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/merlindorin/wealthfolio-enable-banking-sync.git"
+    "url": "git+https://github.com/Jonjon-prog/wealthfolio-enable-banking-connect.git"
   },
-  "homepage": "https://github.com/merlindorin/wealthfolio-enable-banking-sync#readme",
+  "homepage": "https://github.com/Jonjon-prog/wealthfolio-enable-banking-connect#readme",
   "bugs": {
-    "url": "https://github.com/merlindorin/wealthfolio-enable-banking-sync/issues"
+    "url": "https://github.com/Jonjon-prog/wealthfolio-enable-banking-connect/issues"
   },
   "engines": {
     "node": ">=22"

@@ -6,7 +6,7 @@ import { parseCallback, searchFromPasted, type Callback } from '../lib/auth-call
 import { defaultBankColor, removeConnection, renewConnection, setBankColor, updateAccount } from '../lib/bank';
 import type { Aspsp } from '../lib/client';
 import { consentValidUntil } from '../lib/consent';
-import { importedRefs, toEntryRows, type EntryRow } from '../lib/entries';
+import { importedRef, importedRefs, toEntryRows, type EntryRow } from '../lib/entries';
 import { appendLog, loadLog, type LogEntry } from '../lib/log';
 import { summarizeRun } from '../lib/run-summary';
 import { mapTransactions } from '../lib/mapping';
@@ -79,8 +79,8 @@ export function useBankSync(ctx: AddonContext, search: string) {
       for (const c of list) {
         for (const a of c.accounts) {
           if (!a.accountId) continue;
-          const imported = (await api.activities.getAll(a.accountId)).filter((x) =>
-            x.sourceRecordId?.startsWith('addon:enable-banking-sync:'),
+          const imported = (await api.activities.getAll(a.accountId)).filter(
+            (x) => importedRef(x.sourceRecordId) !== undefined,
           );
           next[a.uid] = {
             imported: imported.length,
@@ -385,9 +385,7 @@ export function useBankSync(ctx: AddonContext, search: string) {
             a.accountId ? api.activities.getAll(a.accountId) : Promise.resolve([]),
             client.getTransactions(a.uid, { dateFrom }),
           ]);
-          const byRef = new Map(
-            activities.map((x) => [x.sourceRecordId?.replace('addon:enable-banking-sync:', ''), x]),
-          );
+          const byRef = new Map(activities.map((x) => [importedRef(x.sourceRecordId), x]));
           return toEntryRows(a.uid, transactions, importedRefs(activities)).map<EntryItem>((r) => ({
             ...r,
             sessionId: c.sessionId,

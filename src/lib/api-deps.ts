@@ -21,6 +21,7 @@ export async function createSyncDeps(api: Api): Promise<SyncDeps> {
   const [client, settings] = await Promise.all([createClient(api), loadSettings(api.storage)]);
   return {
     getTransactions: (uid, options) => client.getTransactions(uid, options),
+    getActivities: (accountId) => api.activities.getAll(accountId),
     checkImport: (rows) => api.activities.checkImport(rows),
     importActivities: (rows) => api.activities.import(rows),
     today: () => new Date().toISOString().slice(0, 10),

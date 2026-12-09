@@ -47,11 +47,11 @@ Every activity carries:
 
 - **A stable id**, the bank's `entry_reference` (else `transaction_id`, else a
   deterministic hash), stored by Wealthfolio as
-  `addon:enable-banking-sync:<id>`. That is what makes a second sync a no-op.
+  `addon:enable-banking-connect:<id>`. That is what makes a second sync a no-op.
 - **A comment** made of the counterparty name when the bank gives one, and the
   remittance text.
 - **The raw bank entry**, in the activity's metadata under
-  `addons.enable-banking-sync.raw`, with the IBANs, bank transaction code and
+  `addons.enable-banking-connect.raw`, with the IBANs, bank transaction code and
   reference number lifted out when the bank provides them.
 
 Account type matters. Use a **cash** account: on a credit-card account a
@@ -112,5 +112,21 @@ duplicates does not change, so editing a rule never imports anything twice.
   app, the bank returns to a page you host. Wealthfolio brings its answer back
   to the addon when its addon API offers sign-in redirects, otherwise you paste
   the page's address into the addon (see [Desktop app](enable-banking.md#desktop-app)).
+
+## Migrating from enable-banking-sync
+
+Up to 1.x this addon had the id `enable-banking-sync`, which two other Enable Banking addons also use. Wealthfolio treats one id as one addon: installing one replaced the other, and they shared storage and secrets. From 2.0.0 the id is `enable-banking-connect`, so it installs next to them as a separate addon. That has consequences:
+
+- **Nothing carries over.** Storage and secrets belong to the old id. Enter your Enable Banking application and key again, connect each bank again, and link each bank account to the Wealthfolio account it already fed. Do not let the addon create new accounts.
+- **The return address changes** to `wealthfolio://addon/enable-banking-connect/callback`, and on a self-hosted Wealthfolio to `https://<your-wealthfolio-host>/addons/enable-banking-connect`. Update your return page, or the whitelisted URL at Enable Banking.
+- **Activities already imported stay where they are**, stored as `addon:enable-banking-sync:<id>`. Wealthfolio only matches ids within one addon id, so on its own it would import them again. Before importing, the addon reads each linked account's activities and skips every entry whose bank reference is already there under the old id, in the format of this addon or of the other Enable Banking Sync addon. The sync counts them as already known.
+- **Entries without a bank reference** get a fingerprint instead, and only match when both addons computed the same one. Activities from any other addon, a CSV or manual entry are never matched. For those, set **Import from** on each account to the day of the last activity imported before.
+
+In this order:
+
+1. Turn off auto sync in the old addon, or uninstall it. If both sync the same accounts, the old one imports again what the new one added. Uninstalling an addon leaves its activities in Wealthfolio.
+2. Install this addon and enter your application and key.
+3. Connect each bank and link its accounts to your existing Wealthfolio accounts, setting **Import from** where needed.
+4. Sync one account first, and check in **Entries** that nothing appears twice.
 
 See also [Connecting Enable Banking](enable-banking.md).

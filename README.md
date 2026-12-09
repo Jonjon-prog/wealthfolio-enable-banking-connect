@@ -1,10 +1,10 @@
-# wealthfolio-enable-banking-sync
+# wealthfolio-enable-banking-connect
 
 > Import your bank transactions into [Wealthfolio](https://wealthfolio.app).
 
 A Wealthfolio addon that connects to your banks through [Enable Banking](https://enablebanking.com) and imports what your accounts did, as plain cash activities. Wealthfolio's categories and budgets take it from there.
 
-[![ci](https://github.com/merlindorin/wealthfolio-enable-banking-sync/actions/workflows/ci.yml/badge.svg)](https://github.com/merlindorin/wealthfolio-enable-banking-sync/actions/workflows/ci.yml)
+[![ci](https://github.com/Jonjon-prog/wealthfolio-enable-banking-connect/actions/workflows/ci.yml/badge.svg)](https://github.com/Jonjon-prog/wealthfolio-enable-banking-connect/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE.md)
 
 ![The overview](docs/img/overview.png)
@@ -19,6 +19,8 @@ A Wealthfolio addon that connects to your banks through [Enable Banking](https:/
 
 It only imports. Deciding what a transaction is, a transfer, groceries, salary, is left to Wealthfolio's rules or your own tooling.
 
+In Wealthfolio it shows as **Enable Banking Sync**, with the addon id `enable-banking-connect`. Coming from an addon with the id `enable-banking-sync`? Read [Migrating from enable-banking-sync](docs/usage.md#migrating-from-enable-banking-sync) first.
+
 ## Install
 
 You need Wealthfolio 3.13 or newer, either served over HTTPS or the desktop app with a small redirect page of your own ([desktop setup](docs/enable-banking.md#desktop-app)). On a desktop app that offers sign-in redirects, you come back from your bank automatically; otherwise you paste the address your bank returned to.
@@ -28,6 +30,25 @@ You need Wealthfolio 3.13 or newer, either served over HTTPS or the desktop app 
 3. Open **Bank Sync → Settings** and enter your Enable Banking application. [This guide](docs/enable-banking.md) shows how to get one.
 4. Open **Add a bank**, pick yours, authorise it and link each account.
 5. In Wealthfolio's **Settings → Suivi des dépenses**, turn on tracking for the new accounts, so they count as spending.
+
+## The return page (desktop app)
+
+Enable Banking only sends you back to an HTTPS address, and the desktop app has none. So you whitelist a small static page of your own, for example `https://example.com/wf-callback`, and enter that same address in **Bank Sync → Settings**.
+
+After you authorise, your bank opens that page with `?code=…&state=…`. The page should:
+
+- forward its query string unchanged to the addon's return address:
+
+  ```
+  wealthfolio://addon/enable-banking-connect/callback
+  ```
+
+  On a desktop app that offers sign-in redirects, Wealthfolio checks the `state` and finishes the connection on its own. Keep the address exact: no trailing slash.
+
+- also show its own address with a copy button. On any other Wealthfolio, or in a browser, you paste that address into the addon instead.
+- log nothing and load nothing from elsewhere, with a `no-referrer` policy. Its address carries a one-time code, useless without your private key, but it has no reason to leave the page.
+
+A self-hosted Wealthfolio served over HTTPS needs no such page: the bank returns to `https://<your-wealthfolio-host>/addons/enable-banking-connect`. Details in [Connecting Enable Banking](docs/enable-banking.md#4-whitelist-the-redirect-url).
 
 ## Good to know
 
@@ -43,6 +64,10 @@ More in [Using the addon](docs/usage.md).
 - [Using the addon](docs/usage.md)
 - [Development and releases](docs/development.md)
 - [Security](SECURITY.md)
+
+## Credits
+
+This addon started from [merlindorin/wealthfolio-enable-banking-sync](https://github.com/merlindorin/wealthfolio-enable-banking-sync) by merlindorin, released under the MIT License, and is now maintained separately by Jonjon-prog.
 
 ## License
 
