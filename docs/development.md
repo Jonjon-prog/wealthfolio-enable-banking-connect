@@ -16,6 +16,33 @@ The logic lives in `src/lib`, free of React and of the host, and is where the te
 
 Changes follow [Conventional Commits](https://www.conventionalcommits.org/) and tests come first.
 
+## Demo scenarios
+
+Add `?scenario=<name>` to the address to start the demo in a given state. Without it, the demo opens `connected`. Every scenario is listed, with a link, at the bottom of the page. The addon's toasts show in a stack at the bottom right, so they appear in screenshots; messages labeled "Demo host" come from the mocked Wealthfolio, not from the addon.
+
+| Scenario              | What it shows                                                                                                                |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `connected`           | One bank, two linked accounts, auto sync on. Two entries are not imported yet: **Sync all now** imports them.                |
+| `first-run`           | No credentials, no bank, no settings.                                                                                        |
+| `credentials-refused` | Credentials saved, but every API call answers 401. Open **Add a bank**, then **List banks**.                                 |
+| `bank-no-accounts`    | The bank connects but the session has no account, as with a restricted production app not activated yet. Connect any bank.   |
+| `card-account`        | A current account and an unlinked card account (`cash_account_type: "CARD"`, a placeholder) whose payments repeat the first. |
+| `spending-off`        | Connected, with Spending disabled in Wealthfolio.                                                                            |
+| `spending-untracked`  | Connected, with the joint account not tracked by Spending.                                                                   |
+| `first-sync`          | Accounts just linked and one successful first sync. Auto sync is off.                                                        |
+| `sync-bank-error`     | The transactions call answers 400 `Error interacting with ASPSP`. Click **Sync all now**, or open **All entries**.           |
+| `sync-period-limit`   | The bank refuses the longest history with 422 "transactions period", so the sync falls back to the default period.           |
+| `consent-expired`     | The consent ended 3 days ago and the last auto sync failed. **Renew consent** connects again and keeps the links.            |
+| `return-code`         | A newer desktop host: `startRedirectFlow` brings the code back on its own. `?empty` opens this one.                          |
+| `return-error`        | `startRedirectFlow` returns `error: "access_denied"`, as the return page forwards it.                                        |
+| `return-declined`     | `startRedirectFlow` rejects because the user declined: the sign-in falls back to pasting, with the reason on screen.         |
+| `host-open-external`  | An older host without `startRedirectFlow`: `openExternal` opens the bank, then the user pastes the return address.           |
+| `host-copy-link`      | A host with neither method: the user copies the link, then pastes the return address.                                        |
+
+On an older host, a missing method rejects with "Unknown addon host API method", as Wealthfolio's sandbox does. When the user has to paste, the **Fictional bank** box at the bottom of the page answers the latest sign-in: **Authorise** or **Refuse** builds the return address to paste in step 2.
+
+Everything in the scenarios is made up: banks, accounts, amounts, codes and error bodies. The error bodies only carry the words the addon reacts to; the real API words them its own way. The private key is generated in the browser at each load. Scenarios live in `demo/scenarios.ts`.
+
 ## Commits
 
 Commits follow [Conventional Commits](https://www.conventionalcommits.org/), and that is enforced: a `commit-msg` hook runs [commitlint](https://commitlint.js.org) as soon as you install the dependencies, and CI lints every pushed commit and the title of every pull request.

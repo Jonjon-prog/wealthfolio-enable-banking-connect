@@ -1,9 +1,24 @@
 import { createRoot } from 'react-dom/client';
 import { BankSyncApp } from '../src/pages/BankSyncApp';
+import { DemoPanel } from './DemoPanel';
 import { createDemoContext } from './mock-context';
+import { SCENARIOS, scenarioIdFrom } from './scenarios';
+import { Toasts } from './toasts';
 
-const params = new URLSearchParams(window.location.search);
+const id = scenarioIdFrom(new URLSearchParams(window.location.search));
+const scenario = SCENARIOS.find((s) => s.id === id);
+const root = createRoot(document.getElementById('root')!);
 
-createDemoContext({ empty: params.has('empty') }).then((ctx) => {
-  createRoot(document.getElementById('root')!).render(<BankSyncApp ctx={ctx} search="" />);
-});
+if (!scenario) {
+  root.render(<DemoPanel current={id} />);
+} else {
+  createDemoContext(scenario).then((ctx) => {
+    root.render(
+      <>
+        <BankSyncApp ctx={ctx} search="" />
+        <DemoPanel current={id} />
+        <Toasts />
+      </>,
+    );
+  });
+}

@@ -1,58 +1,26 @@
-import type { AddonContext } from '@wealthfolio/addon-sdk';
+import type { ActivityImport, AddonContext } from '@wealthfolio/addon-sdk';
 import { SOURCE_PREFIX } from '../src/lib/addon-id';
-import type { BankTransaction } from '../src/lib/mapping';
-import type { Connection } from '../src/lib/state';
+import type { RedirectFlowResult } from '../src/lib/navigation';
+import { baseWorld, DAY, EXAMPLE_BANK, type DemoWorld, type Scenario } from './scenarios';
+import { createStore } from './store';
+import { hostNotice, toastApi } from './toasts';
 
-const DAY = 86_400_000;
+const IMPORT_RUN_ID = '3f1c9a52-0000-4000-8000-000000000001';
+const REDIRECT_WAIT_MS = 1500;
 
-const WF_ACCOUNTS = [
-  {
-    id: 'wf-checking',
-    name: 'Example Bank · Checking',
-    accountType: 'CASH',
-    currency: 'EUR',
-    isActive: true,
-    isArchived: false,
-  },
-  {
-    id: 'wf-joint',
-    name: 'Example Bank · Joint',
-    accountType: 'CASH',
-    currency: 'EUR',
-    isActive: true,
-    isArchived: false,
-  },
-];
-
-const MERCHANTS = [
-  ['CARD PAYMENT 1234 BAKERY CORNER', '3.80'],
-  ['CARD PAYMENT 1234 CITY TRANSIT', '2.10'],
-  ['CARD PAYMENT 1234 GROCERY MARKET', '28.47'],
-  ['CARD PAYMENT 1234 PHARMACY CENTRAL', '11.99'],
-  ['DIRECT DEBIT STREAMING SERVICE', '10.99'],
-  ['CARD PAYMENT 1234 TRAIN TICKETS', '36.00'],
-  ['CARD PAYMENT 1234 COFFEE SHOP', '4.50'],
-];
-
-function isoDaysAgo(days: number) {
-  return new Date(Date.now() - days * DAY).toISOString().slice(0, 10);
+/** One `POST /auth` the addon made, so the fictional bank can answer it. */
+export interface DemoSignIn {
+  n: number;
+  bank: string;
+  state: string;
+  validUntil: string;
+  redirectUrl: string;
 }
 
-function fakeTransactions(prefix: string, count: number): BankTransaction[] {
-  return Array.from({ length: count }, (_, i) => {
-    const credit = i % 9 === 0;
-    const [text, amount] = credit ? ['TRANSFER FROM EMPLOYER SALARY', '2450.00'] : MERCHANTS[i % MERCHANTS.length];
-    const date = isoDaysAgo(Math.floor(i * 0.7));
-    return {
-      entry_reference: `${prefix}${String(1000 + i)}`,
-      transaction_amount: { amount, currency: 'EUR' },
-      credit_debit_indicator: credit ? 'CRDT' : 'DBIT',
-      booking_date: date,
-      value_date: date,
-      remittance_information: [text],
-    } as BankTransaction;
-  });
-}
+/** Every sign-in the addon started in this page, newest last. */
+export const signIns = createStore<DemoSignIn[]>([]);
+
+export const codeFor = (signIn: DemoSignIn) => `demo-code-${signIn.n}`;
 
 async function demoPrivateKey() {
   const pair = await crypto.subtle.generateKey(
@@ -67,80 +35,182 @@ async function demoPrivateKey() {
   return `-----BEGIN PRIVATE KEY-----\n${b64}\n-----END PRIVATE KEY-----`;
 }
 
-export async function createDemoContext({ empty = false } = {}): Promise<AddonContext> {
-  const storage = new Map<string, string>();
-  const secrets = new Map<string, string>([
-    ['eb-app-id', '00000000-0000-0000-0000-000000000000'],
-    ['eb-private-key', await demoPrivateKey()],
-  ]);
-  storage.set('eb-redirect-url', 'https://wealthfolio.example.com/addons/enable-banking-connect');
+const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-  const transactions: Record<string, BankTransaction[]> = {
-    'uid-checking': fakeTransactions('9100', 42),
-    'uid-joint': fakeTransactions('9200', 28),
+type HostMethod = (...args: never[]) => Promise<unknown>;
+
+/**
+ * An older host answers any method it does not know with this rejection, and its
+ * sandbox proxy defeats `typeof` checks, so the mock does the same.
+ */
+function olderHostProxy(methods: Record<string, HostMethod>) {
+  return new Proxy(methods, {
+    get(target, prop) {
+      if (typeof prop !== 'string' || prop === 'then') return undefined;
+      return target[prop] ?? (() => Promise.reject(new Error(`Unknown addon host API method: navigation.${prop}`)));
+    },
+  });
+}
+
+function navigationFor(world: DemoWorld) {
+  const methods: Record<string, HostMethod> = {
+    navigate: async (route: string) => hostNotice(`Wealthfolio would open ${route}.`),
   };
-  const notImportedYet: Record<string, number> = { 'uid-checking': 2, 'uid-joint': 0 };
+  if (world.host !== 'copy-link') {
+    methods.openExternal = async () =>
+      hostNotice('The bank page opened in the browser. Answer it with the fictional bank at the bottom of the page.');
+  }
+  if (world.host.startsWith('redirect-')) {
+    methods.startRedirectFlow = async ({ state }: { url: string; state: string }): Promise<RedirectFlowResult> => {
+      if (world.host === 'redirect-declined') throw new Error('The user declined to open the link');
+      hostNotice('The bank page opened. Wealthfolio waits for its answer.');
+      await delay(REDIRECT_WAIT_MS);
+      if (world.host === 'redirect-error') return { state, error: 'access_denied' };
+      const signIn = signIns.get().find((s) => s.state === state);
+      return { state, code: signIn ? codeFor(signIn) : 'demo-code-unknown' };
+    };
+  }
+  return olderHostProxy(methods);
+}
 
-  const activities = Object.entries(transactions).flatMap(([uid, txs]) =>
-    txs.slice(notImportedYet[uid]).map((tx, i) => ({
-      id: `${uid}-activity-${i}`,
-      accountId: uid === 'uid-checking' ? 'wf-checking' : 'wf-joint',
-      accountName: uid === 'uid-checking' ? 'Example Bank · Checking' : 'Example Bank · Joint',
-      activityType: tx.credit_debit_indicator === 'CRDT' ? 'DEPOSIT' : 'WITHDRAWAL',
-      amount: tx.transaction_amount.amount,
-      currency: 'EUR',
-      date: new Date(tx.booking_date as string),
-      sourceRecordId: `${SOURCE_PREFIX}${tx.entry_reference}`,
-      importRunId: '3f1c9a52-0000-4000-8000-000000000001',
-    })),
+export async function createDemoContext(scenario: Scenario): Promise<AddonContext> {
+  const world = baseWorld();
+  scenario.apply?.(world);
+
+  const storage = new Map<string, string>();
+  const secrets = new Map<string, string>();
+  if (world.credentials) {
+    secrets.set('eb-app-id', '00000000-0000-0000-0000-000000000000');
+    secrets.set('eb-private-key', await demoPrivateKey());
+  }
+  if (world.redirectUrl) storage.set('eb-redirect-url', world.redirectUrl);
+  if (world.connections.length) storage.set('eb-connections', JSON.stringify(world.connections));
+  if (world.settings) storage.set('eb-settings', JSON.stringify(world.settings));
+  if (world.lastAutoSync) storage.set('eb-last-auto-sync', String(world.lastAutoSync));
+  if (world.log.length) storage.set('eb-sync-log', JSON.stringify(world.log));
+
+  const wfAccounts = [...world.wfAccounts];
+  const accountName = (id: string) => wfAccounts.find((a) => a.id === id)?.name ?? id;
+  /** The bank behind each account a session returned. Stored connections all belong to Example Bank. */
+  const bankOfAccount = new Map<string, string>();
+  // Every bank reads the same fixtures. Other banks tag the references with their name, so two banks never
+  // share one, and a renewal (a new session, new uids) still returns the same references.
+  const bankTransactions = (uid: string) => {
+    const fixtures = world.transactions[uid.replace(/-s\d+$/, '')] ?? [];
+    const bank = bankOfAccount.get(uid) ?? EXAMPLE_BANK;
+    if (bank === EXAMPLE_BANK) return fixtures;
+    const tag = bank.replace(/[^A-Za-z]/g, '').toUpperCase();
+    return fixtures.map((tx) => ({ ...tx, entry_reference: `${tag}-${tx.entry_reference}` }));
+  };
+
+  const activities = world.connections.flatMap((c) =>
+    c.accounts.flatMap((a) =>
+      a.accountId
+        ? bankTransactions(a.uid)
+            .slice(world.notImported[a.uid] ?? 0)
+            .map((tx, i) => ({
+              id: `${a.uid}-activity-${i}`,
+              accountId: a.accountId!,
+              accountName: accountName(a.accountId!),
+              activityType: tx.credit_debit_indicator === 'CRDT' ? 'DEPOSIT' : 'WITHDRAWAL',
+              amount: tx.transaction_amount.amount,
+              currency: tx.transaction_amount.currency,
+              date: new Date(tx.booking_date as string),
+              sourceRecordId: `${SOURCE_PREFIX}${tx.entry_reference}`,
+              importRunId: IMPORT_RUN_ID,
+            }))
+        : [],
+    ),
   );
 
-  if (!empty) {
-    const connection: Connection = {
-      sessionId: 'demo-session',
-      aspsp: { name: 'Example Bank', country: 'FR' },
-      validUntil: new Date(Date.now() + 76 * DAY).toISOString(),
-      color: '#234e78',
-      accounts: [
-        {
-          uid: 'uid-checking',
-          name: 'JANE DOE',
-          currency: 'EUR',
-          accountId: 'wf-checking',
-          lastSyncedOn: isoDaysAgo(0),
-          lastSyncedAt: Date.now() - 2 * 60_000,
-        },
-        {
-          uid: 'uid-joint',
-          name: 'JANE AND JOHN DOE',
-          currency: 'EUR',
-          accountId: 'wf-joint',
-          lastSyncedOn: isoDaysAgo(0),
-          lastSyncedAt: Date.now() - 2 * 60_000,
-        },
-      ],
-    };
-    storage.set('eb-connections', JSON.stringify([connection]));
-    storage.set('eb-settings', JSON.stringify({ autoSync: true, intervalHours: 1 }));
-    storage.set('eb-last-auto-sync', String(Date.now() - 26 * 60_000));
-    storage.set(
-      'eb-sync-log',
-      JSON.stringify([
-        { at: Date.now() - 2 * 60_000, kind: 'auto', ok: true, title: 'Auto sync', detail: '2 new, 68 already known' },
-        { at: Date.now() - 3_600_000, kind: 'auto', ok: true, title: 'Auto sync', detail: '0 new, 66 already known' },
-        {
-          at: Date.now() - 3 * 3_600_000,
-          kind: 'manual',
-          ok: true,
-          title: 'Manual sync',
-          detail: '19 new, 47 already known',
-        },
-        { at: Date.now() - 86_400_000, kind: 'bank', ok: true, title: 'Bank connected', detail: 'Example Bank' },
-      ]),
-    );
-  }
+  // Wealthfolio skips a row whose source id it already holds and counts it as a duplicate.
+  const importActivities = async (rows: ActivityImport[]) => {
+    let imported = 0;
+    let duplicates = 0;
+    for (const row of rows) {
+      const sourceRecordId = `${SOURCE_PREFIX}${row.sourceRecordId}`;
+      if (activities.some((a) => a.sourceRecordId === sourceRecordId)) {
+        duplicates++;
+        continue;
+      }
+      activities.push({
+        id: `imported-${activities.length}`,
+        accountId: row.accountId,
+        accountName: accountName(row.accountId),
+        activityType: row.activityType,
+        amount: String(row.amount),
+        currency: row.currency ?? 'EUR',
+        date: new Date(String(row.date)),
+        sourceRecordId,
+        importRunId: IMPORT_RUN_ID,
+      });
+      imported++;
+    }
+    return { summary: { imported, duplicates, skipped: 0 } };
+  };
 
-  const json = (status: number, body: unknown) => ({ status, headers: {}, body: JSON.stringify(body) });
+  const reply = (status: number, body?: unknown) => ({
+    status,
+    headers: {},
+    body: body === undefined ? '' : JSON.stringify(body),
+  });
+
+  const request = async ({ url, method = 'GET', body }: { url: string; method?: string; body?: string }) => {
+    const { pathname: path, searchParams: params } = new URL(url);
+    const failure = world.fail?.({ method, path, params });
+    if (failure) return reply(failure.status, failure.body);
+
+    if (method === 'GET' && path === '/aspsps') {
+      return reply(200, {
+        aspsps: [
+          { name: 'Example Bank', country: 'FR', maximum_consent_validity: 7_776_000 },
+          { name: 'Example Savings', country: 'FR', maximum_consent_validity: 7_776_000 },
+          { name: 'Demo Credit Union', country: 'FR', maximum_consent_validity: 2_592_000 },
+          { name: 'Sample Online Bank', country: 'FR' },
+        ],
+      });
+    }
+    if (method === 'POST' && path === '/auth') {
+      const auth = JSON.parse(body ?? '{}');
+      const n = signIns.get().length + 1;
+      signIns.set([
+        ...signIns.get(),
+        {
+          n,
+          bank: auth.aspsp?.name,
+          state: auth.state,
+          validUntil: auth.access?.valid_until,
+          redirectUrl: auth.redirect_url,
+        },
+      ]);
+      return reply(200, {
+        url: `https://example.com/demo-bank/authorize/demo-auth-${n}`,
+        authorization_id: `demo-auth-${n}`,
+      });
+    }
+    if (method === 'POST' && path === '/sessions') {
+      const { code } = JSON.parse(body ?? '{}');
+      const signIn = signIns.get().find((s) => codeFor(s) === code);
+      if (!signIn) return reply(400, { code: 400, message: 'Unknown authorization code' });
+      const accounts = world.sessionAccounts.map((a) => ({ ...a, uid: `${a.uid}-s${signIn.n}` }));
+      accounts.forEach((a) => bankOfAccount.set(a.uid, signIn.bank));
+      return reply(200, {
+        session_id: `demo-session-${signIn.n}`,
+        aspsp: { name: signIn.bank, country: 'FR' },
+        access: { valid_until: signIn.validUntil ?? new Date(Date.now() + 90 * DAY).toISOString() },
+        accounts,
+      });
+    }
+    if (method === 'DELETE' && path.startsWith('/sessions/')) return reply(200);
+
+    const match = path.match(/^\/accounts\/([^/]+)\/transactions$/);
+    if (method === 'GET' && match) {
+      const dateFrom = params.get('date_from');
+      const transactions = bankTransactions(match[1]).filter((tx) => !dateFrom || tx.booking_date! >= dateFrom);
+      return reply(200, { transactions, continuation_key: null });
+    }
+    return reply(404, { code: 404, message: 'Not found' });
+  };
 
   const api = {
     storage: {
@@ -154,36 +224,31 @@ export async function createDemoContext({ empty = false } = {}): Promise<AddonCo
       delete: async (k: string) => void secrets.delete(k),
     },
     accounts: {
-      getAll: async () => WF_ACCOUNTS,
-      create: async () => WF_ACCOUNTS[0],
+      getAll: async () => [...wfAccounts],
+      create: async (payload: { name: string; currency?: string }) => {
+        const created = {
+          id: `wf-created-${wfAccounts.length}`,
+          name: payload.name,
+          accountType: 'CASH',
+          currency: payload.currency ?? 'EUR',
+          isActive: true,
+          isArchived: false,
+        };
+        wfAccounts.push(created);
+        return created;
+      },
     },
     activities: {
       getAll: async (accountId?: string) => activities.filter((a) => !accountId || a.accountId === accountId),
-      checkImport: async (rows: unknown[]) => rows,
-      import: async () => ({ summary: { imported: 0, duplicates: 0, skipped: 0 } }),
+      checkImport: async (rows: ActivityImport[]) => rows,
+      import: importActivities,
     },
     spending: {
-      getContext: async () => ({ enabled: true, accountIds: ['wf-checking', 'wf-joint'], excludedCategoryIds: [] }),
+      // New accounts start untracked in Wealthfolio, so the list stays as the scenario set it.
+      getContext: async () => ({ ...world.spending, excludedCategoryIds: [] }),
     },
-    network: {
-      request: async ({ url }: { url: string }) => {
-        const { pathname } = new URL(url);
-        if (pathname === '/aspsps') {
-          return json(200, {
-            aspsps: [
-              { name: 'Example Bank', country: 'FR', maximum_consent_validity: 7_776_000 },
-              { name: 'Example Savings', country: 'FR', maximum_consent_validity: 7_776_000 },
-              { name: 'Demo Credit Union', country: 'FR', maximum_consent_validity: 2_592_000 },
-              { name: 'Sample Online Bank', country: 'FR' },
-            ],
-          });
-        }
-        const match = pathname.match(/^\/accounts\/([^/]+)\/transactions$/);
-        if (match) return json(200, { transactions: transactions[match[1]] ?? [], continuation_key: null });
-        return json(404, { message: 'not found' });
-      },
-    },
-    toast: { success: console.info, error: console.error, warning: console.warn, info: console.info },
+    network: { request },
+    toast: toastApi,
     logger: {
       error: console.error,
       warn: console.warn,
@@ -191,7 +256,7 @@ export async function createDemoContext({ empty = false } = {}): Promise<AddonCo
       debug: console.debug,
       trace: console.debug,
     },
-    navigation: { navigate: async () => undefined },
+    navigation: navigationFor(world),
   };
 
   return { api } as unknown as AddonContext;

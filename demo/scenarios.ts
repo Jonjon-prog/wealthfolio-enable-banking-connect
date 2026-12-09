@@ -1,0 +1,381 @@
+import type { LogEntry } from '../src/lib/log';
+import type { BankTransaction } from '../src/lib/mapping';
+import type { Connection } from '../src/lib/state';
+
+/*
+ * Every bank, account, amount, code and error body here is made up. The error
+ * bodies only carry the words the addon reacts to; the real API words them its own way.
+ */
+
+/** The bank of every stored connection; any other bank only appears after a sign-in. */
+export const EXAMPLE_BANK = 'Example Bank';
+
+export const DAY = 86_400_000;
+export const MINUTE = 60_000;
+export const HOUR = 60 * MINUTE;
+
+export const isoDaysAgo = (days: number) => new Date(Date.now() - days * DAY).toISOString().slice(0, 10);
+
+/** What the mocked Wealthfolio offers in `navigation` to open the bank page and bring its answer back. */
+export type Host =
+  /** A newer desktop host whose redirect flow returns the bank's `code`. */
+  | 'redirect-code'
+  /** The same host, but the return page forwards the bank's `error=access_denied`. */
+  | 'redirect-error'
+  /** The same host, but the user declines its dialog before the bank page opens. */
+  | 'redirect-declined'
+  /** A host with `openExternal` but no redirect flow: the browser opens, the user pastes the return address. */
+  | 'open-external'
+  /** A host with neither: the user copies the link, then pastes the return address. */
+  | 'copy-link';
+
+export interface WfAccount {
+  id: string;
+  name: string;
+  accountType: string;
+  currency: string;
+  isActive: boolean;
+  isArchived: boolean;
+}
+
+/** An account as `POST /sessions` returns it. `cash_account_type` is not read by the addon today. */
+export interface SessionAccountFixture {
+  uid: string;
+  name?: string;
+  details?: string;
+  currency?: string;
+  cash_account_type?: string;
+}
+
+export interface ApiRequest {
+  method: string;
+  path: string;
+  params: URLSearchParams;
+}
+
+export interface Failure {
+  status: number;
+  body: unknown;
+}
+
+export interface DemoWorld {
+  credentials: boolean;
+  redirectUrl: string | null;
+  connections: Connection[];
+  settings: { autoSync: boolean; intervalHours: number } | null;
+  lastAutoSync: number | null;
+  log: LogEntry[];
+  wfAccounts: WfAccount[];
+  /** By bank account uid. A uid from a later session (`uid-checking-s2`) reads the same list. */
+  transactions: Record<string, BankTransaction[]>;
+  /** How many of the newest transactions of each bank account are not in Wealthfolio yet. */
+  notImported: Record<string, number>;
+  spending: { enabled: boolean; accountIds: string[] };
+  /** The accounts each new session returns. */
+  sessionAccounts: SessionAccountFixture[];
+  host: Host;
+  /** Answers a request with an error before the regular mock does. */
+  fail?: (request: ApiRequest) => Failure | undefined;
+}
+
+export interface Scenario {
+  id: string;
+  title: string;
+  /** What the page shows, and what to click to get the rest. */
+  description: string;
+  apply?(world: DemoWorld): void;
+}
+
+const MERCHANTS = [
+  ['CARD PAYMENT 1234 BAKERY CORNER', '3.80'],
+  ['CARD PAYMENT 1234 CITY TRANSIT', '2.10'],
+  ['CARD PAYMENT 1234 GROCERY MARKET', '28.47'],
+  ['CARD PAYMENT 1234 PHARMACY CENTRAL', '11.99'],
+  ['DIRECT DEBIT STREAMING SERVICE', '10.99'],
+  ['CARD PAYMENT 1234 TRAIN TICKETS', '36.00'],
+  ['CARD PAYMENT 1234 COFFEE SHOP', '4.50'],
+];
+
+function fakeTransactions(prefix: string, count: number): BankTransaction[] {
+  return Array.from({ length: count }, (_, i) => {
+    const credit = i % 9 === 0;
+    const [text, amount] = credit ? ['TRANSFER FROM EMPLOYER SALARY', '2450.00'] : MERCHANTS[i % MERCHANTS.length];
+    const date = isoDaysAgo(Math.floor(i * 0.7));
+    return {
+      entry_reference: `${prefix}${String(1000 + i)}`,
+      transaction_amount: { amount, currency: 'EUR' },
+      credit_debit_indicator: credit ? 'CRDT' : 'DBIT',
+      booking_date: date,
+      value_date: date,
+      remittance_information: [text],
+    } as BankTransaction;
+  });
+}
+
+/** The card account lists each card payment the current account already shows, under its own references. */
+function repeatedCardPayments(checking: BankTransaction[]): BankTransaction[] {
+  return checking
+    .filter((tx) => tx.remittance_information?.[0]?.startsWith('CARD PAYMENT'))
+    .map((tx, i) => ({ ...tx, entry_reference: `9300${String(1000 + i)}` }));
+}
+
+const CHECKING = { uid: 'uid-checking', name: 'JANE DOE', currency: 'EUR', cash_account_type: 'CACC' };
+const JOINT = { uid: 'uid-joint', name: 'JANE AND JOHN DOE', currency: 'EUR', cash_account_type: 'CACC' };
+// Placeholder: the shape of a real card account (BoursoBank among others) is not verified yet.
+const CARD = { uid: 'uid-card', name: 'JANE DOE CARD', currency: 'EUR', cash_account_type: 'CARD' };
+
+/** Credentials saved, no bank yet, and a newer desktop host. Each scenario starts from here. */
+export function baseWorld(): DemoWorld {
+  const checking = fakeTransactions('9100', 42);
+  return {
+    credentials: true,
+    redirectUrl: 'https://wealthfolio.example.com/addons/enable-banking-connect',
+    connections: [],
+    settings: null,
+    lastAutoSync: null,
+    log: [],
+    wfAccounts: [
+      {
+        id: 'wf-checking',
+        name: 'Example Bank · Checking',
+        accountType: 'CASH',
+        currency: 'EUR',
+        isActive: true,
+        isArchived: false,
+      },
+      {
+        id: 'wf-joint',
+        name: 'Example Bank · Joint',
+        accountType: 'CASH',
+        currency: 'EUR',
+        isActive: true,
+        isArchived: false,
+      },
+    ],
+    transactions: {
+      'uid-checking': checking,
+      'uid-joint': fakeTransactions('9200', 28),
+      'uid-card': repeatedCardPayments(checking),
+    },
+    notImported: {},
+    spending: { enabled: true, accountIds: ['wf-checking', 'wf-joint'] },
+    sessionAccounts: [CHECKING, JOINT],
+    host: 'redirect-code',
+  };
+}
+
+function exampleBank(validUntil: number, syncedAt: number): Connection {
+  return {
+    sessionId: 'demo-session',
+    aspsp: { name: EXAMPLE_BANK, country: 'FR' },
+    validUntil: new Date(validUntil).toISOString(),
+    color: '#234e78',
+    accounts: [
+      { ...pick(CHECKING), accountId: 'wf-checking', ...synced(syncedAt) },
+      { ...pick(JOINT), accountId: 'wf-joint', ...synced(syncedAt) },
+    ],
+  };
+}
+
+const pick = ({ uid, name, currency }: SessionAccountFixture) => ({ uid, name: name!, currency: currency! });
+const synced = (at: number) => ({ lastSyncedOn: new Date(at).toISOString().slice(0, 10), lastSyncedAt: at });
+
+/** Example Bank connected with both accounts linked, auto sync on and a few runs in the log. */
+function connected(world: DemoWorld) {
+  const now = Date.now();
+  const lastRun = now - 26 * MINUTE;
+  world.connections = [exampleBank(now + 76 * DAY, lastRun)];
+  // The bank booked two entries since the last run: Sync all now imports them.
+  world.notImported = { 'uid-checking': 2 };
+  world.settings = { autoSync: true, intervalHours: 6 };
+  world.lastAutoSync = lastRun;
+  world.log = [
+    { at: lastRun, kind: 'auto', ok: true, title: 'Auto sync', detail: '0 new, 68 already known' },
+    { at: lastRun - 6 * HOUR, kind: 'auto', ok: true, title: 'Auto sync', detail: '3 new, 65 already known' },
+    { at: now - DAY, kind: 'manual', ok: true, title: 'Manual sync', detail: '65 new, 0 already known' },
+    { at: now - DAY - 5 * MINUTE, kind: 'bank', ok: true, title: 'Bank connected', detail: 'Example Bank' },
+  ];
+}
+
+const apiError = (status: number, message: string): Failure => ({ status, body: { code: status, message } });
+
+const isTransactions = ({ method, path }: ApiRequest) =>
+  method === 'GET' && /^\/accounts\/[^/]+\/transactions$/.test(path);
+
+export const DEFAULT_SCENARIO = 'connected';
+
+export const SCENARIOS: Scenario[] = [
+  {
+    id: 'connected',
+    title: 'Connected',
+    description: 'One bank, two linked accounts, auto sync on, all fine. Two entries are not imported yet.',
+    apply: connected,
+  },
+  {
+    id: 'first-run',
+    title: 'First run',
+    description: 'No credentials, no bank, no settings: what a new user sees after installing the addon.',
+    apply(world) {
+      world.credentials = false;
+      world.redirectUrl = null;
+    },
+  },
+  {
+    id: 'credentials-refused',
+    title: 'Credentials refused',
+    description:
+      'Credentials are saved, but every API call answers 401, as for an unknown application or a key that does not match. Open Add a bank, then List banks.',
+    apply(world) {
+      world.fail = () => apiError(401, 'Unauthorized');
+    },
+  },
+  {
+    id: 'bank-no-accounts',
+    title: 'Bank with no account',
+    description:
+      'The bank connects but the session comes back with no account, as with a restricted production app whose accounts are not activated yet. Add a bank, List banks, pick Example Bank.',
+    apply(world) {
+      world.sessionAccounts = [];
+    },
+  },
+  {
+    id: 'card-account',
+    title: 'Card account',
+    description:
+      'A current account and a card account (cash_account_type CARD, a placeholder value) whose payments repeat the current account. The card is not linked yet: see Add a bank and All entries.',
+    apply(world) {
+      const now = Date.now();
+      world.connections = [
+        {
+          ...exampleBank(now + 76 * DAY, now - 5 * MINUTE),
+          accounts: [
+            { ...pick(CHECKING), accountId: 'wf-checking', ...synced(now - 5 * MINUTE) },
+            { ...pick(CARD), ...synced(now - 5 * MINUTE) },
+          ],
+        },
+      ];
+      world.sessionAccounts = [CHECKING, CARD];
+      world.log = [{ at: now - 10 * MINUTE, kind: 'bank', ok: true, title: 'Bank connected', detail: 'Example Bank' }];
+    },
+  },
+  {
+    id: 'spending-off',
+    title: 'Spending disabled',
+    description: 'Connected, but Spending is turned off in Wealthfolio.',
+    apply(world) {
+      connected(world);
+      world.spending = { enabled: false, accountIds: [] };
+    },
+  },
+  {
+    id: 'spending-untracked',
+    title: 'Account not tracked by Spending',
+    description: 'Connected, Spending on, but the joint account is not tracked.',
+    apply(world) {
+      connected(world);
+      world.spending = { enabled: true, accountIds: ['wf-checking'] };
+    },
+  },
+  {
+    id: 'first-sync',
+    title: 'First sync done',
+    description: 'Accounts just linked and one successful first sync in the log. Auto sync is still off.',
+    apply(world) {
+      const now = Date.now();
+      world.connections = [exampleBank(now + 90 * DAY, now - 5 * MINUTE)];
+      world.log = [
+        { at: now - 5 * MINUTE, kind: 'manual', ok: true, title: 'Manual sync', detail: '70 new, 0 already known' },
+        { at: now - 8 * MINUTE, kind: 'bank', ok: true, title: 'Bank connected', detail: 'Example Bank' },
+      ];
+    },
+  },
+  {
+    id: 'sync-bank-error',
+    title: 'Sync error from the bank',
+    description:
+      'Connected, but the transactions call answers 400 "Error interacting with ASPSP" for every account. Click Sync all now, or open All entries.',
+    apply(world) {
+      connected(world);
+      world.fail = (request) => (isTransactions(request) ? apiError(400, 'Error interacting with ASPSP') : undefined);
+    },
+  },
+  {
+    id: 'sync-period-limit',
+    title: 'Sync limited by the bank',
+    description:
+      'Connected, but the bank refuses the longest history with 422 "transactions period", so the sync falls back to the default period. Click Sync all now.',
+    apply(world) {
+      connected(world);
+      world.fail = (request) =>
+        isTransactions(request) && request.params.get('strategy') === 'longest'
+          ? apiError(422, 'Wrong transactions period requested')
+          : undefined;
+    },
+  },
+  {
+    id: 'consent-expired',
+    title: 'Consent expired',
+    description:
+      'The consent ended 3 days ago. Sync all now fails; Renew consent in the bank dialog connects again and keeps the links.',
+    apply(world) {
+      connected(world);
+      const now = Date.now();
+      const connection = exampleBank(now - 3 * DAY, now - 4 * DAY);
+      world.connections = [connection];
+      world.lastAutoSync = now - 2 * HOUR;
+      // Worded as autoSyncIfDue logs a connection whose consent has ended.
+      const expired = `Bank consent for Example Bank expired on ${connection.validUntil.slice(0, 10)}; reconnect it`;
+      world.log = [
+        { at: now - 2 * HOUR, kind: 'auto', ok: false, title: 'Auto sync', detail: `${expired} (0 new)` },
+        ...world.log.map((entry) => ({ ...entry, at: entry.at - 4 * DAY })),
+      ];
+    },
+  },
+  {
+    id: 'return-code',
+    title: 'Return: code comes back',
+    description:
+      'A newer desktop host: the redirect flow brings the code back on its own after a short wait. Add a bank, List banks, pick a bank.',
+  },
+  {
+    id: 'return-error',
+    title: 'Return: access_denied',
+    description:
+      'A newer desktop host whose return page forwards error=access_denied from the bank. Add a bank, List banks, pick a bank.',
+    apply(world) {
+      world.host = 'redirect-error';
+    },
+  },
+  {
+    id: 'return-declined',
+    title: 'Return: user declines',
+    description:
+      'A newer desktop host, but the user declines its dialog: the sign-in falls back to pasting, with the reason on screen. Finish with the fictional bank below.',
+    apply(world) {
+      world.host = 'redirect-declined';
+    },
+  },
+  {
+    id: 'host-open-external',
+    title: 'Older host: browser opens',
+    description:
+      'No redirect flow: the bank page opens in the browser, then the user pastes the return address. Finish with the fictional bank below.',
+    apply(world) {
+      world.host = 'open-external';
+    },
+  },
+  {
+    id: 'host-copy-link',
+    title: 'Older host: copy the link',
+    description:
+      'Neither redirect flow nor openExternal: the user copies the link, then pastes the return address. Finish with the fictional bank below.',
+    apply(world) {
+      world.host = 'copy-link';
+    },
+  },
+];
+
+/** `?empty` predates the scenarios; it showed credentials saved and no bank. */
+export function scenarioIdFrom(params: URLSearchParams) {
+  return params.get('scenario') ?? (params.has('empty') ? 'return-code' : DEFAULT_SCENARIO);
+}
