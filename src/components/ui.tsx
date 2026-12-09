@@ -1,10 +1,15 @@
 import { useEffect, type ReactNode } from 'react';
+import { BANK_INK } from '../lib/bank';
 
 const stroke = { fill: 'none', strokeWidth: 1.7, strokeLinecap: 'round', strokeLinejoin: 'round' } as const;
 
-export const SyncIcon = ({ color = 'currentColor' }: { color?: string }) => (
+export const SyncIcon = () => (
   <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true">
-    <path d="M3 10a7 7 0 0 1 12-4.9L17 7M17 3v4h-4M17 10a7 7 0 0 1-12 4.9L3 13M3 17v-4h4" stroke={color} {...stroke} />
+    <path
+      d="M3 10a7 7 0 0 1 12-4.9L17 7M17 3v4h-4M17 10a7 7 0 0 1-12 4.9L3 13M3 17v-4h4"
+      stroke="currentColor"
+      {...stroke}
+    />
   </svg>
 );
 
@@ -58,7 +63,7 @@ export function Avatar({
     <button className="ebs-avatar ebs-tip" data-tip={label} aria-label={label} onClick={onClick}>
       <svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true">
         <circle cx="14" cy="14" r="14" fill={color} />
-        <text className="ini" x="14" y="18" textAnchor="middle" fontSize="11" fontWeight="700" fill="#fffcf0">
+        <text className="ini" x="14" y="18" textAnchor="middle" fontSize="11" fontWeight="700" fill={BANK_INK}>
           {initials}
         </text>
         <path
@@ -66,7 +71,7 @@ export function Avatar({
           transform="translate(7 7) scale(0.875)"
           d={PENCIL}
           fill="none"
-          stroke="#fffcf0"
+          stroke={BANK_INK}
           strokeWidth={1.6}
           strokeLinejoin="round"
         />

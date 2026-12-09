@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { BANK_COLORS, bankInitials, consentTone, daysLeft, syncLabel } from '../lib/bank';
+import { BANK_COLORS, BANK_INK, bankInitials, consentTone, daysLeft, syncLabel } from '../lib/bank';
 import type { BankSync } from '../hooks/useBankSync';
 import { AuthHandoff } from './AuthHandoff';
 import { Modal } from './ui';
@@ -21,7 +21,7 @@ export function ManageBankDialog({ app, sessionId }: { app: BankSync; sessionId:
         <div className="ebs-row" style={{ flexWrap: 'nowrap', gap: 12 }}>
           <svg width="40" height="40" viewBox="0 0 28 28" aria-hidden="true">
             <circle cx="14" cy="14" r="14" fill={color} />
-            <text x="14" y="18" textAnchor="middle" fontSize="11" fontWeight="700" fill="#fffcf0">
+            <text x="14" y="18" textAnchor="middle" fontSize="11" fontWeight="700" fill={BANK_INK}>
               {bankInitials(connection.aspsp.name)}
             </text>
           </svg>
@@ -38,7 +38,11 @@ export function ManageBankDialog({ app, sessionId }: { app: BankSync; sessionId:
       <div className="ebs-card" style={{ padding: 16, gap: 10 }}>
         <div className="ebs-row ebs-between ebs-small">
           <span className="ebs-muted">Status</span>
-          <strong style={{ color: tone === 'ok' ? 'var(--ok)' : tone === 'soon' ? 'var(--warn)' : 'var(--bad)' }}>
+          <strong
+            style={{
+              color: tone === 'ok' ? 'var(--success)' : tone === 'soon' ? 'var(--warning)' : 'var(--destructive)',
+            }}
+          >
             {tone === 'ok' ? 'Active' : tone === 'soon' ? 'Ending soon' : 'Expired'}
           </strong>
         </div>
@@ -87,7 +91,7 @@ export function ManageBankDialog({ app, sessionId }: { app: BankSync; sessionId:
             key={a.uid}
             className="ebs-row ebs-between"
             style={{
-              border: '1px solid var(--line2)',
+              border: '1px solid var(--border)',
               background: 'var(--card)',
               borderRadius: 12,
               padding: '12px 14px',
@@ -135,7 +139,7 @@ export function ManageBankDialog({ app, sessionId }: { app: BankSync; sessionId:
 
       <div
         className="ebs-row"
-        style={{ justifyContent: 'flex-end', borderTop: '1px solid var(--line)', paddingTop: 18 }}
+        style={{ justifyContent: 'flex-end', borderTop: '1px solid var(--border)', paddingTop: 18 }}
       >
         <button className="ebs-btn" onClick={close}>
           Close

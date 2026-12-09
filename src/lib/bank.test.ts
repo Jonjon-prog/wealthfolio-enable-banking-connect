@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   bankInitials,
   BANK_COLORS,
+  BANK_INK,
   consentTone,
   daysLeft,
   defaultBankColor,
@@ -39,6 +40,21 @@ describe('colors', () => {
   it('cycles the default palette by position', () => {
     expect(defaultBankColor(0)).toBe(BANK_COLORS[0]);
     expect(defaultBankColor(BANK_COLORS.length)).toBe(BANK_COLORS[0]);
+  });
+
+  it('keeps the initials readable on every bank color, whatever the theme', () => {
+    const luminance = (hex: string) => {
+      const [r, g, b] = [1, 3, 5].map((i) => {
+        const c = parseInt(hex.slice(i, i + 2), 16) / 255;
+        return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const contrast = (a: string, b: string) => {
+      const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+      return (hi + 0.05) / (lo + 0.05);
+    };
+    BANK_COLORS.forEach((color) => expect(contrast(color, BANK_INK)).toBeGreaterThanOrEqual(4.5));
   });
 
   it('sets the color of one connection only', () => {

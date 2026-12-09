@@ -153,7 +153,11 @@ export function EntriesView({ app }: { app: BankSync }) {
         {shown.map((e) => {
           const expanded = open === keyOf(e);
           return (
-            <div key={keyOf(e)} className="ebs-table-row" style={{ background: expanded ? '#f3efd9' : 'transparent' }}>
+            <div
+              key={keyOf(e)}
+              className="ebs-table-row"
+              style={{ background: expanded ? 'var(--muted)' : 'transparent' }}
+            >
               <div className="ebs-entry">
                 <span style={{ flex: '0 0 118px' }}>
                   <span className={`ebs-pill ${e.status === 'imported' ? 'ebs-ok' : 'ebs-warn'}`}>
@@ -174,7 +178,11 @@ export function EntriesView({ app }: { app: BankSync }) {
                   {e.text}
                 </span>
                 <strong
-                  style={{ flex: '0 0 110px', textAlign: 'right', color: e.amount < 0 ? 'var(--bad)' : 'var(--ok)' }}
+                  style={{
+                    flex: '0 0 110px',
+                    textAlign: 'right',
+                    color: e.amount < 0 ? 'var(--destructive)' : 'var(--success)',
+                  }}
                 >
                   {eur(e.amount, e.currency)}
                 </strong>

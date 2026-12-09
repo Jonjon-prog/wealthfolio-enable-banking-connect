@@ -1,6 +1,9 @@
 import type { Connection, LinkedAccount } from './state';
 
+// The user picks a bank's color, so these are data, not theme colors. Every one is dark and
+// carries light initials, which read the same on Wealthfolio's light and dark themes.
 export const BANK_COLORS = ['#35500a', '#234e78', '#7a4a00', '#8a1c14', '#5a3a7a', '#151515'];
+export const BANK_INK = '#fffcf0';
 
 const DAY_MS = 86_400_000;
 const FILLER_WORDS = new Set(['de', 'du', 'des', 'la', 'le', 'les', 'of', 'the', 'and', 'et']);

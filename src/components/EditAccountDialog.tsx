@@ -78,7 +78,7 @@ export function EditAccountDialog({ app, sessionId, uid }: { app: BankSync; sess
         transactions already imported stay where they are.
       </span>
 
-      <div className="ebs-row ebs-between" style={{ borderTop: '1px solid var(--line)', paddingTop: 18 }}>
+      <div className="ebs-row ebs-between" style={{ borderTop: '1px solid var(--border)', paddingTop: 18 }}>
         <div className="ebs-col">
           <span className="ebs-label">Bank</span>
           <span className="ebs-small">
@@ -93,7 +93,7 @@ export function EditAccountDialog({ app, sessionId, uid }: { app: BankSync; sess
 
       <div
         className="ebs-row"
-        style={{ justifyContent: 'flex-end', borderTop: '1px solid var(--line)', paddingTop: 18 }}
+        style={{ justifyContent: 'flex-end', borderTop: '1px solid var(--border)', paddingTop: 18 }}
       >
         <button className="ebs-btn" onClick={close}>
           Cancel

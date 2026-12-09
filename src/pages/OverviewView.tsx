@@ -6,7 +6,7 @@ import { Avatar, IconButton, PencilIcon, Switch, SyncIcon } from '../components/
 
 const INTERVALS = [MIN_INTERVAL_HOURS, 24];
 const CONSENT_SPAN_DAYS = 90;
-const TONE_COLOR = { ok: '#5e8a1f', soon: '#c98a1b', expired: '#b3261e' };
+const TONE_COLOR = { ok: 'var(--success)', soon: 'var(--warning)', expired: 'var(--destructive)' };
 
 export function OverviewView({ app }: { app: BankSync }) {
   const { connections, stats, settings, now } = app;
@@ -54,7 +54,7 @@ export function OverviewView({ app }: { app: BankSync }) {
         <div className="ebs-row">
           <span className="ebs-chip" style={{ minHeight: 0, padding: '8px 14px' }}>
             <svg width="10" height="10" aria-hidden="true">
-              <circle cx="5" cy="5" r="5" fill={settings.autoSync ? '#4d6b14' : '#8d8a78'} />
+              <circle cx="5" cy="5" r="5" fill={settings.autoSync ? 'var(--success)' : 'var(--muted-foreground)'} />
             </svg>
             {settings.autoSync
               ? `Auto sync on · every ${settings.intervalHours} h${app.lastAutoRun ? ` · next in ${next} min` : ''}`
@@ -105,7 +105,12 @@ export function OverviewView({ app }: { app: BankSync }) {
         })}
         <button
           className="ebs-btn"
-          style={{ borderStyle: 'dashed', borderColor: 'var(--ink)', borderRadius: 999, background: 'transparent' }}
+          style={{
+            borderStyle: 'dashed',
+            borderColor: 'var(--foreground)',
+            borderRadius: 999,
+            background: 'transparent',
+          }}
           onClick={() => app.setView('add')}
         >
           + Add a bank
@@ -171,7 +176,7 @@ export function OverviewView({ app }: { app: BankSync }) {
                       disabled={app.busy !== null || !a.accountId}
                       onClick={() => app.sync({ sessionId: c.sessionId, uid: a.uid }, 'manual')}
                     >
-                      <SyncIcon color="#fffcf0" />
+                      <SyncIcon />
                     </IconButton>
                     <IconButton
                       label="Edit this account"
@@ -221,7 +226,7 @@ export function OverviewView({ app }: { app: BankSync }) {
                 style={{ flexWrap: 'nowrap', alignItems: 'flex-start', gap: 12 }}
               >
                 <svg width="12" height="12" style={{ marginTop: 4, flex: 'none' }} aria-hidden="true">
-                  <circle cx="6" cy="6" r="5" fill={l.ok ? '#5e8a1f' : '#b3261e'} />
+                  <circle cx="6" cy="6" r="5" fill={l.ok ? 'var(--success)' : 'var(--destructive)'} />
                 </svg>
                 <div className="ebs-col" style={{ flex: 1, gap: 2 }}>
                   <span style={{ fontWeight: 500 }}>{l.title}</span>
@@ -244,7 +249,9 @@ export function OverviewView({ app }: { app: BankSync }) {
                   <div key={c.sessionId} className="ebs-col">
                     <div className="ebs-row ebs-between ebs-small">
                       <strong>{c.aspsp.name}</strong>
-                      <span style={{ color: tone === 'ok' ? 'var(--ok)' : 'var(--warn)' }}>{days} days left</span>
+                      <span style={{ color: tone === 'ok' ? 'var(--success)' : 'var(--warning)' }}>
+                        {days} days left
+                      </span>
                     </div>
                     <div className="ebs-bar">
                       <div
