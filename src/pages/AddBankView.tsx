@@ -3,6 +3,7 @@ import { filterAspsps } from '../lib/aspsps';
 import type { Aspsp } from '../lib/client';
 import { BANK_INK, bankInitials, defaultBankColor } from '../lib/bank';
 import type { BankSync } from '../hooks/useBankSync';
+import { useI18n } from '../i18n';
 import { AuthHandoff } from '../components/AuthHandoff';
 import { currencyLabel } from '../lib/accounts';
 import { Note } from '../components/ui';
@@ -42,6 +43,7 @@ const COUNTRIES = [
 ];
 
 export function AddBankView({ app }: { app: BankSync }) {
+  const { t } = useI18n();
   const [country, setCountry] = useState('FR');
   const [query, setQuery] = useState('');
   const [banks, setBanks] = useState<Aspsp[]>([]);
@@ -58,34 +60,32 @@ export function AddBankView({ app }: { app: BankSync }) {
     <>
       <div className="ebs-row ebs-between">
         <div className="ebs-col" style={{ gap: 4 }}>
-          <h1>Connect a bank</h1>
-          <span className="ebs-muted">
-            Any bank Enable Banking supports, across 30 countries. Repeat for each bank you use.
-          </span>
+          <h1>{t('addBank.title')}</h1>
+          <span className="ebs-muted">{t('addBank.subtitle')}</span>
         </div>
         <button className="ebs-btn" onClick={() => app.setView('overview')}>
-          Back to overview
+          {t('common.backToOverview')}
         </button>
       </div>
 
       {!app.configured && (
         <Note tone="warn">
           <span>
-            Enable Banking credentials are missing.{' '}
+            {t('addBank.missingCredentials')}{' '}
             <button className="ebs-btn" onClick={() => app.setView('settings')}>
-              Open settings
+              {t('addBank.openSettings')}
             </button>
           </span>
         </Note>
       )}
 
       <div className="ebs-card" style={{ maxWidth: 820 }}>
-        <strong style={{ fontSize: 15 }}>Choose a bank</strong>
+        <strong style={{ fontSize: 15 }}>{t('addBank.choose')}</strong>
         <div className="ebs-row">
           <select
             className="ebs-input"
             style={{ width: 110 }}
-            aria-label="Country"
+            aria-label={t('addBank.country')}
             value={country}
             onChange={(e) => setCountry(e.target.value)}
           >
@@ -96,12 +96,12 @@ export function AddBankView({ app }: { app: BankSync }) {
           <input
             className="ebs-input"
             style={{ flex: '1 1 200px', width: 'auto' }}
-            placeholder="Search a bank…"
+            placeholder={t('addBank.search')}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
           <button className="ebs-btn ebs-btn-primary" disabled={!app.configured || loading} onClick={load}>
-            {loading ? 'Loading…' : 'List banks'}
+            {loading ? t('common.loading') : t('addBank.list')}
           </button>
         </div>
         <div className="ebs-row" style={{ maxHeight: 260, overflow: 'auto' }}>
@@ -117,26 +117,21 @@ export function AddBankView({ app }: { app: BankSync }) {
                 <strong>{b.name}</strong>
                 <span className="ebs-muted" style={{ fontSize: 11 }}>
                   {b.maximum_consent_validity
-                    ? `consent up to ${Math.round(b.maximum_consent_validity / 86_400)} days`
-                    : 'consent 90 days'}
+                    ? t('addBank.consentUpTo', { count: Math.round(b.maximum_consent_validity / 86_400) })
+                    : t('addBank.consentDefault')}
                 </span>
               </span>
             </button>
           ))}
         </div>
         <AuthHandoff app={app} />
-        <span className="ebs-muted ebs-small">
-          Consent length follows each bank's own limit, never more than 90 days.
-        </span>
+        <span className="ebs-muted ebs-small">{t('addBank.consentHint')}</span>
       </div>
 
       {unlinked.length > 0 && (
         <div className="ebs-card ebs-card-strong" style={{ maxWidth: 820 }}>
-          <strong style={{ fontSize: 15 }}>Link your accounts</strong>
-          <span className="ebs-muted ebs-small">
-            Pick the Wealthfolio account each bank account feeds. New accounts are created as cash accounts, which is
-            what Spending reads.
-          </span>
+          <strong style={{ fontSize: 15 }}>{t('addBank.link.title')}</strong>
+          <span className="ebs-muted ebs-small">{t('addBank.link.hint')}</span>
           {unlinked.flatMap((c) =>
             c.accounts.map((a) => (
               <div key={a.uid} className="ebs-card" style={{ background: 'var(--background)', padding: 16, gap: 12 }}>
@@ -150,14 +145,14 @@ export function AddBankView({ app }: { app: BankSync }) {
                   <select
                     className="ebs-input"
                     style={{ width: 260 }}
-                    aria-label="Wealthfolio account"
+                    aria-label={t('addBank.link.label')}
                     value={a.accountId ?? ''}
                     onChange={(e) =>
                       e.target.value && app.saveAccount(c.sessionId, a.uid, { accountId: e.target.value })
                     }
                   >
-                    <option value="">Link to account…</option>
-                    <option value="new">+ Create cash account</option>
+                    <option value="">{t('addBank.link.placeholder')}</option>
+                    <option value="new">{t('addBank.link.create')}</option>
                     {app.accounts
                       .filter((w) => w.isActive && !w.isArchived)
                       .map((w) => (
@@ -177,7 +172,7 @@ export function AddBankView({ app }: { app: BankSync }) {
       {app.connections.length > 0 && unlinked.length === 0 && (
         <div className="ebs-row">
           <button className="ebs-btn ebs-btn-primary" onClick={() => app.setView('overview')}>
-            Done, go to overview
+            {t('addBank.done')}
           </button>
         </div>
       )}

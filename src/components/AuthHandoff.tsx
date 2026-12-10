@@ -1,18 +1,17 @@
 import { useRef, useState } from 'react';
 import type { AuthStatus, BankSync } from '../hooks/useBankSync';
+import { useI18n, type Translate } from '../i18n';
 import { Note } from './ui';
 
-const STATUS: Record<AuthStatus, string> = {
-  waiting: 'Waiting for your bank… Once you authorise there, Wealthfolio brings you back here.',
-  opened: 'Your bank opened in your browser. Authorise access there.',
-  manual: 'Open this link in your browser and authorise access at your bank.',
-};
+const statusText = (t: Translate, status: AuthStatus) =>
+  status === 'waiting' ? t('auth.waiting') : status === 'opened' ? t('auth.opened') : t('auth.manual');
 
 /**
  * The host may bring the bank's answer back on its own, or only open the page, or neither,
  * so copying the link and pasting the return address always stay available.
  */
 export function AuthHandoff({ app }: { app: BankSync }) {
+  const { t } = useI18n();
   const [returned, setReturned] = useState('');
   const [busy, setBusy] = useState(false);
   const linkRef = useRef<HTMLInputElement>(null);
@@ -22,10 +21,10 @@ export function AuthHandoff({ app }: { app: BankSync }) {
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(authUrl);
-      app.api.toast.success('Link copied');
+      app.api.toast.success(t('auth.linkCopied'));
     } catch {
       linkRef.current?.select();
-      app.api.toast.info('Copy is blocked here: the link is selected, press Cmd+C or Ctrl+C');
+      app.api.toast.info(t('auth.copyBlocked'));
     }
   };
 
@@ -39,40 +38,37 @@ export function AuthHandoff({ app }: { app: BankSync }) {
     <Note tone="info">
       <div className="ebs-col" style={{ gap: 10, width: '100%' }}>
         <span>
-          1. {STATUS[app.authStatus ?? 'manual']}{' '}
+          1. {statusText(t, app.authStatus ?? 'manual')}{' '}
           <button className="ebs-btn" onClick={app.reopenAuth}>
-            Open my bank again
+            {t('auth.openAgain')}
           </button>
         </span>
         <div className="ebs-row" style={{ flexWrap: 'nowrap', gap: 8 }}>
           <input
             ref={linkRef}
             className="ebs-input"
-            aria-label="Bank authorisation link"
+            aria-label={t('auth.linkLabel')}
             readOnly
             value={authUrl}
             onFocus={(e) => e.target.select()}
           />
           <button className="ebs-btn" onClick={copy}>
-            Copy
+            {t('auth.copy')}
           </button>
         </div>
         {app.authNote && <strong role="status">{app.authNote}</strong>}
-        <span>
-          2. If you are not brought back here, your bank sent you to your redirect page. Paste the full address shown
-          there.
-        </span>
+        <span>2. {t('auth.pasteHint')}</span>
         <div className="ebs-row" style={{ flexWrap: 'nowrap', gap: 8 }}>
           <input
             className="ebs-input"
-            aria-label="Address the bank returned to"
+            aria-label={t('auth.returnedLabel')}
             placeholder="https://…?code=…&state=…"
             value={returned}
             onChange={(e) => setReturned(e.target.value)}
             spellCheck={false}
           />
           <button className="ebs-btn ebs-btn-primary" disabled={!returned.trim() || busy} onClick={finish}>
-            {busy ? 'Connecting…' : 'Finish'}
+            {busy ? t('auth.connecting') : t('auth.finish')}
           </button>
         </div>
       </div>

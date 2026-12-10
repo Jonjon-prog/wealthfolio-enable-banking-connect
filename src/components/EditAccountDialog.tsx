@@ -1,9 +1,11 @@
 import { useState } from 'react';
 import type { BankSync } from '../hooks/useBankSync';
+import { useI18n } from '../i18n';
 import { currencyLabel } from '../lib/accounts';
 import { Modal, Note, Switch } from './ui';
 
 export function EditAccountDialog({ app, sessionId, uid }: { app: BankSync; sessionId: string; uid: string }) {
+  const { t } = useI18n();
   const connection = app.connections.find((c) => c.sessionId === sessionId);
   const account = connection?.accounts.find((a) => a.uid === uid);
   const [target, setTarget] = useState(account?.accountId ?? '');
@@ -25,20 +27,20 @@ export function EditAccountDialog({ app, sessionId, uid }: { app: BankSync; sess
   };
 
   return (
-    <Modal label="Edit account" onClose={close}>
+    <Modal label={t('common.editAccount')} onClose={close}>
       <div className="ebs-row ebs-between">
         <div className="ebs-col">
-          <strong style={{ fontSize: 17 }}>Edit account {account.name}</strong>
+          <strong style={{ fontSize: 17 }}>{t('editAccount.title', { name: account.name })}</strong>
           <span className="ebs-muted ebs-small">
-            {currencyLabel(account.currency)} · these settings apply to this account only, from the next sync
+            {t('editAccount.scope', { currency: currencyLabel(account.currency) })}
           </span>
         </div>
       </div>
 
       <label className="ebs-col">
-        <span className="ebs-label">Feeds this Wealthfolio account</span>
+        <span className="ebs-label">{t('editAccount.feeds')}</span>
         <select className="ebs-input" value={target} onChange={(e) => setTarget(e.target.value)}>
-          <option value="">Not linked</option>
+          <option value="">{t('common.notLinked')}</option>
           {app.accounts
             .filter((a) => a.isActive && !a.isArchived)
             .map((a) => (
@@ -46,48 +48,40 @@ export function EditAccountDialog({ app, sessionId, uid }: { app: BankSync; sess
                 {a.name}
               </option>
             ))}
-          <option value="new">Create a new cash account…</option>
+          <option value="new">{t('editAccount.createCash')}</option>
         </select>
       </label>
 
       {account.accountId && warning && <Note tone="warn">{warning}</Note>}
-      {account.accountId && !warning && app.spending && (
-        <Note tone="ok">Spending tracking is on for this account.</Note>
-      )}
+      {account.accountId && !warning && app.spending && <Note tone="ok">{t('editAccount.spendingOn')}</Note>}
 
       <label className="ebs-row" style={{ gap: 12 }}>
-        <Switch on={syncEnabled} label="Sync this account" onChange={setSyncEnabled} />
-        Sync this account
+        <Switch on={syncEnabled} label={t('common.syncThisAccount')} onChange={setSyncEnabled} />
+        {t('common.syncThisAccount')}
       </label>
       <label className="ebs-col">
-        <span className="ebs-label">Import entries booked from</span>
+        <span className="ebs-label">{t('editAccount.importFrom')}</span>
         <input
           className="ebs-input"
           type="date"
-          aria-label="Import entries booked from"
+          aria-label={t('editAccount.importFrom')}
           value={importFrom}
           onChange={(e) => setImportFrom(e.target.value)}
         />
-        <span className="ebs-small ebs-muted">
-          Leave empty to import everything the bank returns. Set it when the account already holds older transactions
-          imported another way, such as a CSV, so they are not imported twice.
-        </span>
+        <span className="ebs-small ebs-muted">{t('editAccount.importFromHint')}</span>
       </label>
-      <span className="ebs-small ebs-muted">
-        Every sync fetches as far back as the bank allows. Changing the linked account only affects future imports:
-        transactions already imported stay where they are.
-      </span>
+      <span className="ebs-small ebs-muted">{t('editAccount.historyHint')}</span>
 
       <div className="ebs-row ebs-between" style={{ borderTop: '1px solid var(--border)', paddingTop: 18 }}>
         <div className="ebs-col">
-          <span className="ebs-label">Bank</span>
+          <span className="ebs-label">{t('editAccount.bank')}</span>
           <span className="ebs-small">
             {connection.aspsp.name}
-            {others > 0 ? ` · shared with ${others} other account${others > 1 ? 's' : ''}` : ''}
+            {others > 0 ? ` · ${t('editAccount.sharedWith', { count: others })}` : ''}
           </span>
         </div>
         <button className="ebs-btn ebs-btn-outline" onClick={() => app.setDialog({ kind: 'bank', sessionId })}>
-          Manage {connection.aspsp.name}…
+          {t('editAccount.manage', { bank: connection.aspsp.name })}
         </button>
       </div>
 
@@ -96,10 +90,10 @@ export function EditAccountDialog({ app, sessionId, uid }: { app: BankSync; sess
         style={{ justifyContent: 'flex-end', borderTop: '1px solid var(--border)', paddingTop: 18 }}
       >
         <button className="ebs-btn" onClick={close}>
-          Cancel
+          {t('editAccount.cancel')}
         </button>
         <button className="ebs-btn ebs-btn-primary" onClick={save}>
-          Save changes
+          {t('editAccount.save')}
         </button>
       </div>
     </Modal>

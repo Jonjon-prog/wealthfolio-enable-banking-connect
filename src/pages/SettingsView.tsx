@@ -1,10 +1,13 @@
 import { useState } from 'react';
 import type { BankSync } from '../hooks/useBankSync';
+import { useI18n } from '../i18n';
+import { ADDON_ID } from '../lib/addon-id';
 import { Note } from '../components/ui';
 import { applicationIdFromFileName, normalizePrivateKey } from '../lib/pem';
 import { RewriteRulesCard } from '../components/RewriteRulesCard';
 
 export function SettingsView({ app }: { app: BankSync }) {
+  const { t } = useI18n();
   const [appId, setAppId] = useState('');
   const [privateKey, setPrivateKey] = useState('');
   const [redirect, setRedirect] = useState(app.redirectUrl);
@@ -24,28 +27,30 @@ export function SettingsView({ app }: { app: BankSync }) {
     <>
       <div className="ebs-row ebs-between">
         <div className="ebs-col" style={{ gap: 4 }}>
-          <h1>Settings</h1>
-          <span className="ebs-muted">Your Enable Banking credentials and how descriptions are rewritten.</span>
+          <h1>{t('settings.title')}</h1>
+          <span className="ebs-muted">{t('settings.subtitle')}</span>
         </div>
         <button className="ebs-btn" onClick={() => app.setView('overview')}>
-          Back to overview
+          {t('common.backToOverview')}
         </button>
       </div>
 
       <div className="ebs-card" style={{ maxWidth: 760 }}>
-        <strong style={{ fontSize: 15 }}>Enable Banking credentials {app.configured && '✓'}</strong>
+        <strong style={{ fontSize: 15 }}>
+          {t('settings.credentials')} {app.configured && '✓'}
+        </strong>
         <input
           className="ebs-input"
-          placeholder="Application ID"
+          placeholder={t('settings.appId')}
           value={appId}
           onChange={(e) => setAppId(e.target.value)}
         />
 
         <div className="ebs-col" style={{ gap: 8 }}>
           <div className="ebs-row ebs-between">
-            <span className="ebs-label">Private key</span>
+            <span className="ebs-label">{t('settings.privateKey')}</span>
             <label className="ebs-btn" style={{ cursor: 'pointer', display: 'inline-flex', alignItems: 'center' }}>
-              Choose a .pem file…
+              {t('settings.chooseFile')}
               <input
                 type="file"
                 accept=".pem,.key,.txt,text/plain"
@@ -59,22 +64,22 @@ export function SettingsView({ app }: { app: BankSync }) {
           </div>
           <textarea
             className="ebs-textarea"
-            placeholder="Choose the .pem file Enable Banking gave you, or paste its content here"
+            placeholder={t('settings.keyPlaceholder')}
             value={privateKey}
             onChange={(e) => setPrivateKey(e.target.value)}
             spellCheck={false}
           />
           {keyError && <Note tone="bad">{keyError}</Note>}
           {validKey && (
-            <Note tone="ok">
-              {validKey.converted ? 'Key is valid, converted from the RSA format.' : 'Key is valid.'}
-            </Note>
+            <Note tone="ok">{validKey.converted ? t('settings.keyConverted') : t('settings.keyValid')}</Note>
           )}
         </div>
 
         <input
           className="ebs-input"
-          placeholder="Redirect URL registered at Enable Banking, e.g. https://wealthfolio.example.com/addons/enable-banking-connect"
+          placeholder={t('settings.redirectPlaceholder', {
+            example: `https://wealthfolio.example.com/addons/${ADDON_ID}`,
+          })}
           value={redirect}
           onChange={(e) => setRedirect(e.target.value)}
         />
@@ -88,12 +93,9 @@ export function SettingsView({ app }: { app: BankSync }) {
             setPrivateKey('');
           }}
         >
-          Save credentials
+          {t('settings.save')}
         </button>
-        <span className="ebs-muted ebs-small">
-          The key is kept in Wealthfolio's secrets vault and never shown again. The file is read in your browser and
-          only its content is stored.
-        </span>
+        <span className="ebs-muted ebs-small">{t('settings.vaultHint')}</span>
       </div>
 
       <RewriteRulesCard rules={app.settings.rewrites} onSave={(rewrites) => app.updateSettings({ rewrites })} />

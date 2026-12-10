@@ -1,10 +1,12 @@
 import { useState } from 'react';
 import { BANK_COLORS, BANK_INK, bankInitials, consentTone, daysLeft, syncLabel } from '../lib/bank';
 import type { BankSync } from '../hooks/useBankSync';
+import { useI18n } from '../i18n';
 import { AuthHandoff } from './AuthHandoff';
 import { Modal } from './ui';
 
 export function ManageBankDialog({ app, sessionId }: { app: BankSync; sessionId: string }) {
+  const { t } = useI18n();
   const connection = app.connections.find((c) => c.sessionId === sessionId);
   const [confirming, setConfirming] = useState(false);
   if (!connection) return null;
@@ -16,7 +18,7 @@ export function ManageBankDialog({ app, sessionId }: { app: BankSync; sessionId:
   const imported = connection.accounts.reduce((n, a) => n + (app.stats[a.uid]?.imported ?? 0), 0);
 
   return (
-    <Modal label="Manage bank" onClose={close}>
+    <Modal label={t('manageBank.label')} onClose={close}>
       <div className="ebs-row ebs-between" style={{ flexWrap: 'nowrap' }}>
         <div className="ebs-row" style={{ flexWrap: 'nowrap', gap: 12 }}>
           <svg width="40" height="40" viewBox="0 0 28 28" aria-hidden="true">
@@ -28,8 +30,7 @@ export function ManageBankDialog({ app, sessionId }: { app: BankSync; sessionId:
           <div className="ebs-col" style={{ gap: 2 }}>
             <strong style={{ fontSize: 17 }}>{connection.aspsp.name}</strong>
             <span className="ebs-muted ebs-small">
-              Bank connection · applies to all {connection.accounts.length} account
-              {connection.accounts.length > 1 ? 's' : ''} below
+              {t('manageBank.appliesTo', { count: connection.accounts.length })}
             </span>
           </div>
         </div>
@@ -37,25 +38,29 @@ export function ManageBankDialog({ app, sessionId }: { app: BankSync; sessionId:
 
       <div className="ebs-card" style={{ padding: 16, gap: 10 }}>
         <div className="ebs-row ebs-between ebs-small">
-          <span className="ebs-muted">Status</span>
+          <span className="ebs-muted">{t('manageBank.status')}</span>
           <strong
             style={{
               color: tone === 'ok' ? 'var(--success)' : tone === 'soon' ? 'var(--warning)' : 'var(--destructive)',
             }}
           >
-            {tone === 'ok' ? 'Active' : tone === 'soon' ? 'Ending soon' : 'Expired'}
+            {tone === 'ok'
+              ? t('manageBank.active')
+              : tone === 'soon'
+                ? t('manageBank.endingSoon')
+                : t('manageBank.expired')}
           </strong>
         </div>
         <div className="ebs-row ebs-between ebs-small">
-          <span className="ebs-muted">Consent ends</span>
+          <span className="ebs-muted">{t('manageBank.consentEnds')}</span>
           <span>{connection.validUntil.slice(0, 10)}</span>
         </div>
         <div className="ebs-row ebs-between ebs-small">
-          <span className="ebs-muted">Days left</span>
+          <span className="ebs-muted">{t('manageBank.daysLeft')}</span>
           <span>{days}</span>
         </div>
         <div className="ebs-row ebs-between ebs-small">
-          <span className="ebs-muted">Last sync</span>
+          <span className="ebs-muted">{t('manageBank.lastSync')}</span>
           <span>{syncLabel(connection.accounts, app.now)}</span>
         </div>
         <button
@@ -63,19 +68,19 @@ export function ManageBankDialog({ app, sessionId }: { app: BankSync; sessionId:
           style={{ alignSelf: 'flex-start' }}
           onClick={() => app.connect(connection.aspsp)}
         >
-          Renew consent
+          {t('manageBank.renew')}
         </button>
         <AuthHandoff app={app} />
       </div>
 
       <div className="ebs-col" style={{ gap: 10 }}>
-        <span className="ebs-label">Bank color</span>
+        <span className="ebs-label">{t('manageBank.color')}</span>
         <div className="ebs-row" style={{ gap: 12, padding: 4 }}>
           {BANK_COLORS.map((c) => (
             <button
               key={c}
               className="ebs-swatch"
-              aria-label={`Color ${c}`}
+              aria-label={t('manageBank.colorSwatch', { color: c })}
               aria-pressed={c === color}
               style={{ background: c }}
               onClick={() => app.setColor(sessionId, c)}
@@ -85,7 +90,7 @@ export function ManageBankDialog({ app, sessionId }: { app: BankSync; sessionId:
       </div>
 
       <div className="ebs-col" style={{ gap: 10 }}>
-        <span className="ebs-label">Accounts at this bank</span>
+        <span className="ebs-label">{t('manageBank.accounts')}</span>
         {connection.accounts.map((a) => (
           <div
             key={a.uid}
@@ -100,30 +105,31 @@ export function ManageBankDialog({ app, sessionId }: { app: BankSync; sessionId:
             <div className="ebs-col" style={{ gap: 2, minWidth: 0 }}>
               <strong className="ebs-small">{a.name}</strong>
               <span className="ebs-muted" style={{ fontSize: 11 }}>
-                {a.accountId ? `feeds ${app.wfAccountName(a.accountId) ?? 'a Wealthfolio account'}` : 'not linked'}
+                {a.accountId
+                  ? t('common.feeds', { account: app.wfAccountName(a.accountId) ?? t('common.aWealthfolioAccount') })
+                  : t('common.notLinkedInline')}
               </span>
             </div>
             <button className="ebs-btn" onClick={() => app.setDialog({ kind: 'account', sessionId, uid: a.uid })}>
-              Edit account
+              {t('common.editAccount')}
             </button>
           </div>
         ))}
       </div>
 
       <div className="ebs-note ebs-bad" style={{ flexDirection: 'column' }}>
-        <strong>Remove this bank</strong>
+        <strong>{t('manageBank.removeTitle')}</strong>
         <span>
-          Closes the consent at the bank, stops syncing{' '}
-          {connection.accounts.length === 1 ? 'its account' : 'all its accounts'} and forgets the connection. The{' '}
-          {imported} imported transactions stay in Wealthfolio. You can reconnect the bank later.
+          {t('manageBank.removeEffect', { count: connection.accounts.length })}{' '}
+          {t('manageBank.removeKept', { count: imported })} {t('manageBank.removeLater')}
         </span>
         {confirming ? (
           <div className="ebs-row">
             <button className="ebs-btn ebs-btn-danger" onClick={() => app.removeBank(sessionId)}>
-              Yes, remove {connection.aspsp.name}
+              {t('manageBank.confirmRemove', { bank: connection.aspsp.name })}
             </button>
             <button className="ebs-btn" onClick={() => setConfirming(false)}>
-              Keep it
+              {t('manageBank.keep')}
             </button>
           </div>
         ) : (
@@ -132,7 +138,7 @@ export function ManageBankDialog({ app, sessionId }: { app: BankSync; sessionId:
             style={{ alignSelf: 'flex-start' }}
             onClick={() => setConfirming(true)}
           >
-            Remove {connection.aspsp.name}…
+            {t('manageBank.remove', { bank: connection.aspsp.name })}
           </button>
         )}
       </div>
@@ -142,7 +148,7 @@ export function ManageBankDialog({ app, sessionId }: { app: BankSync; sessionId:
         style={{ justifyContent: 'flex-end', borderTop: '1px solid var(--border)', paddingTop: 18 }}
       >
         <button className="ebs-btn" onClick={close}>
-          Close
+          {t('manageBank.close')}
         </button>
       </div>
     </Modal>

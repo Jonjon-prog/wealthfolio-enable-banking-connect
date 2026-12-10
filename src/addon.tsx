@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import type { AddonContext, AddonEnableFunction } from '@wealthfolio/addon-sdk';
+import { registerTranslations, type AddonContext, type AddonEnableFunction } from '@wealthfolio/addon-sdk';
+import { resources } from './i18n';
 import { createSyncDeps } from './lib/api-deps';
 import { ADDON_ID } from './lib/addon-id';
 import { autoSyncIfDue } from './lib/auto-sync';
@@ -16,6 +17,7 @@ const AddonRoute = ({ location }: { location?: { search?: string } }) => (
 );
 
 const enable: AddonEnableFunction = (ctx) => {
+  registerTranslations(resources);
   addonCtx = ctx;
 
   ctx.router.add({
