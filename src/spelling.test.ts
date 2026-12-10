@@ -6,8 +6,8 @@ import { BRITISH } from './i18n/british';
 
 const ROOT = join(__dirname, '..');
 // CHANGELOG.md keeps released entries as they were written; the lock file holds other people's names;
-// british.ts is the word list itself.
-const SKIPPED = new Set(['CHANGELOG.md', 'pnpm-lock.yaml', 'src/i18n/british.ts']);
+// british.ts is the word list itself, and this file tests it with British words.
+const SKIPPED = new Set(['CHANGELOG.md', 'pnpm-lock.yaml', 'src/i18n/british.ts', 'src/spelling.test.ts']);
 const BINARY = /\.(png|jpe?g|gif|ico|webp|zip)$/i;
 
 // Texts copied from someone else, kept as they write them. Each one is cut out before the check.
@@ -26,6 +26,16 @@ const files = execFileSync('git', ['ls-files', '-z'], { cwd: ROOT, encoding: 'ut
   .filter((path) => path && !SKIPPED.has(path) && !BINARY.test(path) && existsSync(join(ROOT, path)))
   .map((path) => ({ path, text: readFileSync(join(ROOT, path), 'utf8') }));
 
+describe('the British spelling list', () => {
+  it.each(['realistic', 'organism', 'cancellation', 'canceled', 'authorize', 'colorful'])('accepts %s', (word) => {
+    expect(BRITISH.test(word)).toBe(false);
+  });
+
+  it.each(['cancelled', 'authorise', 'organisation', 'realised', 'recognising', 'colour'])('rejects %s', (word) => {
+    expect(BRITISH.test(word)).toBe(true);
+  });
+});
+
 describe('the repository', () => {
   it('is written in American English, outside of copied texts', () => {
     const found = files.flatMap(({ path, text }) =>
@@ -38,10 +48,7 @@ describe('the repository', () => {
   });
 
   it('only lists copied texts it still holds', () => {
-    const all = files
-      .filter(({ path }) => path !== 'src/spelling.test.ts')
-      .map(({ text }) => text)
-      .join('\n');
+    const all = files.map(({ text }) => text).join('\n');
     expect(COPIED.filter((copied) => !all.includes(copied))).toEqual([]);
   });
 });
