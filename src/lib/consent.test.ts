@@ -17,7 +17,7 @@ describe('consentValidUntil', () => {
     expect(consentValidUntil(180 * DAY, now).toISOString()).toBe('2027-02-25T00:00:00.000Z');
   });
 
-  it('honours a custom preference up to the bank maximum', () => {
+  it('honors a custom preference up to the bank maximum', () => {
     expect(consentValidUntil(180 * DAY, now, 150).toISOString()).toBe('2027-04-26T00:00:00.000Z');
   });
 

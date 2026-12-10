@@ -57,7 +57,7 @@ describe('host theme', () => {
     expect(files.some((f) => f.startsWith('pages/'))).toBe(true);
   });
 
-  it.each(files)('%s takes every colour from the host theme', (file) => {
+  it.each(files)('%s takes every color from the host theme', (file) => {
     const literals = readFileSync(new URL(file, root), 'utf8')
       .split('\n')
       .flatMap((line, i) => (LITERAL.some((re) => re.test(line)) ? [`${i + 1}: ${line.trim()}`] : []));
