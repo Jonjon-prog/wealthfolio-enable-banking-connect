@@ -123,7 +123,7 @@
   --loss-blue-subtle-border: var(--color-blue-800);
 }
 
-/* The addon must not read these: they follow the user's gain and loss colours, not a status. */
+/* The addon must not read these: they follow the user's gain and loss colors, not a status. */
 :root {
   --gain: var(--success);
   --gain-subtle: var(--success-subtle);

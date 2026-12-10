@@ -27,16 +27,16 @@ You need Wealthfolio 3.13 or newer, either served over HTTPS or the desktop app 
 
 1. Download the zip from the [latest release](../../releases/latest).
 2. In Wealthfolio, go to **Settings → Extensions**, install it from the file and approve the permissions, including the hosts `api.enablebanking.com` and `tilisy.enablebanking.com`. Opening your bank's page in your browser is the `external-links` permission.
-3. Create an Enable Banking **production application** in restricted mode and activate it with **Activate by linking accounts**, authorising your own accounts. Until then it is Inactive and returns no account. [This guide](docs/enable-banking.md) walks through it, starting with your return address.
+3. Create an Enable Banking **production application** in restricted mode and activate it with **Activate by linking accounts**, authorizing your own accounts. Until then it is Inactive and returns no account. [This guide](docs/enable-banking.md) walks through it, starting with your return address.
 4. Open **Bank Sync → Settings** and enter the application id and its private key.
-5. Open **Add a bank**, pick yours and authorise it again, this time from the addon, then link each account.
+5. Open **Add a bank**, pick yours and authorize it again, this time from the addon, then link each account.
 6. In Wealthfolio's **Settings → Suivi des dépenses**, turn on tracking for the new accounts, so they count as spending.
 
 ## The return page (desktop app)
 
 Enable Banking only sends you back to an HTTPS address, and the desktop app has none. So you whitelist a small static page of your own, for example `https://example.com/wf-callback`, and enter that same address in **Bank Sync → Settings**.
 
-After you authorise, your bank opens that page with `?code=…&state=…`. The page should:
+After you authorize, your bank opens that page with `?code=…&state=…`. The page should:
 
 - forward its query string unchanged to the addon's return address:
 
