@@ -1,5 +1,7 @@
 import { useAddonTranslation, type AddonTranslationResources } from '@wealthfolio/addon-sdk';
-import { useCallback } from 'react';
+import { useDateFormatting, useLocalizationSettings } from '@wealthfolio/ui';
+import { useCallback, useMemo } from 'react';
+import type { FormatSettings } from '../lib/formatting';
 import { render, type Wording } from '../lib/message';
 import { en } from './en';
 
@@ -20,10 +22,15 @@ export type Translate = (key: TranslationKey, options?: Record<string, unknown>)
 
 /**
  * `useAddonTranslation`, with `t` limited to the keys of the `en` bundle, and `text` for
- * what `src/lib` returns: a message of ours, translated, or a raw string, as is.
+ * what `src/lib` returns: a message of ours, translated, or a raw string, as is. Dates take
+ * the user's region and relative times the interface language, from the host's
+ * `FormattingProvider`.
  */
 export function useI18n(): { t: Translate; text: (wording: Wording) => string; language: string } {
   const { t, language } = useAddonTranslation();
-  const text = useCallback((wording: Wording) => render(wording, t), [t]);
+  const { uiLocale } = useLocalizationSettings();
+  const { formatCalendarDate } = useDateFormatting();
+  const format = useMemo<FormatSettings>(() => ({ uiLocale, formatCalendarDate }), [uiLocale, formatCalendarDate]);
+  const text = useCallback((wording: Wording) => render(wording, t, format), [t, format]);
   return { t, text, language };
 }

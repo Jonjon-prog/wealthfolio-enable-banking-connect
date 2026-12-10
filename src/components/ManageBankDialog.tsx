@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { BANK_COLORS, BANK_INK, bankInitials, consentTone, daysLeft, syncLabel } from '../lib/bank';
+import { calendarDate } from '../lib/formatting';
 import type { BankSync } from '../hooks/useBankSync';
 import { useI18n } from '../i18n';
 import { AuthHandoff } from './AuthHandoff';
@@ -53,7 +54,7 @@ export function ManageBankDialog({ app, sessionId }: { app: BankSync; sessionId:
         </div>
         <div className="ebs-row ebs-between ebs-small">
           <span className="ebs-muted">{t('manageBank.consentEnds')}</span>
-          <span>{connection.validUntil.slice(0, 10)}</span>
+          <span>{text(calendarDate(connection.validUntil))}</span>
         </div>
         <div className="ebs-row ebs-between ebs-small">
           <span className="ebs-muted">{t('manageBank.daysLeft')}</span>

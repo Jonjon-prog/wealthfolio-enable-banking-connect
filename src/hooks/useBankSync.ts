@@ -8,6 +8,7 @@ import { defaultBankColor, removeConnection, renewConnection, setBankColor, upda
 import type { Aspsp } from '../lib/client';
 import { consentValidUntil } from '../lib/consent';
 import { importedRef, importedRefs, toEntryRows, type EntryRow } from '../lib/entries';
+import { calendarDate } from '../lib/formatting';
 import { appendLog, loadLog, type LogEntry } from '../lib/log';
 import { summarizeRun } from '../lib/run-summary';
 import { mapTransactions } from '../lib/mapping';
@@ -406,7 +407,7 @@ export function useBankSync(ctx: AddonContext, search: string) {
     const account = connectionsRef.current.flatMap((c) => c.accounts).find((a) => a.uid === item.accountUid);
     if (!account?.accountId) return api.toast.error(text(msg('entries.linkFirst')));
     if (account.importFrom && item.date < account.importFrom) {
-      return api.toast.error(text(msg('entries.beforeStart', { date: account.importFrom })));
+      return api.toast.error(text(msg('entries.beforeStart', { date: calendarDate(account.importFrom) })));
     }
     try {
       const checked = await api.activities.checkImport(

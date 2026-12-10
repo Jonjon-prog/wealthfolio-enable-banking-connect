@@ -1,4 +1,6 @@
+import { useNumberFormatting } from '@wealthfolio/ui';
 import { bankInitials, consentTone, daysLeft, defaultBankColor, syncLabel, timeAgo } from '../lib/bank';
+import { calendarDate, span } from '../lib/formatting';
 import { logWording, minutesUntilNextSync } from '../lib/log';
 import { MIN_INTERVAL_HOURS } from '../lib/settings';
 import type { BankSync } from '../hooks/useBankSync';
@@ -11,6 +13,8 @@ const TONE_COLOR = { ok: 'var(--success)', soon: 'var(--warning)', expired: 'var
 
 export function OverviewView({ app }: { app: BankSync }) {
   const { t, text } = useI18n();
+  const { formatDecimal } = useNumberFormatting();
+  const count = (n: number) => formatDecimal(n, { maximumFractionDigits: 0 });
   const { connections, stats, settings, now } = app;
   const accountCount = connections.reduce((n, c) => n + c.accounts.length, 0);
   const linked = connections.flatMap((c) => c.accounts).filter((a) => a.accountId);
@@ -23,10 +27,10 @@ export function OverviewView({ app }: { app: BankSync }) {
   const kpis = [
     {
       label: t('overview.kpi.synced'),
-      value: synced.toLocaleString('fr-FR'),
+      value: count(synced),
       hint: t('overview.kpi.syncedHint'),
     },
-    { label: t('overview.kpi.recent'), value: String(recent), hint: t('overview.kpi.recentHint') },
+    { label: t('overview.kpi.recent'), value: count(recent), hint: t('overview.kpi.recentHint') },
     {
       label: t('overview.kpi.tracked'),
       value: t('overview.kpi.trackedValue', { tracked, total: linked.length }),
@@ -34,10 +38,10 @@ export function OverviewView({ app }: { app: BankSync }) {
     },
     {
       label: t('overview.kpi.consents'),
-      value: String(soon.length),
+      value: count(soon.length),
       hint: soon.length
         ? soon
-            .map((c) => t('overview.kpi.endsIn', { bank: c.aspsp.name, days: daysLeft(c.validUntil, now) }))
+            .map((c) => t('overview.kpi.endsIn', { bank: c.aspsp.name, count: daysLeft(c.validUntil, now) }))
             .join(', ')
         : t('overview.kpi.nothingToRenew'),
     },
@@ -70,9 +74,9 @@ export function OverviewView({ app }: { app: BankSync }) {
             </svg>
             {!settings.autoSync
               ? t('overview.autoSyncOff')
-              : app.lastAutoRun
-                ? t('overview.autoSyncOnNext', { hours: settings.intervalHours, minutes: next })
-                : t('overview.autoSyncOn', { hours: settings.intervalHours })}
+              : app.lastAutoRun && next
+                ? t('overview.autoSyncOnNext', { count: settings.intervalHours, next: text(span(next * 60_000)) })
+                : t('overview.autoSyncOn', { count: settings.intervalHours })}
           </span>
           <button className="ebs-btn" onClick={() => app.setView('entries')}>
             {t('overview.allEntries')}
@@ -98,7 +102,7 @@ export function OverviewView({ app }: { app: BankSync }) {
             tone === 'ok'
               ? t('overview.synced', { when: text(syncLabel(c.accounts, now)) })
               : tone === 'soon'
-                ? t('overview.consentEndsIn', { days })
+                ? t('overview.consentEndsIn', { count: days })
                 : t('overview.consentExpired');
           return (
             <div key={c.sessionId} className={`ebs-chip ${tone === 'ok' ? '' : 'ebs-chip-warn'}`}>
@@ -181,8 +185,8 @@ export function OverviewView({ app }: { app: BankSync }) {
                     </span>
                   </div>
                   <span className={`ebs-pill ${pill.cls}`}>{pill.text}</span>
-                  <div className="ebs-col ebs-small" style={{ gap: 2, width: 170, flex: 'none', whiteSpace: 'nowrap' }}>
-                    <span>{st ? t('overview.recent', { recent: st.recent }) : '—'}</span>
+                  <div className="ebs-col ebs-small" style={{ gap: 2, width: 170, flex: 'none' }}>
+                    <span>{st ? t('overview.recent', { count: st.recent }) : '—'}</span>
                     <span className="ebs-muted">{t('overview.synced', { when: text(syncLabel([a], now)) })}</span>
                   </div>
                   <div className="ebs-row" style={{ gap: 8, flex: 'none', flexWrap: 'nowrap' }}>
@@ -227,7 +231,7 @@ export function OverviewView({ app }: { app: BankSync }) {
                   style={{ flex: 1, padding: 0 }}
                   onClick={() => app.updateSettings({ intervalHours: h })}
                 >
-                  {t('overview.schedule.hours', { hours: h })}
+                  {t('overview.schedule.hours', { count: h })}
                 </button>
               ))}
             </div>
@@ -282,7 +286,7 @@ export function OverviewView({ app }: { app: BankSync }) {
                       />
                     </div>
                     <span className="ebs-muted" style={{ fontSize: 11 }}>
-                      {t('overview.consents.expires', { date: c.validUntil.slice(0, 10) })}
+                      {t('overview.consents.expires', { date: text(calendarDate(c.validUntil)) })}
                     </span>
                   </div>
                 );

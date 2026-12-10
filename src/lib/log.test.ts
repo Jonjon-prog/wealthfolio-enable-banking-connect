@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { en } from '../i18n/en';
 import type { Translate } from '../i18n';
 import { appendLog, loadLog, logWording, minutesUntilNextSync, type LogEntry } from './log';
+import { calendarDate, ENGLISH_FORMAT, relativeTime } from './formatting';
 import { msg, render } from './message';
 
 const memory = () => {
@@ -32,7 +33,10 @@ describe('sync log', () => {
 describe('sync log wording', () => {
   // Stands in for a translated build: it only knows the keys of the current bundle.
   const t: Translate = (key, options) => `fr:${key}:${JSON.stringify(options ?? {})}`;
-  const shown = (entry: LogEntry) => [render(logWording(entry, 'title'), t), render(logWording(entry, 'detail'), t)];
+  const shown = (entry: LogEntry) => [
+    render(logWording(entry, 'title'), t, ENGLISH_FORMAT),
+    render(logWording(entry, 'detail'), t, ENGLISH_FORMAT),
+  ];
 
   it('stores the English text where older versions read it, and the message beside it', async () => {
     const s = memory();
@@ -72,6 +76,28 @@ describe('sync log wording', () => {
     expect(entry).toMatchObject({ title: 'Bank connected', detail: 'Example Bank' });
     expect(entry.wording).toEqual({ title: { key: 'log.bankConnected' } });
     expect(shown(entry)).toEqual(['fr:log.bankConnected:{}', 'Example Bank']);
+  });
+
+  it('stores a calendar date in the message and in ISO in the English text', async () => {
+    const s = memory();
+    const error = msg('errors.consentExpired', { bank: 'Example Bank', date: calendarDate('2026-12-06') });
+    await appendLog(s, { at: 1, kind: 'auto', ok: false, title: msg('log.autoSync'), detail: error });
+
+    const [entry] = await loadLog(s);
+    expect(entry.detail).toBe('Bank consent for Example Bank expired on 2026-12-06; reconnect it');
+    expect(entry.wording?.detail).toEqual(error);
+  });
+
+  it('never stores a relative time, which would go stale: only its English text of the moment', async () => {
+    const s = memory();
+    const detail = msg('overview.synced', { when: relativeTime(-5, 'minute') });
+    await appendLog(s, { at: 1, kind: 'manual', ok: true, title: relativeTime(-1, 'hour'), detail });
+
+    const raw = (await s.get('eb-sync-log'))!;
+    expect(raw).not.toContain('relativeTime');
+    const [entry] = await loadLog(s);
+    expect(entry).toMatchObject({ title: '1 hour ago', detail: 'synced 5 minutes ago' });
+    expect(entry.wording).toBeUndefined();
   });
 
   it('shows the stored English text once a later version dropped the key', async () => {

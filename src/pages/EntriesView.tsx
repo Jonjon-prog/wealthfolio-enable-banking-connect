@@ -1,16 +1,17 @@
+import { useAmountFormatting } from '@wealthfolio/ui';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { SOURCE_PREFIX } from '../lib/addon-id';
 import { summarizeEntries, type EntryStatus } from '../lib/entries';
 import type { BankSync, EntryItem } from '../hooks/useBankSync';
 import { useI18n } from '../i18n';
+import { calendarDate, signedAmount } from '../lib/formatting';
 import { wordingOf } from '../lib/message';
 
-const eur = (n: number, currency: string) =>
-  `${n < 0 ? '−' : '+'}${Math.abs(n).toFixed(2).replace('.', ',')} ${currency === 'EUR' ? '€' : currency}`;
 const keyOf = (e: EntryItem) => `${e.accountUid}:${e.ref}`;
 
 export function EntriesView({ app }: { app: BankSync }) {
   const { t, text } = useI18n();
+  const { formatAmount } = useAmountFormatting();
   const [items, setItems] = useState<EntryItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [days, setDays] = useState(30);
@@ -166,8 +167,8 @@ export function EntriesView({ app }: { app: BankSync }) {
                     {e.status === 'imported' ? t('entries.imported') : t('entries.notImported')}
                   </span>
                 </span>
-                <span style={{ flex: '0 0 84px' }} className="ebs-muted">
-                  {e.date}
+                <span style={{ flex: '0 0 112px' }} className="ebs-muted">
+                  {text(calendarDate(e.date))}
                 </span>
                 <span
                   style={{ flex: '0 0 130px' }}
@@ -186,7 +187,7 @@ export function EntriesView({ app }: { app: BankSync }) {
                     color: e.amount < 0 ? 'var(--destructive-subtle-foreground)' : 'var(--success-subtle-foreground)',
                   }}
                 >
-                  {eur(e.amount, e.currency)}
+                  {signedAmount(e.amount, e.currency, formatAmount)}
                 </strong>
                 <button
                   className="ebs-btn"
@@ -209,8 +210,8 @@ export function EntriesView({ app }: { app: BankSync }) {
                       {(e.activity
                         ? [
                             [t('entries.field.activityType'), e.activity.activityType],
-                            [t('entries.field.amount'), `${e.activity.amount} ${e.activity.currency}`],
-                            [t('entries.field.date'), new Date(e.activity.date).toISOString().slice(0, 10)],
+                            [t('entries.field.amount'), formatAmount(e.activity.amount, e.activity.currency)],
+                            [t('entries.field.date'), text(calendarDate(new Date(e.activity.date)))],
                             [t('entries.field.account'), e.activity.accountName],
                             [t('entries.field.sourceRecordId'), e.activity.sourceRecordId ?? ''],
                             [t('entries.field.activityId'), e.activity.id],

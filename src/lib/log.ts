@@ -37,9 +37,10 @@ export async function loadLog(store: Store): Promise<LogEntry[]> {
 
 export async function appendLog(store: Store, { title, detail, ...rest }: NewLogEntry) {
   const log = await loadLog(store);
+  // Only messages that can be read back: a relative time is never stored, it would go stale.
   const wording = {
-    ...(typeof title !== 'string' && { title }),
-    ...(typeof detail !== 'string' && { detail }),
+    ...(isKnown(title) && { title }),
+    ...(isKnown(detail) && { detail }),
   };
   const entry: LogEntry = {
     ...rest,

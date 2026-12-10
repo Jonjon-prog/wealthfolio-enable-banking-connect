@@ -1,0 +1,107 @@
+/*
+ * Values a message carries unformatted, so that `text` from `useI18n` formats them with the
+ * user's Wealthfolio settings where they are shown. A calendar date may be stored, in the log
+ * for instance; a relative time may not, as it is only true at the moment it is computed.
+ */
+
+export const RELATIVE_UNITS = ['second', 'minute', 'hour', 'day'] as const;
+export type RelativeUnit = (typeof RELATIVE_UNITS)[number];
+
+/** A day with no time and no time zone, as `YYYY-MM-DD`. */
+export interface CalendarDate {
+  calendarDate: string;
+}
+
+/** A signed amount of time from now: negative in the past. */
+export interface RelativeTime {
+  relativeTime: number;
+  unit: RelativeUnit;
+}
+
+export type Formatted = CalendarDate | RelativeTime;
+
+export interface FormatSettings {
+  /** The interface language, for words. */
+  uiLocale: string;
+  /** The region of the formats, for dates. */
+  formatCalendarDate: (value: string) => string;
+}
+
+/** Dates stay ISO and words English: what the log stores and `logger.warn` writes. */
+export const ENGLISH_FORMAT: FormatSettings = { uiLocale: 'en', formatCalendarDate: (value) => value };
+
+const CALENDAR_DATE = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
+const DATE_PART = /^\d{4}-\d{2}-\d{2}/;
+const MINUS = /[-\u2212]/;
+const UNIT_MS: ReadonlyArray<[RelativeUnit, number]> = [
+  ['day', 86_400_000],
+  ['hour', 3_600_000],
+  ['minute', 60_000],
+  ['second', 1000],
+];
+
+/** `YYYY-MM-DD`, and a day that exists. */
+function isCalendarDate(value: string): boolean {
+  return CALENDAR_DATE.test(value) && new Date(`${value}T00:00:00Z`).toISOString().startsWith(value);
+}
+
+/** The calendar day of an API date or timestamp, or of a Date read in UTC, never shifted by a time zone. */
+export function calendarDate(value: string | Date): CalendarDate {
+  if (value instanceof Date) return { calendarDate: value.toISOString().slice(0, 10) };
+  return { calendarDate: DATE_PART.exec(value)?.[0] ?? value };
+}
+
+export const relativeTime = (value: number, unit: RelativeUnit): RelativeTime => ({ relativeTime: value, unit });
+
+/** A duration in milliseconds as a whole number of its largest unit, rounded toward zero. */
+export function span(ms: number): RelativeTime {
+  const [unit, size] = UNIT_MS.find(([, size]) => Math.abs(ms) >= size) ?? UNIT_MS[UNIT_MS.length - 1];
+  return relativeTime(Math.trunc(ms / size), unit);
+}
+
+/** Whether a value, possibly read back from storage, is a well-formed formatted value. */
+export function isFormatted(value: unknown): value is Formatted {
+  if (!value || typeof value !== 'object') return false;
+  const v = value as Record<string, unknown>;
+  if ('calendarDate' in v) return typeof v.calendarDate === 'string' && isCalendarDate(v.calendarDate);
+  return (
+    typeof v.relativeTime === 'number' &&
+    Number.isFinite(v.relativeTime) &&
+    (RELATIVE_UNITS as readonly unknown[]).includes(v.unit)
+  );
+}
+
+/** Whether a formatted value may be stored: only a calendar date, which stays true. */
+export const isStorable = (value: unknown): value is CalendarDate => isFormatted(value) && 'calendarDate' in value;
+
+const relativeFormats = new Map<string, Intl.RelativeTimeFormat>();
+
+function relativeFormat(locale: string) {
+  let format = relativeFormats.get(locale);
+  if (!format) {
+    format = new Intl.RelativeTimeFormat(locale, { numeric: 'auto' });
+    relativeFormats.set(locale, format);
+  }
+  return format;
+}
+
+export function formatValue(value: Formatted, settings: FormatSettings): string {
+  if ('calendarDate' in value) {
+    return isCalendarDate(value.calendarDate) ? settings.formatCalendarDate(value.calendarDate) : value.calendarDate;
+  }
+  return relativeFormat(settings.uiLocale).format(value.relativeTime, value.unit);
+}
+
+/**
+ * An amount with its sign shown for credits too, where the locale puts it. The credit is
+ * formatted as a debit, then its minus becomes a plus: the host's bidi marks and its region
+ * per currency stay as they are.
+ */
+export function signedAmount(
+  value: number,
+  currency: string,
+  formatAmount: (value: number, currency: string) => string,
+): string {
+  if (!(value > 0)) return formatAmount(value, currency);
+  return formatAmount(-value, currency).replace(MINUS, '+');
+}
