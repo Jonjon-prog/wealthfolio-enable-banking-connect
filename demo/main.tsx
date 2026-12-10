@@ -11,7 +11,7 @@ import { Toasts } from './toasts';
 
 const params = new URLSearchParams(window.location.search);
 // The demo renders BankSyncApp without enable(), so it registers the bundles itself.
-installDemoI18n(params.get('lang') ?? undefined);
+installDemoI18n(params.get('lang'));
 registerTranslations(resources);
 const id = scenarioIdFrom(params);
 applyTheme(themeFrom(params));
