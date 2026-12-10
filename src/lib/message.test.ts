@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Translate } from '../i18n';
+import { calendarDate, ENGLISH_FORMAT, relativeTime, type FormatSettings } from './formatting';
 import { AddonError, formatEnglish, isKnown, msg, render, wordingOf } from './message';
 
 // Stands in for another language: proves a message goes through `t`, not through its English text.
@@ -35,12 +36,29 @@ describe('formatEnglish', () => {
     expect(formatEnglish(msg('sync.imported', { count: 1 }))).toBe('Imported 1 new transaction');
     expect(formatEnglish(msg('sync.imported', { count: 3 }))).toBe('Imported 3 new transactions');
   });
+
+  it('keeps a calendar date in ISO, as the log and older versions read it', () => {
+    const expired = msg('errors.consentExpired', { bank: 'Example Bank', date: calendarDate('2026-12-06') });
+    expect(formatEnglish(expired)).toBe('Bank consent for Example Bank expired on 2026-12-06; reconnect it');
+  });
 });
 
 describe('render', () => {
   it('translates through t, nested messages and lists included', () => {
     const message = msg('errors.forBank', { bank: 'A', error: msg('errors.notConfigured') });
-    expect(render(message, marked)).toBe('[errors.forBank {"bank":"A","error":"[errors.notConfigured]"}]');
+    expect(render(message, marked, ENGLISH_FORMAT)).toBe(
+      '[errors.forBank {"bank":"A","error":"[errors.notConfigured]"}]',
+    );
+  });
+
+  it('formats typed values with the given settings, as parameters, in lists or alone', () => {
+    const format: FormatSettings = { uiLocale: 'fr', formatCalendarDate: (value) => `<${value}>` };
+    const expired = msg('errors.consentExpired', { bank: 'A', date: calendarDate('2026-12-06') });
+    expect(render(expired, marked, format)).toBe('[errors.consentExpired {"bank":"A","date":"<2026-12-06>"}]');
+    expect(render(msg('sync.errors', { errors: [calendarDate('2026-12-06'), 'raw'] }), marked, format)).toBe(
+      '[sync.errors {"errors":"<2026-12-06>; raw"}]',
+    );
+    expect(render(relativeTime(-5, 'minute'), marked, format)).toBe('il y a 5 minutes');
   });
 });
 
@@ -57,6 +75,20 @@ describe('isKnown', () => {
       false,
     );
     expect(isKnown({ key: 'sync.errors', params: { errors: ['raw', { key: 'errors.removedSince' }] } })).toBe(false);
+  });
+
+  it('accepts a stored calendar date, strictly formed', () => {
+    expect(isKnown(msg('errors.consentExpired', { bank: 'A', date: calendarDate('2026-12-06') }))).toBe(true);
+    expect(isKnown(msg('sync.errors', { errors: [calendarDate('2026-12-06')] }))).toBe(true);
+    for (const date of [{ calendarDate: '2026-12-6' }, { calendarDate: '2026-02-30' }, { calendarDate: 7 }]) {
+      expect(isKnown({ key: 'errors.consentExpired', params: { bank: 'A', date } })).toBe(false);
+    }
+  });
+
+  it('refuses a relative time read back from storage, as it went stale', () => {
+    expect(isKnown(msg('overview.synced', { when: relativeTime(-5, 'minute') }))).toBe(false);
+    expect(isKnown(msg('sync.errors', { errors: [relativeTime(-5, 'minute')] }))).toBe(false);
+    expect(isKnown(relativeTime(-5, 'minute'))).toBe(false);
   });
 
   it('refuses anything that is not a message, as storage may hold', () => {

@@ -106,9 +106,11 @@ describe('timeAgo', () => {
   it('formats short relative times', () => {
     expect(formatEnglish(timeAgo(undefined, now))).toBe('never');
     expect(formatEnglish(timeAgo(now - 20_000, now))).toBe('just now');
-    expect(formatEnglish(timeAgo(now - 2 * 60_000, now))).toBe('2 min ago');
-    expect(formatEnglish(timeAgo(now - 3 * 3_600_000, now))).toBe('3 h ago');
-    expect(formatEnglish(timeAgo(now - 2 * 86_400_000, now))).toBe('2 d ago');
+    expect(formatEnglish(timeAgo(now - 60_000, now))).toBe('1 minute ago');
+    expect(formatEnglish(timeAgo(now - 2 * 60_000, now))).toBe('2 minutes ago');
+    expect(formatEnglish(timeAgo(now - 3 * 3_600_000, now))).toBe('3 hours ago');
+    expect(formatEnglish(timeAgo(now - 86_400_000, now))).toBe('yesterday');
+    expect(formatEnglish(timeAgo(now - 2 * 86_400_000, now))).toBe('2 days ago');
   });
 });
 
@@ -176,7 +178,7 @@ describe('syncLabel', () => {
   const now = Date.parse('2026-11-27T12:00:00Z');
   it('uses the most recent timestamp when there is one', () => {
     expect(formatEnglish(syncLabel([{ lastSyncedAt: now - 3 * 60_000 }, { lastSyncedAt: now - 3_600_000 }], now))).toBe(
-      '3 min ago',
+      '3 minutes ago',
     );
   });
   it('falls back to the sync date for data saved by older versions', () => {

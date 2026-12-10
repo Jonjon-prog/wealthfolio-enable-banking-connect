@@ -2,6 +2,7 @@ import type { ActivityImport } from '@wealthfolio/addon-sdk';
 import { legacyRefs } from './entries';
 import { mapTransactions, type BankTransaction } from './mapping';
 import { TransactionsPeriodError, type TransactionsOptions } from './client';
+import { calendarDate } from './formatting';
 import { AddonError, msg, wordingOf, type Wording } from './message';
 import type { Rewrite } from './rewrite';
 import type { Connection } from './state';
@@ -47,7 +48,7 @@ export async function syncConnection(connection: Connection, deps: SyncDeps): Pr
   const today = deps.today();
   if (Date.parse(connection.validUntil) < Date.parse(today)) {
     throw new AddonError(
-      msg('errors.consentExpired', { bank: connection.aspsp.name, date: connection.validUntil.slice(0, 10) }),
+      msg('errors.consentExpired', { bank: connection.aspsp.name, date: calendarDate(connection.validUntil) }),
     );
   }
 

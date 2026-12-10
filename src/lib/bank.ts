@@ -1,4 +1,5 @@
-import { msg, type Message } from './message';
+import { calendarDate, span } from './formatting';
+import { msg, type Wording } from './message';
 import type { Connection, LinkedAccount } from './state';
 
 // The user picks a bank's color, so these are data, not theme colors. Every one is dark and
@@ -44,13 +45,11 @@ export function consentTone(days: number): 'ok' | 'soon' | 'expired' {
   return days < SOON_DAYS ? 'soon' : 'ok';
 }
 
-export function timeAgo(timestamp: number | undefined, now: number): Message {
+/** How long ago, formatted where shown: compute it at each render, never store it. */
+export function timeAgo(timestamp: number | undefined, now: number): Wording {
   if (timestamp === undefined) return msg('time.never');
-  const seconds = (now - timestamp) / 1000;
-  if (seconds < 60) return msg('time.justNow');
-  if (seconds < 3600) return msg('time.minutesAgo', { minutes: Math.floor(seconds / 60) });
-  if (seconds < 86_400) return msg('time.hoursAgo', { hours: Math.floor(seconds / 3600) });
-  return msg('time.daysAgo', { days: Math.floor(seconds / 86_400) });
+  if (now - timestamp < 60_000) return msg('time.justNow');
+  return span(timestamp - now);
 }
 
 const CARRIED = ['accountId', 'syncEnabled', 'importFrom', 'lastSyncedOn', 'lastSyncedAt'] as const;
@@ -80,7 +79,7 @@ export function renewConnection(connections: Connection[], fresh: Connection): C
   return connections.map((c, i) => (i === index ? merged : c));
 }
 
-export function syncLabel(accounts: Array<Pick<LinkedAccount, 'lastSyncedAt' | 'lastSyncedOn'>>, now: number): Message {
+export function syncLabel(accounts: Array<Pick<LinkedAccount, 'lastSyncedAt' | 'lastSyncedOn'>>, now: number): Wording {
   const at = Math.max(0, ...accounts.map((a) => a.lastSyncedAt ?? 0));
   if (at) return timeAgo(at, now);
   const on = accounts
@@ -88,5 +87,5 @@ export function syncLabel(accounts: Array<Pick<LinkedAccount, 'lastSyncedAt' | '
     .filter(Boolean)
     .sort()
     .pop();
-  return on ? msg('time.on', { date: on }) : msg('time.never');
+  return on ? msg('time.on', { date: calendarDate(on) }) : msg('time.never');
 }
