@@ -175,7 +175,11 @@ export function useBankSync(ctx: AddonContext, search: string) {
     [api, persist, revokeSession, text],
   );
 
+  // The callbacks change with the language and formats; a rerun must not consume the same answer twice.
+  const handledSearchRef = useRef<string>(undefined);
   useEffect(() => {
+    if (handledSearchRef.current === search) return;
+    handledSearchRef.current = search;
     const callback = parseCallback(search);
     // eslint-disable-next-line react-hooks/set-state-in-effect -- finishes the bank redirect on mount, setState runs after awaiting the API
     if (callback) completeAuthorization(callback).catch(fail);
