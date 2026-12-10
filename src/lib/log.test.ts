@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { en } from '../i18n/en';
 import type { Translate } from '../i18n';
-import { appendLog, loadLog, minutesUntilNextSync, type LogEntry } from './log';
+import { appendLog, loadLog, logWording, minutesUntilNextSync, type LogEntry } from './log';
 import { msg, render } from './message';
 
 const memory = () => {
@@ -32,8 +32,9 @@ describe('sync log', () => {
 describe('sync log wording', () => {
   // Stands in for a translated build: it only knows the keys of the current bundle.
   const t: Translate = (key, options) => `fr:${key}:${JSON.stringify(options ?? {})}`;
+  const shown = (entry: LogEntry) => [render(logWording(entry, 'title'), t), render(logWording(entry, 'detail'), t)];
 
-  it('stores a new entry as key, parameters and its English text, and shows it translated', async () => {
+  it('stores the English text where older versions read it, and the message beside it', async () => {
     const s = memory();
     await appendLog(s, {
       at: 1,
@@ -48,26 +49,46 @@ describe('sync log wording', () => {
         at: 1,
         kind: 'bank',
         ok: false,
-        title: { key: 'log.bankRemoved', en: 'Bank removed' },
-        detail: {
-          key: 'log.consentOpen',
-          params: { bank: 'Example Bank', error: 'Session not found' },
-          en: 'Example Bank; consent not closed: Session not found',
+        title: 'Bank removed',
+        detail: 'Example Bank; consent not closed: Session not found',
+        wording: {
+          title: { key: 'log.bankRemoved' },
+          detail: { key: 'log.consentOpen', params: { bank: 'Example Bank', error: 'Session not found' } },
         },
       },
     ]);
     const [entry] = await loadLog(s);
-    expect(render(entry.title, t)).toBe('fr:log.bankRemoved:{}');
+    expect(shown(entry)).toEqual([
+      'fr:log.bankRemoved:{}',
+      'fr:log.consentOpen:{"bank":"Example Bank","error":"Session not found"}',
+    ]);
+  });
+
+  it('keeps a raw detail as plain text, with no message for it', async () => {
+    const s = memory();
+    await appendLog(s, { at: 1, kind: 'bank', ok: true, title: msg('log.bankConnected'), detail: 'Example Bank' });
+
+    const [entry] = await loadLog(s);
+    expect(entry).toMatchObject({ title: 'Bank connected', detail: 'Example Bank' });
+    expect(entry.wording).toEqual({ title: { key: 'log.bankConnected' } });
+    expect(shown(entry)).toEqual(['fr:log.bankConnected:{}', 'Example Bank']);
   });
 
   it('shows the stored English text once a later version dropped the key', async () => {
     const s = memory();
-    const stored = { at: 1, kind: 'manual', ok: true, title: { key: 'log.oldTitle', en: 'Manual sync' }, detail: 'd' };
+    const stored: LogEntry = {
+      at: 1,
+      kind: 'manual',
+      ok: true,
+      title: 'Manual sync',
+      detail: '2 new, 68 already known',
+      wording: { title: { key: 'log.oldTitle' } as never, detail: msg('log.counts', { imported: 2, duplicates: 68 }) },
+    };
     expect(en).not.toHaveProperty('log.oldTitle');
     await s.set('eb-sync-log', JSON.stringify([stored]));
 
     const [entry] = await loadLog(s);
-    expect(render(entry.title, t)).toBe('Manual sync');
+    expect(shown(entry)).toEqual(['Manual sync', 'fr:log.counts:{"imported":2,"duplicates":68}']);
   });
 
   it('shows an entry stored before messages as is', async () => {
@@ -76,8 +97,7 @@ describe('sync log wording', () => {
     await s.set('eb-sync-log', JSON.stringify([stored]));
 
     const [entry] = await loadLog(s);
-    expect(render(entry.title, t)).toBe('Auto sync');
-    expect(render(entry.detail, t)).toBe('3 new, 65 already known');
+    expect(shown(entry)).toEqual(['Auto sync', '3 new, 65 already known']);
   });
 });
 

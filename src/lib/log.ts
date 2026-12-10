@@ -1,22 +1,24 @@
-import { record, type Recorded, type Wording } from './message';
+import { formatEnglish, isKnown, type Message, type Wording } from './message';
 
 const LOG_KEY = 'eb-sync-log';
 const MAX_ENTRIES = 20;
 
 /**
- * A stored run. `title` and `detail` are a message with its English text of the moment
- * (shown if a later version drops the key), or a plain string: the format before messages,
- * shown as is.
+ * A stored run. `title` and `detail` hold the English text of the moment: what older versions
+ * read, so going back to one keeps its overview working, and the fallback once a key is gone.
+ * `wording` holds our messages, key and parameters, to show them translated. Raw text from the
+ * bank or the API, and entries stored before messages, have none and show as is.
  */
 export interface LogEntry {
   at: number;
   kind: 'auto' | 'manual' | 'bank';
   ok: boolean;
-  title: string | Recorded;
-  detail: string | Recorded;
+  title: string;
+  detail: string;
+  wording?: { title?: Message; detail?: Message };
 }
 
-export type NewLogEntry = Omit<LogEntry, 'title' | 'detail'> & { title: Wording; detail: Wording };
+export type NewLogEntry = Omit<LogEntry, 'title' | 'detail' | 'wording'> & { title: Wording; detail: Wording };
 
 interface Store {
   get(key: string): Promise<string | null>;
@@ -35,8 +37,23 @@ export async function loadLog(store: Store): Promise<LogEntry[]> {
 
 export async function appendLog(store: Store, { title, detail, ...rest }: NewLogEntry) {
   const log = await loadLog(store);
-  const entry: LogEntry = { ...rest, title: record(title), detail: record(detail) };
+  const wording = {
+    ...(typeof title !== 'string' && { title }),
+    ...(typeof detail !== 'string' && { detail }),
+  };
+  const entry: LogEntry = {
+    ...rest,
+    title: formatEnglish(title),
+    detail: formatEnglish(detail),
+    ...(Object.keys(wording).length > 0 && { wording }),
+  };
   await store.set(LOG_KEY, JSON.stringify([entry, ...log].slice(0, MAX_ENTRIES)));
+}
+
+/** What to show for a stored field: our message while all its keys exist, else the stored text. */
+export function logWording(entry: LogEntry, field: 'title' | 'detail'): Wording {
+  const message = entry.wording?.[field];
+  return isKnown(message) ? message : entry[field];
 }
 
 export function minutesUntilNextSync(lastRunAt: number | undefined, now: number, intervalHours: number): number {
