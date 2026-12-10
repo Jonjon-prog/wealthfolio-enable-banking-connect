@@ -29,6 +29,7 @@ src/lib/        pure logic, no React, no host API — everything with tests live
 src/hooks/      useBankSync: the only place that talks to ctx.api and holds state
 src/pages/      one view per screen (overview, add bank, entries, settings)
 src/components/ dialogs and UI primitives
+src/i18n/       en.ts, the source bundle of every displayed string; format.ts, the shared interpolation
 src/styles.ts   one scoped stylesheet for layout, injected by BankSyncApp; colors come from the host theme
 demo/           harness that renders BankSyncApp against a mocked AddonContext
 ```
@@ -39,6 +40,7 @@ demo/           harness that renders BankSyncApp against a mocked AddonContext
 - Conventional commits (`feat:`, `fix:`, `docs:`, `refactor:`, `chore:`, ...), enforced by a commitlint hook and by CI. `feat` and `fix` decide the next version, so write them for the user, not for yourself.
 - No narrating comments. Comment only a non-obvious reason, such as an API constraint.
 - `src/lib/**` must stay free of `react` and of `@wealthfolio/addon-sdk` runtime imports (type imports are fine).
+- **Texts.** Every string the addon shows goes through `t` from `useI18n()` (`src/i18n`), with a literal key: no key built at run time. The `en` bundle (`src/i18n/en.ts`) is the source and stays complete, in American English; plurals use `_one`/`_other` with `count`, never a hand-made `s`, and a sentence is one key, not pieces glued together. Bank, API and host messages are shown as they come. `src/i18n/en.test.ts` checks the keys both ways.
 - **Colors.** No literal color in `src/styles.ts`, `src/components/` or `src/pages/`: only Wealthfolio's theme variables (`--background`, `--card`, `--muted-foreground`, `--border`, `--primary`…), which follow light, dark and the user's theme. Statuses use `--success`, `--warning` and `--destructive` (and their `-subtle` forms), never `--gain` or `--loss`: those swap with the user's gain colors, and an error would turn green. Bank colors in `src/lib/bank.ts` are user data and the one exception. `src/theme.test.ts` checks both rules.
 
 ## Things that are easy to get wrong

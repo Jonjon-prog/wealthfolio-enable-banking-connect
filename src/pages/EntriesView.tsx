@@ -2,17 +2,14 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { SOURCE_PREFIX } from '../lib/addon-id';
 import { summarizeEntries, type EntryStatus } from '../lib/entries';
 import type { BankSync, EntryItem } from '../hooks/useBankSync';
+import { useI18n } from '../i18n';
 
-const PERIODS = [
-  { days: 30, label: 'Last 30 days' },
-  { days: 90, label: 'Last 90 days' },
-  { days: 365, label: 'Last year' },
-];
 const eur = (n: number, currency: string) =>
   `${n < 0 ? '−' : '+'}${Math.abs(n).toFixed(2).replace('.', ',')} ${currency === 'EUR' ? '€' : currency}`;
 const keyOf = (e: EntryItem) => `${e.accountUid}:${e.ref}`;
 
 export function EntriesView({ app }: { app: BankSync }) {
+  const { t } = useI18n();
   const [items, setItems] = useState<EntryItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [days, setDays] = useState(30);
@@ -49,26 +46,30 @@ export function EntriesView({ app }: { app: BankSync }) {
   const copy = async (text: string) => {
     try {
       await navigator.clipboard.writeText(text);
-      api.toast.success('Copied');
+      api.toast.success(t('entries.copied'));
     } catch {
-      api.toast.error('Copy is blocked here; select the text instead');
+      api.toast.error(t('entries.copyBlocked'));
     }
   };
 
   const tabs: Array<[typeof status, string]> = [
-    ['all', 'All'],
-    ['imported', 'Imported'],
-    ['not-imported', 'Not imported'],
+    ['all', t('entries.all')],
+    ['imported', t('entries.imported')],
+    ['not-imported', t('entries.notImported')],
+  ];
+  const periods = [
+    { days: 30, label: t('entries.last30') },
+    { days: 90, label: t('entries.last90') },
+    { days: 365, label: t('entries.lastYear') },
   ];
 
   return (
     <>
       <div className="ebs-row ebs-between">
         <div className="ebs-col" style={{ gap: 4, maxWidth: 720 }}>
-          <h1>Entries</h1>
+          <h1>{t('entries.title')}</h1>
           <span className="ebs-muted" style={{ lineHeight: 1.5 }}>
-            Everything your banks return, next to what is already in Wealthfolio. Open any row to see the raw data, for
-            debugging.
+            {t('entries.subtitle')}
           </span>
         </div>
         <div className="ebs-row">
@@ -84,18 +85,18 @@ export function EntriesView({ app }: { app: BankSync }) {
               )
             }
           >
-            Copy visible as JSON
+            {t('entries.copyVisible')}
           </button>
           <button className="ebs-btn" onClick={() => app.setView('overview')}>
-            Back to overview
+            {t('common.backToOverview')}
           </button>
           <button className="ebs-btn ebs-btn-primary" disabled={loading} onClick={load}>
-            {loading ? 'Loading…' : 'Reload from banks'}
+            {loading ? t('common.loading') : t('entries.reload')}
           </button>
         </div>
       </div>
 
-      <div className="ebs-tabs" role="tablist" aria-label="Status">
+      <div className="ebs-tabs" role="tablist" aria-label={t('entries.statusLabel')}>
         {tabs.map(([key, label]) => (
           <button
             key={key}
@@ -113,18 +114,18 @@ export function EntriesView({ app }: { app: BankSync }) {
         <input
           className="ebs-input"
           style={{ flex: '2 1 280px', width: 'auto' }}
-          placeholder="Search description or bank reference…"
+          placeholder={t('entries.search')}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
         <select
           className="ebs-input"
           style={{ flex: '0 1 260px', width: 'auto' }}
-          aria-label="Account"
+          aria-label={t('entries.account')}
           value={account}
           onChange={(e) => setAccount(e.target.value)}
         >
-          <option value="">All accounts</option>
+          <option value="">{t('entries.allAccounts')}</option>
           {app.connections.flatMap((c) =>
             c.accounts.map((a) => <option key={a.uid} value={a.uid}>{`${c.aspsp.name} · ${a.name}`}</option>),
           )}
@@ -132,11 +133,11 @@ export function EntriesView({ app }: { app: BankSync }) {
         <select
           className="ebs-input"
           style={{ flex: '0 1 190px', width: 'auto' }}
-          aria-label="Period"
+          aria-label={t('entries.period')}
           value={days}
           onChange={(e) => setDays(Number(e.target.value))}
         >
-          {PERIODS.map((p) => (
+          {periods.map((p) => (
             <option key={p.days} value={p.days}>
               {p.label}
             </option>
@@ -147,7 +148,7 @@ export function EntriesView({ app }: { app: BankSync }) {
       <div className="ebs-card" style={{ padding: 0, gap: 0, overflow: 'hidden' }}>
         {!shown.length && (
           <div style={{ padding: 20 }} className="ebs-muted">
-            {loading ? 'Loading entries from your banks…' : 'No entries.'}
+            {loading ? t('entries.loadingEntries') : t('entries.empty')}
           </div>
         )}
         {shown.map((e) => {
@@ -161,7 +162,7 @@ export function EntriesView({ app }: { app: BankSync }) {
               <div className="ebs-entry">
                 <span style={{ flex: '0 0 118px' }}>
                   <span className={`ebs-pill ${e.status === 'imported' ? 'ebs-ok' : 'ebs-warn'}`}>
-                    {e.status === 'imported' ? 'Imported' : 'Not imported'}
+                    {e.status === 'imported' ? t('entries.imported') : t('entries.notImported')}
                   </span>
                 </span>
                 <span style={{ flex: '0 0 84px' }} className="ebs-muted">
@@ -192,32 +193,32 @@ export function EntriesView({ app }: { app: BankSync }) {
                   style={{ flex: '0 0 96px', padding: 0 }}
                   onClick={() => setOpen(expanded ? null : keyOf(e))}
                 >
-                  {expanded ? 'Hide' : 'Details'}
+                  {expanded ? t('entries.hide') : t('entries.details')}
                 </button>
               </div>
               {expanded && (
                 <div className="ebs-row" style={{ alignItems: 'flex-start', gap: 16, padding: '4px 16px 18px' }}>
                   <div className="ebs-col" style={{ flex: '1 1 380px', minWidth: 0, gap: 8 }}>
-                    <span className="ebs-label">From the bank (raw)</span>
+                    <span className="ebs-label">{t('entries.raw')}</span>
                     <pre className="ebs-pre">{JSON.stringify(e.raw, null, 2)}</pre>
                   </div>
                   <div className="ebs-col" style={{ flex: '1 1 320px', minWidth: 0, gap: 8 }}>
-                    <span className="ebs-label">In Wealthfolio</span>
+                    <span className="ebs-label">{t('entries.inWealthfolio')}</span>
                     <div className="ebs-pre ebs-col" style={{ gap: 8 }}>
                       {(e.activity
                         ? [
-                            ['Activity type', e.activity.activityType],
-                            ['Amount', `${e.activity.amount} ${e.activity.currency}`],
-                            ['Date', new Date(e.activity.date).toISOString().slice(0, 10)],
-                            ['Account', e.activity.accountName],
-                            ['Source record id', e.activity.sourceRecordId ?? ''],
-                            ['Activity id', e.activity.id],
-                            ['Import run', e.activity.importRunId ?? '—'],
+                            [t('entries.field.activityType'), e.activity.activityType],
+                            [t('entries.field.amount'), `${e.activity.amount} ${e.activity.currency}`],
+                            [t('entries.field.date'), new Date(e.activity.date).toISOString().slice(0, 10)],
+                            [t('entries.field.account'), e.activity.accountName],
+                            [t('entries.field.sourceRecordId'), e.activity.sourceRecordId ?? ''],
+                            [t('entries.field.activityId'), e.activity.id],
+                            [t('entries.field.importRun'), e.activity.importRunId ?? '—'],
                           ]
                         : [
-                            ['Status', 'Not imported yet'],
-                            ['Would be', e.amount < 0 ? 'WITHDRAWAL' : 'DEPOSIT'],
-                            ['Source record id', `${SOURCE_PREFIX}${e.ref}`],
+                            [t('entries.field.status'), t('entries.notImportedYet')],
+                            [t('entries.field.wouldBe'), e.amount < 0 ? 'WITHDRAWAL' : 'DEPOSIT'],
+                            [t('entries.field.sourceRecordId'), `${SOURCE_PREFIX}${e.ref}`],
                           ]
                       ).map(([k, v]) => (
                         <div
@@ -234,14 +235,14 @@ export function EntriesView({ app }: { app: BankSync }) {
                     </div>
                     <div className="ebs-row">
                       <button className="ebs-btn" onClick={() => copy(JSON.stringify(e.raw, null, 2))}>
-                        Copy raw JSON
+                        {t('entries.copyRaw')}
                       </button>
                       {e.activity ? (
                         <button
                           className="ebs-btn ebs-btn-primary"
                           onClick={() => api.navigation.navigate('/activities')}
                         >
-                          Open activities
+                          {t('entries.openActivities')}
                         </button>
                       ) : (
                         <button
@@ -251,7 +252,7 @@ export function EntriesView({ app }: { app: BankSync }) {
                             await load();
                           }}
                         >
-                          Import this entry
+                          {t('entries.importEntry')}
                         </button>
                       )}
                     </div>

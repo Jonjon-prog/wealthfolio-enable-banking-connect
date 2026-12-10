@@ -2,6 +2,7 @@ import type { AddonContext } from '@wealthfolio/addon-sdk';
 import { EditAccountDialog } from '../components/EditAccountDialog';
 import { ManageBankDialog } from '../components/ManageBankDialog';
 import { useBankSync } from '../hooks/useBankSync';
+import { useI18n } from '../i18n';
 import { STYLES } from '../styles';
 import { AddBankView } from './AddBankView';
 import { EntriesView } from './EntriesView';
@@ -10,10 +11,11 @@ import { SettingsView } from './SettingsView';
 
 export function BankSyncApp({ ctx, search }: { ctx: AddonContext; search: string }) {
   const app = useBankSync(ctx, search);
+  const { language } = useI18n();
   const { dialog } = app;
 
   return (
-    <div className="ebs">
+    <div className="ebs" lang={language}>
       <style>{STYLES}</style>
       {app.view === 'overview' && <OverviewView app={app} />}
       {app.view === 'add' && <AddBankView app={app} />}

@@ -2,6 +2,7 @@ import { bankInitials, consentTone, daysLeft, defaultBankColor, syncLabel, timeA
 import { minutesUntilNextSync } from '../lib/log';
 import { MIN_INTERVAL_HOURS } from '../lib/settings';
 import type { BankSync } from '../hooks/useBankSync';
+import { useI18n } from '../i18n';
 import { Avatar, IconButton, PencilIcon, Switch, SyncIcon } from '../components/ui';
 
 const INTERVALS = [MIN_INTERVAL_HOURS, 24];
@@ -9,6 +10,7 @@ const CONSENT_SPAN_DAYS = 90;
 const TONE_COLOR = { ok: 'var(--success)', soon: 'var(--warning)', expired: 'var(--destructive)' };
 
 export function OverviewView({ app }: { app: BankSync }) {
+  const { t } = useI18n();
   const { connections, stats, settings, now } = app;
   const accountCount = connections.reduce((n, c) => n + c.accounts.length, 0);
   const linked = connections.flatMap((c) => c.accounts).filter((a) => a.accountId);
@@ -19,36 +21,46 @@ export function OverviewView({ app }: { app: BankSync }) {
   const next = minutesUntilNextSync(app.lastAutoRun, now, settings.intervalHours);
 
   const kpis = [
-    { label: 'Transactions synced', value: synced.toLocaleString('fr-FR'), hint: 'Imported by this addon' },
-    { label: 'Last 30 days', value: String(recent), hint: 'Across all accounts' },
     {
-      label: 'Spending tracked',
-      value: `${tracked} of ${linked.length}`,
-      hint: tracked < linked.length ? 'Some accounts are not tracked yet' : 'All linked accounts',
+      label: t('overview.kpi.synced'),
+      value: synced.toLocaleString('fr-FR'),
+      hint: t('overview.kpi.syncedHint'),
+    },
+    { label: t('overview.kpi.recent'), value: String(recent), hint: t('overview.kpi.recentHint') },
+    {
+      label: t('overview.kpi.tracked'),
+      value: t('overview.kpi.trackedValue', { tracked, total: linked.length }),
+      hint: tracked < linked.length ? t('overview.kpi.someUntracked') : t('overview.kpi.allTracked'),
     },
     {
-      label: 'Consents ending soon',
+      label: t('overview.kpi.consents'),
       value: String(soon.length),
       hint: soon.length
-        ? soon.map((c) => `${c.aspsp.name} in ${daysLeft(c.validUntil, now)} d`).join(', ')
-        : 'Nothing to renew',
+        ? soon
+            .map((c) => t('overview.kpi.endsIn', { bank: c.aspsp.name, days: daysLeft(c.validUntil, now) }))
+            .join(', ')
+        : t('overview.kpi.nothingToRenew'),
     },
   ];
 
   const tag = (accountId?: string) => {
-    if (!accountId) return { cls: 'ebs-warn', text: 'Not linked' };
-    if (app.warningFor(accountId)) return { cls: 'ebs-warn', text: 'Not tracked by Spending' };
-    return app.spending ? { cls: 'ebs-ok', text: 'Spending tracked' } : { cls: 'ebs-info', text: 'Linked' };
+    if (!accountId) return { cls: 'ebs-warn', text: t('common.notLinked') };
+    if (app.warningFor(accountId)) return { cls: 'ebs-warn', text: t('overview.tag.untracked') };
+    return app.spending
+      ? { cls: 'ebs-ok', text: t('overview.tag.tracked') }
+      : { cls: 'ebs-info', text: t('overview.tag.linked') };
   };
 
   return (
     <>
       <div className="ebs-row ebs-between" style={{ gap: 16 }}>
         <div className="ebs-col" style={{ gap: 4 }}>
-          <h1>Bank Sync</h1>
+          <h1>{t('overview.title')}</h1>
           <span className="ebs-muted">
-            {connections.length} bank{connections.length === 1 ? '' : 's'} · {accountCount} account
-            {accountCount === 1 ? '' : 's'} · read-only access via Enable Banking
+            {t('overview.subtitle', {
+              banks: t('overview.banks', { count: connections.length }),
+              accounts: t('common.accounts', { count: accountCount }),
+            })}
           </span>
         </div>
         <div className="ebs-row">
@@ -56,48 +68,50 @@ export function OverviewView({ app }: { app: BankSync }) {
             <svg width="10" height="10" aria-hidden="true">
               <circle cx="5" cy="5" r="5" fill={settings.autoSync ? 'var(--success)' : 'var(--muted-foreground)'} />
             </svg>
-            {settings.autoSync
-              ? `Auto sync on · every ${settings.intervalHours} h${app.lastAutoRun ? ` · next in ${next} min` : ''}`
-              : 'Auto sync off'}
+            {!settings.autoSync
+              ? t('overview.autoSyncOff')
+              : app.lastAutoRun
+                ? t('overview.autoSyncOnNext', { hours: settings.intervalHours, minutes: next })
+                : t('overview.autoSyncOn', { hours: settings.intervalHours })}
           </span>
           <button className="ebs-btn" onClick={() => app.setView('entries')}>
-            All entries
+            {t('overview.allEntries')}
           </button>
           <button className="ebs-btn" onClick={() => app.setView('settings')}>
-            Settings
+            {t('overview.settings')}
           </button>
           <button
             className="ebs-btn ebs-btn-primary"
             disabled={app.busy !== null || !connections.length}
             onClick={() => app.sync({}, 'manual')}
           >
-            {app.busy === 'all' ? 'Syncing…' : 'Sync all now'}
+            {app.busy === 'all' ? t('overview.syncing') : t('overview.syncAll')}
           </button>
         </div>
       </div>
 
-      <div className="ebs-row" role="group" aria-label="Banks">
+      <div className="ebs-row" role="group" aria-label={t('overview.banksLabel')}>
         {connections.map((c, i) => {
           const days = daysLeft(c.validUntil, now);
           const tone = consentTone(days);
           const status =
             tone === 'ok'
-              ? `synced ${syncLabel(c.accounts, now)}`
+              ? t('overview.synced', { when: syncLabel(c.accounts, now) })
               : tone === 'soon'
-                ? `consent ends in ${days} d`
-                : 'consent expired';
+                ? t('overview.consentEndsIn', { days })
+                : t('overview.consentExpired');
           return (
             <div key={c.sessionId} className={`ebs-chip ${tone === 'ok' ? '' : 'ebs-chip-warn'}`}>
               <Avatar
                 initials={bankInitials(c.aspsp.name)}
                 color={c.color ?? defaultBankColor(i)}
-                label={`Edit ${c.aspsp.name}`}
+                label={t('overview.editBank', { bank: c.aspsp.name })}
                 onClick={() => app.setDialog({ kind: 'bank', sessionId: c.sessionId })}
               />
               <span className="ebs-col" style={{ gap: 1, alignItems: 'flex-start' }}>
                 <strong>{c.aspsp.name}</strong>
                 <span style={{ fontSize: 11, opacity: 0.75 }}>
-                  {c.aspsp.country} · {c.accounts.length} account{c.accounts.length === 1 ? '' : 's'} · {status}
+                  {c.aspsp.country} · {t('common.accounts', { count: c.accounts.length })} · {status}
                 </span>
               </span>
             </div>
@@ -113,7 +127,7 @@ export function OverviewView({ app }: { app: BankSync }) {
           }}
           onClick={() => app.setView('add')}
         >
-          + Add a bank
+          {t('overview.addBank')}
         </button>
       </div>
 
@@ -130,25 +144,25 @@ export function OverviewView({ app }: { app: BankSync }) {
       <div className="ebs-grid">
         <div className="ebs-main">
           <div className="ebs-row ebs-between">
-            <strong style={{ fontSize: 15 }}>Accounts</strong>
-            <span className="ebs-muted ebs-small">each one feeds a Wealthfolio account</span>
+            <strong style={{ fontSize: 15 }}>{t('overview.accounts')}</strong>
+            <span className="ebs-muted ebs-small">{t('overview.accountsHint')}</span>
           </div>
           {!connections.length && (
             <div className="ebs-card">
-              <strong>No bank connected yet</strong>
-              <span className="ebs-muted">Add your first bank to start importing transactions.</span>
+              <strong>{t('overview.empty.title')}</strong>
+              <span className="ebs-muted">{t('overview.empty.body')}</span>
               <button
                 className="ebs-btn ebs-btn-primary"
                 style={{ alignSelf: 'flex-start' }}
                 onClick={() => app.setView('add')}
               >
-                Add a bank
+                {t('overview.empty.action')}
               </button>
             </div>
           )}
           {connections.flatMap((c) =>
             c.accounts.map((a) => {
-              const t = tag(a.accountId);
+              const pill = tag(a.accountId);
               const st = app.stats[a.uid];
               return (
                 <div key={a.uid} className="ebs-account">
@@ -159,19 +173,21 @@ export function OverviewView({ app }: { app: BankSync }) {
                     <span className="ebs-muted ebs-small ebs-ellipsis">
                       {c.aspsp.name} ·{' '}
                       {a.accountId
-                        ? `feeds ${app.wfAccountName(a.accountId) ?? 'a Wealthfolio account'}`
-                        : 'not linked'}
-                      {a.syncEnabled === false ? ' · paused' : ''}
+                        ? t('common.feeds', {
+                            account: app.wfAccountName(a.accountId) ?? t('common.aWealthfolioAccount'),
+                          })
+                        : t('common.notLinkedInline')}
+                      {a.syncEnabled === false ? ` · ${t('overview.paused')}` : ''}
                     </span>
                   </div>
-                  <span className={`ebs-pill ${t.cls}`}>{t.text}</span>
+                  <span className={`ebs-pill ${pill.cls}`}>{pill.text}</span>
                   <div className="ebs-col ebs-small" style={{ gap: 2, width: 170, flex: 'none', whiteSpace: 'nowrap' }}>
-                    <span>{st ? `${st.recent} tx · 30 days` : '—'}</span>
-                    <span className="ebs-muted">synced {syncLabel([a], now)}</span>
+                    <span>{st ? t('overview.recent', { recent: st.recent }) : '—'}</span>
+                    <span className="ebs-muted">{t('overview.synced', { when: syncLabel([a], now) })}</span>
                   </div>
                   <div className="ebs-row" style={{ gap: 8, flex: 'none', flexWrap: 'nowrap' }}>
                     <IconButton
-                      label="Sync this account"
+                      label={t('common.syncThisAccount')}
                       variant="primary"
                       disabled={app.busy !== null || !a.accountId}
                       onClick={() => app.sync({ sessionId: c.sessionId, uid: a.uid }, 'manual')}
@@ -179,7 +195,7 @@ export function OverviewView({ app }: { app: BankSync }) {
                       <SyncIcon />
                     </IconButton>
                     <IconButton
-                      label="Edit this account"
+                      label={t('overview.editThisAccount')}
                       variant="outline"
                       onClick={() => app.setDialog({ kind: 'account', sessionId: c.sessionId, uid: a.uid })}
                     >
@@ -194,12 +210,16 @@ export function OverviewView({ app }: { app: BankSync }) {
 
         <div className="ebs-side">
           <div className="ebs-card">
-            <strong style={{ fontSize: 15 }}>Sync schedule</strong>
+            <strong style={{ fontSize: 15 }}>{t('overview.schedule.title')}</strong>
             <label className="ebs-row ebs-between">
-              <span>Auto sync while Wealthfolio is open</span>
-              <Switch on={settings.autoSync} label="Auto sync" onChange={(v) => app.updateSettings({ autoSync: v })} />
+              <span>{t('overview.schedule.autoSync')}</span>
+              <Switch
+                on={settings.autoSync}
+                label={t('overview.schedule.autoSyncLabel')}
+                onChange={(v) => app.updateSettings({ autoSync: v })}
+              />
             </label>
-            <div className="ebs-row" style={{ gap: 6 }} role="group" aria-label="Interval">
+            <div className="ebs-row" style={{ gap: 6 }} role="group" aria-label={t('overview.schedule.interval')}>
               {INTERVALS.map((h) => (
                 <button
                   key={h}
@@ -207,18 +227,18 @@ export function OverviewView({ app }: { app: BankSync }) {
                   style={{ flex: 1, padding: 0 }}
                   onClick={() => app.updateSettings({ intervalHours: h })}
                 >
-                  {h} h
+                  {t('overview.schedule.hours', { hours: h })}
                 </button>
               ))}
             </div>
             <span className="ebs-muted ebs-small" style={{ lineHeight: 1.5 }}>
-              Runs only while a browser tab with Wealthfolio is open. Your server never calls a bank on its own.
+              {t('overview.schedule.hint')}
             </span>
           </div>
 
           <div className="ebs-card">
-            <strong style={{ fontSize: 15 }}>Sync activity</strong>
-            {!app.log.length && <span className="ebs-muted ebs-small">Nothing yet.</span>}
+            <strong style={{ fontSize: 15 }}>{t('overview.activity.title')}</strong>
+            {!app.log.length && <span className="ebs-muted ebs-small">{t('overview.activity.empty')}</span>}
             {app.log.slice(0, 6).map((l) => (
               <div
                 key={`${l.at}-${l.title}`}
@@ -241,7 +261,7 @@ export function OverviewView({ app }: { app: BankSync }) {
 
           {!!connections.length && (
             <div className="ebs-card">
-              <strong style={{ fontSize: 15 }}>Bank consents</strong>
+              <strong style={{ fontSize: 15 }}>{t('overview.consents.title')}</strong>
               {connections.map((c) => {
                 const days = daysLeft(c.validUntil, now);
                 const tone = consentTone(days);
@@ -250,7 +270,7 @@ export function OverviewView({ app }: { app: BankSync }) {
                     <div className="ebs-row ebs-between ebs-small">
                       <strong>{c.aspsp.name}</strong>
                       <span style={{ color: tone === 'ok' ? 'var(--success)' : 'var(--warning)' }}>
-                        {days} days left
+                        {t('overview.consents.daysLeft', { count: days })}
                       </span>
                     </div>
                     <div className="ebs-bar">
@@ -262,7 +282,7 @@ export function OverviewView({ app }: { app: BankSync }) {
                       />
                     </div>
                     <span className="ebs-muted" style={{ fontSize: 11 }}>
-                      Expires {c.validUntil.slice(0, 10)}
+                      {t('overview.consents.expires', { date: c.validUntil.slice(0, 10) })}
                     </span>
                   </div>
                 );
@@ -272,7 +292,7 @@ export function OverviewView({ app }: { app: BankSync }) {
                   className="ebs-btn"
                   onClick={() => app.setDialog({ kind: 'bank', sessionId: soon[0].sessionId })}
                 >
-                  Renew {soon[0].aspsp.name} now
+                  {t('overview.consents.renew', { bank: soon[0].aspsp.name })}
                 </button>
               )}
             </div>

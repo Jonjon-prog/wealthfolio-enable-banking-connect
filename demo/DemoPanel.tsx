@@ -116,7 +116,9 @@ export function DemoPanel({ current }: { current: string }) {
     const params = withTheme(new URLSearchParams(window.location.search), next).toString();
     window.history.replaceState(null, '', params ? `?${params}` : window.location.pathname);
   };
-  const linkTo = (scenario: string) => `?${withTheme(new URLSearchParams({ scenario }), theme).toString()}`;
+  const lang = new URLSearchParams(window.location.search).get('lang');
+  const linkTo = (scenario: string) =>
+    `?${withTheme(new URLSearchParams({ scenario, ...(lang && { lang }) }), theme).toString()}`;
 
   return (
     <footer style={panel}>
