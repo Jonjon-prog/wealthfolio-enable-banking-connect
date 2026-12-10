@@ -87,6 +87,25 @@ describe('EnableBankingClient', () => {
     expect(request.mock.calls[1][0].url).toContain('continuation_key=k1');
   });
 
+  it('encodes the account id in the transactions path, on every page', async () => {
+    const { client, request } = setup([
+      json({ transactions: [{ entry_reference: 'a' }], continuation_key: 'k1' }),
+      json({ transactions: [{ entry_reference: 'b' }], continuation_key: null }),
+    ]);
+
+    await client.getTransactions('acc/1?x#y%z', {});
+
+    const path = 'https://api.enablebanking.com/accounts/acc%2F1%3Fx%23y%25z/transactions';
+    expect(request.mock.calls[0][0].url).toBe(`${path}?transaction_status=BOOK`);
+    expect(request.mock.calls[1][0].url).toBe(`${path}?transaction_status=BOOK&continuation_key=k1`);
+  });
+
+  it('keeps the encoded account id in the path of an API error', async () => {
+    const { client } = setup([json({ message: 'Error interacting with ASPSP' }, 400)]);
+    const error = await client.getTransactions('acc/1?x', {}).catch((e) => e);
+    expect(error.path).toBe('/accounts/acc%2F1%3Fx/transactions?transaction_status=BOOK');
+  });
+
   it('passes the fetch strategy when requested', async () => {
     const { client, request } = setup([json({ transactions: [], continuation_key: null })]);
     await client.getTransactions('acc-1', { strategy: 'longest' });

@@ -124,7 +124,7 @@ export class EnableBankingClient {
 
       const data = await this.call<{ transactions: Transaction[]; continuation_key?: string | null }>(
         'GET',
-        `/accounts/${accountUid}/transactions?${params}`,
+        `/accounts/${encodeURIComponent(accountUid)}/transactions?${params}`,
       );
       all.push(...data.transactions);
 
