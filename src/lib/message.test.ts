@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Translate } from '../i18n';
-import { AddonError, formatEnglish, msg, record, render, wordingOf, type Message } from './message';
+import { AddonError, formatEnglish, isKnown, msg, render, wordingOf } from './message';
 
 // Stands in for another language: proves a message goes through `t`, not through its English text.
 const marked: Translate = (key, options) =>
@@ -42,34 +42,27 @@ describe('render', () => {
     const message = msg('errors.forBank', { bank: 'A', error: msg('errors.notConfigured') });
     expect(render(message, marked)).toBe('[errors.forBank {"bank":"A","error":"[errors.notConfigured]"}]');
   });
-
-  it('translates a recorded message whose keys still exist', () => {
-    expect(render(record(msg('log.autoSync')), marked)).toBe('[log.autoSync]');
-  });
-
-  it('shows the recorded English text when a key is gone, never the key', () => {
-    const gone = { key: 'log.removedSince', en: 'Manual sync' } as unknown as Message;
-    expect(render(gone, marked)).toBe('Manual sync');
-    const nestedGone = {
-      key: 'errors.forBank',
-      params: { bank: 'A', error: { key: 'errors.removedSince' } },
-      en: 'A: boom',
-    } as unknown as Message;
-    expect(render(nestedGone, marked)).toBe('A: boom');
-  });
 });
 
-describe('record', () => {
-  it('keeps the key, the parameters and the English text of the moment', () => {
-    expect(record(msg('log.consentOpen', { bank: 'A', error: 'boom' }))).toEqual({
-      key: 'log.consentOpen',
-      params: { bank: 'A', error: 'boom' },
-      en: 'A; consent not closed: boom',
-    });
+describe('isKnown', () => {
+  it('accepts a message whose keys all exist, nested ones and lists included', () => {
+    const errors = [msg('errors.forBank', { bank: 'A', error: msg('errors.notConfigured') }), 'raw'];
+    expect(isKnown(msg('sync.errors', { errors }))).toBe(true);
+    expect(isKnown(msg('sync.imported', { count: 2 }))).toBe(true);
   });
 
-  it('keeps a raw string as is', () => {
-    expect(record('Example Bank')).toBe('Example Bank');
+  it('refuses a message with a key gone, even nested', () => {
+    expect(isKnown({ key: 'log.removedSince' })).toBe(false);
+    expect(isKnown({ key: 'errors.forBank', params: { bank: 'A', error: { key: 'errors.removedSince' } } })).toBe(
+      false,
+    );
+    expect(isKnown({ key: 'sync.errors', params: { errors: ['raw', { key: 'errors.removedSince' }] } })).toBe(false);
+  });
+
+  it('refuses anything that is not a message, as storage may hold', () => {
+    for (const value of [undefined, null, 'Manual sync', 3, {}, { key: 7 }, { key: 'log.autoSync', params: 'x' }]) {
+      expect(isKnown(value)).toBe(false);
+    }
   });
 });
 

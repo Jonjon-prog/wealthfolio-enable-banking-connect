@@ -1,5 +1,5 @@
 import { bankInitials, consentTone, daysLeft, defaultBankColor, syncLabel, timeAgo } from '../lib/bank';
-import { minutesUntilNextSync } from '../lib/log';
+import { logWording, minutesUntilNextSync } from '../lib/log';
 import { MIN_INTERVAL_HOURS } from '../lib/settings';
 import type { BankSync } from '../hooks/useBankSync';
 import { useI18n } from '../i18n';
@@ -239,9 +239,9 @@ export function OverviewView({ app }: { app: BankSync }) {
           <div className="ebs-card">
             <strong style={{ fontSize: 15 }}>{t('overview.activity.title')}</strong>
             {!app.log.length && <span className="ebs-muted ebs-small">{t('overview.activity.empty')}</span>}
-            {app.log.slice(0, 6).map((l, i) => (
+            {app.log.slice(0, 6).map((l) => (
               <div
-                key={`${l.at}-${i}`}
+                key={`${l.at}-${l.title}`}
                 className="ebs-row"
                 style={{ flexWrap: 'nowrap', alignItems: 'flex-start', gap: 12 }}
               >
@@ -249,8 +249,8 @@ export function OverviewView({ app }: { app: BankSync }) {
                   <circle cx="6" cy="6" r="5" fill={l.ok ? 'var(--success)' : 'var(--destructive)'} />
                 </svg>
                 <div className="ebs-col" style={{ flex: 1, gap: 2 }}>
-                  <span style={{ fontWeight: 500 }}>{text(l.title)}</span>
-                  <span className="ebs-muted ebs-small">{text(l.detail)}</span>
+                  <span style={{ fontWeight: 500 }}>{text(logWording(l, 'title'))}</span>
+                  <span className="ebs-muted ebs-small">{text(logWording(l, 'detail'))}</span>
                 </div>
                 <span className="ebs-muted ebs-small" style={{ whiteSpace: 'nowrap' }}>
                   {text(timeAgo(l.at, now))}

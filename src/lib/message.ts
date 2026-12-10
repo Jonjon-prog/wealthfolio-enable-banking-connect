@@ -19,9 +19,6 @@ export interface Message {
 
 export type Wording = Message | string;
 
-/** A message as the sync log keeps it: with its English text at the time, shown if a later version drops the key. */
-export type Recorded = Message & { en: string };
-
 const ENGLISH: AddonTranslationResources = { en };
 const LIST_SEPARATOR = '; ';
 
@@ -33,16 +30,26 @@ function isList(param: Param): param is readonly Wording[] {
   return Array.isArray(param);
 }
 
-/** Whether every key in the message, its parameters included, is still in the bundle. */
-function known(message: Message): boolean {
-  const param = (p: Param): boolean => (isList(p) ? p.every(param) : typeof p === 'object' ? known(p) : true);
-  return hasKey(en, message.key) && Object.values(message.params ?? {}).every(param);
+const knownParam = (p: unknown): boolean =>
+  typeof p === 'string' ||
+  typeof p === 'number' ||
+  (Array.isArray(p) ? p.every((item) => typeof item === 'string' || isKnown(item)) : isKnown(p));
+
+/**
+ * Whether a stored value is a message whose keys, its parameters included, are all still in
+ * the bundle. Checks the shape too, since storage may hold what another version wrote.
+ */
+export function isKnown(value: unknown): value is Message {
+  if (!value || typeof value !== 'object') return false;
+  const { key, params } = value as { key?: unknown; params?: unknown };
+  if (typeof key !== 'string' || !hasKey(en, key)) return false;
+  if (params === undefined) return true;
+  return !!params && typeof params === 'object' && Object.values(params).every(knownParam);
 }
 
-/** Renders a wording with the given `t`; a recorded message whose key is gone falls back to its English text. */
+/** Renders a wording with the given `t`. */
 export function render(wording: Wording, t: Translate): string {
   if (typeof wording === 'string') return wording;
-  if ('en' in wording && typeof wording.en === 'string' && !known(wording)) return wording.en;
   const options: Record<string, string | number> = {};
   for (const [name, p] of Object.entries(wording.params ?? {})) {
     options[name] = isList(p)
@@ -57,11 +64,6 @@ export function render(wording: Wording, t: Translate): string {
 /** The English text, for developer logs and `Error.message` only; the user sees `text` from `useI18n`. */
 export function formatEnglish(wording: Wording): string {
   return render(wording, (key, options) => translate(ENGLISH, FALLBACK_LANGUAGE, key, options));
-}
-
-/** What the sync log stores: a raw string as is, a message with its English text of the moment. */
-export function record(wording: Wording): string | Recorded {
-  return typeof wording === 'string' ? wording : { ...wording, en: formatEnglish(wording) };
 }
 
 /** An error the addon words itself, shown translated; `message` holds the English text. */
