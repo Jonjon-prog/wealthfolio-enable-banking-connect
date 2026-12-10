@@ -50,6 +50,6 @@ describe('ensureToken', () => {
   it('fails clearly when credentials are not configured', async () => {
     const { d, secrets } = deps();
     secrets.delete('eb-private-key');
-    await expect(ensureToken(d)).rejects.toThrow(/not configured/i);
+    await expect(ensureToken(d)).rejects.toThrow('Enable Banking credentials are not configured');
   });
 });

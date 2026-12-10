@@ -10,7 +10,7 @@ const CONSENT_SPAN_DAYS = 90;
 const TONE_COLOR = { ok: 'var(--success)', soon: 'var(--warning)', expired: 'var(--destructive)' };
 
 export function OverviewView({ app }: { app: BankSync }) {
-  const { t } = useI18n();
+  const { t, text } = useI18n();
   const { connections, stats, settings, now } = app;
   const accountCount = connections.reduce((n, c) => n + c.accounts.length, 0);
   const linked = connections.flatMap((c) => c.accounts).filter((a) => a.accountId);
@@ -96,7 +96,7 @@ export function OverviewView({ app }: { app: BankSync }) {
           const tone = consentTone(days);
           const status =
             tone === 'ok'
-              ? t('overview.synced', { when: syncLabel(c.accounts, now) })
+              ? t('overview.synced', { when: text(syncLabel(c.accounts, now)) })
               : tone === 'soon'
                 ? t('overview.consentEndsIn', { days })
                 : t('overview.consentExpired');
@@ -183,7 +183,7 @@ export function OverviewView({ app }: { app: BankSync }) {
                   <span className={`ebs-pill ${pill.cls}`}>{pill.text}</span>
                   <div className="ebs-col ebs-small" style={{ gap: 2, width: 170, flex: 'none', whiteSpace: 'nowrap' }}>
                     <span>{st ? t('overview.recent', { recent: st.recent }) : '—'}</span>
-                    <span className="ebs-muted">{t('overview.synced', { when: syncLabel([a], now) })}</span>
+                    <span className="ebs-muted">{t('overview.synced', { when: text(syncLabel([a], now)) })}</span>
                   </div>
                   <div className="ebs-row" style={{ gap: 8, flex: 'none', flexWrap: 'nowrap' }}>
                     <IconButton
@@ -239,9 +239,9 @@ export function OverviewView({ app }: { app: BankSync }) {
           <div className="ebs-card">
             <strong style={{ fontSize: 15 }}>{t('overview.activity.title')}</strong>
             {!app.log.length && <span className="ebs-muted ebs-small">{t('overview.activity.empty')}</span>}
-            {app.log.slice(0, 6).map((l) => (
+            {app.log.slice(0, 6).map((l, i) => (
               <div
-                key={`${l.at}-${l.title}`}
+                key={`${l.at}-${i}`}
                 className="ebs-row"
                 style={{ flexWrap: 'nowrap', alignItems: 'flex-start', gap: 12 }}
               >
@@ -249,11 +249,11 @@ export function OverviewView({ app }: { app: BankSync }) {
                   <circle cx="6" cy="6" r="5" fill={l.ok ? 'var(--success)' : 'var(--destructive)'} />
                 </svg>
                 <div className="ebs-col" style={{ flex: 1, gap: 2 }}>
-                  <span style={{ fontWeight: 500 }}>{l.title}</span>
-                  <span className="ebs-muted ebs-small">{l.detail}</span>
+                  <span style={{ fontWeight: 500 }}>{text(l.title)}</span>
+                  <span className="ebs-muted ebs-small">{text(l.detail)}</span>
                 </div>
                 <span className="ebs-muted ebs-small" style={{ whiteSpace: 'nowrap' }}>
-                  {timeAgo(l.at, now)}
+                  {text(timeAgo(l.at, now))}
                 </span>
               </div>
             ))}

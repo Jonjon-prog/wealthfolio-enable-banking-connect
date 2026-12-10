@@ -12,6 +12,45 @@ export const en = {
     editAccount: 'Edit account',
     accounts_one: '{{count}} account',
     accounts_other: '{{count}} accounts',
+    currencyAssumed: '{{currency}} (assumed, the bank sends no currency)',
+  },
+  time: {
+    never: 'never',
+    justNow: 'just now',
+    minutesAgo: '{{minutes}} min ago',
+    hoursAgo: '{{hours}} h ago',
+    daysAgo: '{{days}} d ago',
+    on: 'on {{date}}',
+  },
+  spending: {
+    disabled: 'Spending is disabled: enable it in Settings → Suivi des dépenses.',
+    untracked:
+      'This account is not tracked by Spending, so its transactions show under Investments. Turn it on in Settings → Suivi des dépenses.',
+  },
+  sync: {
+    imported_one: 'Imported {{count}} new transaction',
+    imported_other: 'Imported {{count}} new transactions',
+    errors: '{{errors}}',
+  },
+  log: {
+    manualSync: 'Manual sync',
+    manualSyncFailed: 'Manual sync failed',
+    autoSync: 'Auto sync',
+    bankConnected: 'Bank connected',
+    bankRemoved: 'Bank removed',
+    counts: '{{imported}} new, {{duplicates}} already known',
+    countsLimited:
+      '{{imported}} new, {{duplicates}} already known. The bank limits how far back it goes, so the oldest entries were not fetched.',
+    autoFailed: '{{errors}} ({{imported}} new)',
+    previousConsentOpen: '{{bank}}; previous consent not closed: {{error}}',
+    consentOpen: '{{bank}}; consent not closed: {{error}}',
+  },
+  errors: {
+    api: 'Enable Banking {{method}} {{path}} failed ({{status}}): {{detail}}',
+    tooManyPages: 'Transactions exceeded {{pages}} pages for account {{account}}',
+    consentExpired: 'Bank consent for {{bank}} expired on {{date}}; reconnect it',
+    notConfigured: 'Enable Banking credentials are not configured',
+    forBank: '{{bank}}: {{error}}',
   },
   overview: {
     title: 'Bank Sync',
@@ -115,6 +154,15 @@ export const en = {
     returnedLabel: 'Address the bank returned to',
     connecting: 'Connecting…',
     finish: 'Finish',
+    declined:
+      'You chose not to open your bank. To connect anyway, copy the link into your browser, then paste the address your bank returns to.',
+    stopped: '{{reason}}. You can still paste the address your bank returned to.',
+    stateMismatch: 'The answer from the bank does not match this sign-in',
+    noAnswer: 'The bank sent no answer back',
+    failed: 'Bank authorization failed: {{error}}',
+    unknownState: 'Unknown authorization state; start the connection again',
+    noAnswerInAddress: 'This address has no answer from the bank. Paste the full address of the page you came back to.',
+    connected: 'Connected {{bank}}. Link its accounts below.',
   },
   editAccount: {
     title: 'Edit account {{name}}',
@@ -156,6 +204,7 @@ export const en = {
     removeKept_other: 'The {{count}} imported transactions stay in Wealthfolio.',
     removeLater: 'You can reconnect the bank later.',
     confirmRemove: 'Yes, remove {{bank}}',
+    revokeFailed: 'The consent at {{bank}} could not be closed. Revoke it from your bank.',
     keep: 'Keep it',
     remove: 'Remove {{bank}}…',
     close: 'Close',
@@ -209,6 +258,10 @@ export const en = {
     copyRaw: 'Copy raw JSON',
     openActivities: 'Open activities',
     importEntry: 'Import this entry',
+    linkFirst: 'Link this bank account to a Wealthfolio account first',
+    beforeStart: 'This entry is before the start date of the account ({{date}}), so it is not imported.',
+    entryImported: 'Entry imported',
+    alreadyImported: 'Already in Wealthfolio',
     field: {
       activityType: 'Activity type',
       amount: 'Amount',
@@ -233,6 +286,14 @@ export const en = {
     keyConverted: 'Key is valid, converted from the RSA format.',
     redirectPlaceholder: 'Redirect URL registered at Enable Banking, e.g. {{example}}',
     save: 'Save credentials',
+    saved: 'Credentials saved',
+    keyError: {
+      empty: 'The private key is empty.',
+      certificate:
+        'This is a certificate, not the private key. Use the .pem file downloaded when you registered the application.',
+      encrypted: 'This key is encrypted with a passphrase. Remove the passphrase first, then use it here.',
+      notPem: 'This is not a PEM private key. It should start with "-----BEGIN PRIVATE KEY-----".',
+    },
     vaultHint:
       "The key is kept in Wealthfolio's secrets vault and never shown again. The file is read in your browser and only its content is stored.",
   },

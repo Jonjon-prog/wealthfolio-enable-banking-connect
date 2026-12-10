@@ -1,5 +1,6 @@
 import type { Account, ActivityDetails, AddonContext } from '@wealthfolio/addon-sdk';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useI18n } from '../i18n';
 import { buildAccountPayload } from '../lib/accounts';
 import { createClient, createSyncDeps } from '../lib/api-deps';
 import { parseCallback, searchFromPasted, type Callback } from '../lib/auth-callback';
@@ -10,6 +11,7 @@ import { importedRef, importedRefs, toEntryRows, type EntryRow } from '../lib/en
 import { appendLog, loadLog, type LogEntry } from '../lib/log';
 import { summarizeRun } from '../lib/run-summary';
 import { mapTransactions } from '../lib/mapping';
+import { AddonError, msg, wordingOf, type Message, type Wording } from '../lib/message';
 import { hostNavigation, openAuthPage } from '../lib/navigation';
 import { consumePending, savePending } from '../lib/pending';
 import { DEFAULT_SETTINGS, loadSettings, saveSettings, type Settings } from '../lib/settings';
@@ -40,6 +42,7 @@ export interface EntryItem extends EntryRow {
 
 export function useBankSync(ctx: AddonContext, search: string) {
   const { api } = ctx;
+  const { text } = useI18n();
   const [view, setView] = useState<View>('overview');
   const [dialog, setDialog] = useState<Dialog>(null);
   const [connections, setConnections] = useState<Connection[]>([]);
@@ -55,13 +58,14 @@ export function useBankSync(ctx: AddonContext, search: string) {
   const [authUrl, setAuthUrl] = useState<string>();
   const [authStatus, setAuthStatus] = useState<AuthStatus>();
   /** Why the latest sign-in fell back to pasting, kept on screen since a toast is gone when the user returns. */
-  const [authNote, setAuthNote] = useState<string>();
+  const [authNote, setAuthNote] = useState<Message>();
   const [now, setNow] = useState(() => Date.now());
   const connectionsRef = useRef<Connection[]>([]);
   const attemptRef = useRef(0);
   const authAspspRef = useRef<Pick<Aspsp, 'name' | 'country' | 'maximum_consent_validity'>>(undefined);
 
-  const fail = useCallback((e: unknown) => api.toast.error(e instanceof Error ? e.message : String(e)), [api]);
+  // Our own errors show translated; anything else, such as a host or network error, shows its raw message.
+  const fail = useCallback((e: unknown) => api.toast.error(text(wordingOf(e))), [api, text]);
 
   const persist = useCallback(
     async (next: Connection[]) => {
@@ -122,11 +126,11 @@ export function useBankSync(ctx: AddonContext, search: string) {
     [api],
   );
 
-  const completeAuthorisation = useCallback(
+  const completeAuthorization = useCallback(
     async (callback: Callback) => {
-      if ('error' in callback) throw new Error(`Bank authorisation failed: ${callback.error}`);
+      if ('error' in callback) throw new AddonError(msg('auth.failed', { error: callback.error }));
       const pending = await consumePending(api.storage, callback.state);
-      if (!pending) throw new Error('Unknown authorisation state; start the connection again');
+      if (!pending) throw new AddonError(msg('auth.unknownState'));
 
       const session = await (await createClient(api)).createSession(callback.code);
       const existing = await loadConnections(api.storage);
@@ -148,18 +152,15 @@ export function useBankSync(ctx: AddonContext, search: string) {
       );
       await persist(renewConnection(existing, connection));
       // A renewal opens a new session; close the old one rather than leave it open until it expires.
-      const revokeFailed = replaced
-        ? await revokeSession(replaced.sessionId).then(
-            () => null,
-            (e: unknown) => (e instanceof Error ? e.message : String(e)),
-          )
-        : null;
+      const revokeFailed = replaced ? await revokeSession(replaced.sessionId).then(() => null, wordingOf) : null;
       await appendLog(api.storage, {
         at: Date.now(),
         kind: 'bank',
         ok: revokeFailed === null,
-        title: 'Bank connected',
-        detail: revokeFailed ? `${pending.name}; previous consent not closed: ${revokeFailed}` : pending.name,
+        title: msg('log.bankConnected'),
+        detail: revokeFailed
+          ? msg('log.previousConsentOpen', { bank: pending.name, error: revokeFailed })
+          : pending.name,
       });
       setLog(await loadLog(api.storage));
       // Sign-ins still waiting, such as one answered by pasting instead, no longer speak for the screen.
@@ -168,26 +169,26 @@ export function useBankSync(ctx: AddonContext, search: string) {
       setAuthStatus(undefined);
       setAuthNote(undefined);
       setView('add');
-      api.toast.success(`Connected ${pending.name}. Link its accounts below.`);
+      api.toast.success(text(msg('auth.connected', { bank: pending.name })));
     },
-    [api, persist, revokeSession],
+    [api, persist, revokeSession, text],
   );
 
   useEffect(() => {
     const callback = parseCallback(search);
     // eslint-disable-next-line react-hooks/set-state-in-effect -- finishes the bank redirect on mount, setState runs after awaiting the API
-    if (callback) completeAuthorisation(callback).catch(fail);
-  }, [search, completeAuthorisation, fail]);
+    if (callback) completeAuthorization(callback).catch(fail);
+  }, [search, completeAuthorization, fail]);
 
   /** Desktop has no address for the bank to return to, so the user pastes the one their redirect page shows. */
   const submitReturnUrl = async (pasted: string) => {
     const callback = parseCallback(searchFromPasted(pasted));
     if (!callback) {
-      api.toast.error('This address has no answer from the bank. Paste the full address of the page you came back to.');
+      api.toast.error(text(msg('auth.noAnswerInAddress')));
       return false;
     }
     try {
-      await completeAuthorisation(callback);
+      await completeAuthorization(callback);
       return true;
     } catch (e) {
       fail(e);
@@ -203,7 +204,7 @@ export function useBankSync(ctx: AddonContext, search: string) {
       await api.storage.delete('eb-jwt-exp');
       setRedirectUrl(redirect.trim());
       setConfigured(true);
-      api.toast.success('Credentials saved');
+      api.toast.success(text(msg('settings.saved')));
     } catch (e) {
       fail(e);
     }
@@ -258,7 +259,7 @@ export function useBankSync(ctx: AddonContext, search: string) {
     if (outcome.kind === 'returned') {
       // An earlier sign-in that still comes back is valid: its state is in the pending store.
       // Once overtaken, its failure is not worth a toast: the user already moved on.
-      await completeAuthorisation(outcome.callback).catch((e: unknown) => {
+      await completeAuthorization(outcome.callback).catch((e: unknown) => {
         if (!latest) return;
         fail(e);
         setAuthStatus('manual');
@@ -270,7 +271,7 @@ export function useBankSync(ctx: AddonContext, search: string) {
     setAuthStatus(outcome.kind);
     if (outcome.kind === 'manual' && outcome.reason) {
       setAuthNote(outcome.reason);
-      api.toast.info(outcome.reason);
+      api.toast.info(text(outcome.reason));
     }
   };
 
@@ -305,13 +306,13 @@ export function useBankSync(ctx: AddonContext, search: string) {
 
   const removeBank = async (sessionId: string) => {
     const bank = connectionsRef.current.find((c) => c.sessionId === sessionId);
-    let revokeFailed: string | null = null;
+    let revokeFailed: Wording | null = null;
     if (bank) {
       try {
         await revokeSession(sessionId);
       } catch (e) {
-        revokeFailed = e instanceof Error ? e.message : String(e);
-        api.toast.error(`The consent at ${bank.aspsp.name} could not be closed. Revoke it from your bank.`);
+        revokeFailed = wordingOf(e);
+        api.toast.error(text(msg('manageBank.revokeFailed', { bank: bank.aspsp.name })));
       }
     }
     await persist(removeConnection(connectionsRef.current, sessionId)).catch(fail);
@@ -320,8 +321,8 @@ export function useBankSync(ctx: AddonContext, search: string) {
         at: Date.now(),
         kind: 'bank',
         ok: revokeFailed === null,
-        title: 'Bank removed',
-        detail: revokeFailed ? `${bank.aspsp.name}; consent not closed: ${revokeFailed}` : bank.aspsp.name,
+        title: msg('log.bankRemoved'),
+        detail: revokeFailed ? msg('log.consentOpen', { bank: bank.aspsp.name, error: revokeFailed }) : bank.aspsp.name,
       });
     setLog(await loadLog(api.storage));
     setDialog(null);
@@ -339,7 +340,7 @@ export function useBankSync(ctx: AddonContext, search: string) {
       let imported = 0;
       let duplicates = 0;
       let limited = false;
-      const errors: string[] = [];
+      const errors: Wording[] = [];
 
       for (const c of base.filter((x) => !scope.sessionId || x.sessionId === scope.sessionId)) {
         const subset = scope.uid ? { ...c, accounts: c.accounts.filter((a) => a.uid === scope.uid) } : c;
@@ -357,7 +358,7 @@ export function useBankSync(ctx: AddonContext, search: string) {
             if (r.error) errors.push(r.error);
           });
         } catch (e) {
-          errors.push(e instanceof Error ? e.message : String(e));
+          errors.push(wordingOf(e));
         }
       }
 
@@ -365,8 +366,8 @@ export function useBankSync(ctx: AddonContext, search: string) {
       const summary = summarizeRun(kind, { imported, duplicates, limited, errors });
       await appendLog(api.storage, { at: Date.now(), kind, ...summary });
       setLog(await loadLog(api.storage));
-      if (errors.length) api.toast.error(errors.join('; '));
-      else api.toast.success(limited ? `${summary.detail}` : `Imported ${imported} new transactions`);
+      if (errors.length) api.toast.error(text(msg('sync.errors', { errors })));
+      else api.toast.success(text(limited ? summary.detail : msg('sync.imported', { count: imported })));
       await loadStats(next);
     } catch (e) {
       fail(e);
@@ -403,18 +404,16 @@ export function useBankSync(ctx: AddonContext, search: string) {
 
   const importEntry = async (item: EntryItem) => {
     const account = connectionsRef.current.flatMap((c) => c.accounts).find((a) => a.uid === item.accountUid);
-    if (!account?.accountId) return api.toast.error('Link this bank account to a Wealthfolio account first');
+    if (!account?.accountId) return api.toast.error(text(msg('entries.linkFirst')));
     if (account.importFrom && item.date < account.importFrom) {
-      return api.toast.error(
-        `This entry is before the start date of the account (${account.importFrom}), so it is not imported.`,
-      );
+      return api.toast.error(text(msg('entries.beforeStart', { date: account.importFrom })));
     }
     try {
       const checked = await api.activities.checkImport(
         mapTransactions(account.accountId, [item.raw], settings.rewrites),
       );
       const { summary } = await api.activities.import(checked);
-      api.toast.success(summary.imported ? 'Entry imported' : 'Already in Wealthfolio');
+      api.toast.success(text(summary.imported ? msg('entries.entryImported') : msg('entries.alreadyImported')));
     } catch (e) {
       fail(e);
     }

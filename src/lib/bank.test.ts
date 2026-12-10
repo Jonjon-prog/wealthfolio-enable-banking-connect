@@ -13,6 +13,7 @@ import {
   timeAgo,
   updateAccount,
 } from './bank';
+import { formatEnglish } from './message';
 import type { Connection } from './state';
 
 const conn = (id: string): Connection => ({
@@ -103,11 +104,11 @@ describe('consent', () => {
 describe('timeAgo', () => {
   const now = Date.parse('2026-11-27T12:00:00Z');
   it('formats short relative times', () => {
-    expect(timeAgo(undefined, now)).toBe('never');
-    expect(timeAgo(now - 20_000, now)).toBe('just now');
-    expect(timeAgo(now - 2 * 60_000, now)).toBe('2 min ago');
-    expect(timeAgo(now - 3 * 3_600_000, now)).toBe('3 h ago');
-    expect(timeAgo(now - 2 * 86_400_000, now)).toBe('2 d ago');
+    expect(formatEnglish(timeAgo(undefined, now))).toBe('never');
+    expect(formatEnglish(timeAgo(now - 20_000, now))).toBe('just now');
+    expect(formatEnglish(timeAgo(now - 2 * 60_000, now))).toBe('2 min ago');
+    expect(formatEnglish(timeAgo(now - 3 * 3_600_000, now))).toBe('3 h ago');
+    expect(formatEnglish(timeAgo(now - 2 * 86_400_000, now))).toBe('2 d ago');
   });
 });
 
@@ -174,12 +175,16 @@ describe('renewConnection', () => {
 describe('syncLabel', () => {
   const now = Date.parse('2026-11-27T12:00:00Z');
   it('uses the most recent timestamp when there is one', () => {
-    expect(syncLabel([{ lastSyncedAt: now - 3 * 60_000 }, { lastSyncedAt: now - 3_600_000 }], now)).toBe('3 min ago');
+    expect(formatEnglish(syncLabel([{ lastSyncedAt: now - 3 * 60_000 }, { lastSyncedAt: now - 3_600_000 }], now))).toBe(
+      '3 min ago',
+    );
   });
   it('falls back to the sync date for data saved by older versions', () => {
-    expect(syncLabel([{ lastSyncedOn: '2026-11-20' }, { lastSyncedOn: '2026-11-27' }], now)).toBe('on 2026-11-27');
+    expect(formatEnglish(syncLabel([{ lastSyncedOn: '2026-11-20' }, { lastSyncedOn: '2026-11-27' }], now))).toBe(
+      'on 2026-11-27',
+    );
   });
   it('says never when nothing was synced', () => {
-    expect(syncLabel([{}, {}], now)).toBe('never');
+    expect(formatEnglish(syncLabel([{}, {}], now))).toBe('never');
   });
 });

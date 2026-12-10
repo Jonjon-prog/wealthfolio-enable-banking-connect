@@ -1,9 +1,11 @@
+import { msg, type Message } from './message';
+
 const KEY_BLOCK = /-----BEGIN (RSA )?PRIVATE KEY-----([\s\S]+?)-----END (?:RSA )?PRIVATE KEY-----/;
 const FILE_NAME = /^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.pem$/i;
 const RSA_ALGORITHM = [0x30, 0x0d, 0x06, 0x09, 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x01, 0x05, 0x00];
-const NOT_A_PEM = 'This is not a PEM private key. It should start with "-----BEGIN PRIVATE KEY-----".';
+const NOT_A_PEM = msg('settings.keyError.notPem');
 
-export type NormalizedKey = { pem: string; converted: boolean } | { error: string };
+export type NormalizedKey = { pem: string; converted: boolean } | { error: Message };
 
 function derLength(length: number): number[] {
   if (length < 0x80) return [length];
@@ -28,16 +30,9 @@ const toPem = (bytes: Uint8Array) =>
 /** Accepts PKCS#8 as is and converts a traditional RSA key, since Web Crypto only imports PKCS#8. */
 export function normalizePrivateKey(input: string): NormalizedKey {
   const text = input.replace(/\r\n/g, '\n').trim();
-  if (!text) return { error: 'The private key is empty.' };
-  if (/BEGIN CERTIFICATE/.test(text)) {
-    return {
-      error:
-        'This is a certificate, not the private key. Use the .pem file downloaded when you registered the application.',
-    };
-  }
-  if (/ENCRYPTED/.test(text)) {
-    return { error: 'This key is encrypted with a passphrase. Remove the passphrase first, then use it here.' };
-  }
+  if (!text) return { error: msg('settings.keyError.empty') };
+  if (/BEGIN CERTIFICATE/.test(text)) return { error: msg('settings.keyError.certificate') };
+  if (/ENCRYPTED/.test(text)) return { error: msg('settings.keyError.encrypted') };
 
   const match = KEY_BLOCK.exec(text);
   if (!match) return { error: NOT_A_PEM };

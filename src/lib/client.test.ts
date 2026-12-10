@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { EnableBankingClient, TransactionsPeriodError, type NetworkLike } from './client';
+import { ApiError, EnableBankingClient, TransactionsPeriodError, type NetworkLike } from './client';
+import { AddonError } from './message';
 
 const json = (body: unknown, status = 200) => ({ status, headers: {}, body: JSON.stringify(body) });
 
@@ -94,13 +95,42 @@ describe('EnableBankingClient', () => {
 
   it('throws a descriptive error on non-2xx responses', async () => {
     const { client } = setup([json({ message: 'Unauthorized', error: 'UNAUTHORIZED' }, 401)]);
-    await expect(client.listAspsps('FR')).rejects.toThrow(/401.*Unauthorized/);
+    await expect(client.listAspsps('FR')).rejects.toThrow(
+      'Enable Banking GET /aspsps?country=FR failed (401): Unauthorized',
+    );
+  });
+
+  it('keeps the status, method, path and raw API message apart from the wording', async () => {
+    const { client } = setup([json({ message: 'Error interacting with ASPSP' }, 400)]);
+    const error = await client.getTransactions('acc-1', {}).catch((e) => e);
+
+    expect(error).toBeInstanceOf(ApiError);
+    expect(error).toBeInstanceOf(AddonError);
+    expect(error).toMatchObject({
+      status: 400,
+      method: 'GET',
+      path: '/accounts/acc-1/transactions?transaction_status=BOOK',
+      apiMessage: 'Error interacting with ASPSP',
+    });
+    expect(error.wording.key).toBe('errors.api');
+  });
+
+  it('falls back to the raw body when the API sends no message', async () => {
+    const { client } = setup([{ status: 502, headers: {}, body: 'Bad Gateway' }]);
+    const error = await client.listAspsps('FR').catch((e) => e);
+    expect(error).toMatchObject({ status: 502, apiMessage: 'Bad Gateway' });
+  });
+
+  it('keeps the API message as text whatever its shape', async () => {
+    const { client } = setup([json({ message: { field: 'invalid' } }, 400)]);
+    const error = await client.listAspsps('FR').catch((e) => e);
+    expect(typeof error.apiMessage).toBe('string');
   });
 
   it('stops after a maximum number of pages to avoid endless loops', async () => {
     const request = vi.fn().mockResolvedValue(json({ transactions: [], continuation_key: 'same' }));
     const client = new EnableBankingClient({ request }, 's');
-    await expect(client.getTransactions('a', {})).rejects.toThrow(/pages/);
+    await expect(client.getTransactions('a', {})).rejects.toThrow('Transactions exceeded 50 pages for account a');
   });
 
   it('raises a dedicated error when the bank refuses the requested period', async () => {
@@ -108,9 +138,9 @@ describe('EnableBankingClient', () => {
       json({ message: 'Wrong transactions period requested', error: 'WRONG_TRANSACTIONS_PERIOD' }, 422),
     ]);
 
-    await expect(client.getTransactions('acc-1', { dateFrom: '2026-07-01' })).rejects.toBeInstanceOf(
-      TransactionsPeriodError,
-    );
+    const error = await client.getTransactions('acc-1', { dateFrom: '2026-07-01' }).catch((e) => e);
+    expect(error).toBeInstanceOf(TransactionsPeriodError);
+    expect(error).toMatchObject({ status: 422, apiMessage: 'Wrong transactions period requested' });
   });
 
   it('keeps a generic error for other 422 responses', async () => {

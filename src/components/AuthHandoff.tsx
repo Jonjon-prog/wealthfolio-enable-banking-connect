@@ -11,7 +11,7 @@ const statusText = (t: Translate, status: AuthStatus) =>
  * so copying the link and pasting the return address always stay available.
  */
 export function AuthHandoff({ app }: { app: BankSync }) {
-  const { t } = useI18n();
+  const { t, text } = useI18n();
   const [returned, setReturned] = useState('');
   const [busy, setBusy] = useState(false);
   const linkRef = useRef<HTMLInputElement>(null);
@@ -56,7 +56,7 @@ export function AuthHandoff({ app }: { app: BankSync }) {
             {t('auth.copy')}
           </button>
         </div>
-        {app.authNote && <strong role="status">{app.authNote}</strong>}
+        {app.authNote && <strong role="status">{text(app.authNote)}</strong>}
         <span>2. {t('auth.pasteHint')}</span>
         <div className="ebs-row" style={{ flexWrap: 'nowrap', gap: 8 }}>
           <input

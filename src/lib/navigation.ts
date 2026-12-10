@@ -1,4 +1,5 @@
 import type { Callback } from './auth-callback';
+import { msg, type Message, type Wording } from './message';
 
 /*
  * Navigation methods newer than the published @wealthfolio/addon-sdk (3.13.1).
@@ -33,7 +34,7 @@ export type OpenOutcome =
    * Nothing opened, or the automatic return stopped; the user copies the link and pastes the return address.
    * `reason` is a sentence to show the user, when something worth telling happened.
    */
-  | { kind: 'manual'; reason?: string };
+  | { kind: 'manual'; reason?: Message };
 
 const UNSUPPORTED = /unknown addon host api method|available only in the desktop app|is not a function/i;
 
@@ -42,15 +43,10 @@ const DECLINED = /declined/i;
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-function stopped(reason: string): OpenOutcome {
-  if (DECLINED.test(reason)) {
-    return {
-      kind: 'manual',
-      reason:
-        'You chose not to open your bank. To connect anyway, copy the link into your browser, then paste the address your bank returns to.',
-    };
-  }
-  return { kind: 'manual', reason: `${reason}. You can still paste the address your bank returned to.` };
+// A reason from the host stays as the host wrote it, inside our own sentence.
+function stopped(reason: Wording): OpenOutcome {
+  if (typeof reason === 'string' && DECLINED.test(reason)) return { kind: 'manual', reason: msg('auth.declined') };
+  return { kind: 'manual', reason: msg('auth.stopped', { reason }) };
 }
 
 /**
@@ -66,12 +62,12 @@ export async function openAuthPage(nav: Partial<HostNavigation>, url: string, st
     if (UNSUPPORTED.test(message(e))) return openInBrowser(nav, url);
     return stopped(message(e));
   }
-  if (result.state !== state) return stopped('The answer from the bank does not match this sign-in');
+  if (result.state !== state) return stopped(msg('auth.stateMismatch'));
   if (result.error) {
     const error = result.errorDescription ? `${result.error}: ${result.errorDescription}` : result.error;
     return { kind: 'returned', callback: { error } };
   }
-  if (!result.code) return stopped('The bank sent no answer back');
+  if (!result.code) return stopped(msg('auth.noAnswer'));
   return { kind: 'returned', callback: { code: result.code, state } };
 }
 

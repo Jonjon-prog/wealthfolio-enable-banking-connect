@@ -1,11 +1,20 @@
 import { describe, expect, it, vi } from 'vitest';
-import { hostNavigation, openAuthPage, type HostNavigation } from './navigation';
+import { formatEnglish } from './message';
+import { hostNavigation, openAuthPage as open, type HostNavigation, type OpenOutcome } from './navigation';
 
 const URL = 'https://tilisy.enablebanking.com/ais/start?sessionid=abc';
 const STATE = '0b6f3f7e-6a43-4a5e-9a39-3c1f0f9d2b11';
 const PASTE = 'You can still paste the address your bank returned to.';
 const DECLINED = 'The user declined to open the external URL';
 const unknown = (method: string) => new Error(`Unknown addon host API method 'navigation.${method}'`);
+
+const DECLINED_REASON =
+  'You chose not to open your bank. To connect anyway, copy the link into your browser, then paste the address your bank returns to.';
+
+/** The outcome with its reason in English, as the user reads it today. */
+const english = (outcome: OpenOutcome) =>
+  outcome.kind === 'manual' && outcome.reason ? { ...outcome, reason: formatEnglish(outcome.reason) } : outcome;
+const openAuthPage = async (...args: Parameters<typeof open>) => english(await open(...args));
 
 function nav(overrides: Partial<HostNavigation> = {}): Partial<HostNavigation> {
   return {
@@ -54,7 +63,10 @@ describe('openAuthPage', () => {
       startRedirectFlow: vi.fn().mockResolvedValue({ code: 'c0de', state: 'ffffffff-ffff-ffff-ffff-ffffffffffff' }),
     });
     const outcome = await openAuthPage(n, URL, STATE);
-    expect(outcome).toEqual({ kind: 'manual', reason: expect.stringMatching(/does not match.*paste/) });
+    expect(outcome).toEqual({
+      kind: 'manual',
+      reason: `The answer from the bank does not match this sign-in. ${PASTE}`,
+    });
     expect(JSON.stringify(outcome)).not.toContain('c0de');
     expect(JSON.stringify(outcome)).not.toContain(STATE);
   });
@@ -63,7 +75,7 @@ describe('openAuthPage', () => {
     const n = nav({ startRedirectFlow: vi.fn().mockResolvedValue({ state: STATE }) });
     await expect(openAuthPage(n, URL, STATE)).resolves.toEqual({
       kind: 'manual',
-      reason: expect.stringMatching(/no answer/),
+      reason: `The bank sent no answer back. ${PASTE}`,
     });
   });
 
@@ -100,7 +112,7 @@ describe('openAuthPage', () => {
     });
     await expect(openAuthPage(n, URL, STATE)).resolves.toEqual({
       kind: 'manual',
-      reason: expect.stringMatching(/^You chose not to open your bank\..*copy the link into your browser/),
+      reason: DECLINED_REASON,
     });
     expect(n.openExternal).not.toHaveBeenCalled();
   });
@@ -120,7 +132,7 @@ describe('openAuthPage', () => {
     const n = nav({ openExternal: vi.fn().mockRejectedValue(DECLINED) });
     await expect(openAuthPage(n, URL, STATE)).resolves.toEqual({
       kind: 'manual',
-      reason: expect.stringMatching(/^You chose not to open your bank\./),
+      reason: DECLINED_REASON,
     });
   });
 

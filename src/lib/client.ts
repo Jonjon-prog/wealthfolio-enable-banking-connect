@@ -1,4 +1,5 @@
 import type { BankTransaction as Transaction } from './mapping';
+import { AddonError, msg } from './message';
 
 const BASE_URL = 'https://api.enablebanking.com';
 const MAX_PAGES = 50;
@@ -48,9 +49,36 @@ export interface StartAuthOptions {
   validUntil: Date;
 }
 
-export class TransactionsPeriodError extends Error {
-  constructor(message: string) {
-    super(message);
+export interface ApiFailure {
+  status: number;
+  method: 'GET' | 'POST' | 'DELETE';
+  /** The path and query called, which can hold an account id but never a credential. */
+  path: string;
+  /** The API's own message, or the raw body when it sent none. */
+  apiMessage: string;
+}
+
+/** A non-2xx answer from Enable Banking. The fields stay apart from the wording, so it can change on its own. */
+export class ApiError extends AddonError implements ApiFailure {
+  readonly status: number;
+  readonly method: ApiFailure['method'];
+  readonly path: string;
+  readonly apiMessage: string;
+
+  constructor({ status, method, path, apiMessage }: ApiFailure) {
+    super(msg('errors.api', { method, path, status, detail: apiMessage }));
+    this.name = 'ApiError';
+    this.status = status;
+    this.method = method;
+    this.path = path;
+    this.apiMessage = apiMessage;
+  }
+}
+
+/** The bank refuses the period asked for; the sync retries with the bank's default one. */
+export class TransactionsPeriodError extends ApiError {
+  constructor(failure: ApiFailure) {
+    super(failure);
     this.name = 'TransactionsPeriodError';
   }
 }
@@ -103,7 +131,7 @@ export class EnableBankingClient {
       if (!data.continuation_key) return all;
       continuationKey = data.continuation_key;
     }
-    throw new Error(`Transactions exceeded ${MAX_PAGES} pages for account ${accountUid}`);
+    throw new AddonError(msg('errors.tooManyPages', { pages: MAX_PAGES, account: accountUid }));
   }
 
   private async call<R>(method: 'GET' | 'POST' | 'DELETE', path: string, body?: unknown): Promise<R> {
@@ -117,19 +145,20 @@ export class EnableBankingClient {
     });
 
     if (response.status < 200 || response.status >= 300) {
-      const message = `Enable Banking ${method} ${path} failed (${response.status}): ${errorMessage(response.body)}`;
+      const failure: ApiFailure = { status: response.status, method, path, apiMessage: errorMessage(response.body) };
       throw response.status === 422 && /transactions period/i.test(response.body)
-        ? new TransactionsPeriodError(message)
-        : new Error(message);
+        ? new TransactionsPeriodError(failure)
+        : new ApiError(failure);
     }
     return (response.body ? JSON.parse(response.body) : undefined) as R;
   }
 }
 
-function errorMessage(body: string) {
+function errorMessage(body: string): string {
   try {
     const parsed = JSON.parse(body);
-    return parsed.message ?? parsed.error ?? body;
+    // Kept as text: a message parameter that is an object would be read as one of ours.
+    return String(parsed.message ?? parsed.error ?? body);
   } catch {
     return body;
   }

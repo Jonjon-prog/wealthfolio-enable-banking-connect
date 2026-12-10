@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { TransactionsPeriodError } from './client';
+import { formatEnglish } from './message';
 import type { Connection } from './state';
 import { syncConnection, type SyncDeps } from './sync';
 
@@ -18,7 +19,13 @@ const deps = (getTransactions: SyncDeps['getTransactions']): SyncDeps => ({
   today: () => '2026-11-27',
 });
 
-const periodError = () => new TransactionsPeriodError('Wrong transactions period requested');
+const periodError = () =>
+  new TransactionsPeriodError({
+    status: 422,
+    method: 'GET',
+    path: '/accounts/u/transactions?transaction_status=BOOK',
+    apiMessage: 'Wrong transactions period requested',
+  });
 
 describe('a bank that refuses the requested period', () => {
   it('falls back to the period the bank picks itself', async () => {
@@ -38,7 +45,9 @@ describe('a bank that refuses the requested period', () => {
     const result = await syncConnection(connection(), deps(getTransactions));
 
     expect(getTransactions).toHaveBeenCalledTimes(2);
-    expect(result.reports[0].error).toMatch(/period/i);
+    expect(formatEnglish(result.reports[0].error!)).toBe(
+      'Enable Banking GET /accounts/u/transactions?transaction_status=BOOK failed (422): Wrong transactions period requested',
+    );
     expect(result.updated.accounts[0].lastSyncedOn).toBe('2026-07-08');
   });
 
