@@ -1,8 +1,8 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
-// Wealthfolio hands its theme to the addon as CSS variables (light or dark, gain colours),
-// so a literal colour here would ignore it. Bank colours are user data and live in src/lib/bank.ts.
+// Wealthfolio hands its theme to the addon as CSS variables (light or dark, gain colors),
+// so a literal color here would ignore it. Bank colors are user data and live in src/lib/bank.ts.
 const SCANNED = ['styles.ts', 'components', 'pages'];
 const LITERAL = [
   /#[0-9a-f]{3,8}\b/i,

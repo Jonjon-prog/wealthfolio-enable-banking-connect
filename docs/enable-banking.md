@@ -16,7 +16,7 @@ This guide takes you from nothing to a first synced bank, with your real account
 
 ## 1. Choose your return address
 
-After you authorise access, your bank sends your browser back to a **redirect URL** that you declare on your Enable Banking application. Decide on it first, because the application form asks for it.
+After you authorize access, your bank sends your browser back to a **redirect URL** that you declare on your Enable Banking application. Decide on it first, because the application form asks for it.
 
 | You run Wealthfolio…            | Your return address                                                           |
 | ------------------------------- | ----------------------------------------------------------------------------- |
@@ -31,12 +31,12 @@ After you authorise access, your bank sends your browser back to a **redirect UR
 
 How you come back from the bank depends on your Wealthfolio:
 
-- **Automatic return**, on a desktop app whose addon API offers sign-in redirects. After you confirm in Wealthfolio's dialog, which says the result comes back to this extension, your bank opens in your browser. Once you authorise, your page forwards its query string unchanged to `wealthfolio://addon/enable-banking-connect/callback`, exactly, with no trailing slash. `enable-banking-connect` is the `id` in the addon's `manifest.json`. Wealthfolio checks the `state` and hands the answer to the addon, which finishes the connection.
-- **Copy and paste**, on any other version, or when your page only shows the address it was opened with. Your bank opens in your browser if Wealthfolio can open it, otherwise copy the link the addon shows. After you authorise, copy the full address of your page and paste it into the addon, which checks the `state` and finishes the connection.
+- **Automatic return**, on a desktop app whose addon API offers sign-in redirects. After you confirm in Wealthfolio's dialog, which says the result comes back to this extension, your bank opens in your browser. Once you authorize, your page forwards its query string unchanged to `wealthfolio://addon/enable-banking-connect/callback`, exactly, with no trailing slash. `enable-banking-connect` is the `id` in the addon's `manifest.json`. Wealthfolio checks the `state` and hands the answer to the addon, which finishes the connection.
+- **Copy and paste**, on any other version, or when your page only shows the address it was opened with. Your bank opens in your browser if Wealthfolio can open it, otherwise copy the link the addon shows. After you authorize, copy the full address of your page and paste it into the addon, which checks the `state` and finishes the connection.
 
 The link and the paste field stay on screen in both cases, so you can always fall back to copy and paste, for example after declining the dialog or after the 10 minutes Wealthfolio waits for an automatic return.
 
-Keep that page static: no analytics or third-party scripts, and a `no-referrer` policy, because its address carries the one-time authorisation code. The code is useless without your private key, but it has no reason to leave the page.
+Keep that page static: no analytics or third-party scripts, and a `no-referrer` policy, because its address carries the one-time authorization code. The code is useless without your private key, but it has no reason to leave the page.
 
 You can change the redirect URLs of an application in the Control Panel later.
 
@@ -48,7 +48,7 @@ Sign in at [enablebanking.com/sign-in](https://enablebanking.com/sign-in): enter
 | --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
 | Environment                       | **Production**.                                                                                                                        |
 | Private key                       | Choose **Generate in the browser** and export the private key. The key is saved on your machine and not transmitted.                   |
-| Application name                  | Shown to you at your bank when you authorise access. Pick something you will recognise, such as `My Wealthfolio`.                      |
+| Application name                  | Shown to you at your bank when you authorize access. Pick something you will recognize, such as `My Wealthfolio`.                      |
 | Allowed redirect URLs             | The address from [step 1](#1-choose-your-return-address), exactly as the addon will use it. One URL per line.                          |
 | Description                       | Shown to end users during consent. One sentence is enough, for example `Personal import of my own bank transactions into Wealthfolio`. |
 | Email for data protection matters | Your own email address.                                                                                                                |
@@ -65,12 +65,12 @@ The application now shows as **Inactive**. It cannot return any account yet. Onc
 
 ## 3. Activate the application
 
-In the Control Panel, open your new application and press **Activate by linking accounts**. Enable Banking sends you through its authorisation page to your bank's, where you approve the accounts you want to use. When you confirm an account link, the application becomes **Active** in restricted mode.
+In the Control Panel, open your new application and press **Activate by linking accounts**. Enable Banking sends you through its authorization page to your bank's, where you approve the accounts you want to use. When you confirm an account link, the application becomes **Active** in restricted mode.
 
 Two things to know:
 
 - **Link every account you want to import.** In restricted mode the API only returns the accounts you linked here. An account you leave out will not show up in the addon. Link them all at activation. You can link another one later from your application's **Linked accounts**, by choosing a country, a bank and a usage type (**Personal** or **Business**), and you can unlink an account there too. Then, in the addon, open **Manage bank → Renew consent** for that bank and approve all its accounts, the new one included: an account left out of the new session loses its link.
-- **You will authorise your bank a second time, from the addon, and that is normal.** Activation does not grant the addon any access: Enable Banking states that access must still be authorised through the API, even with the same account. You do that in [step 5](#5-connect-a-bank).
+- **You will authorize your bank a second time, from the addon, and that is normal.** Activation does not grant the addon any access: Enable Banking states that access must still be authorized through the API, even with the same account. You do that in [step 5](#5-connect-a-bank).
 
 The application stays in restricted mode until an agreement is signed with Enable Banking, which this addon does not need.
 
@@ -104,7 +104,7 @@ Open **Bank Sync → Add a bank**:
 ![Choosing a bank](img/add-bank.png)
 
 1. Pick the country and press **List banks**, then search by name.
-2. Pick the bank whose accounts you linked in step 3. Confirm in Wealthfolio's dialog, and your bank's own authorisation page opens in your browser. If it does not, copy the link the addon shows into your browser.
+2. Pick the bank whose accounts you linked in step 3. Confirm in Wealthfolio's dialog, and your bank's own authorization page opens in your browser. If it does not, copy the link the addon shows into your browser.
 3. Log in and approve access again. You are sent back to the addon page. On the desktop app, see [Desktop app](#desktop-app) for how you come back.
 4. The addon lists the accounts your bank shared. For each one, **link it to a Wealthfolio account**, or create a new cash account.
 5. If you created accounts, turn on **Spending** for them in Wealthfolio under Settings → Suivi des dépenses, otherwise their activities show under Investments. The addon warns you when an account is not tracked.
@@ -121,7 +121,7 @@ Register it like in [step 2](#2-create-a-production-application), but choose **S
 
 ## Renewing a consent
 
-Open banking consents expire. When you add a bank, the addon asks for 90 days, or less if the bank allows less. Enable Banking says the maximum is set by each bank. A renewal does not know the bank's maximum yet and asks for 90 days, so for a bank that allows less, check the date the overview shows. The overview shows a countdown for every bank. Before it ends, open **Manage bank → Renew consent** and authorise again. The new session replaces the old one and **keeps** your account links, import dates and bank color. A consent that ends does not delete anything already imported.
+Open banking consents expire. When you add a bank, the addon asks for 90 days, or less if the bank allows less. Enable Banking says the maximum is set by each bank. A renewal does not know the bank's maximum yet and asks for 90 days, so for a bank that allows less, check the date the overview shows. The overview shows a countdown for every bank. Before it ends, open **Manage bank → Renew consent** and authorize again. The new session replaces the old one and **keeps** your account links, import dates and bank color. A consent that ends does not delete anything already imported.
 
 ## Troubleshooting
 
@@ -144,7 +144,7 @@ If you hit something else, open an issue with the error text and no credentials.
 
 What this guide says about Enable Banking comes from their documentation:
 
-- [Whitelisting own accounts for restricted API usage in production](https://enablebanking.com/docs/api/linked-accounts/): the Inactive and Active states, **Activate by linking accounts**, and the extra authorisation through the API.
+- [Whitelisting own accounts for restricted API usage in production](https://enablebanking.com/docs/api/linked-accounts/): the Inactive and Active states, **Activate by linking accounts**, and the extra authorization through the API.
 - [Control Panel](https://enablebanking.com/docs/api/control-panel/): the application form, the key generated in the browser and the restricted mode.
 - [Quick start](https://enablebanking.com/docs/api/quick-start): the application name, redirect URLs and the `.pem` file named after the application id.
 - [FAQ](https://enablebanking.com/docs/faq): the empty account list in restricted mode, the checks on the privacy and terms links, and the consent validity, which depends on the bank.

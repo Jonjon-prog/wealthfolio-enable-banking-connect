@@ -24,7 +24,7 @@ Details behind the [README](../README.md): what gets imported, what each setting
 You register an application with Enable Banking and get a private key. The
 addon keeps that key in Wealthfolio's secrets vault, signs a one-hour token with
 it, and hands the token to Wealthfolio's network broker, which is the only thing
-allowed to call out. You authorise each bank once, at the bank. After that the
+allowed to call out. You authorize each bank once, at the bank. After that the
 addon fetches booked transactions, turns each one into a deposit or a
 withdrawal, and skips anything it has already imported.
 
