@@ -54,7 +54,7 @@ function FictionalBank({ signIn }: { signIn: DemoSignIn }) {
       </span>
       <div style={{ display: 'flex', gap: 8 }}>
         <button style={button} onClick={() => reply({ code: codeFor(signIn) })}>
-          Authorise
+          Authorize
         </button>
         <button style={button} onClick={() => reply({ error: 'access_denied' })}>
           Refuse
@@ -78,7 +78,7 @@ function FictionalBank({ signIn }: { signIn: DemoSignIn }) {
   );
 }
 
-/** Stands in for Wealthfolio's Settings → Appearance: the theme and the gain and loss colours. */
+/** Stands in for Wealthfolio's Settings → Appearance: the theme and the gain and loss colors. */
 function HostTheme({ value, onChange }: { value: DemoTheme; onChange: (next: DemoTheme) => void }) {
   const choice = <K extends keyof DemoTheme>(key: K, label: string, options: readonly DemoTheme[K][]) => (
     <div role="group" aria-label={label} style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>

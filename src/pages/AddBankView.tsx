@@ -43,7 +43,7 @@ const COUNTRIES = [
 ];
 
 export function AddBankView({ app }: { app: BankSync }) {
-  const { t } = useI18n();
+  const { t, text } = useI18n();
   const [country, setCountry] = useState('FR');
   const [query, setQuery] = useState('');
   const [banks, setBanks] = useState<Aspsp[]>([]);
@@ -139,7 +139,7 @@ export function AddBankView({ app }: { app: BankSync }) {
                   <div className="ebs-col" style={{ gap: 2, minWidth: 0 }}>
                     <strong>{a.name}</strong>
                     <span className="ebs-muted ebs-small">
-                      {c.aspsp.name} · {currencyLabel(a.currency)}
+                      {c.aspsp.name} · {text(currencyLabel(a.currency))}
                     </span>
                   </div>
                   <select
@@ -162,7 +162,7 @@ export function AddBankView({ app }: { app: BankSync }) {
                       ))}
                   </select>
                 </div>
-                {app.warningFor(a.accountId) && <Note tone="warn">{app.warningFor(a.accountId)}</Note>}
+                {app.warningFor(a.accountId) && <Note tone="warn">{text(app.warningFor(a.accountId)!)}</Note>}
               </div>
             )),
           )}

@@ -1,4 +1,6 @@
 import { useAddonTranslation, type AddonTranslationResources } from '@wealthfolio/addon-sdk';
+import { useCallback } from 'react';
+import { render, type Wording } from '../lib/message';
 import { en } from './en';
 
 export const resources: AddonTranslationResources = { en };
@@ -16,8 +18,12 @@ export type TranslationKey = WithoutPlural<Leaves<typeof en>>;
 
 export type Translate = (key: TranslationKey, options?: Record<string, unknown>) => string;
 
-/** `useAddonTranslation`, with `t` limited to the keys of the `en` bundle. */
-export function useI18n(): { t: Translate; language: string } {
+/**
+ * `useAddonTranslation`, with `t` limited to the keys of the `en` bundle, and `text` for
+ * what `src/lib` returns: a message of ours, translated, or a raw string, as is.
+ */
+export function useI18n(): { t: Translate; text: (wording: Wording) => string; language: string } {
   const { t, language } = useAddonTranslation();
-  return { t, language };
+  const text = useCallback((wording: Wording) => render(wording, t), [t]);
+  return { t, text, language };
 }

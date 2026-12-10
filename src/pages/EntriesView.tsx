@@ -3,13 +3,14 @@ import { SOURCE_PREFIX } from '../lib/addon-id';
 import { summarizeEntries, type EntryStatus } from '../lib/entries';
 import type { BankSync, EntryItem } from '../hooks/useBankSync';
 import { useI18n } from '../i18n';
+import { wordingOf } from '../lib/message';
 
 const eur = (n: number, currency: string) =>
   `${n < 0 ? '−' : '+'}${Math.abs(n).toFixed(2).replace('.', ',')} ${currency === 'EUR' ? '€' : currency}`;
 const keyOf = (e: EntryItem) => `${e.accountUid}:${e.ref}`;
 
 export function EntriesView({ app }: { app: BankSync }) {
-  const { t } = useI18n();
+  const { t, text } = useI18n();
   const [items, setItems] = useState<EntryItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [days, setDays] = useState(30);
@@ -24,11 +25,11 @@ export function EntriesView({ app }: { app: BankSync }) {
     try {
       setItems(await fetchEntries(days));
     } catch (e) {
-      api.toast.error(e instanceof Error ? e.message : String(e));
+      api.toast.error(text(wordingOf(e)));
     } finally {
       setLoading(false);
     }
-  }, [fetchEntries, days, api]);
+  }, [fetchEntries, days, api, text]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- loads from the bank on mount, setState runs after awaiting it

@@ -27,6 +27,11 @@ function resolve(bundle: AddonTranslationBundle | undefined, language: string, k
   return lookup(bundle, key);
 }
 
+/** Whether the bundle holds the key, as is or in its plural forms. */
+export function hasKey(bundle: AddonTranslationBundle | undefined, key: string): boolean {
+  return lookup(bundle, key) !== undefined || lookup(bundle, `${key}_other`) !== undefined;
+}
+
 /** Like i18next's `t`: a missing key renders as the key, a missing value as nothing. */
 export function translate(
   resources: AddonTranslationResources,

@@ -1,10 +1,19 @@
 import { generateKeyPairSync } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
+import { formatEnglish } from './message';
 import { applicationIdFromFileName, normalizePrivateKey } from './pem';
 
 const keys = generateKeyPairSync('rsa', { modulusLength: 2048 });
 const pkcs8 = keys.privateKey.export({ type: 'pkcs8', format: 'pem' }) as string;
 const pkcs1 = keys.privateKey.export({ type: 'pkcs1', format: 'pem' }) as string;
+
+const NOT_A_PEM = 'This is not a PEM private key. It should start with "-----BEGIN PRIVATE KEY-----".';
+
+/** The error in English, as the user reads it today, or null for a valid key. */
+const keyError = (input: string) => {
+  const result = normalizePrivateKey(input);
+  return 'error' in result ? formatEnglish(result.error) : null;
+};
 
 const importable = async (pem: string) => {
   const body = pem.replace(/-----[A-Z ]+-----|\s+/g, '');
@@ -25,7 +34,7 @@ describe('normalizePrivateKey', () => {
 
   it('converts a PKCS#1 key to a PKCS#8 key that Web Crypto can import', async () => {
     const result = normalizePrivateKey(pkcs1);
-    if ('error' in result) throw new Error(result.error);
+    if ('error' in result) throw new Error(formatEnglish(result.error));
 
     expect(result.converted).toBe(true);
     expect(result.pem.startsWith('-----BEGIN PRIVATE KEY-----')).toBe(true);
@@ -34,7 +43,7 @@ describe('normalizePrivateKey', () => {
 
   it('produces a key that signs the same as the original', async () => {
     const result = normalizePrivateKey(pkcs1);
-    if ('error' in result) throw new Error(result.error);
+    if ('error' in result) throw new Error(formatEnglish(result.error));
     const data = new TextEncoder().encode('hello');
     const sign = async (pem: string) =>
       new Uint8Array(await crypto.subtle.sign('RSASSA-PKCS1-v1_5', await importable(pem), data));
@@ -43,28 +52,24 @@ describe('normalizePrivateKey', () => {
   });
 
   it('explains what is wrong with a certificate', () => {
-    expect(normalizePrivateKey('-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----')).toEqual({
-      error: expect.stringMatching(/certificate.*private key/i),
-    });
+    expect(keyError('-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----')).toBe(
+      'This is a certificate, not the private key. Use the .pem file downloaded when you registered the application.',
+    );
   });
 
   it('refuses an encrypted key', () => {
-    expect(
-      normalizePrivateKey('-----BEGIN ENCRYPTED PRIVATE KEY-----\nAAAA\n-----END ENCRYPTED PRIVATE KEY-----'),
-    ).toEqual({
-      error: expect.stringMatching(/encrypted/i),
-    });
+    expect(keyError('-----BEGIN ENCRYPTED PRIVATE KEY-----\nAAAA\n-----END ENCRYPTED PRIVATE KEY-----')).toBe(
+      'This key is encrypted with a passphrase. Remove the passphrase first, then use it here.',
+    );
   });
 
   it('refuses anything else, and an empty value', () => {
-    expect(normalizePrivateKey('hello')).toEqual({ error: expect.stringMatching(/PEM/) });
-    expect(normalizePrivateKey('   ')).toEqual({ error: expect.stringMatching(/empty/i) });
+    expect(keyError('hello')).toBe(NOT_A_PEM);
+    expect(keyError('   ')).toBe('The private key is empty.');
   });
 
   it('refuses a key whose body is not base64', () => {
-    expect(normalizePrivateKey('-----BEGIN PRIVATE KEY-----\n!!!!\n-----END PRIVATE KEY-----')).toEqual({
-      error: expect.stringMatching(/PEM/),
-    });
+    expect(keyError('-----BEGIN PRIVATE KEY-----\n!!!!\n-----END PRIVATE KEY-----')).toBe(NOT_A_PEM);
   });
 });
 

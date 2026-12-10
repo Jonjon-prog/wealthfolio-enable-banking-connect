@@ -7,7 +7,7 @@ import { applicationIdFromFileName, normalizePrivateKey } from '../lib/pem';
 import { RewriteRulesCard } from '../components/RewriteRulesCard';
 
 export function SettingsView({ app }: { app: BankSync }) {
-  const { t } = useI18n();
+  const { t, text } = useI18n();
   const [appId, setAppId] = useState('');
   const [privateKey, setPrivateKey] = useState('');
   const [redirect, setRedirect] = useState(app.redirectUrl);
@@ -69,7 +69,7 @@ export function SettingsView({ app }: { app: BankSync }) {
             onChange={(e) => setPrivateKey(e.target.value)}
             spellCheck={false}
           />
-          {keyError && <Note tone="bad">{keyError}</Note>}
+          {keyError && <Note tone="bad">{text(keyError)}</Note>}
           {validKey && (
             <Note tone="ok">{validKey.converted ? t('settings.keyConverted') : t('settings.keyValid')}</Note>
           )}

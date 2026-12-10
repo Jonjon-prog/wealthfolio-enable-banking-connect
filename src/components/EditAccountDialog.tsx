@@ -5,7 +5,7 @@ import { currencyLabel } from '../lib/accounts';
 import { Modal, Note, Switch } from './ui';
 
 export function EditAccountDialog({ app, sessionId, uid }: { app: BankSync; sessionId: string; uid: string }) {
-  const { t } = useI18n();
+  const { t, text } = useI18n();
   const connection = app.connections.find((c) => c.sessionId === sessionId);
   const account = connection?.accounts.find((a) => a.uid === uid);
   const [target, setTarget] = useState(account?.accountId ?? '');
@@ -32,7 +32,7 @@ export function EditAccountDialog({ app, sessionId, uid }: { app: BankSync; sess
         <div className="ebs-col">
           <strong style={{ fontSize: 17 }}>{t('editAccount.title', { name: account.name })}</strong>
           <span className="ebs-muted ebs-small">
-            {t('editAccount.scope', { currency: currencyLabel(account.currency) })}
+            {t('editAccount.scope', { currency: text(currencyLabel(account.currency)) })}
           </span>
         </div>
       </div>
@@ -52,7 +52,7 @@ export function EditAccountDialog({ app, sessionId, uid }: { app: BankSync; sess
         </select>
       </label>
 
-      {account.accountId && warning && <Note tone="warn">{warning}</Note>}
+      {account.accountId && warning && <Note tone="warn">{text(warning)}</Note>}
       {account.accountId && !warning && app.spending && <Note tone="ok">{t('editAccount.spendingOn')}</Note>}
 
       <label className="ebs-row" style={{ gap: 12 }}>

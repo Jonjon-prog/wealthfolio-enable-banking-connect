@@ -5,9 +5,11 @@ import { en } from './en';
 
 const SRC = join(__dirname, '..');
 const PLURAL = /_(zero|one|two|few|many|other)$/;
-// Translation calls: `t('key'` in components and pages.
-const CALL = /\bt\(/g;
-const LITERAL_CALL = /\bt\(\s*'([^']+)'/g;
+// Translation calls: `t('key'` in components and pages, `msg('key'` in src/lib and the hooks.
+const CALL = /\b(?:t|msg)\(/g;
+const LITERAL_CALL = /\b(?:t|msg)\(\s*'([^']+)'/g;
+// Where `msg` is defined and messages are rendered: it only passes on keys that `msg('key'` calls named.
+const MESSAGE_MODULE = join(SRC, 'lib', 'message.ts');
 
 function sourceFiles(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
@@ -24,7 +26,7 @@ function leaves(bundle: object, prefix = ''): Array<[string, string]> {
 }
 
 const sources = sourceFiles(SRC)
-  .filter((path) => !path.startsWith(join(SRC, 'i18n')))
+  .filter((path) => !path.startsWith(join(SRC, 'i18n')) && path !== MESSAGE_MODULE)
   .map((path) => ({ path: relative(SRC, path), text: readFileSync(path, 'utf8') }));
 const entries = leaves(en);
 const keys = new Set(entries.map(([key]) => key.replace(PLURAL, '')));

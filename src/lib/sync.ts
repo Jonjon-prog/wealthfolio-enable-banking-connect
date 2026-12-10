@@ -2,6 +2,7 @@ import type { ActivityImport } from '@wealthfolio/addon-sdk';
 import { legacyRefs } from './entries';
 import { mapTransactions, type BankTransaction } from './mapping';
 import { TransactionsPeriodError, type TransactionsOptions } from './client';
+import { AddonError, msg, wordingOf, type Wording } from './message';
 import type { Rewrite } from './rewrite';
 import type { Connection } from './state';
 
@@ -25,7 +26,7 @@ export interface AccountReport {
   limited?: boolean;
   /** Entries the bank returned that were booked before the account start date. */
   beforeStart?: number;
-  error?: string;
+  error?: Wording;
 }
 
 export interface SyncResult {
@@ -45,8 +46,8 @@ async function fetchLongestHistory(deps: SyncDeps, uid: string) {
 export async function syncConnection(connection: Connection, deps: SyncDeps): Promise<SyncResult> {
   const today = deps.today();
   if (Date.parse(connection.validUntil) < Date.parse(today)) {
-    throw new Error(
-      `Bank consent for ${connection.aspsp.name} expired on ${connection.validUntil.slice(0, 10)}; reconnect it`,
+    throw new AddonError(
+      msg('errors.consentExpired', { bank: connection.aspsp.name, date: connection.validUntil.slice(0, 10) }),
     );
   }
 
@@ -78,7 +79,7 @@ export async function syncConnection(connection: Connection, deps: SyncDeps): Pr
       });
       accounts.push({ ...account, lastSyncedOn: today, lastSyncedAt: (deps.now ?? Date.now)() });
     } catch (error) {
-      reports.push({ uid: account.uid, error: error instanceof Error ? error.message : String(error) });
+      reports.push({ uid: account.uid, error: wordingOf(error) });
       accounts.push(account);
     }
   }

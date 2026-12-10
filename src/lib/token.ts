@@ -1,4 +1,5 @@
 import type { SignJwtOptions } from './jwt';
+import { AddonError, msg } from './message';
 
 export const APP_ID_SECRET = 'eb-app-id';
 export const PRIVATE_KEY_SECRET = 'eb-private-key';
@@ -24,7 +25,7 @@ export async function ensureToken({ secrets, storage, sign, now }: TokenDeps) {
     secrets.get(APP_ID_SECRET),
     secrets.get(PRIVATE_KEY_SECRET),
   ]);
-  if (!applicationId || !privateKeyPem) throw new Error('Enable Banking credentials are not configured');
+  if (!applicationId || !privateKeyPem) throw new AddonError(msg('errors.notConfigured'));
 
   await secrets.set(TOKEN_SECRET, await sign({ applicationId, privateKeyPem, now: current, ttlSeconds: TTL_SECONDS }));
   await storage.set(TOKEN_EXP_KEY, String(current + TTL_SECONDS));

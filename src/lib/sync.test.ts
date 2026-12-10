@@ -122,6 +122,8 @@ describe('syncConnection', () => {
 
   it('refuses to sync an expired consent', async () => {
     const expired = { ...connection, validUntil: '2026-11-01T00:00:00Z' };
-    await expect(syncConnection(expired, deps())).rejects.toThrow(/expired/i);
+    await expect(syncConnection(expired, deps())).rejects.toThrow(
+      `Bank consent for ${connection.aspsp.name} expired on 2026-11-01; reconnect it`,
+    );
   });
 });

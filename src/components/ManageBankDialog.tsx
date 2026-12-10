@@ -6,7 +6,7 @@ import { AuthHandoff } from './AuthHandoff';
 import { Modal } from './ui';
 
 export function ManageBankDialog({ app, sessionId }: { app: BankSync; sessionId: string }) {
-  const { t } = useI18n();
+  const { t, text } = useI18n();
   const connection = app.connections.find((c) => c.sessionId === sessionId);
   const [confirming, setConfirming] = useState(false);
   if (!connection) return null;
@@ -61,7 +61,7 @@ export function ManageBankDialog({ app, sessionId }: { app: BankSync; sessionId:
         </div>
         <div className="ebs-row ebs-between ebs-small">
           <span className="ebs-muted">{t('manageBank.lastSync')}</span>
-          <span>{syncLabel(connection.accounts, app.now)}</span>
+          <span>{text(syncLabel(connection.accounts, app.now))}</span>
         </div>
         <button
           className="ebs-btn ebs-btn-primary"

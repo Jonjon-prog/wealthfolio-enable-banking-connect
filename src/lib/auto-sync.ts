@@ -1,4 +1,5 @@
 import { appendLog } from './log';
+import { formatEnglish, msg, wordingOf, type Wording } from './message';
 import { isSyncDue, loadSettings } from './settings';
 import { loadConnections, saveConnections } from './state';
 import { syncConnection, type SyncDeps } from './sync';
@@ -27,7 +28,7 @@ export async function autoSyncIfDue({ storage, createSyncDeps, now, log }: AutoS
     const syncDeps = await createSyncDeps();
     const connections = await loadConnections(storage);
     const updated = [];
-    const totals = { imported: 0, duplicates: 0, errors: [] as string[] };
+    const totals = { imported: 0, duplicates: 0, errors: [] as Wording[] };
 
     for (const connection of connections) {
       try {
@@ -36,15 +37,15 @@ export async function autoSyncIfDue({ storage, createSyncDeps, now, log }: AutoS
           totals.imported += r.imported ?? 0;
           totals.duplicates += r.duplicates ?? 0;
           if (r.error) {
-            totals.errors.push(`${connection.aspsp.name}: ${r.error}`);
-            log(`Auto sync failed for ${connection.aspsp.name}: ${r.error}`);
+            totals.errors.push(msg('errors.forBank', { bank: connection.aspsp.name, error: r.error }));
+            log(`Auto sync failed for ${connection.aspsp.name}: ${formatEnglish(r.error)}`);
           }
         });
         updated.push(result.updated);
       } catch (error) {
-        const reason = error instanceof Error ? error.message : String(error);
+        const reason = wordingOf(error);
         totals.errors.push(reason);
-        log(`Auto sync skipped ${connection.aspsp.name}: ${reason}`);
+        log(`Auto sync skipped ${connection.aspsp.name}: ${formatEnglish(reason)}`);
         updated.push(connection);
       }
     }
@@ -55,10 +56,10 @@ export async function autoSyncIfDue({ storage, createSyncDeps, now, log }: AutoS
       at: now(),
       kind: 'auto',
       ok: totals.errors.length === 0,
-      title: 'Auto sync',
+      title: msg('log.autoSync'),
       detail: totals.errors.length
-        ? `${totals.errors.join('; ')} (${totals.imported} new)`
-        : `${totals.imported} new, ${totals.duplicates} already known`,
+        ? msg('log.autoFailed', { errors: totals.errors, imported: totals.imported })
+        : msg('log.counts', { imported: totals.imported, duplicates: totals.duplicates }),
     });
     return true;
   } finally {

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { accountCurrency, buildAccountPayload, currencyLabel } from './accounts';
+import { formatEnglish } from './message';
 
 describe('buildAccountPayload', () => {
   it('creates a cash account tracked by transactions, the type Spending can follow', () => {
@@ -31,7 +32,7 @@ describe('accountCurrency', () => {
   });
 
   it('says when the currency is assumed', () => {
-    expect(currencyLabel('XXX')).toBe('EUR (assumed, the bank sends no currency)');
+    expect(formatEnglish(currencyLabel('XXX'))).toBe('EUR (assumed, the bank sends no currency)');
     expect(currencyLabel('EUR')).toBe('EUR');
   });
 

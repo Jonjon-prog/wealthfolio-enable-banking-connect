@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { autoSyncIfDue, type AutoSyncDeps } from './auto-sync';
+import type { LogEntry } from './log';
+import { formatEnglish } from './message';
 import { DEFAULT_SETTINGS } from './settings';
 import type { Connection } from './state';
 
@@ -86,8 +88,10 @@ describe('autoSyncIfDue', () => {
 
     await autoSyncIfDue(deps);
 
-    const log = JSON.parse(store.get('eb-sync-log')!);
-    expect(log[0]).toMatchObject({ kind: 'auto', ok: true, title: 'Auto sync', detail: '1 new, 4 already known' });
+    const [entry] = JSON.parse(store.get('eb-sync-log')!) as LogEntry[];
+    expect(entry).toMatchObject({ kind: 'auto', ok: true });
+    expect(formatEnglish(entry.title)).toBe('Auto sync');
+    expect(formatEnglish(entry.detail)).toBe('1 new, 4 already known');
   });
 
   it('puts the error messages in the log entry so a failure can be diagnosed', async () => {
@@ -96,8 +100,8 @@ describe('autoSyncIfDue', () => {
 
     await autoSyncIfDue(deps);
 
-    const [entry] = JSON.parse(store.get('eb-sync-log')!);
+    const [entry] = JSON.parse(store.get('eb-sync-log')!) as LogEntry[];
     expect(entry.ok).toBe(false);
-    expect(entry.detail).toContain('rate limited');
+    expect(formatEnglish(entry.detail)).toBe('a: Enable Banking GET /accounts failed (429): rate limited (0 new)');
   });
 });

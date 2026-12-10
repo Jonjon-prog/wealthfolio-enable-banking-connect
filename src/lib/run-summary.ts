@@ -1,19 +1,21 @@
-import type { LogEntry } from './log';
+import type { LogEntry, NewLogEntry } from './log';
+import { msg, type Message, type Wording } from './message';
 
 export interface RunTotals {
   imported: number;
   duplicates: number;
   limited: boolean;
-  errors: string[];
+  errors: Wording[];
 }
 
-export function summarizeRun(kind: LogEntry['kind'], totals: RunTotals): Pick<LogEntry, 'ok' | 'title' | 'detail'> {
+export function summarizeRun(
+  kind: LogEntry['kind'],
+  totals: RunTotals,
+): Pick<NewLogEntry, 'ok'> & { title: Message; detail: Message } {
   const ok = totals.errors.length === 0;
-  const title = ok ? 'Manual sync' : 'Manual sync failed';
+  if (!ok) return { ok, title: msg('log.manualSyncFailed'), detail: msg('sync.errors', { errors: totals.errors }) };
 
-  if (!ok) return { ok, title, detail: totals.errors.join('; ') };
-
-  const counts = `${totals.imported} new, ${totals.duplicates} already known`;
-  const limit = totals.limited ? '. The bank limits how far back it goes, so the oldest entries were not fetched.' : '';
-  return { ok, title, detail: `${counts}${limit}` };
+  const counts = { imported: totals.imported, duplicates: totals.duplicates };
+  const detail = totals.limited ? msg('log.countsLimited', counts) : msg('log.counts', counts);
+  return { ok, title: msg('log.manualSync'), detail };
 }
