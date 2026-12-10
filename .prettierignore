@@ -6,3 +6,5 @@ pnpm-lock.yaml
 CHANGELOG.md
 manifest.json
 .release-please-manifest.json
+# local working notes, never committed
+notes/
