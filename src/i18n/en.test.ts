@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { BRITISH } from './british';
 import { en } from './en';
 
 const SRC = join(__dirname, '..');
@@ -66,9 +67,7 @@ describe('the en bundle', () => {
   });
 
   it('is written in American English', () => {
-    const british =
-      /\b\w*(authoris|organis|recognis|realis|initialis|customis|minimis|summaris|colour|behaviour|favour|honour|centre|licence|cancell|travell|catalogue)\w*/i;
-    const found = entries.filter(([, value]) => british.test(value)).map(([key, value]) => `${key}: ${value}`);
+    const found = entries.filter(([, value]) => BRITISH.test(value)).map(([key, value]) => `${key}: ${value}`);
     expect(found).toEqual([]);
   });
 });

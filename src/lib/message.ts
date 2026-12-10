@@ -61,7 +61,10 @@ export function render(wording: Wording, t: Translate): string {
   return t(wording.key, options);
 }
 
-/** The English text, for developer logs and `Error.message` only; the user sees `text` from `useI18n`. */
+/**
+ * The English text, for `logger.warn`, `Error.message` and the log's English `title` and `detail`
+ * (`log.ts`), never for the screen: the user sees `text` from `useI18n`.
+ */
 export function formatEnglish(wording: Wording): string {
   return render(wording, (key, options) => translate(ENGLISH, FALLBACK_LANGUAGE, key, options));
 }

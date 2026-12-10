@@ -11,7 +11,7 @@ const memory = () => {
   };
 };
 
-describe('pending authorisations', () => {
+describe('pending authorizations', () => {
   it('keeps several banks pending at once, keyed by state', async () => {
     const s = memory();
     await savePending(s, 'st-1', { name: 'Bank A', country: 'FR' });

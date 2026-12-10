@@ -6,7 +6,7 @@ describe('parseCallback', () => {
     expect(parseCallback('?code=abc&state=xyz')).toEqual({ code: 'abc', state: 'xyz' });
   });
 
-  it('surfaces bank-side authorisation errors', () => {
+  it('surfaces bank-side authorization errors', () => {
     expect(parseCallback('?error=access_denied&error_description=User%20declined')).toEqual({
       error: 'access_denied: User declined',
     });

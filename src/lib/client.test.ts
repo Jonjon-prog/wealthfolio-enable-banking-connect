@@ -26,7 +26,7 @@ describe('EnableBankingClient', () => {
     );
   });
 
-  it('starts an authorisation with access validity, state and redirect url', async () => {
+  it('starts an authorization with access validity, state and redirect url', async () => {
     const { client, request } = setup([json({ url: 'https://bank/auth', authorization_id: 'az' })]);
 
     const out = await client.startAuth({
@@ -49,7 +49,7 @@ describe('EnableBankingClient', () => {
     });
   });
 
-  it('creates a session from an authorisation code', async () => {
+  it('creates a session from an authorization code', async () => {
     const session = { session_id: 's1', accounts: [{ uid: 'u1' }], access: { valid_until: '2027-01-01T00:00:00Z' } };
     const { client, request } = setup([json(session)]);
 
