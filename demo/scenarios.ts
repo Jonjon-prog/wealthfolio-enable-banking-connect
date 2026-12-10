@@ -277,6 +277,16 @@ export const SCENARIOS: Scenario[] = [
     },
   },
   {
+    id: 'consent-ending',
+    title: 'Consent ending soon',
+    description: 'Connected, but the bank consent ends in 9 days: the overview warns and offers to renew it.',
+    apply(world) {
+      connected(world);
+      const lastRun = world.lastAutoSync!;
+      world.connections = [exampleBank(Date.now() + 9 * DAY + HOUR, lastRun)];
+    },
+  },
+  {
     id: 'first-sync',
     title: 'First sync done',
     description: 'Accounts just linked and one successful first sync in the log. Auto sync is still off.',
