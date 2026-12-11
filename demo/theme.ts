@@ -1,3 +1,4 @@
+import './host-components.css';
 import './host-theme.css';
 
 export const THEMES = ['light', 'dark'] as const;
