@@ -13,7 +13,14 @@ import { appendLog, loadLog, type LogEntry } from '../lib/log';
 import { summarizeRun } from '../lib/run-summary';
 import { mapTransactions } from '../lib/mapping';
 import { AddonError, msg, wordingOf, type Message, type Wording } from '../lib/message';
-import { hostNavigation, openAuthPage, readHostRedirectUri, returnMode, type ReturnMode } from '../lib/navigation';
+import {
+  hostNavigation,
+  openAuthPage,
+  readHostRedirectUri,
+  returnMode,
+  type OpenOutcome,
+  type ReturnMode,
+} from '../lib/navigation';
 import { consumePending, savePending } from '../lib/pending';
 import { DEFAULT_SETTINGS, loadSettings, saveSettings, type Settings } from '../lib/settings';
 import { spendingWarning, type SpendingContextLike } from '../lib/spending-check';
@@ -68,6 +75,8 @@ export function useBankSync(ctx: AddonContext, search: string) {
   const connectionsRef = useRef<Connection[]>([]);
   const attemptRef = useRef(0);
   const authAspspRef = useRef<Pick<Aspsp, 'name' | 'country' | 'maximum_consent_validity'>>(undefined);
+  /** The last sign-in that ended while a newer one held the screen, shown if that one hands the screen back. */
+  const endedRef = useRef<{ attempt: number; outcome: Exclude<OpenOutcome, { kind: 'returned' }> }>(undefined);
   // Kept once known: the host derives it from where Wealthfolio runs, which does not change while the addon is
   // open. Without an answer, from an older host or a passing failure, the next sign-in asks again.
   const hostRedirectUriRef = useRef<Promise<string | undefined>>(undefined);
@@ -266,6 +275,15 @@ export function useBankSync(ctx: AddonContext, search: string) {
     }
   };
 
+  /** What the screen says once a sign-in stopped or only opened the bank. */
+  const showOutcome = (outcome: Exclude<OpenOutcome, { kind: 'returned' }>) => {
+    setAuthStatus(outcome.kind);
+    if (outcome.kind === 'manual' && outcome.reason) {
+      setAuthNote(outcome.reason);
+      api.toast.info(text(outcome.reason));
+    }
+  };
+
   const connect = async (aspsp: Pick<Aspsp, 'name' | 'country' | 'maximum_consent_validity'>) => {
     // Enable Banking refuses a sign-in without a redirect URL, in words that do not say which one.
     if (!redirectUrl) {
@@ -290,8 +308,13 @@ export function useBankSync(ctx: AddonContext, search: string) {
       await savePending(api.storage, state, { name: aspsp.name, country: aspsp.country });
     } catch (e) {
       fail(e);
-      // The sign-in on screen, if any, still owns it: its link and its stop stay tied together.
-      if (attempt === attemptRef.current) attemptRef.current = previous;
+      // The sign-in on screen, if any, still owns it: its link and its stop stay tied together,
+      // even when it stopped while this one was on its way.
+      if (attempt === attemptRef.current) {
+        attemptRef.current = previous;
+        const ended = endedRef.current;
+        if (ended?.attempt === previous) showOutcome(ended.outcome);
+      }
       return;
     }
     // A double click: the later sign-in opens the bank, this one stays valid for pasting.
@@ -313,19 +336,21 @@ export function useBankSync(ctx: AddonContext, search: string) {
       // An earlier sign-in that still comes back is valid: its state is in the pending store.
       // Once overtaken, its failure is not worth a toast: the user already moved on.
       await completeAuthorization(outcome.callback).catch((e: unknown) => {
-        if (!latest) return;
+        if (!latest) {
+          endedRef.current = { attempt, outcome: { kind: 'manual' } };
+          return;
+        }
         fail(e);
         setAuthStatus('manual');
       });
       return;
     }
     // A newer sign-in owns the screen; this one was replaced or overtaken.
-    if (!latest) return;
-    setAuthStatus(outcome.kind);
-    if (outcome.kind === 'manual' && outcome.reason) {
-      setAuthNote(outcome.reason);
-      api.toast.info(text(outcome.reason));
+    if (!latest) {
+      endedRef.current = { attempt, outcome };
+      return;
     }
+    showOutcome(outcome);
   };
 
   /** A new sign-in, with a new state, since the provider ties each link to one state. */

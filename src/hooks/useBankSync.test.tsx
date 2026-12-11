@@ -348,4 +348,33 @@ describe('useBankSync: the return address', () => {
     expect(startRedirectFlow).not.toHaveBeenCalled();
     expect(result.current.hostRedirectUri).toBe(WEB_RETURN);
   });
+
+  it('shows the stop of the waiting sign-in once a replacement still on its way fails', async () => {
+    let stop = (_error: Error) => {};
+    let refuse = (_error: Error) => {};
+    const getRedirectUri = vi.fn().mockResolvedValue(WEB_RETURN);
+    const startRedirectFlow = vi.fn(() => new Promise((_resolve, reject) => (stop = reject)));
+    const { ctx, data } = makeCtx({ navigation: { getRedirectUri, startRedirectFlow } });
+    data.set('eb-redirect-url', WEB_RETURN);
+    startAuth.mockResolvedValueOnce({ url: 'https://tilisy.enablebanking.com/ais/start?sessionid=first' });
+    startAuth.mockImplementationOnce(() => new Promise((_resolve, reject) => (refuse = reject)));
+    const { result } = renderHook(() => useBankSync(ctx, ''));
+    await waitFor(() => expect(result.current.redirectUrl).toBe(WEB_RETURN));
+
+    void result.current.connect(BANK);
+    await waitFor(() => expect(startRedirectFlow).toHaveBeenCalledTimes(1));
+    void result.current.reopenAuth();
+    await waitFor(() => expect(startAuth).toHaveBeenCalledTimes(2));
+
+    // The first sign-in stops while the replacement still waits for Enable Banking, which then refuses it.
+    await act(async () => stop(new Error('The sign-in did not complete in time')));
+    expect(result.current.authStatus).toBe('waiting');
+    await act(async () => refuse(new Error('Enable Banking is down')));
+
+    await waitFor(() => expect(result.current.authStatus).toBe('manual'));
+    expect(result.current.authNote).toEqual({
+      key: 'auth.stoppedRestart',
+      params: { reason: 'The sign-in did not complete in time' },
+    });
+  });
 });
