@@ -1,6 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
 import { formatEnglish } from './message';
-import { hostNavigation, openAuthPage as open, type HostNavigation, type OpenOutcome } from './navigation';
+import {
+  hostNavigation,
+  openAuthPage as open,
+  readHostRedirectUri,
+  type HostNavigation,
+  type OpenOutcome,
+} from './navigation';
 
 const URL = 'https://tilisy.enablebanking.com/ais/start?sessionid=abc';
 const STATE = '0b6f3f7e-6a43-4a5e-9a39-3c1f0f9d2b11';
@@ -284,6 +290,26 @@ describe('openAuthPage return address', () => {
       await expect(openAuthPage(n, { ...AUTH, redirectUrl })).resolves.toEqual({ kind: 'opened' });
       expect(n.startRedirectFlow).not.toHaveBeenCalled();
     }
+  });
+});
+
+describe('readHostRedirectUri', () => {
+  it('gives the address the host expects', async () => {
+    await expect(readHostRedirectUri({ getRedirectUri: vi.fn().mockResolvedValue(WEB_RETURN) })).resolves.toBe(
+      WEB_RETURN,
+    );
+  });
+
+  it('gives nothing on a host that lacks the method, fails or answers something else', async () => {
+    for (const n of [
+      {},
+      { getRedirectUri: vi.fn().mockRejectedValue(unknown('getRedirectUri')) },
+      { getRedirectUri: vi.fn().mockRejectedValue(new Error('Something went wrong')) },
+      { getRedirectUri: vi.fn().mockResolvedValue(42 as unknown as string) },
+    ]) {
+      await expect(readHostRedirectUri(n)).resolves.toBeUndefined();
+    }
+    await expect(readHostRedirectUri(undefined as unknown as object)).resolves.toBeUndefined();
   });
 });
 

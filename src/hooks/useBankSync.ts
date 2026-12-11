@@ -13,7 +13,7 @@ import { appendLog, loadLog, type LogEntry } from '../lib/log';
 import { summarizeRun } from '../lib/run-summary';
 import { mapTransactions } from '../lib/mapping';
 import { AddonError, msg, wordingOf, type Message, type Wording } from '../lib/message';
-import { hostNavigation, openAuthPage } from '../lib/navigation';
+import { hostNavigation, openAuthPage, readHostRedirectUri } from '../lib/navigation';
 import { consumePending, savePending } from '../lib/pending';
 import { DEFAULT_SETTINGS, loadSettings, saveSettings, type Settings } from '../lib/settings';
 import { spendingWarning, type SpendingContextLike } from '../lib/spending-check';
@@ -54,6 +54,8 @@ export function useBankSync(ctx: AddonContext, search: string) {
   const [lastAutoRun, setLastAutoRun] = useState<number>();
   const [configured, setConfigured] = useState(false);
   const [redirectUrl, setRedirectUrl] = useState('');
+  /** The address the host expects the bank to return to; none on a host without `getRedirectUri`. */
+  const [hostRedirectUri, setHostRedirectUri] = useState<string>();
   const [stats, setStats] = useState<Record<string, AccountStats>>({});
   const [busy, setBusy] = useState<string | null>(null);
   const [authUrl, setAuthUrl] = useState<string>();
@@ -64,6 +66,12 @@ export function useBankSync(ctx: AddonContext, search: string) {
   const connectionsRef = useRef<Connection[]>([]);
   const attemptRef = useRef(0);
   const authAspspRef = useRef<Pick<Aspsp, 'name' | 'country' | 'maximum_consent_validity'>>(undefined);
+  // Read once: the host derives it from where Wealthfolio runs, which does not change while the addon is open.
+  const hostRedirectUriRef = useRef<Promise<string | undefined>>(undefined);
+  const hostRedirectUriOnce = useCallback(
+    () => (hostRedirectUriRef.current ??= readHostRedirectUri(hostNavigation(api.navigation))),
+    [api],
+  );
 
   // Our own errors show translated; anything else, such as a host or network error, shows its raw message.
   const fail = useCallback((e: unknown) => api.toast.error(text(wordingOf(e))), [api, text]);
@@ -112,6 +120,16 @@ export function useBankSync(ctx: AddonContext, search: string) {
     setSpending(await api.spending.getContext().catch(() => null));
     await loadStats(list);
   }, [api, loadStats]);
+
+  useEffect(() => {
+    let current = true;
+    void hostRedirectUriOnce().then((uri) => {
+      if (current) setHostRedirectUri(uri);
+    });
+    return () => {
+      current = false;
+    };
+  }, [hostRedirectUriOnce]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- loads from the host API on mount, setState runs after awaiting it
@@ -201,17 +219,28 @@ export function useBankSync(ctx: AddonContext, search: string) {
     }
   };
 
-  const saveCredentials = async (appId: string, privateKey: string, redirect: string) => {
+  const saveCredentials = async (appId: string, privateKey: string) => {
     try {
       await api.secrets.set(APP_ID_SECRET, appId.trim());
       await api.secrets.set(PRIVATE_KEY_SECRET, privateKey.trim());
-      await api.storage.set(REDIRECT_KEY, redirect.trim());
       await api.storage.delete('eb-jwt-exp');
-      setRedirectUrl(redirect.trim());
       setConfigured(true);
       api.toast.success(text(msg('settings.saved')));
     } catch (e) {
       fail(e);
+    }
+  };
+
+  /** Saves the return address as given: Settings checks it first (`checkReturnAddress`). Never logs it. */
+  const saveRedirectUrl = async (url: string) => {
+    try {
+      await api.storage.set(REDIRECT_KEY, url);
+      setRedirectUrl(url);
+      api.toast.success(text(msg('settings.returnAddress.saved')));
+      return true;
+    } catch (e) {
+      fail(e);
+      return false;
     }
   };
 
@@ -235,6 +264,11 @@ export function useBankSync(ctx: AddonContext, search: string) {
   };
 
   const connect = async (aspsp: Pick<Aspsp, 'name' | 'country' | 'maximum_consent_validity'>) => {
+    // Enable Banking refuses a sign-in without a redirect URL, in words that do not say which one.
+    if (!redirectUrl) {
+      api.toast.error(text(msg('addBank.missingReturnAddress')));
+      return;
+    }
     const attempt = ++attemptRef.current;
     authAspspRef.current = aspsp;
     const state = crypto.randomUUID();
@@ -446,6 +480,7 @@ export function useBankSync(ctx: AddonContext, search: string) {
     lastAutoRun,
     configured,
     redirectUrl,
+    hostRedirectUri,
     stats,
     busy,
     authUrl,
@@ -454,6 +489,7 @@ export function useBankSync(ctx: AddonContext, search: string) {
     now,
     spending,
     saveCredentials,
+    saveRedirectUrl,
     listBanks,
     connect,
     reopenAuth,

@@ -4,6 +4,7 @@ import type { AddonTranslationBundle } from '@wealthfolio/addon-sdk';
 // where activities and transactions are both 取引: bank entries are 明細 here, to keep them apart.
 export const ja = {
   common: {
+    copy: 'コピー',
     backToOverview: '概要に戻る',
     loading: '読み込み中…',
     notLinked: '未連携',
@@ -119,6 +120,7 @@ export const ja = {
     title: '銀行を接続',
     subtitle: 'Enable Banking が対応する 30 か国の銀行に接続できます。利用する銀行ごとに繰り返してください。',
     missingCredentials: 'Enable Banking の認証情報がありません。',
+    missingReturnAddress: 'Enable Banking の戻り先アドレスがありません。',
     openSettings: '設定を開く',
     choose: '銀行を選択',
     country: '国',
@@ -279,7 +281,7 @@ export const ja = {
   },
   settings: {
     title: '設定',
-    subtitle: 'Enable Banking の認証情報と、説明の書き換え方法。',
+    subtitle: 'Enable Banking の認証情報、戻り先アドレス、説明の書き換え方法。',
     credentials: 'Enable Banking の認証情報',
     appId: 'アプリケーション ID',
     privateKey: '秘密鍵',
@@ -287,7 +289,6 @@ export const ja = {
     keyPlaceholder: 'Enable Banking から受け取った .pem ファイルを選ぶか、内容をここに貼り付けてください',
     keyValid: '鍵は有効です。',
     keyConverted: '鍵は有効です（RSA 形式から変換しました）。',
-    redirectPlaceholder: 'Enable Banking に登録したリダイレクト URL（例: {{example}}）',
     save: '認証情報を保存',
     saved: '認証情報を保存しました',
     keyError: {
@@ -299,5 +300,27 @@ export const ja = {
     },
     vaultHint:
       '鍵は Wealthfolio のシークレット保管庫に保存され、二度と表示されません。ファイルはブラウザ内で読み込まれ、内容だけが保存されます。',
+    returnAddress: {
+      title: '戻り先アドレス',
+      label: 'Enable Banking に登録したリダイレクト URL',
+      placeholder: '例: {{example}}',
+      hostWeb: 'この Wealthfolio 用に Enable Banking に登録するアドレス:',
+      hostDesktop:
+        '戻り先ページの HTTPS アドレスを入力してください。デスクトップアプリでは、そのページが銀行の応答を次のアドレスに転送します:',
+      hostLabel: 'Wealthfolio が想定するアドレス',
+      use: 'このアドレスを使う',
+      differs:
+        '保存済みのアドレスが異なるため、銀行は新しいタブで開き、そのアドレスに戻ります。このタブに自動で戻るには、上のアドレスを Enable Banking に登録し（もう一方も残せます）、ここで保存してください。',
+      save: 'アドレスを保存',
+      saved: '戻り先アドレスを保存しました',
+      hint: 'Enable Banking は末尾のスラッシュも含め、1 文字ずつ比較します。',
+      copied: 'アドレスをコピーしました',
+      copyBlocked: 'ここではコピーできません。アドレスを選択済みなので、Cmd+C または Ctrl+C を押してください',
+      error: {
+        desktop:
+          'これは戻り先ページが応答を転送するアドレスで、Enable Banking が戻す先ではありません。Enable Banking は https:// のアドレスしか受け付けません。戻り先ページのアドレスを入力してください。',
+        invalid: 'https:// で始まる完全なアドレスを、空白なしで入力してください。',
+      },
+    },
   },
 } satisfies AddonTranslationBundle;

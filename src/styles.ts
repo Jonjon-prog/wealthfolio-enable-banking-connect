@@ -32,6 +32,8 @@ export const STYLES = `
 .ebs-textarea{width:100%;border-radius:10px;border:1px solid var(--input);background:var(--input-bg);padding:10px 12px;font-size:12px;min-height:110px}
 .dark .ebs-input,.dark .ebs-textarea{background:color-mix(in oklab,var(--input) 30%,transparent)}
 .ebs-chip{display:inline-flex;align-items:center;gap:10px;min-height:44px;padding:0 14px 0 8px;border-radius:999px;border:1px solid var(--input);background:var(--card);font-size:12px}
+.ebs-chip:enabled{cursor:pointer}
+.ebs-chip:disabled{opacity:.5;cursor:default}
 .ebs-chip-warn{background:var(--warning-subtle);border-color:var(--warning-subtle-border);color:var(--warning-subtle-foreground)}
 .ebs-avatar{flex:none;width:28px;height:28px;padding:0;border:0;background:transparent;cursor:pointer;display:block;position:relative}
 .ebs-avatar .pen{opacity:0;transition:opacity .15s}

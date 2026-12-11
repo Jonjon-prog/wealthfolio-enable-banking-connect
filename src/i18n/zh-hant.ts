@@ -4,6 +4,7 @@ import type { AddonTranslationBundle } from '@wealthfolio/addon-sdk';
 // (apps/frontend/src/i18n/locales/zh-Hant).
 export const zhHant = {
   common: {
+    copy: '複製',
     backToOverview: '返回概覽',
     loading: '載入中…',
     notLinked: '未連結',
@@ -118,6 +119,7 @@ export const zhHant = {
     title: '連線銀行',
     subtitle: 'Enable Banking 支援的任何銀行，涵蓋 30 個國家。每使用一家銀行，重複一次。',
     missingCredentials: '缺少 Enable Banking 憑證。',
+    missingReturnAddress: '缺少 Enable Banking 返回網址。',
     openSettings: '開啟設定',
     choose: '選擇銀行',
     country: '國家',
@@ -272,7 +274,7 @@ export const zhHant = {
   },
   settings: {
     title: '設定',
-    subtitle: '您的 Enable Banking 憑證，以及描述的改寫方式。',
+    subtitle: '您的 Enable Banking 憑證、返回網址，以及描述的改寫方式。',
     credentials: 'Enable Banking 憑證',
     appId: '應用程式 ID',
     privateKey: '私密金鑰',
@@ -280,7 +282,6 @@ export const zhHant = {
     keyPlaceholder: '選擇 Enable Banking 提供的 .pem 檔案，或在此貼上其內容',
     keyValid: '金鑰有效。',
     keyConverted: '金鑰有效，已從 RSA 格式轉換。',
-    redirectPlaceholder: '在 Enable Banking 註冊的重新導向網址，例如 {{example}}',
     save: '儲存憑證',
     saved: '已儲存憑證',
     keyError: {
@@ -290,5 +291,26 @@ export const zhHant = {
       notPem: '這不是 PEM 私密金鑰。它應以「-----BEGIN PRIVATE KEY-----」開頭。',
     },
     vaultHint: '金鑰保存在 Wealthfolio 的密鑰保管庫中，不會再次顯示。檔案在您的瀏覽器中讀取，只會儲存其內容。',
+    returnAddress: {
+      title: '返回網址',
+      label: '在 Enable Banking 註冊的重新導向網址',
+      placeholder: '例如 {{example}}',
+      hostWeb: '要為此 Wealthfolio 在 Enable Banking 註冊的網址：',
+      hostDesktop: '請輸入您的返回頁面的 HTTPS 網址。在桌面應用程式中，該頁面會將銀行的回應轉送到：',
+      hostLabel: 'Wealthfolio 預期的網址',
+      use: '使用此網址',
+      differs:
+        '您儲存的網址與此不同，因此銀行會在新分頁中開啟，並返回該網址。若要自動回到此分頁，請在 Enable Banking 註冊上方的網址（也可以保留另一個），然後在這裡儲存。',
+      save: '儲存網址',
+      saved: '已儲存返回網址',
+      hint: 'Enable Banking 會逐字元比對，包括結尾的斜線。',
+      copied: '已複製網址',
+      copyBlocked: '此處無法複製：網址已選取，請按 Cmd+C 或 Ctrl+C',
+      error: {
+        desktop:
+          '這是您的返回頁面轉送回應的網址，而不是 Enable Banking 將您送回的網址。Enable Banking 只接受 https:// 網址：請輸入您的返回頁面的網址。',
+        invalid: '請輸入以 https:// 開頭的完整網址，不含空格。',
+      },
+    },
   },
 } satisfies AddonTranslationBundle;

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import type { AddonContext } from '@wealthfolio/addon-sdk';
-import { cleanup, renderHook, waitFor } from '@testing-library/react';
+import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { installHostUiI18n } from '../../demo/host-ui-i18n';
 import { resources } from '../i18n';
@@ -11,9 +11,10 @@ import { useBankSync } from './useBankSync';
 
 const createSession = vi.fn();
 const deleteSession = vi.fn();
+const startAuth = vi.fn();
 
 vi.mock('../lib/api-deps', () => ({
-  createClient: async () => ({ createSession, deleteSession }),
+  createClient: async () => ({ createSession, deleteSession, startAuth }),
   createSyncDeps: async () => ({}),
 }));
 
@@ -41,6 +42,7 @@ beforeEach(() => {
   language = 'en';
   createSession.mockReset();
   deleteSession.mockReset();
+  startAuth.mockReset();
   createSession.mockResolvedValue({
     session_id: 'sess-1',
     access: { valid_until: '2027-03-01T00:00:00Z' },
@@ -55,7 +57,7 @@ afterEach(cleanup);
  * `holdFirstConnectionsRead` keeps the first read of the stored connections pending until `release()`,
  * as a slow host would, so the mount load and the bank answer can overlap.
  */
-function makeCtx(options: { holdFirstConnectionsRead?: boolean } = {}) {
+function makeCtx(options: { holdFirstConnectionsRead?: boolean; navigation?: object } = {}) {
   const data = new Map<string, string>();
   let release = () => {};
   let held = options.holdFirstConnectionsRead ?? false;
@@ -88,6 +90,7 @@ function makeCtx(options: { holdFirstConnectionsRead?: boolean } = {}) {
     spending: { getContext: vi.fn(async () => null) },
     activities: { getAll: vi.fn(async () => []) },
     toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() },
+    navigation: options.navigation,
   };
   return { ctx: { api } as unknown as AddonContext, api, data, release };
 }
@@ -205,5 +208,76 @@ describe('useBankSync: the bank answer read on load', () => {
     expect(stored(data)).toEqual([]);
     // Current behavior (P4.5 will change it): the state is consumed before the call, so a retry is impossible.
     expect(data.has('eb-pending:s')).toBe(false);
+  });
+});
+
+const WEB_RETURN = 'https://wealthfolio.example.com/addon-callback/enable-banking-connect';
+const BANK = { name: 'Demo Bank', country: 'FR', maximum_consent_validity: 7_776_000 };
+
+describe('useBankSync: the return address', () => {
+  it('reads the address the host expects once, on load', async () => {
+    const getRedirectUri = vi.fn().mockResolvedValue(WEB_RETURN);
+    const { ctx } = makeCtx({ navigation: { getRedirectUri } });
+
+    const { result, rerender } = renderHook(() => useBankSync(ctx, ''));
+
+    await waitFor(() => expect(result.current.hostRedirectUri).toBe(WEB_RETURN));
+    rerender();
+    await act(() => result.current.reload());
+    expect(getRedirectUri).toHaveBeenCalledTimes(1);
+  });
+
+  it('has no host address on a host that rejects the method', async () => {
+    const getRedirectUri = vi
+      .fn()
+      .mockRejectedValue(new Error("Unknown addon host API method 'navigation.getRedirectUri'"));
+    const { ctx, api } = makeCtx({ navigation: { getRedirectUri } });
+
+    const { result } = renderHook(() => useBankSync(ctx, ''));
+
+    await waitFor(() => expect(getRedirectUri).toHaveBeenCalled());
+    await waitFor(() => expect(result.current.configured).toBe(true));
+    expect(result.current.hostRedirectUri).toBeUndefined();
+    expect(api.toast.error).not.toHaveBeenCalled();
+  });
+
+  it('refuses to connect without a saved address, before asking Enable Banking', async () => {
+    const { ctx, api } = makeCtx();
+    const { result } = renderHook(() => useBankSync(ctx, ''));
+    await waitFor(() => expect(result.current.configured).toBe(true));
+
+    await act(() => result.current.connect(BANK));
+
+    expect(startAuth).not.toHaveBeenCalled();
+    expect(api.toast.error).toHaveBeenCalledWith('Enable Banking return address is missing.');
+    expect(result.current.authUrl).toBeUndefined();
+  });
+
+  it('saves the address alone, without touching the credentials', async () => {
+    const { ctx, api, data } = makeCtx();
+    const { result } = renderHook(() => useBankSync(ctx, ''));
+    await waitFor(() => expect(result.current.configured).toBe(true));
+
+    await act(async () => {
+      await expect(result.current.saveRedirectUrl(WEB_RETURN)).resolves.toBe(true);
+    });
+
+    expect(data.get('eb-redirect-url')).toBe(WEB_RETURN);
+    expect(result.current.redirectUrl).toBe(WEB_RETURN);
+    expect(api.secrets.set).not.toHaveBeenCalled();
+    expect(api.toast.success).toHaveBeenCalledWith('Return address saved');
+  });
+
+  it('saves the credentials without the address', async () => {
+    const { ctx, api, data } = makeCtx();
+    data.set('eb-redirect-url', WEB_RETURN);
+    const { result } = renderHook(() => useBankSync(ctx, ''));
+    await waitFor(() => expect(result.current.redirectUrl).toBe(WEB_RETURN));
+
+    await act(() => result.current.saveCredentials('app-id', 'pem'));
+
+    expect(api.secrets.set).toHaveBeenCalledTimes(2);
+    expect(api.storage.set).not.toHaveBeenCalledWith('eb-redirect-url', expect.anything());
+    expect(data.get('eb-redirect-url')).toBe(WEB_RETURN);
   });
 });
