@@ -323,4 +323,29 @@ describe('useBankSync: the return address', () => {
       params: { reason: 'The sign-in did not complete in time' },
     });
   });
+
+  it('asks the host again at the next sign-in when the address lookup failed', async () => {
+    const OLD_ROUTE = 'https://wealthfolio.example.com/addons/enable-banking-connect';
+    const getRedirectUri = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('Something went wrong'))
+      .mockResolvedValue(WEB_RETURN);
+    const startRedirectFlow = vi.fn(() => new Promise(() => {}));
+    const openExternal = vi.fn().mockResolvedValue(undefined);
+    const { ctx, data } = makeCtx({ navigation: { getRedirectUri, startRedirectFlow, openExternal } });
+    data.set('eb-redirect-url', OLD_ROUTE);
+    startAuth.mockResolvedValue({ url: 'https://tilisy.enablebanking.com/ais/start?sessionid=abc' });
+    const { result } = renderHook(() => useBankSync(ctx, ''));
+    await waitFor(() => expect(getRedirectUri).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(result.current.redirectUrl).toBe(OLD_ROUTE));
+    expect(result.current.hostRedirectUri).toBeUndefined();
+
+    await act(() => result.current.connect(BANK));
+
+    // The saved address is not the host's page: the bank opens in the browser, not in a flow waiting elsewhere.
+    expect(result.current.authMode).toBe('web-elsewhere');
+    expect(openExternal).toHaveBeenCalledTimes(1);
+    expect(startRedirectFlow).not.toHaveBeenCalled();
+    expect(result.current.hostRedirectUri).toBe(WEB_RETURN);
+  });
 });
