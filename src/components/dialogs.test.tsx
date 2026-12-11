@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -17,7 +17,18 @@ beforeAll(() => {
   };
 });
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  window.innerWidth = 1024;
+});
+
+/** Wealthfolio's dialog turns into a bottom sheet under 768 px, read on resize. */
+async function resizeTo(width: number) {
+  await act(async () => {
+    window.innerWidth = width;
+    window.dispatchEvent(new Event('resize'));
+  });
+}
 
 const NOW = Date.parse('2026-12-11T12:00:00Z');
 
@@ -182,6 +193,21 @@ describe('Manage bank dialog', () => {
     expect((screen.getByRole('textbox', { name: 'Address the bank returned to' }) as HTMLInputElement).value).toBe(
       'https://return.example/cb',
     );
+  });
+
+  it('keeps a pasted return address when the window crosses the mobile width', async () => {
+    const { user } = await open(BANK, pending());
+    const label = 'Address the bank returned to';
+    await user.type(screen.getByRole('textbox', { name: label }), 'https://return.example/cb');
+    await resizeTo(700);
+    await waitFor(() => expect(document.querySelector('[data-slot="sheet-content"]')).not.toBeNull());
+    const field = screen.getByRole('textbox', { name: label }) as HTMLInputElement;
+    expect(field.value).toBe('https://return.example/cb');
+    await user.keyboard('{Escape}');
+    expect(screen.getByRole('dialog')).toBeTruthy();
+    await user.clear(field);
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 
   it('closes on Escape again once the bank answer came back on its own', async () => {

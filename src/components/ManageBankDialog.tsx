@@ -11,7 +11,8 @@ export function ManageBankDialog({ app, sessionId }: { app: BankSync; sessionId:
   const { t, text } = useI18n();
   const connection = app.connections.find((c) => c.sessionId === sessionId);
   const [confirming, setConfirming] = useState(false);
-  const [pasted, setPasted] = useState(false);
+  // Kept here, above the host dialog, so a switch to or from the mobile sheet keeps it.
+  const [returned, setReturned] = useState('');
   if (!connection) return null;
 
   const close = () => app.setDialog(null);
@@ -21,7 +22,7 @@ export function ManageBankDialog({ app, sessionId }: { app: BankSync; sessionId:
   const imported = connection.accounts.reduce((n, a) => n + (app.stats[a.uid]?.imported ?? 0), 0);
 
   return (
-    <HostDialog keep={pasted && !!app.authUrl} onClose={close}>
+    <HostDialog keep={!!app.authUrl && returned.trim() !== ''} onClose={close}>
       <DialogTitle className="sr-only">{t('manageBank.label')}</DialogTitle>
       <div className="ebs-row ebs-between" style={{ flexWrap: 'nowrap' }}>
         <div className="ebs-row" style={{ flexWrap: 'nowrap', gap: 12 }}>
@@ -74,7 +75,7 @@ export function ManageBankDialog({ app, sessionId }: { app: BankSync; sessionId:
         >
           {t('manageBank.renew')}
         </button>
-        <AuthHandoff app={app} onDraftChange={setPasted} />
+        <AuthHandoff app={app} draft={returned} onDraftChange={setReturned} />
       </div>
 
       <div className="ebs-col" style={{ gap: 10 }}>
