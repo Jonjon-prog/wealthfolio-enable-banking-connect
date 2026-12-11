@@ -1,4 +1,6 @@
+import { calendarDate } from '../src/lib/formatting';
 import type { LogEntry } from '../src/lib/log';
+import { formatEnglish, msg } from '../src/lib/message';
 import type { BankTransaction } from '../src/lib/mapping';
 import type { Connection } from '../src/lib/state';
 
@@ -333,10 +335,22 @@ export const SCENARIOS: Scenario[] = [
       const connection = exampleBank(now - 3 * DAY, now - 4 * DAY);
       world.connections = [connection];
       world.lastAutoSync = now - 2 * HOUR;
-      // Worded as autoSyncIfDue logs a connection whose consent has ended.
-      const expired = `Bank consent for Example Bank expired on ${connection.validUntil.slice(0, 10)}; reconnect it`;
+      // As autoSyncIfDue logs a connection whose consent has ended (src/lib/sync.ts, log.ts).
+      const expired = msg('errors.consentExpired', {
+        bank: connection.aspsp.name,
+        date: calendarDate(connection.validUntil),
+      });
+      const title = msg('log.autoSync');
+      const detail = msg('log.autoFailed', { errors: [expired], imported: 0 });
       world.log = [
-        { at: now - 2 * HOUR, kind: 'auto', ok: false, title: 'Auto sync', detail: `${expired} (0 new)` },
+        {
+          at: now - 2 * HOUR,
+          kind: 'auto',
+          ok: false,
+          title: formatEnglish(title),
+          detail: formatEnglish(detail),
+          wording: { title, detail },
+        },
         ...world.log.map((entry) => ({ ...entry, at: entry.at - 4 * DAY })),
       ];
     },
