@@ -3,6 +3,7 @@ import { act, cleanup, render, screen, waitFor, within } from '@testing-library/
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { installHostUiI18n } from '../../demo/host-ui-i18n';
 import type { BankSync, Dialog } from '../hooks/useBankSync';
 import { resources } from '../i18n';
 import { translate } from '../i18n/format';
@@ -15,6 +16,8 @@ beforeAll(() => {
     registerTranslations: () => {},
     useAddonTranslation: () => ({ t: (key, options) => translate(resources, 'en', key, options), language: 'en' }),
   };
+  // And the host's own catalog, read by the close cross of the Wealthfolio dialog.
+  installHostUiI18n('en');
 });
 
 afterEach(() => {
