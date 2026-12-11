@@ -107,7 +107,7 @@ Open **Bank Sync → Add a bank**:
 2. Pick the bank whose accounts you linked in step 3. Confirm in Wealthfolio's dialog, and your bank's own authorization page opens in your browser. If it does not, copy the link the addon shows into your browser.
 3. Log in and approve access again. You are sent back to the addon page. On the desktop app, see [Desktop app](#desktop-app) for how you come back.
 4. The addon lists the accounts your bank shared. For each one, **link it to a Wealthfolio account**, or create a new cash account.
-5. If you created accounts, turn on **Spending** for them in Wealthfolio under Settings → Suivi des dépenses, otherwise their activities show under Investments. The addon warns you when an account is not tracked.
+5. If you created accounts, turn on **Spending** for them in Wealthfolio under Settings → Spending tracker, otherwise their activities show under Investments. The addon warns you when an account is not tracked.
 
 If the list of accounts is empty, see [Troubleshooting](#troubleshooting).
 
