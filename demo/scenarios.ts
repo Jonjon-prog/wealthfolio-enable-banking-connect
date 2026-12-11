@@ -80,6 +80,8 @@ export interface Failure {
 
 export interface DemoWorld {
   credentials: boolean;
+  /** Whether the saved credentials were checked, so Settings shows the application without a call. */
+  checked: boolean;
   redirectUrl: string | null;
   connections: Connection[];
   settings: { autoSync: boolean; intervalHours: number } | null;
@@ -157,6 +159,7 @@ export function baseWorld(): DemoWorld {
   const checking = fakeTransactions('9100', 42);
   return {
     credentials: true,
+    checked: true,
     redirectUrl: RETURN_PAGE,
     connections: [],
     settings: null,
@@ -242,7 +245,8 @@ export const SCENARIOS: Scenario[] = [
   {
     id: 'first-run',
     title: 'First run',
-    description: 'No credentials, no bank, no settings: what a new user sees after installing the addon.',
+    description:
+      'No credentials, no bank, no settings: what a new user sees after installing the addon. In Settings, choose the file from Download a demo key below, then Save credentials: the check finds the demo application.',
     apply(world) {
       world.credentials = false;
       world.redirectUrl = null;
@@ -262,9 +266,20 @@ export const SCENARIOS: Scenario[] = [
     id: 'credentials-refused',
     title: 'Credentials refused',
     description:
-      'Credentials are saved, but every API call answers 401, as for an unknown application or a key that does not match. Open Add a bank, then List banks.',
+      'Credentials are saved but never checked, and every API call answers 401, as for a key that does not match the id. Settings, Check now: the refusal stays in the card. Add a bank, List banks: a toast.',
     apply(world) {
+      world.checked = false;
       world.fail = () => apiError(401, 'Unauthorized');
+    },
+  },
+  {
+    id: 'credentials-wrong-environment',
+    title: 'Credentials of the wrong environment',
+    description:
+      'Credentials are saved but never checked, and every API call answers 403 Application does not exist, as for a production id with a Sandbox key. Settings, Check now.',
+    apply(world) {
+      world.checked = false;
+      world.fail = () => apiError(403, 'Application does not exist');
     },
   },
   {

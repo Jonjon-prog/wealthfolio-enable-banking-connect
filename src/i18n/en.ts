@@ -307,7 +307,34 @@ export const en = {
     keyValid: 'Key is valid.',
     keyConverted: 'Key is valid, converted from the RSA format.',
     save: 'Save credentials',
-    saved: 'Credentials saved',
+    saved: 'Application checked and credentials saved',
+    check: 'Check now',
+    checkAgain: 'Check again',
+    checking: 'Checking…',
+    keySaved: 'A private key is saved. Leave this field empty to keep it.',
+    idFromFile: 'Application ID taken from the file name.',
+    status: {
+      empty: 'No credentials saved yet.',
+      unchecked: 'Saved, not checked yet.',
+      checked: 'Connected to application {{name}} ({{environment}}), checked on {{date}}.',
+    },
+    environment: {
+      production: 'Production',
+      sandbox: 'Sandbox',
+    },
+    inactive: 'Enable Banking reports this application as inactive.',
+    redirectNotDeclared:
+      'Your saved return address is not among the redirect URLs declared on this application at the last check. Enable Banking refuses to send you back to an address it does not know: declare it on the application.',
+    checkError: {
+      refused:
+        'Enable Banking refused this application ID and key: they do not belong together, or the key was regenerated. Use the .pem file named after the application ID.',
+      unknownApplication:
+        'Enable Banking does not know this application ID in this environment. This is usually a production ID with a Sandbox key, or the reverse. Use the ID in the name of the .pem file.',
+      unreachable:
+        "Enable Banking could not be reached. Check your connection, and that api.enablebanking.com is approved for this addon in Wealthfolio's Settings → Extensions.",
+      keyUnusable: 'This key could not be used to sign the request. Choose the .pem file again.',
+      other: 'Enable Banking refused the check ({{status}}): {{detail}}',
+    },
     keyError: {
       empty: 'The private key is empty.',
       certificate:

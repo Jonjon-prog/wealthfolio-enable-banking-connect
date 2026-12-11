@@ -332,7 +332,34 @@ export const fr = {
     keyValid: 'La clé est valide.',
     keyConverted: 'La clé est valide, convertie depuis le format RSA.',
     save: 'Enregistrer les identifiants',
-    saved: 'Identifiants enregistrés',
+    saved: 'Application vérifiée et identifiants enregistrés',
+    check: 'Vérifier maintenant',
+    checkAgain: 'Vérifier à nouveau',
+    checking: 'Vérification…',
+    keySaved: 'Une clé privée est enregistrée. Laissez ce champ vide pour la conserver.',
+    idFromFile: 'Identifiant de l’application repris du nom du fichier.',
+    status: {
+      empty: 'Aucun identifiant enregistré pour l’instant.',
+      unchecked: 'Enregistrés, pas encore vérifiés.',
+      checked: 'Connecté à l’application {{name}} ({{environment}}), vérifiée le {{date}}.',
+    },
+    environment: {
+      production: 'Production',
+      sandbox: 'Sandbox',
+    },
+    inactive: 'Enable Banking indique que cette application est inactive.',
+    redirectNotDeclared:
+      'Votre adresse de retour enregistrée ne fait pas partie des URL de redirection déclarées sur cette application lors de la dernière vérification. Enable Banking refuse de vous renvoyer vers une adresse qu’il ne connaît pas : déclarez-la sur l’application.',
+    checkError: {
+      refused:
+        'Enable Banking a refusé cet identifiant d’application et cette clé : ils ne vont pas ensemble, ou la clé a été régénérée. Utilisez le fichier .pem qui porte le nom de l’identifiant de l’application.',
+      unknownApplication:
+        'Enable Banking ne connaît pas cet identifiant d’application dans cet environnement. C’est souvent un identifiant de production avec une clé Sandbox, ou l’inverse. Utilisez l’identifiant qui figure dans le nom du fichier .pem.',
+      unreachable:
+        'Impossible de joindre Enable Banking. Vérifiez votre connexion, et que api.enablebanking.com est approuvé pour cette extension dans Paramètres → Extensions de Wealthfolio.',
+      keyUnusable: 'Cette clé n’a pas pu servir à signer la requête. Choisissez de nouveau le fichier .pem.',
+      other: 'Enable Banking a refusé la vérification ({{status}}) : {{detail}}',
+    },
     keyError: {
       empty: 'La clé privée est vide.',
       certificate:

@@ -11,6 +11,20 @@ function setup(responses: Array<ReturnType<typeof json>>) {
 }
 
 describe('EnableBankingClient', () => {
+  it('reads the application behind the token with GET /application', async () => {
+    const application = { name: 'My app', kid: 'k', environment: 'SANDBOX', redirect_urls: [], active: true };
+    const { client, request } = setup([json(application)]);
+
+    await expect(client.getApplication()).resolves.toEqual(application);
+    expect(request).toHaveBeenCalledWith(
+      expect.objectContaining({
+        url: 'https://api.enablebanking.com/application',
+        method: 'GET',
+        auth: { type: 'bearer', secretKey: 'jwt-secret' },
+      }),
+    );
+  });
+
   it('lists ASPSPs for a country with bearer auth from the secret store', async () => {
     const { client, request } = setup([json({ aspsps: [{ name: 'Boursorama', country: 'FR' }] })]);
 

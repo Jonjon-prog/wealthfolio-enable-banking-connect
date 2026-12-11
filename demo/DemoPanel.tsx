@@ -1,5 +1,5 @@
 import { useState, type CSSProperties } from 'react';
-import { codeFor, signIns, type DemoSignIn } from './mock-context';
+import { codeFor, demoPrivateKey, signIns, type DemoSignIn } from './mock-context';
 import { SCENARIOS, WEB_RETURN } from './scenarios';
 import { useStore } from './store';
 import { applyTheme, GAIN_COLORS, THEMES, themeFrom, withTheme, type DemoTheme } from './theme';
@@ -79,6 +79,30 @@ function FictionalBank({ signIn }: { signIn: DemoSignIn }) {
 }
 
 /** Stands in for Wealthfolio's Settings → Appearance: the theme and the gain and loss colors. */
+/**
+ * A key file for Settings, named after a made-up application id as Enable Banking names its own. Generated here
+ * at each click; it opens nothing, the demo never checks signatures.
+ */
+function DemoKey() {
+  const download = async () => {
+    const pem = await demoPrivateKey();
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(new Blob([pem], { type: 'application/x-pem-file' }));
+    link.download = `${crypto.randomUUID()}.pem`;
+    link.click();
+    URL.revokeObjectURL(link.href);
+  };
+  return (
+    <section style={box} aria-label="Demo key">
+      <strong>Demo key</strong>
+      <span>A fictional private key for Settings, in a file named after a made-up application id.</span>
+      <button style={{ ...button, alignSelf: 'flex-start' }} onClick={() => void download()}>
+        Download a demo key
+      </button>
+    </section>
+  );
+}
+
 function HostTheme({ value, onChange }: { value: DemoTheme; onChange: (next: DemoTheme) => void }) {
   const choice = <K extends keyof DemoTheme>(key: K, label: string, options: readonly DemoTheme[K][]) => (
     <div role="group" aria-label={label} style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
@@ -125,6 +149,7 @@ export function DemoPanel({ current }: { current: string }) {
   return (
     <footer style={panel}>
       <HostTheme value={theme} onChange={changeTheme} />
+      <DemoKey />
       {/* The web host's own return page hands the answer to the waiting tab and leaves nothing to paste. */}
       {latest && latest.redirectUrl !== WEB_RETURN && <FictionalBank signIn={latest} />}
       <nav style={box} aria-label="Demo scenarios">

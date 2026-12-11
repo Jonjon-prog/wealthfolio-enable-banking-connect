@@ -293,7 +293,34 @@ export const ja = {
     keyValid: '鍵は有効です。',
     keyConverted: '鍵は有効です（RSA 形式から変換しました）。',
     save: '認証情報を保存',
-    saved: '認証情報を保存しました',
+    saved: 'アプリケーションを確認し、認証情報を保存しました',
+    check: '今すぐ確認',
+    checkAgain: 'もう一度確認',
+    checking: '確認中…',
+    keySaved: '秘密鍵は保存済みです。そのまま使う場合はこの欄を空のままにしてください。',
+    idFromFile: 'アプリケーション ID をファイル名から取得しました。',
+    status: {
+      empty: '認証情報はまだ保存されていません。',
+      unchecked: '保存済み、未確認です。',
+      checked: 'アプリケーション {{name}}（{{environment}}）に接続済み、{{date}} に確認しました。',
+    },
+    environment: {
+      production: '本番',
+      sandbox: 'Sandbox',
+    },
+    inactive: 'Enable Banking によると、このアプリケーションは無効です。',
+    redirectNotDeclared:
+      '保存した戻り先アドレスは、前回の確認時にこのアプリケーションに登録されたリダイレクト URL に含まれていませんでした。Enable Banking は登録されていないアドレスには戻しません。アプリケーションに登録してください。',
+    checkError: {
+      refused:
+        'Enable Banking はこのアプリケーション ID と鍵を拒否しました。組み合わせが違うか、鍵が再生成されています。アプリケーション ID の名前が付いた .pem ファイルを使ってください。',
+      unknownApplication:
+        'Enable Banking はこの環境でこのアプリケーション ID を認識していません。多くの場合、本番の ID と Sandbox の鍵の組み合わせ（またはその逆）です。.pem ファイル名にある ID を使ってください。',
+      unreachable:
+        'Enable Banking に接続できませんでした。接続状況と、Wealthfolio の 設定 → 拡張機能 でこのアドオンに api.enablebanking.com が承認されているかを確認してください。',
+      keyUnusable: 'この鍵ではリクエストに署名できませんでした。.pem ファイルを選び直してください。',
+      other: 'Enable Banking が確認を拒否しました（{{status}}）：{{detail}}',
+    },
     keyError: {
       empty: '秘密鍵が空です。',
       certificate:

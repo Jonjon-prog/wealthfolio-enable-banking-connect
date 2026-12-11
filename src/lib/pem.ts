@@ -1,7 +1,8 @@
 import { msg, type Message } from './message';
 
 const KEY_BLOCK = /-----BEGIN (RSA )?PRIVATE KEY-----([\s\S]+?)-----END (?:RSA )?PRIVATE KEY-----/;
-const FILE_NAME = /^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.pem$/i;
+// Enable Banking names the file after the application id; a browser may add " (1)" to a second download.
+const FILE_NAME = /^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})[^/\\]*\.pem$/i;
 const RSA_ALGORITHM = [0x30, 0x0d, 0x06, 0x09, 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x01, 0x05, 0x00];
 const NOT_A_PEM = msg('settings.keyError.notPem');
 
@@ -52,4 +53,10 @@ export function normalizePrivateKey(input: string): NormalizedKey {
 
 export function applicationIdFromFileName(fileName: string): string | null {
   return FILE_NAME.exec(fileName)?.[1] ?? null;
+}
+
+/** The id to put in the field when a key file is chosen: the file's own, unless the field already holds it. */
+export function appIdFromKeyFile(fileName: string, current: string): string | null {
+  const id = applicationIdFromFileName(fileName);
+  return id && id.toLowerCase() !== current.trim().toLowerCase() ? id : null;
 }

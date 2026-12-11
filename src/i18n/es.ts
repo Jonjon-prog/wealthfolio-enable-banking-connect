@@ -329,7 +329,34 @@ export const es = {
     keyValid: 'La clave es válida.',
     keyConverted: 'La clave es válida, convertida desde el formato RSA.',
     save: 'Guardar credenciales',
-    saved: 'Credenciales guardadas',
+    saved: 'Aplicación comprobada y credenciales guardadas',
+    check: 'Comprobar ahora',
+    checkAgain: 'Comprobar de nuevo',
+    checking: 'Comprobando…',
+    keySaved: 'Hay una clave privada guardada. Deja este campo vacío para conservarla.',
+    idFromFile: 'ID de la aplicación tomado del nombre del archivo.',
+    status: {
+      empty: 'Aún no hay credenciales guardadas.',
+      unchecked: 'Guardadas, aún sin comprobar.',
+      checked: 'Conectado a la aplicación {{name}} ({{environment}}), comprobada el {{date}}.',
+    },
+    environment: {
+      production: 'Producción',
+      sandbox: 'Sandbox',
+    },
+    inactive: 'Enable Banking indica que esta aplicación está inactiva.',
+    redirectNotDeclared:
+      'Tu dirección de retorno guardada no estaba entre las URL de redirección registradas en esta aplicación en la última comprobación. Enable Banking no te devuelve a una dirección que no conoce: regístrala en la aplicación.',
+    checkError: {
+      refused:
+        'Enable Banking rechazó este ID de aplicación y esta clave: no van juntos, o la clave se regeneró. Usa el archivo .pem que lleva el nombre del ID de la aplicación.',
+      unknownApplication:
+        'Enable Banking no conoce este ID de aplicación en este entorno. Suele ser un ID de producción con una clave de Sandbox, o al revés. Usa el ID que aparece en el nombre del archivo .pem.',
+      unreachable:
+        'No se pudo contactar con Enable Banking. Comprueba tu conexión y que api.enablebanking.com esté aprobado para este complemento en Ajustes → Extensiones de Wealthfolio.',
+      keyUnusable: 'No se pudo firmar la solicitud con esta clave. Vuelve a elegir el archivo .pem.',
+      other: 'Enable Banking rechazó la comprobación ({{status}}): {{detail}}',
+    },
     keyError: {
       empty: 'La clave privada está vacía.',
       certificate:

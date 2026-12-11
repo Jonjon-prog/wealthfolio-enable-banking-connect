@@ -315,7 +315,34 @@ export const de = {
     keyValid: 'Der Schlüssel ist gültig.',
     keyConverted: 'Der Schlüssel ist gültig, aus dem RSA-Format umgewandelt.',
     save: 'Zugangsdaten speichern',
-    saved: 'Zugangsdaten gespeichert',
+    saved: 'Anwendung geprüft und Zugangsdaten gespeichert',
+    check: 'Jetzt prüfen',
+    checkAgain: 'Erneut prüfen',
+    checking: 'Wird geprüft…',
+    keySaved: 'Ein privater Schlüssel ist gespeichert. Lassen Sie dieses Feld leer, um ihn zu behalten.',
+    idFromFile: 'Anwendungs-ID aus dem Dateinamen übernommen.',
+    status: {
+      empty: 'Noch keine Zugangsdaten gespeichert.',
+      unchecked: 'Gespeichert, noch nicht geprüft.',
+      checked: 'Verbunden mit der Anwendung {{name}} ({{environment}}), geprüft am {{date}}.',
+    },
+    environment: {
+      production: 'Produktion',
+      sandbox: 'Sandbox',
+    },
+    inactive: 'Laut Enable Banking ist diese Anwendung inaktiv.',
+    redirectNotDeclared:
+      'Ihre gespeicherte Rücksprungadresse gehörte bei der letzten Prüfung nicht zu den Weiterleitungs-URLs dieser Anwendung. Enable Banking leitet nicht an eine unbekannte Adresse zurück: Registrieren Sie sie bei der Anwendung.',
+    checkError: {
+      refused:
+        'Enable Banking hat diese Anwendungs-ID und diesen Schlüssel abgelehnt: Sie gehören nicht zusammen, oder der Schlüssel wurde neu erzeugt. Verwenden Sie die .pem-Datei, die nach der Anwendungs-ID benannt ist.',
+      unknownApplication:
+        'Enable Banking kennt diese Anwendungs-ID in dieser Umgebung nicht. Meist ist es eine Produktions-ID mit einem Sandbox-Schlüssel oder umgekehrt. Verwenden Sie die ID aus dem Namen der .pem-Datei.',
+      unreachable:
+        'Enable Banking ist nicht erreichbar. Prüfen Sie Ihre Verbindung und ob api.enablebanking.com für dieses Add-on unter Einstellungen → Erweiterungen in Wealthfolio freigegeben ist.',
+      keyUnusable: 'Mit diesem Schlüssel ließ sich die Anfrage nicht signieren. Wählen Sie die .pem-Datei erneut aus.',
+      other: 'Enable Banking hat die Prüfung abgelehnt ({{status}}): {{detail}}',
+    },
     keyError: {
       empty: 'Der private Schlüssel ist leer.',
       certificate:

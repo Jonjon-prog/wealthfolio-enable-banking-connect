@@ -1,7 +1,16 @@
 import type { ActivityImport, AddonContext } from '@wealthfolio/addon-sdk';
 import { SOURCE_PREFIX } from '../src/lib/addon-id';
 import type { RedirectFlowResult } from '../src/lib/navigation';
-import { baseWorld, DAY, DESKTOP_RETURN, EXAMPLE_BANK, WEB_RETURN, type DemoWorld, type Scenario } from './scenarios';
+import {
+  baseWorld,
+  DAY,
+  DESKTOP_RETURN,
+  EXAMPLE_BANK,
+  RETURN_PAGE,
+  WEB_RETURN,
+  type DemoWorld,
+  type Scenario,
+} from './scenarios';
 import { createStore } from './store';
 import { hostNotice, toastApi } from './toasts';
 
@@ -22,7 +31,11 @@ export const signIns = createStore<DemoSignIn[]>([]);
 
 export const codeFor = (signIn: DemoSignIn) => `demo-code-${signIn.n}`;
 
-async function demoPrivateKey() {
+export const DEMO_APP_ID = '00000000-0000-0000-0000-000000000000';
+const DEMO_APP_NAME = 'Demo application';
+
+/** A fresh RSA key in the PKCS#8 PEM Enable Banking hands out. It opens nothing: the demo never checks signatures. */
+export async function demoPrivateKey() {
   const pair = await crypto.subtle.generateKey(
     { name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' },
     true,
@@ -89,9 +102,27 @@ export async function createDemoContext(scenario: Scenario): Promise<AddonContex
 
   const storage = new Map<string, string>();
   const secrets = new Map<string, string>();
+  // Every return address a scenario saves is declared on the demo application.
+  const declared = [RETURN_PAGE, WEB_RETURN];
   if (world.credentials) {
-    secrets.set('eb-app-id', '00000000-0000-0000-0000-000000000000');
+    secrets.set('eb-app-id', DEMO_APP_ID);
     secrets.set('eb-private-key', await demoPrivateKey());
+    if (world.checked) {
+      const yesterday = new Date(Date.now() - DAY);
+      storage.set(
+        'eb-application',
+        JSON.stringify({
+          kid: DEMO_APP_ID,
+          name: DEMO_APP_NAME,
+          environment: 'PRODUCTION',
+          active: true,
+          redirectUrls: declared,
+          checkedOn: [yesterday.getFullYear(), yesterday.getMonth() + 1, yesterday.getDate()]
+            .map((n) => String(n).padStart(2, '0'))
+            .join('-'),
+        }),
+      );
+    }
   }
   if (world.redirectUrl) storage.set('eb-redirect-url', world.redirectUrl);
   if (world.connections.length) storage.set('eb-connections', JSON.stringify(world.connections));
@@ -165,10 +196,37 @@ export async function createDemoContext(scenario: Scenario): Promise<AddonContex
     body: body === undefined ? '' : JSON.stringify(body),
   });
 
-  const request = async ({ url, method = 'GET', body }: { url: string; method?: string; body?: string }) => {
+  const request = async ({
+    url,
+    method = 'GET',
+    body,
+    auth,
+  }: {
+    url: string;
+    method?: string;
+    body?: string;
+    auth?: { secretKey: string };
+  }) => {
     const { pathname: path, searchParams: params } = new URL(url);
     const failure = world.fail?.({ method, path, params });
     if (failure) return reply(failure.status, failure.body);
+
+    if (method === 'GET' && path === '/application') {
+      // The application the token names in its key id, as Enable Banking reads it.
+      const token = auth ? secrets.get(auth.secretKey) : undefined;
+      if (!token) return reply(401, { code: 401, message: 'Unauthorized' });
+      const { kid } = JSON.parse(atob(token.split('.')[0].replace(/-/g, '+').replace(/_/g, '/')));
+      return reply(200, {
+        name: DEMO_APP_NAME,
+        description: 'Made up for the demo',
+        kid,
+        environment: 'PRODUCTION',
+        redirect_urls: declared,
+        active: true,
+        countries: ['FR'],
+        services: ['AIS'],
+      });
+    }
 
     if (method === 'GET' && path === '/aspsps') {
       return reply(200, {

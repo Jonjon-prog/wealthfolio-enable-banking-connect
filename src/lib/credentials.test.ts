@@ -1,0 +1,324 @@
+import { describe, expect, it, vi } from 'vitest';
+import type { NetworkLike } from './client';
+import {
+  CHECK_TOKEN_SECRET,
+  checkCredentials,
+  candidateFrom,
+  loadApplication,
+  saveApplication,
+  storeCredentials,
+  type CheckedApplication,
+  type CredentialDeps,
+} from './credentials';
+import { msg } from './message';
+
+const SAVED_ID = '11111111-1111-4111-8111-111111111111';
+const NEW_ID = '22222222-2222-4222-8222-222222222222';
+const NOW = Date.UTC(2026, 11, 11, 10, 0, 0) / 1000;
+
+const APPLICATION = {
+  name: 'My app',
+  description: 'Personal use',
+  kid: NEW_ID,
+  environment: 'PRODUCTION',
+  redirect_urls: ['https://example.com/wf-callback'],
+  active: true,
+  countries: ['FR'],
+  services: ['AIS'],
+};
+
+const reply = (status: number, body: unknown) => ({ status, headers: {}, body: JSON.stringify(body) });
+
+function deps(response: () => Promise<Awaited<ReturnType<NetworkLike['request']>>>) {
+  const secrets = new Map<string, string>([
+    ['eb-app-id', SAVED_ID],
+    ['eb-private-key', 'SAVED-PEM'],
+    ['eb-jwt', 'live-jwt'],
+  ]);
+  const storage = new Map<string, string>([['eb-jwt-exp', String(NOW + 1000)]]);
+  // What the token secret held when the request went out, as the host reads it then.
+  const sent: Array<string | undefined> = [];
+  const request = vi.fn<NetworkLike['request']>(async (req) => {
+    sent.push(secrets.get(req.auth!.secretKey));
+    return response();
+  });
+  const d: CredentialDeps = {
+    secrets: {
+      get: async (k) => secrets.get(k) ?? null,
+      set: vi.fn(async (k: string, v: string) => void secrets.set(k, v)),
+    },
+    storage: {
+      get: async (k) => storage.get(k) ?? null,
+      set: async (k, v) => void storage.set(k, v),
+      delete: async (k) => void storage.delete(k),
+    },
+    network: { request },
+    sign: vi.fn(async ({ applicationId, privateKeyPem }) => `jwt(${applicationId},${privateKeyPem})`),
+    now: () => NOW,
+  };
+  return { d, secrets, storage, request, sent };
+}
+
+const untouched = (secrets: Map<string, string>, storage: Map<string, string>) => {
+  expect(secrets.get('eb-app-id')).toBe(SAVED_ID);
+  expect(secrets.get('eb-private-key')).toBe('SAVED-PEM');
+  expect(secrets.get('eb-jwt')).toBe('live-jwt');
+  expect(storage.get('eb-jwt-exp')).toBe(String(NOW + 1000));
+  expect(storage.has('eb-application')).toBe(false);
+};
+
+describe('checkCredentials', () => {
+  it('asks GET /application with a token signed by the candidate id and key, under its own secret', async () => {
+    const { d, request, sent } = deps(async () => reply(200, APPLICATION));
+
+    const result = await checkCredentials(d, { appId: NEW_ID, privateKey: 'NEW-PEM' });
+
+    expect(result).toEqual({
+      application: {
+        kid: NEW_ID,
+        name: 'My app',
+        environment: 'PRODUCTION',
+        active: true,
+        redirectUrls: ['https://example.com/wf-callback'],
+        checkedOn: '2026-12-11',
+      },
+    });
+    expect(d.sign).toHaveBeenCalledWith({
+      applicationId: NEW_ID,
+      privateKeyPem: 'NEW-PEM',
+      now: NOW,
+      ttlSeconds: 120,
+    });
+    expect(request).toHaveBeenCalledWith(
+      expect.objectContaining({
+        url: 'https://api.enablebanking.com/application',
+        method: 'GET',
+        auth: { type: 'bearer', secretKey: CHECK_TOKEN_SECRET },
+      }),
+    );
+    expect(sent).toEqual([`jwt(${NEW_ID},NEW-PEM)`]);
+  });
+
+  it('uses the saved key when no key is given, so the id alone can change', async () => {
+    const { d, sent } = deps(async () => reply(200, APPLICATION));
+
+    const result = await checkCredentials(d, { appId: NEW_ID });
+
+    expect('application' in result).toBe(true);
+    expect(sent).toEqual([`jwt(${NEW_ID},SAVED-PEM)`]);
+  });
+
+  it('trims the id it sends and keeps', async () => {
+    const { d } = deps(async () => reply(200, APPLICATION));
+    const result = await checkCredentials(d, { appId: `  ${NEW_ID} ` });
+    expect(d.sign).toHaveBeenCalledWith(expect.objectContaining({ applicationId: NEW_ID }));
+    expect(result).toEqual({ application: expect.objectContaining({ kid: NEW_ID }) });
+  });
+
+  it.each([
+    ['a 401', async () => reply(401, { code: 401, message: 'Unauthorized' }), msg('settings.checkError.refused')],
+    [
+      'a 403 for an unknown application',
+      async () => reply(403, { code: 403, message: 'Application does not exist' }),
+      msg('settings.checkError.unknownApplication'),
+    ],
+    [
+      'another 403',
+      async () => reply(403, { code: 403, message: 'Unauthorized IP address' }),
+      msg('settings.checkError.other', { status: 403, detail: 'Unauthorized IP address' }),
+    ],
+    [
+      'a 500',
+      async () => reply(500, { code: 500, message: 'Internal error' }),
+      msg('settings.checkError.other', { status: 500, detail: 'Internal error' }),
+    ],
+    [
+      'a network failure',
+      async () => {
+        throw new Error("Addon network host 'api.enablebanking.com' is not approved");
+      },
+      msg('settings.checkError.unreachable'),
+    ],
+  ])('words %s, blanks the check token and changes nothing saved', async (_, response, problem) => {
+    const { d, secrets, storage } = deps(response);
+
+    const result = await checkCredentials(d, { appId: NEW_ID, privateKey: 'NEW-PEM' });
+
+    expect(result).toEqual({ problem });
+    expect(secrets.get(CHECK_TOKEN_SECRET)).toBe('');
+    untouched(secrets, storage);
+  });
+
+  it('never puts the path or the request in the wording of another error', async () => {
+    const { d } = deps(async () => reply(404, { code: 404, message: 'Not found' }));
+    const result = await checkCredentials(d, { appId: NEW_ID, privateKey: 'NEW-PEM' });
+    expect(JSON.stringify(result)).not.toMatch(/application|GET/);
+  });
+
+  it('blanks the check token after a success too', async () => {
+    const { d, secrets } = deps(async () => reply(200, APPLICATION));
+    await checkCredentials(d, { appId: NEW_ID, privateKey: 'NEW-PEM' });
+    expect(secrets.get(CHECK_TOKEN_SECRET)).toBe('');
+  });
+
+  it('still answers when blanking the check token fails, as the token dies on its own', async () => {
+    const { d, secrets, storage } = deps(async () => reply(401, { message: 'Unauthorized' }));
+    const set = d.secrets.set;
+    d.secrets.set = vi.fn(async (k: string, v: string) => {
+      if (k === CHECK_TOKEN_SECRET && v === '') throw new Error('SECRET_STORE_UNAVAILABLE');
+      return set(k, v);
+    });
+
+    const result = await checkCredentials(d, { appId: NEW_ID, privateKey: 'NEW-PEM' });
+
+    expect(result).toEqual({ problem: msg('settings.checkError.refused') });
+    untouched(secrets, storage);
+  });
+
+  it('says the key cannot be used when signing fails, without calling the API', async () => {
+    const { d, secrets, storage, request } = deps(async () => reply(200, APPLICATION));
+    d.sign = vi.fn(async () => {
+      throw new Error('DataError');
+    });
+
+    const result = await checkCredentials(d, { appId: NEW_ID, privateKey: 'BAD-PEM' });
+
+    expect(result).toEqual({ problem: msg('settings.checkError.keyUnusable') });
+    expect(request).not.toHaveBeenCalled();
+    untouched(secrets, storage);
+  });
+
+  it('shows the host message when the vault refuses the check token', async () => {
+    const { d, secrets, storage, request } = deps(async () => reply(200, APPLICATION));
+    d.secrets.set = vi.fn(async () => {
+      throw new Error('The secret store is unavailable');
+    });
+
+    const result = await checkCredentials(d, { appId: NEW_ID, privateKey: 'NEW-PEM' });
+
+    expect(result).toEqual({ problem: 'The secret store is unavailable' });
+    expect(request).not.toHaveBeenCalled();
+    untouched(secrets, storage);
+  });
+
+  it('shows the host message when the vault cannot be read', async () => {
+    const { d, request } = deps(async () => reply(200, APPLICATION));
+    d.secrets.get = async () => {
+      throw new Error('The secret store is unavailable');
+    };
+
+    const result = await checkCredentials(d, { appId: NEW_ID });
+
+    expect(result).toEqual({ problem: 'The secret store is unavailable' });
+    expect(request).not.toHaveBeenCalled();
+  });
+
+  it('asks for the key when none is given or saved', async () => {
+    const { d, secrets, request } = deps(async () => reply(200, APPLICATION));
+    secrets.delete('eb-private-key');
+
+    const result = await checkCredentials(d, { appId: NEW_ID });
+
+    expect(result).toEqual({ problem: msg('errors.notConfigured') });
+    expect(request).not.toHaveBeenCalled();
+  });
+});
+
+const CHECKED: CheckedApplication = {
+  kid: NEW_ID,
+  name: 'My app',
+  environment: 'SANDBOX',
+  active: true,
+  redirectUrls: [],
+  checkedOn: '2026-12-11',
+};
+
+describe('storeCredentials', () => {
+  it('writes the id and the new key, drops the token expiry and keeps the summary', async () => {
+    const { d, secrets, storage } = deps(async () => reply(200, APPLICATION));
+
+    await storeCredentials(d, { appId: NEW_ID, privateKey: 'NEW-PEM' }, CHECKED);
+
+    expect(secrets.get('eb-app-id')).toBe(NEW_ID);
+    expect(secrets.get('eb-private-key')).toBe('NEW-PEM');
+    expect(storage.has('eb-jwt-exp')).toBe(false);
+    expect(JSON.parse(storage.get('eb-application')!)).toEqual(CHECKED);
+  });
+
+  it('keeps the saved key when only the id changes', async () => {
+    const { d, secrets } = deps(async () => reply(200, APPLICATION));
+
+    await storeCredentials(d, { appId: NEW_ID }, CHECKED);
+
+    expect(secrets.get('eb-app-id')).toBe(NEW_ID);
+    expect(secrets.get('eb-private-key')).toBe('SAVED-PEM');
+    expect(d.secrets.set).not.toHaveBeenCalledWith('eb-private-key', expect.anything());
+  });
+
+  it('puts the previous id and key back when a write fails', async () => {
+    const { d, secrets, storage } = deps(async () => reply(200, APPLICATION));
+    const set = d.secrets.set;
+    d.secrets.set = vi.fn(async (k: string, v: string) => {
+      if (k === 'eb-app-id' && v === NEW_ID) throw new Error('The secret store is unavailable');
+      return set(k, v);
+    });
+
+    await expect(storeCredentials(d, { appId: NEW_ID, privateKey: 'NEW-PEM' }, CHECKED)).rejects.toThrow(
+      'The secret store is unavailable',
+    );
+    untouched(secrets, storage);
+  });
+});
+
+describe('the application summary', () => {
+  it('reads back what was saved for the saved id', async () => {
+    const { d } = deps(async () => reply(200, APPLICATION));
+    await saveApplication(d.storage, CHECKED);
+    await expect(loadApplication(d.storage, NEW_ID)).resolves.toEqual(CHECKED);
+  });
+
+  it('ignores a summary of another application, such as one saved before an older version changed the id', async () => {
+    const { d } = deps(async () => reply(200, APPLICATION));
+    await saveApplication(d.storage, CHECKED);
+    await expect(loadApplication(d.storage, SAVED_ID)).resolves.toBeUndefined();
+    await expect(loadApplication(d.storage, null)).resolves.toBeUndefined();
+  });
+
+  it.each(['not json', '{"kid":1}', '[]', 'null'])('ignores a damaged summary: %s', async (raw) => {
+    const { d, storage } = deps(async () => reply(200, APPLICATION));
+    storage.set('eb-application', raw);
+    await expect(loadApplication(d.storage, NEW_ID)).resolves.toBeUndefined();
+  });
+});
+
+describe('candidateFrom', () => {
+  const base = { appId: SAVED_ID, savedAppId: SAVED_ID, keyTyped: false, pem: null, keySaved: true };
+
+  it('checks a new key with the id in the field', () => {
+    expect(candidateFrom({ ...base, keyTyped: true, pem: 'NEW-PEM' })).toEqual({
+      appId: SAVED_ID,
+      privateKey: 'NEW-PEM',
+    });
+  });
+
+  it('checks a changed id with the saved key', () => {
+    expect(candidateFrom({ ...base, appId: ` ${NEW_ID} ` })).toEqual({ appId: NEW_ID });
+  });
+
+  it('has nothing to save when neither changes', () => {
+    expect(candidateFrom(base)).toBeNull();
+    expect(candidateFrom({ ...base, appId: ` ${SAVED_ID} ` })).toBeNull();
+  });
+
+  it('refuses a key that is typed but not valid', () => {
+    expect(candidateFrom({ ...base, appId: NEW_ID, keyTyped: true, pem: null })).toBeNull();
+  });
+
+  it('refuses an empty id', () => {
+    expect(candidateFrom({ ...base, appId: '  ', keyTyped: true, pem: 'NEW-PEM' })).toBeNull();
+  });
+
+  it('needs a key when none is saved', () => {
+    expect(candidateFrom({ ...base, savedAppId: undefined, keySaved: false, appId: NEW_ID })).toBeNull();
+  });
+});

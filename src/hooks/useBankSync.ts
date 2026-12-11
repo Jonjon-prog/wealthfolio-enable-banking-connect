@@ -7,8 +7,18 @@ import { parseCallback, searchFromPasted, type Callback } from '../lib/auth-call
 import { defaultBankColor, removeConnection, renewConnection, setBankColor, updateAccount } from '../lib/bank';
 import type { Aspsp } from '../lib/client';
 import { consentValidUntil } from '../lib/consent';
+import {
+  checkCredentials,
+  loadApplication,
+  saveApplication,
+  storeCredentials,
+  type Candidate,
+  type CheckedApplication,
+  type CredentialDeps,
+} from '../lib/credentials';
 import { importedRef, importedRefs, toEntryRows, type EntryRow } from '../lib/entries';
 import { calendarDate } from '../lib/formatting';
+import { signJwt } from '../lib/jwt';
 import { appendLog, loadLog, type LogEntry } from '../lib/log';
 import { summarizeRun } from '../lib/run-summary';
 import { mapTransactions } from '../lib/mapping';
@@ -53,6 +63,10 @@ export function useBankSync(ctx: AddonContext, search: string) {
   const [log, setLog] = useState<LogEntry[]>([]);
   const [lastAutoRun, setLastAutoRun] = useState<number>();
   const [configured, setConfigured] = useState(false);
+  /** The saved application id: not a secret, Enable Banking puts it in the key's file name. */
+  const [savedAppId, setSavedAppId] = useState<string>();
+  /** What the last successful check learned about the saved application. */
+  const [application, setApplication] = useState<CheckedApplication>();
   const [redirectUrl, setRedirectUrl] = useState('');
   /** The address the host expects the bank to return to; none on a host without `getRedirectUri`. */
   const [hostRedirectUri, setHostRedirectUri] = useState<string>();
@@ -127,7 +141,10 @@ export function useBankSync(ctx: AddonContext, search: string) {
     const last = await api.storage.get(LAST_AUTO_KEY);
     setLastAutoRun(last ? Number(last) : undefined);
     setRedirectUrl((await api.storage.get(REDIRECT_KEY)) ?? '');
-    setConfigured(Boolean(await api.secrets.get(APP_ID_SECRET)) && Boolean(await api.secrets.get(PRIVATE_KEY_SECRET)));
+    const appId = await api.secrets.get(APP_ID_SECRET);
+    setSavedAppId(appId ?? undefined);
+    setConfigured(Boolean(appId) && Boolean(await api.secrets.get(PRIVATE_KEY_SECRET)));
+    setApplication(await loadApplication(api.storage, appId));
     setSpending(await api.spending.getContext().catch(() => null));
     await loadStats(list);
   }, [api, loadStats]);
@@ -226,16 +243,46 @@ export function useBankSync(ctx: AddonContext, search: string) {
     }
   };
 
-  const saveCredentials = async (appId: string, privateKey: string) => {
+  const credentialDeps = (): CredentialDeps => ({
+    secrets: api.secrets,
+    storage: api.storage,
+    network: api.network,
+    sign: signJwt,
+    now: () => Math.floor(Date.now() / 1000),
+  });
+
+  /**
+   * Checks the candidate with Enable Banking, then saves it; nothing saved changes when the check fails.
+   * Returns the problem to show in Settings, or nothing once saved.
+   */
+  const saveCredentials = async (candidate: Candidate): Promise<Wording | undefined> => {
+    const deps = credentialDeps();
+    const checked = await checkCredentials(deps, candidate);
+    if ('problem' in checked) return checked.problem;
+    // A confirmation before replacing a different saved application belongs here, once its name is known.
     try {
-      await api.secrets.set(APP_ID_SECRET, appId.trim());
-      await api.secrets.set(PRIVATE_KEY_SECRET, privateKey.trim());
-      await api.storage.delete('eb-jwt-exp');
-      setConfigured(true);
-      api.toast.success(text(msg('settings.saved')));
+      await storeCredentials(deps, candidate, checked.application);
     } catch (e) {
-      fail(e);
+      return wordingOf(e);
     }
+    setSavedAppId(checked.application.kid);
+    setApplication(checked.application);
+    setConfigured(true);
+    api.toast.success(text(msg('settings.saved')));
+  };
+
+  /** Checks the saved credentials again and keeps what it learns. Returns the problem to show, if any. */
+  const checkSavedCredentials = async (): Promise<Wording | undefined> => {
+    if (!savedAppId) return msg('errors.notConfigured');
+    const deps = credentialDeps();
+    const checked = await checkCredentials(deps, { appId: savedAppId });
+    if ('problem' in checked) return checked.problem;
+    try {
+      await saveApplication(deps.storage, checked.application);
+    } catch (e) {
+      return wordingOf(e);
+    }
+    setApplication(checked.application);
   };
 
   /** Saves the return address as given: Settings checks it first (`checkReturnAddress`). Never logs it. */
@@ -492,6 +539,8 @@ export function useBankSync(ctx: AddonContext, search: string) {
     log,
     lastAutoRun,
     configured,
+    savedAppId,
+    application,
     redirectUrl,
     hostRedirectUri,
     stats,
@@ -503,6 +552,7 @@ export function useBankSync(ctx: AddonContext, search: string) {
     now,
     spending,
     saveCredentials,
+    checkSavedCredentials,
     saveRedirectUrl,
     listBanks,
     connect,

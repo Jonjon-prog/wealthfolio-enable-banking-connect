@@ -4,8 +4,10 @@ import { useI18n } from '../i18n';
 import { ADDON_ID } from '../lib/addon-id';
 import { CopyField } from '../components/CopyField';
 import { Note } from '../components/ui';
-import type { Message } from '../lib/message';
-import { applicationIdFromFileName, normalizePrivateKey } from '../lib/pem';
+import { candidateFrom } from '../lib/credentials';
+import { calendarDate } from '../lib/formatting';
+import { msg, type Message, type Wording } from '../lib/message';
+import { appIdFromKeyFile, normalizePrivateKey } from '../lib/pem';
 import { checkReturnAddress } from '../lib/return-address';
 import { RewriteRulesCard } from '../components/RewriteRulesCard';
 
@@ -95,21 +97,168 @@ function ReturnAddressCard({ app }: { app: BankSync }) {
   );
 }
 
-export function SettingsView({ app }: { app: BankSync }) {
+/** Enable Banking's names for its two environments, translated; an unknown one shows as the API sends it. */
+function environmentName(environment: string): Wording {
+  if (environment === 'PRODUCTION') return msg('settings.environment.production');
+  if (environment === 'SANDBOX') return msg('settings.environment.sandbox');
+  return environment;
+}
+
+/**
+ * The application id and private key. The saved id fills the field; the key is never read back, the card only says
+ * one is saved. Saving checks the application with Enable Banking first, so a refused pair changes nothing.
+ */
+function CredentialsCard({ app }: { app: BankSync }) {
   const { t, text } = useI18n();
-  const [appId, setAppId] = useState('');
+  const idField = useId();
+  const keyField = useId();
+  const [appId, setAppId] = useState(app.savedAppId ?? '');
   const [privateKey, setPrivateKey] = useState('');
+  const [idFromFile, setIdFromFile] = useState(false);
+  // Kept in the card until the user changes something: a toast is gone before it is read.
+  const [problem, setProblem] = useState<Wording>();
+  const [busy, setBusy] = useState<'save' | 'check'>();
+  const { application } = app;
 
   const key = privateKey.trim() ? normalizePrivateKey(privateKey) : null;
   const keyError = key && 'error' in key ? key.error : null;
   const validKey = key && 'pem' in key ? key : null;
+  const candidate = candidateFrom({
+    appId,
+    savedAppId: app.savedAppId,
+    keyTyped: !!privateKey.trim(),
+    pem: validKey?.pem ?? null,
+    keySaved: app.configured,
+  });
+
+  const editId = (value: string) => {
+    setAppId(value);
+    setIdFromFile(false);
+    setProblem(undefined);
+  };
+  const editKey = (value: string) => {
+    setPrivateKey(value);
+    setProblem(undefined);
+  };
 
   const readFile = async (file: File | undefined) => {
     if (!file) return;
-    setPrivateKey(await file.text());
-    const id = applicationIdFromFileName(file.name);
-    if (id && !appId) setAppId(id);
+    editKey(await file.text());
+    const id = appIdFromKeyFile(file.name, appId);
+    if (id) {
+      setAppId(id);
+      setIdFromFile(true);
+    }
   };
+
+  const save = async () => {
+    if (!candidate) return;
+    setBusy('save');
+    const failed = await app.saveCredentials(candidate);
+    setBusy(undefined);
+    setProblem(failed);
+    if (!failed) {
+      setPrivateKey('');
+      setIdFromFile(false);
+    }
+  };
+
+  const check = async () => {
+    setBusy('check');
+    setProblem(await app.checkSavedCredentials());
+    setBusy(undefined);
+  };
+
+  const status = !app.configured
+    ? { tone: 'muted' as const, text: t('settings.status.empty') }
+    : application
+      ? {
+          tone: 'ok' as const,
+          text: text(
+            msg('settings.status.checked', {
+              name: application.name,
+              environment: environmentName(application.environment),
+              date: calendarDate(application.checkedOn),
+            }),
+          ),
+        }
+      : { tone: 'muted' as const, text: t('settings.status.unchecked') };
+  const undeclared = !!application && !!app.redirectUrl && !application.redirectUrls.includes(app.redirectUrl);
+
+  return (
+    <div className="ebs-card" style={{ maxWidth: 760 }}>
+      <strong style={{ fontSize: 15 }}>{t('settings.credentials')}</strong>
+      {status.tone === 'ok' ? <Note tone="ok">{status.text}</Note> : <span className="ebs-muted">{status.text}</span>}
+      {application && !application.active && <Note tone="warn">{t('settings.inactive')}</Note>}
+      {undeclared && <Note tone="warn">{t('settings.redirectNotDeclared')}</Note>}
+      {problem && <Note tone="bad">{text(problem)}</Note>}
+
+      <div className="ebs-col" style={{ gap: 8 }}>
+        <label className="ebs-label" htmlFor={idField}>
+          {t('settings.appId')}
+        </label>
+        <input
+          id={idField}
+          className="ebs-input"
+          dir="ltr"
+          value={appId}
+          disabled={!!busy}
+          onChange={(e) => editId(e.target.value)}
+          spellCheck={false}
+        />
+        {idFromFile && <Note tone="info">{t('settings.idFromFile')}</Note>}
+      </div>
+
+      <div className="ebs-col" style={{ gap: 8 }}>
+        <div className="ebs-row ebs-between">
+          <label className="ebs-label" htmlFor={keyField}>
+            {t('settings.privateKey')}
+          </label>
+          <label className="ebs-btn" style={{ cursor: 'pointer', display: 'inline-flex', alignItems: 'center' }}>
+            {t('settings.chooseFile')}
+            <input
+              type="file"
+              accept=".pem,.key,.txt,text/plain"
+              style={{ display: 'none' }}
+              disabled={!!busy}
+              onChange={(e) => {
+                void readFile(e.target.files?.[0]);
+                e.target.value = '';
+              }}
+            />
+          </label>
+        </div>
+        <textarea
+          id={keyField}
+          className="ebs-textarea"
+          placeholder={t('settings.keyPlaceholder')}
+          value={privateKey}
+          disabled={!!busy}
+          onChange={(e) => editKey(e.target.value)}
+          spellCheck={false}
+        />
+        {app.configured && !privateKey.trim() && <span className="ebs-muted ebs-small">{t('settings.keySaved')}</span>}
+        {keyError && <Note tone="bad">{text(keyError)}</Note>}
+        {validKey && <Note tone="ok">{validKey.converted ? t('settings.keyConverted') : t('settings.keyValid')}</Note>}
+      </div>
+
+      <div className="ebs-row" style={{ gap: 8, flexWrap: 'wrap' }}>
+        <button className="ebs-btn ebs-btn-primary" disabled={!candidate || !!busy} onClick={save}>
+          {busy === 'save' ? t('settings.checking') : t('settings.save')}
+        </button>
+        {app.configured && app.savedAppId && (
+          <button className="ebs-btn" disabled={!!busy} onClick={check}>
+            {busy === 'check' ? t('settings.checking') : application ? t('settings.checkAgain') : t('settings.check')}
+          </button>
+        )}
+      </div>
+      <span className="ebs-muted ebs-small">{t('settings.vaultHint')}</span>
+    </div>
+  );
+}
+
+export function SettingsView({ app }: { app: BankSync }) {
+  const { t } = useI18n();
 
   return (
     <>
@@ -123,60 +272,9 @@ export function SettingsView({ app }: { app: BankSync }) {
         </button>
       </div>
 
-      <div className="ebs-card" style={{ maxWidth: 760 }}>
-        <strong style={{ fontSize: 15 }}>
-          {t('settings.credentials')} {app.configured && '✓'}
-        </strong>
-        <input
-          className="ebs-input"
-          placeholder={t('settings.appId')}
-          value={appId}
-          onChange={(e) => setAppId(e.target.value)}
-        />
-
-        <div className="ebs-col" style={{ gap: 8 }}>
-          <div className="ebs-row ebs-between">
-            <span className="ebs-label">{t('settings.privateKey')}</span>
-            <label className="ebs-btn" style={{ cursor: 'pointer', display: 'inline-flex', alignItems: 'center' }}>
-              {t('settings.chooseFile')}
-              <input
-                type="file"
-                accept=".pem,.key,.txt,text/plain"
-                style={{ display: 'none' }}
-                onChange={(e) => {
-                  void readFile(e.target.files?.[0]);
-                  e.target.value = '';
-                }}
-              />
-            </label>
-          </div>
-          <textarea
-            className="ebs-textarea"
-            placeholder={t('settings.keyPlaceholder')}
-            value={privateKey}
-            onChange={(e) => setPrivateKey(e.target.value)}
-            spellCheck={false}
-          />
-          {keyError && <Note tone="bad">{text(keyError)}</Note>}
-          {validKey && (
-            <Note tone="ok">{validKey.converted ? t('settings.keyConverted') : t('settings.keyValid')}</Note>
-          )}
-        </div>
-
-        <button
-          className="ebs-btn ebs-btn-primary"
-          style={{ alignSelf: 'flex-start' }}
-          disabled={!appId || !validKey}
-          onClick={async () => {
-            if (!validKey) return;
-            await app.saveCredentials(appId, validKey.pem);
-            setPrivateKey('');
-          }}
-        >
-          {t('settings.save')}
-        </button>
-        <span className="ebs-muted ebs-small">{t('settings.vaultHint')}</span>
-      </div>
+      {/* Starts again from the saved id whenever it changes, such as once the mount load gives it. The prefix keeps
+          its key apart from the return address card's, which is empty too before anything is saved. */}
+      <CredentialsCard key={`app-id:${app.savedAppId ?? ''}`} app={app} />
 
       {/* Starts again from the saved address whenever it changes, such as once the mount load gives it. */}
       <ReturnAddressCard key={app.redirectUrl} app={app} />
