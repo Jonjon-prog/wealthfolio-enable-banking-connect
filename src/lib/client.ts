@@ -22,6 +22,15 @@ export interface Aspsp {
   maximum_consent_validity?: number;
 }
 
+/** `GET /application`: the application the token's key id belongs to. */
+export interface Application {
+  name: string;
+  kid: string;
+  environment: string;
+  redirect_urls: string[];
+  active: boolean;
+}
+
 export interface SessionAccount {
   uid: string;
   account_id?: { iban?: string };
@@ -88,6 +97,10 @@ export class EnableBankingClient {
     private readonly network: NetworkLike,
     private readonly tokenSecretKey: string,
   ) {}
+
+  getApplication() {
+    return this.call<Application>('GET', '/application');
+  }
 
   async listAspsps(country: string): Promise<Aspsp[]> {
     const data = await this.call<{ aspsps: Aspsp[] }>('GET', `/aspsps?country=${encodeURIComponent(country)}`);

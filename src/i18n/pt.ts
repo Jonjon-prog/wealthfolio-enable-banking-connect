@@ -329,7 +329,34 @@ export const pt = {
     keyValid: 'A chave é válida.',
     keyConverted: 'A chave é válida, convertida do formato RSA.',
     save: 'Salvar credenciais',
-    saved: 'Credenciais salvas',
+    saved: 'Aplicativo verificado e credenciais salvas',
+    check: 'Verificar agora',
+    checkAgain: 'Verificar novamente',
+    checking: 'Verificando…',
+    keySaved: 'Há uma chave privada salva. Deixe este campo vazio para mantê-la.',
+    idFromFile: 'ID do aplicativo obtido do nome do arquivo.',
+    status: {
+      empty: 'Nenhuma credencial salva ainda.',
+      unchecked: 'Salvas, ainda não verificadas.',
+      checked: 'Conectado ao aplicativo {{name}} ({{environment}}), verificado em {{date}}.',
+    },
+    environment: {
+      production: 'Produção',
+      sandbox: 'Sandbox',
+    },
+    inactive: 'O Enable Banking informa que este aplicativo está inativo.',
+    redirectNotDeclared:
+      'Seu endereço de retorno salvo não estava entre as URLs de redirecionamento registradas neste aplicativo na última verificação. O Enable Banking não leva você de volta a um endereço que não conhece: registre-o no aplicativo.',
+    checkError: {
+      refused:
+        'O Enable Banking recusou este ID de aplicativo e esta chave: eles não combinam, ou a chave foi gerada novamente. Use o arquivo .pem com o nome do ID do aplicativo.',
+      unknownApplication:
+        'O Enable Banking não conhece este ID de aplicativo neste ambiente. Geralmente é um ID de produção com uma chave de Sandbox, ou o contrário. Use o ID que está no nome do arquivo .pem.',
+      unreachable:
+        'Não foi possível acessar o Enable Banking. Verifique sua conexão e se api.enablebanking.com está aprovado para este complemento em Configurações → Extensões do Wealthfolio.',
+      keyUnusable: 'Não foi possível assinar a solicitação com esta chave. Escolha o arquivo .pem novamente.',
+      other: 'O Enable Banking recusou a verificação ({{status}}): {{detail}}',
+    },
     keyError: {
       empty: 'A chave privada está vazia.',
       certificate: 'Isto é um certificado, não a chave privada. Use o arquivo .pem baixado ao registrar o aplicativo.',

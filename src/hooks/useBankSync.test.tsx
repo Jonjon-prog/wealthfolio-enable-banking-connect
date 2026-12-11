@@ -5,6 +5,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { installHostUiI18n } from '../../demo/host-ui-i18n';
 import { resources } from '../i18n';
 import { translate } from '../i18n/format';
+import { msg } from '../lib/message';
 import { savePending } from '../lib/pending';
 import type { Connection } from '../lib/state';
 import { useBankSync } from './useBankSync';
@@ -16,6 +17,12 @@ const startAuth = vi.fn();
 vi.mock('../lib/api-deps', () => ({
   createClient: async () => ({ createSession, deleteSession, startAuth }),
   createSyncDeps: async () => ({}),
+}));
+
+// The check signs with the key it is given; the token names both, so a test sees which key was used.
+vi.mock('../lib/jwt', () => ({
+  signJwt: async ({ applicationId, privateKeyPem }: { applicationId: string; privateKeyPem: string }) =>
+    `jwt(${applicationId},${privateKeyPem})`,
 }));
 
 // The language the host runtime answers in; changing it gives the hook new callbacks.
@@ -79,12 +86,21 @@ function makeCtx(options: { holdFirstConnectionsRead?: boolean; navigation?: obj
     ['eb-app-id', 'app-id'],
     ['eb-private-key', 'key'],
   ]);
+  const sent: Array<string | undefined> = [];
+  const network = { reply: () => ({ status: 200, headers: {}, body: JSON.stringify(APPLICATION) }) };
   const api = {
     storage,
     secrets: {
       get: vi.fn(async (key: string) => secrets.get(key) ?? null),
-      set: vi.fn(async () => {}),
+      set: vi.fn(async (key: string, value: string) => void secrets.set(key, value)),
       delete: vi.fn(async () => {}),
+    },
+    // Enable Banking, for the credentials check; the token secret is read when the request goes out.
+    network: {
+      request: vi.fn(async (req: { auth: { secretKey: string } }) => {
+        sent.push(secrets.get(req.auth.secretKey));
+        return network.reply();
+      }),
     },
     accounts: { getAll: vi.fn(async () => []) },
     spending: { getContext: vi.fn(async () => null) },
@@ -92,10 +108,17 @@ function makeCtx(options: { holdFirstConnectionsRead?: boolean; navigation?: obj
     toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() },
     navigation: options.navigation,
   };
-  return { ctx: { api } as unknown as AddonContext, api, data, release };
+  return { ctx: { api } as unknown as AddonContext, api, data, release, secrets, sent, network };
 }
 
 const DEMO = { name: 'Demo Bank', country: 'FR' };
+const APPLICATION = {
+  name: 'My app',
+  kid: 'new-id',
+  environment: 'SANDBOX',
+  redirect_urls: ['https://example.com/wf-callback'],
+  active: true,
+};
 const stored = (data: Map<string, string>) => JSON.parse(data.get('eb-connections') ?? '[]') as Connection[];
 
 describe('useBankSync: the bank answer read on load', () => {
@@ -274,9 +297,11 @@ describe('useBankSync: the return address', () => {
     const { result } = renderHook(() => useBankSync(ctx, ''));
     await waitFor(() => expect(result.current.redirectUrl).toBe(WEB_RETURN));
 
-    await act(() => result.current.saveCredentials('app-id', 'pem'));
+    await act(async () => {
+      await expect(result.current.saveCredentials({ appId: 'app-id', privateKey: 'pem' })).resolves.toBeUndefined();
+    });
 
-    expect(api.secrets.set).toHaveBeenCalledTimes(2);
+    expect(api.secrets.set).toHaveBeenCalledWith('eb-private-key', 'pem');
     expect(api.storage.set).not.toHaveBeenCalledWith('eb-redirect-url', expect.anything());
     expect(data.get('eb-redirect-url')).toBe(WEB_RETURN);
   });
@@ -453,5 +478,96 @@ describe('useBankSync: the return address', () => {
     expect(result.current.authUrl).toBe('https://tilisy.enablebanking.com/ais/start?sessionid=b');
     expect(result.current.authStatus).toBe('waiting');
     expect(api.toast.error).not.toHaveBeenCalled();
+  });
+});
+
+describe('useBankSync: the credentials', () => {
+  const SUMMARY = {
+    kid: 'app-id',
+    name: 'Saved app',
+    environment: 'PRODUCTION',
+    active: true,
+    redirectUrls: [],
+    checkedOn: '2026-12-01',
+  };
+
+  it('exposes the saved id and the summary of its last check on load', async () => {
+    const { ctx, data } = makeCtx();
+    data.set('eb-application', JSON.stringify(SUMMARY));
+    const { result } = renderHook(() => useBankSync(ctx, ''));
+
+    await waitFor(() => expect(result.current.savedAppId).toBe('app-id'));
+    expect(result.current.application).toEqual(SUMMARY);
+  });
+
+  it('writes nothing when Enable Banking refuses the candidate', async () => {
+    const { ctx, api, data, secrets, network } = makeCtx();
+    network.reply = () => ({
+      status: 403,
+      headers: {},
+      body: JSON.stringify({ message: 'Application does not exist' }),
+    });
+    const { result } = renderHook(() => useBankSync(ctx, ''));
+    await waitFor(() => expect(result.current.configured).toBe(true));
+
+    let problem: unknown;
+    await act(async () => {
+      problem = await result.current.saveCredentials({ appId: 'new-id', privateKey: 'new-key' });
+    });
+
+    expect(problem).toEqual(msg('settings.checkError.unknownApplication'));
+    expect(secrets.get('eb-app-id')).toBe('app-id');
+    expect(secrets.get('eb-private-key')).toBe('key');
+    expect(api.secrets.set).not.toHaveBeenCalledWith('eb-app-id', expect.anything());
+    expect(api.secrets.set).not.toHaveBeenCalledWith('eb-private-key', expect.anything());
+    expect(data.has('eb-application')).toBe(false);
+    expect(result.current.savedAppId).toBe('app-id');
+    expect(api.toast.success).not.toHaveBeenCalled();
+  });
+
+  it('replaces the key alone, keeping the saved id', async () => {
+    const { ctx, secrets, sent } = makeCtx();
+    const { result } = renderHook(() => useBankSync(ctx, ''));
+    await waitFor(() => expect(result.current.savedAppId).toBe('app-id'));
+
+    await act(() => result.current.saveCredentials({ appId: 'app-id', privateKey: 'new-key' }));
+
+    expect(sent).toEqual(['jwt(app-id,new-key)']);
+    expect(secrets.get('eb-app-id')).toBe('app-id');
+    expect(secrets.get('eb-private-key')).toBe('new-key');
+  });
+
+  it('corrects the id alone, checked with the key in the vault', async () => {
+    const { ctx, api, secrets, sent } = makeCtx();
+    const { result } = renderHook(() => useBankSync(ctx, ''));
+    await waitFor(() => expect(result.current.savedAppId).toBe('app-id'));
+
+    await act(() => result.current.saveCredentials({ appId: 'new-id' }));
+
+    expect(sent).toEqual(['jwt(new-id,key)']);
+    expect(secrets.get('eb-app-id')).toBe('new-id');
+    expect(secrets.get('eb-private-key')).toBe('key');
+    expect(api.secrets.set).not.toHaveBeenCalledWith('eb-private-key', expect.anything());
+    expect(result.current.savedAppId).toBe('new-id');
+    expect(result.current.application).toEqual(expect.objectContaining({ kid: 'new-id', name: 'My app' }));
+    expect(api.toast.success).toHaveBeenCalledWith('Application checked and credentials saved');
+  });
+
+  it('checks the saved credentials again and keeps the summary when that fails', async () => {
+    const { ctx, data, network } = makeCtx();
+    data.set('eb-application', JSON.stringify(SUMMARY));
+    const { result } = renderHook(() => useBankSync(ctx, ''));
+    await waitFor(() => expect(result.current.application).toEqual(SUMMARY));
+
+    await act(async () => {
+      await expect(result.current.checkSavedCredentials()).resolves.toBeUndefined();
+    });
+    expect(result.current.application).toEqual(expect.objectContaining({ kid: 'app-id', name: 'My app' }));
+
+    network.reply = () => ({ status: 401, headers: {}, body: JSON.stringify({ message: 'Unauthorized' }) });
+    await act(async () => {
+      await expect(result.current.checkSavedCredentials()).resolves.toEqual(msg('settings.checkError.refused'));
+    });
+    expect(result.current.application).toEqual(expect.objectContaining({ name: 'My app' }));
   });
 });

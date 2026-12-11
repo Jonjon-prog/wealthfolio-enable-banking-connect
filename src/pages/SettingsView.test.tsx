@@ -6,6 +6,8 @@ import { installHostUiI18n } from '../../demo/host-ui-i18n';
 import type { BankSync } from '../hooks/useBankSync';
 import { resources } from '../i18n';
 import { translate } from '../i18n/format';
+import { msg } from '../lib/message';
+import type { CheckedApplication } from '../lib/credentials';
 import { SettingsView } from './SettingsView';
 
 beforeAll(() => {
@@ -33,7 +35,10 @@ function fakeApp(overrides: Partial<BankSync> = {}): BankSync {
     settings: { rewrites: [] },
     setView: vi.fn(),
     updateSettings: vi.fn(async () => {}),
-    saveCredentials: vi.fn(async () => {}),
+    savedAppId: undefined,
+    application: undefined,
+    saveCredentials: vi.fn(async () => undefined),
+    checkSavedCredentials: vi.fn(async () => undefined),
     saveRedirectUrl: vi.fn(async () => true),
     api: { toast: { success: vi.fn(), info: vi.fn(), error: vi.fn() } },
     ...overrides,
@@ -41,6 +46,10 @@ function fakeApp(overrides: Partial<BankSync> = {}): BankSync {
 }
 
 const field = () => screen.getByLabelText<HTMLInputElement>(FIELD);
+const appIdField = () => screen.getByLabelText<HTMLInputElement>('Application ID');
+const keyField = () => screen.getByLabelText<HTMLTextAreaElement>('Private key');
+const saveCredentials = () => screen.getByRole('button', { name: 'Save credentials' });
+const PEM = '-----BEGIN PRIVATE KEY-----\nMIIB\n-----END PRIVATE KEY-----';
 const saveAddress = () => screen.getByRole('button', { name: 'Save address' });
 
 describe('SettingsView: the return address card', () => {
@@ -120,13 +129,15 @@ describe('SettingsView: the return address card', () => {
     const app = fakeApp();
     render(<SettingsView app={app} />);
 
-    await user.type(screen.getByPlaceholderText('Application ID'), 'app-id');
-    const pem = '-----BEGIN PRIVATE KEY-----\nMIIB\n-----END PRIVATE KEY-----';
-    await user.click(screen.getByPlaceholderText(/paste its content here/));
-    await user.paste(pem);
-    await user.click(screen.getByRole('button', { name: 'Save credentials' }));
+    await user.type(appIdField(), 'app-id');
+    await user.click(keyField());
+    await user.paste(PEM);
+    await user.click(saveCredentials());
 
-    expect(app.saveCredentials).toHaveBeenCalledWith('app-id', expect.stringContaining('BEGIN PRIVATE KEY'));
+    expect(app.saveCredentials).toHaveBeenCalledWith({
+      appId: 'app-id',
+      privateKey: expect.stringContaining('BEGIN PRIVATE KEY'),
+    });
     expect(app.saveRedirectUrl).not.toHaveBeenCalled();
   });
 
@@ -178,5 +189,159 @@ describe('SettingsView: the return address card', () => {
     await act(async () => finish(true));
     expect(field()).toHaveProperty('disabled', false);
     expect(saveRedirectUrl).toHaveBeenCalledTimes(1);
+  });
+});
+
+const SAVED_ID = '11111111-1111-4111-8111-111111111111';
+const FILE_ID = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
+const CHECKED: CheckedApplication = {
+  kid: SAVED_ID,
+  name: 'My app',
+  environment: 'SANDBOX',
+  active: true,
+  redirectUrls: [RELAY],
+  checkedOn: '2026-12-01',
+};
+const REFUSED = /refused this application ID and key/;
+const UNKNOWN = /does not know this application ID in this environment/;
+const NOT_DECLARED = /not among the redirect URLs declared/;
+
+describe('SettingsView: the credentials card', () => {
+  it('labels the id and the key fields, beyond their placeholder', () => {
+    render(<SettingsView app={fakeApp({ configured: false })} />);
+    expect(appIdField().tagName).toBe('INPUT');
+    expect(keyField().tagName).toBe('TEXTAREA');
+    expect(screen.getByLabelText('Choose a .pem file…')).toHaveProperty('type', 'file');
+  });
+
+  it('says nothing is saved on a first run', () => {
+    render(<SettingsView app={fakeApp({ configured: false })} />);
+    expect(screen.getByText('No credentials saved yet.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Check now' })).toBeNull();
+  });
+
+  it('shows the saved id and that a key is saved, never the key', () => {
+    render(<SettingsView app={fakeApp({ savedAppId: SAVED_ID })} />);
+    expect(appIdField().value).toBe(SAVED_ID);
+    expect(keyField().value).toBe('');
+    expect(screen.getByText('A private key is saved. Leave this field empty to keep it.')).toBeTruthy();
+    expect(screen.getByText('Saved, not checked yet.')).toBeTruthy();
+  });
+
+  it('shows the application the last check found', () => {
+    render(<SettingsView app={fakeApp({ savedAppId: SAVED_ID, application: CHECKED, redirectUrl: RELAY })} />);
+    expect(screen.getByText(/Connected to application My app \(Sandbox\), checked on/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Check again' })).toBeTruthy();
+    expect(screen.queryByText(NOT_DECLARED)).toBeNull();
+    expect(screen.queryByText('Enable Banking reports this application as inactive.')).toBeNull();
+  });
+
+  it('notes a saved return address the application does not declare', () => {
+    const application = { ...CHECKED, redirectUrls: ['https://other.example.com/callback'] };
+    render(<SettingsView app={fakeApp({ savedAppId: SAVED_ID, application, redirectUrl: RELAY })} />);
+    expect(screen.getByText(NOT_DECLARED)).toBeTruthy();
+  });
+
+  it('notes an inactive application', () => {
+    const application = { ...CHECKED, active: false };
+    render(<SettingsView app={fakeApp({ savedAppId: SAVED_ID, application })} />);
+    expect(screen.getByText('Enable Banking reports this application as inactive.')).toBeTruthy();
+  });
+
+  it('keeps a refused check on screen, in the card', async () => {
+    const user = userEvent.setup();
+    const app = fakeApp({
+      savedAppId: SAVED_ID,
+      checkSavedCredentials: vi.fn(async () => msg('settings.checkError.refused')),
+    });
+    render(<SettingsView app={app} />);
+
+    await user.click(screen.getByRole('button', { name: 'Check now' }));
+
+    expect(screen.getByText(REFUSED)).toBeTruthy();
+    expect(app.api.toast.error).not.toHaveBeenCalled();
+  });
+
+  it('keeps an unknown application on screen with what was typed, and saves nothing', async () => {
+    const user = userEvent.setup();
+    const app = fakeApp({
+      savedAppId: SAVED_ID,
+      saveCredentials: vi.fn(async () => msg('settings.checkError.unknownApplication')),
+    });
+    render(<SettingsView app={app} />);
+
+    await user.clear(appIdField());
+    await user.type(appIdField(), FILE_ID);
+    await user.click(keyField());
+    await user.paste(PEM);
+    await user.click(saveCredentials());
+
+    expect(screen.getByText(UNKNOWN)).toBeTruthy();
+    expect(appIdField().value).toBe(FILE_ID);
+    expect(keyField().value).toBe(PEM);
+
+    // The explanation goes once the user changes something.
+    await user.type(appIdField(), 'x');
+    expect(screen.queryByText(UNKNOWN)).toBeNull();
+  });
+
+  it('corrects the id alone, keeping the saved key', async () => {
+    const user = userEvent.setup();
+    const app = fakeApp({ savedAppId: SAVED_ID });
+    render(<SettingsView app={app} />);
+
+    expect(saveCredentials()).toHaveProperty('disabled', true);
+    await user.clear(appIdField());
+    await user.type(appIdField(), FILE_ID);
+    await user.click(saveCredentials());
+
+    expect(app.saveCredentials).toHaveBeenCalledWith({ appId: FILE_ID });
+  });
+
+  it('replaces the key alone, keeping the saved id, and empties the key field afterwards', async () => {
+    const user = userEvent.setup();
+    const app = fakeApp({ savedAppId: SAVED_ID });
+    render(<SettingsView app={app} />);
+
+    await user.click(keyField());
+    await user.paste(PEM);
+    await user.click(saveCredentials());
+
+    expect(app.saveCredentials).toHaveBeenCalledWith({ appId: SAVED_ID, privateKey: expect.any(String) });
+    expect(keyField().value).toBe('');
+  });
+
+  it('takes the id from the name of a .pem file of another application, and says so', async () => {
+    const user = userEvent.setup();
+    render(<SettingsView app={fakeApp({ savedAppId: SAVED_ID })} />);
+
+    await user.upload(screen.getByLabelText('Choose a .pem file…'), new File([PEM], `${FILE_ID}.pem`));
+
+    expect(appIdField().value).toBe(FILE_ID);
+    expect(screen.getByText('Application ID taken from the file name.')).toBeTruthy();
+    expect(keyField().value).toBe(PEM);
+
+    await user.type(appIdField(), 'x');
+    expect(screen.queryByText('Application ID taken from the file name.')).toBeNull();
+  });
+
+  it('shows one card once the first credentials are saved, before any return address', () => {
+    const { rerender } = render(<SettingsView app={fakeApp({ configured: false })} />);
+    rerender(<SettingsView app={fakeApp({ savedAppId: FILE_ID, application: { ...CHECKED, kid: FILE_ID } })} />);
+
+    expect(screen.getAllByLabelText('Application ID')).toHaveLength(1);
+    expect(appIdField().value).toBe(FILE_ID);
+    expect(screen.queryByText('No credentials saved yet.')).toBeNull();
+  });
+
+  it('leaves the id alone when the file holds the same id or none', async () => {
+    const user = userEvent.setup();
+    render(<SettingsView app={fakeApp({ savedAppId: SAVED_ID })} />);
+
+    await user.upload(screen.getByLabelText('Choose a .pem file…'), new File([PEM], `${SAVED_ID}.pem`));
+    await user.upload(screen.getByLabelText('Choose a .pem file…'), new File([PEM], 'private.pem'));
+
+    expect(appIdField().value).toBe(SAVED_ID);
+    expect(screen.queryByText('Application ID taken from the file name.')).toBeNull();
   });
 });

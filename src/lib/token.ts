@@ -4,7 +4,7 @@ import { AddonError, msg } from './message';
 export const APP_ID_SECRET = 'eb-app-id';
 export const PRIVATE_KEY_SECRET = 'eb-private-key';
 const TOKEN_SECRET = 'eb-jwt';
-const TOKEN_EXP_KEY = 'eb-jwt-exp';
+export const TOKEN_EXP_KEY = 'eb-jwt-exp';
 const TTL_SECONDS = 3600;
 const REFRESH_MARGIN_SECONDS = 300;
 

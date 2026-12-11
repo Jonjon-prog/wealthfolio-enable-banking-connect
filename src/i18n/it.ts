@@ -332,7 +332,34 @@ export const it = {
     keyValid: 'La chiave è valida.',
     keyConverted: 'La chiave è valida, convertita dal formato RSA.',
     save: 'Salva le credenziali',
-    saved: 'Credenziali salvate',
+    saved: 'Applicazione verificata e credenziali salvate',
+    check: 'Verifica ora',
+    checkAgain: 'Verifica di nuovo',
+    checking: 'Verifica in corso…',
+    keySaved: 'È salvata una chiave privata. Lascia vuoto questo campo per mantenerla.',
+    idFromFile: 'ID applicazione preso dal nome del file.',
+    status: {
+      empty: 'Nessuna credenziale salvata.',
+      unchecked: 'Salvate, non ancora verificate.',
+      checked: 'Connesso all’applicazione {{name}} ({{environment}}), verificata il {{date}}.',
+    },
+    environment: {
+      production: 'Produzione',
+      sandbox: 'Sandbox',
+    },
+    inactive: 'Secondo Enable Banking questa applicazione è inattiva.',
+    redirectNotDeclared:
+      'Il tuo indirizzo di ritorno salvato non era tra gli URL di reindirizzamento registrati su questa applicazione all’ultima verifica. Enable Banking non ti rimanda a un indirizzo che non conosce: registralo sull’applicazione.',
+    checkError: {
+      refused:
+        'Enable Banking ha rifiutato questo ID applicazione e questa chiave: non vanno insieme, oppure la chiave è stata rigenerata. Usa il file .pem che porta il nome dell’ID applicazione.',
+      unknownApplication:
+        'Enable Banking non conosce questo ID applicazione in questo ambiente. Di solito è un ID di produzione con una chiave Sandbox, o il contrario. Usa l’ID nel nome del file .pem.',
+      unreachable:
+        'Impossibile raggiungere Enable Banking. Controlla la connessione e che api.enablebanking.com sia approvato per questo componente aggiuntivo in Impostazioni → Estensioni di Wealthfolio.',
+      keyUnusable: 'Questa chiave non ha permesso di firmare la richiesta. Scegli di nuovo il file .pem.',
+      other: 'Enable Banking ha rifiutato la verifica ({{status}}): {{detail}}',
+    },
     keyError: {
       empty: 'La chiave privata è vuota.',
       certificate:

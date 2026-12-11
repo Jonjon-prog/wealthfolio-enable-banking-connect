@@ -1,7 +1,7 @@
 import { generateKeyPairSync } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { formatEnglish } from './message';
-import { applicationIdFromFileName, normalizePrivateKey } from './pem';
+import { applicationIdFromFileName, appIdFromKeyFile, normalizePrivateKey } from './pem';
 
 const keys = generateKeyPairSync('rsa', { modulusLength: 2048 });
 const pkcs8 = keys.privateKey.export({ type: 'pkcs8', format: 'pem' }) as string;
@@ -86,5 +86,32 @@ describe('applicationIdFromFileName', () => {
     );
     expect(applicationIdFromFileName('key.pem')).toBeNull();
     expect(applicationIdFromFileName('private.key')).toBeNull();
+  });
+
+  it('still finds the id when the browser numbered a second download', () => {
+    expect(applicationIdFromFileName('aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee (1).pem')).toBe(
+      'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',
+    );
+  });
+});
+
+describe('appIdFromKeyFile', () => {
+  const FILE_ID = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
+  const OTHER_ID = '11111111-2222-3333-4444-555555555555';
+
+  it('takes the id of the file when it differs from the field, never keeping the old one', () => {
+    expect(appIdFromKeyFile(`${FILE_ID}.pem`, OTHER_ID)).toBe(FILE_ID);
+  });
+
+  it('fills an empty field', () => {
+    expect(appIdFromKeyFile(`${FILE_ID}.pem`, '')).toBe(FILE_ID);
+  });
+
+  it('leaves the field alone when it already holds that id', () => {
+    expect(appIdFromKeyFile(`${FILE_ID}.pem`, ` ${FILE_ID.toUpperCase()} `)).toBeNull();
+  });
+
+  it('leaves the field alone when the file name holds no id', () => {
+    expect(appIdFromKeyFile('private.pem', OTHER_ID)).toBeNull();
   });
 });

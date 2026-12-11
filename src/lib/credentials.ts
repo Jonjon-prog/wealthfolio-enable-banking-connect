@@ -1,0 +1,180 @@
+import { ApiError, EnableBankingClient, type NetworkLike } from './client';
+import type { SignJwtOptions } from './jwt';
+import { msg, wordingOf, type Wording } from './message';
+import { APP_ID_SECRET, PRIVATE_KEY_SECRET, TOKEN_EXP_KEY } from './token';
+
+/**
+ * Holds the token signed with the credentials being checked, apart from `eb-jwt`, so a sync running meanwhile
+ * keeps the saved application. The manifest does not grant `secrets.delete`, so it is blanked after use: the
+ * host refuses an empty secret as a bearer, and the token's short life covers a blanking that fails.
+ */
+export const CHECK_TOKEN_SECRET = 'eb-jwt-check';
+const CHECK_TTL_SECONDS = 120;
+const APPLICATION_KEY = 'eb-application';
+const UNKNOWN_APPLICATION = /application does not exist/i;
+
+/** What the last successful check learned about the saved application. Nothing secret. */
+export interface CheckedApplication {
+  /** The application id the check was made with. */
+  kid: string;
+  name: string;
+  /** `PRODUCTION` or `SANDBOX`, as the API sends it. */
+  environment: string;
+  active: boolean;
+  /** The redirect URLs declared on the application. */
+  redirectUrls: string[];
+  /** The local day of the check, `YYYY-MM-DD`. */
+  checkedOn: string;
+}
+
+/** The id and, when the user gave a new one, the key to check. Without a key, the saved one is used. */
+export interface Candidate {
+  appId: string;
+  privateKey?: string;
+}
+
+export interface CredentialDeps {
+  secrets: { get(k: string): Promise<string | null>; set(k: string, v: string): Promise<void> };
+  storage: {
+    get(k: string): Promise<string | null>;
+    set(k: string, v: string): Promise<void>;
+    delete(k: string): Promise<void>;
+  };
+  network: NetworkLike;
+  sign(options: SignJwtOptions): Promise<string>;
+  /** Seconds since the epoch. */
+  now(): number;
+}
+
+export type CheckResult = { application: CheckedApplication } | { problem: Wording };
+
+const localDay = (date: Date) =>
+  [date.getFullYear(), date.getMonth() + 1, date.getDate()].map((n) => String(n).padStart(2, '0')).join('-');
+
+function problemOf(error: unknown): Wording {
+  if (!(error instanceof ApiError)) return msg('settings.checkError.unreachable');
+  if (error.status === 401) return msg('settings.checkError.refused');
+  if (error.status === 403 && UNKNOWN_APPLICATION.test(error.apiMessage)) {
+    return msg('settings.checkError.unknownApplication');
+  }
+  return msg('settings.checkError.other', { status: error.status, detail: error.apiMessage });
+}
+
+/**
+ * Asks Enable Banking which application the candidate id and key open, without writing any saved credential.
+ * Never throws: a failure comes back as the problem to show.
+ */
+export async function checkCredentials(deps: CredentialDeps, candidate: Candidate): Promise<CheckResult> {
+  const appId = candidate.appId.trim();
+  let privateKeyPem: string | null;
+  try {
+    privateKeyPem = candidate.privateKey ?? (await deps.secrets.get(PRIVATE_KEY_SECRET));
+  } catch (e) {
+    return { problem: wordingOf(e) };
+  }
+  if (!privateKeyPem) return { problem: msg('errors.notConfigured') };
+
+  const now = deps.now();
+  let token: string;
+  try {
+    token = await deps.sign({ applicationId: appId, privateKeyPem, now, ttlSeconds: CHECK_TTL_SECONDS });
+  } catch {
+    return { problem: msg('settings.checkError.keyUnusable') };
+  }
+
+  try {
+    await deps.secrets.set(CHECK_TOKEN_SECRET, token);
+  } catch (e) {
+    return { problem: wordingOf(e) };
+  }
+  try {
+    const found = await new EnableBankingClient(deps.network, CHECK_TOKEN_SECRET).getApplication();
+    return {
+      application: {
+        kid: appId,
+        name: String(found.name ?? ''),
+        environment: String(found.environment ?? ''),
+        active: found.active !== false,
+        redirectUrls: Array.isArray(found.redirect_urls) ? found.redirect_urls.map(String) : [],
+        checkedOn: localDay(new Date(now * 1000)),
+      },
+    };
+  } catch (e) {
+    return { problem: problemOf(e) };
+  } finally {
+    await deps.secrets.set(CHECK_TOKEN_SECRET, '').catch(() => {});
+  }
+}
+
+/**
+ * Saves checked credentials: the key when a new one was given, the id, and the summary. A write that fails puts
+ * the previous id and key back, so the vault never holds an id with another application's key.
+ */
+export async function storeCredentials(deps: CredentialDeps, candidate: Candidate, application: CheckedApplication) {
+  const { secrets } = deps;
+  const [previousId, previousKey] = await Promise.all([secrets.get(APP_ID_SECRET), secrets.get(PRIVATE_KEY_SECRET)]);
+  try {
+    if (candidate.privateKey) await secrets.set(PRIVATE_KEY_SECRET, candidate.privateKey.trim());
+    await secrets.set(APP_ID_SECRET, candidate.appId.trim());
+  } catch (e) {
+    await Promise.allSettled([
+      previousKey !== null && candidate.privateKey ? secrets.set(PRIVATE_KEY_SECRET, previousKey) : undefined,
+      previousId !== null ? secrets.set(APP_ID_SECRET, previousId) : undefined,
+    ]);
+    throw e;
+  }
+  await deps.storage.delete(TOKEN_EXP_KEY);
+  await saveApplication(deps.storage, application);
+}
+
+export function saveApplication(storage: CredentialDeps['storage'], application: CheckedApplication) {
+  return storage.set(APPLICATION_KEY, JSON.stringify(application));
+}
+
+const isApplication = (value: unknown): value is CheckedApplication => {
+  if (!value || typeof value !== 'object') return false;
+  const a = value as Record<string, unknown>;
+  return (
+    typeof a.kid === 'string' &&
+    typeof a.name === 'string' &&
+    typeof a.environment === 'string' &&
+    typeof a.active === 'boolean' &&
+    Array.isArray(a.redirectUrls) &&
+    a.redirectUrls.every((u) => typeof u === 'string') &&
+    typeof a.checkedOn === 'string'
+  );
+};
+
+/** The summary of the saved application, if one was checked with the saved id. */
+export async function loadApplication(
+  storage: Pick<CredentialDeps['storage'], 'get'>,
+  savedAppId: string | null | undefined,
+): Promise<CheckedApplication | undefined> {
+  const raw = await storage.get(APPLICATION_KEY);
+  if (!raw || !savedAppId) return undefined;
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    return isApplication(parsed) && parsed.kid === savedAppId ? parsed : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * What Save credentials would check, or null when it has nothing to do. A typed key must be valid, and is checked
+ * with the id in the field. Without one, a changed id is checked with the saved key.
+ */
+export function candidateFrom(form: {
+  appId: string;
+  savedAppId: string | undefined;
+  /** Whether anything is in the key field. */
+  keyTyped: boolean;
+  /** The key in the field once valid, else null. */
+  pem: string | null;
+  keySaved: boolean;
+}): Candidate | null {
+  const appId = form.appId.trim();
+  if (!appId) return null;
+  if (form.keyTyped) return form.pem ? { appId, privateKey: form.pem } : null;
+  return form.keySaved && appId !== form.savedAppId ? { appId } : null;
+}
