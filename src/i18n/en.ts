@@ -1,5 +1,5 @@
-// The source bundle: every string the addon shows, in American English. Other languages
-// fall back to it key by key, so it must stay complete. `src/i18n/en.test.ts` checks that.
+// The source bundle: every string the addon shows, in American English. `src/i18n/en.test.ts`
+// checks it against the code; every other language holds the same keys (`bundles.test.ts`).
 export const en = {
   common: {
     backToOverview: 'Back to overview',
