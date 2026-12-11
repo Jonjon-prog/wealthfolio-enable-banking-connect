@@ -5,8 +5,19 @@ import type { FormatSettings } from '../lib/formatting';
 import { render, type Wording } from '../lib/message';
 import { withIsolatedValues } from './bidi';
 import { en } from './en';
+import { ar } from './ar';
+import { de } from './de';
+import { es } from './es';
+import { fr } from './fr';
+import { it } from './it';
+import { ja } from './ja';
+import { ko } from './ko';
+import { pt } from './pt';
+import { zh } from './zh';
+import { zhHant } from './zh-hant';
 
-export const resources: AddonTranslationResources = { en };
+// One bundle per Wealthfolio language, under the exact code its settings use. `en` is the source.
+export const resources: AddonTranslationResources = { en, ar, de, es, fr, it, ja, ko, pt, zh, 'zh-Hant': zhHant };
 
 type Leaves<T, Prefix extends string = ''> = {
   [K in keyof T & string]: T[K] extends string ? `${Prefix}${K}` : Leaves<T[K], `${Prefix}${K}.`>;

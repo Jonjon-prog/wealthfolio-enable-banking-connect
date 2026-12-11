@@ -5,9 +5,20 @@ import { describe, expect, it } from 'vitest';
 import { BRITISH } from './i18n/british';
 
 const ROOT = join(__dirname, '..');
+// The bundles in other languages, where "centre", "licence" or "Organisation" are right. The en
+// bundle stays checked, here and in en.test.ts.
+const OTHER_LANGUAGES = ['ar', 'de', 'es', 'fr', 'it', 'ja', 'ko', 'pt', 'zh', 'zh-hant'].map(
+  (code) => `src/i18n/${code}.ts`,
+);
 // CHANGELOG.md keeps released entries as they were written; the lock file holds other people's names;
 // british.ts is the word list itself, and this file tests it with British words.
-const SKIPPED = new Set(['CHANGELOG.md', 'pnpm-lock.yaml', 'src/i18n/british.ts', 'src/spelling.test.ts']);
+const SKIPPED = new Set([
+  'CHANGELOG.md',
+  'pnpm-lock.yaml',
+  'src/i18n/british.ts',
+  'src/spelling.test.ts',
+  ...OTHER_LANGUAGES,
+]);
 const BINARY = /\.(png|jpe?g|gif|ico|webp|zip)$/i;
 
 // Texts copied from someone else, kept as they write them. Each one is cut out before the check.
@@ -45,6 +56,10 @@ describe('the repository', () => {
       }),
     );
     expect(found).toEqual([]);
+  });
+
+  it('only skips language bundles that exist', () => {
+    expect(OTHER_LANGUAGES.filter((path) => !existsSync(join(ROOT, path)))).toEqual([]);
   });
 
   it('only lists copied texts it still holds', () => {
