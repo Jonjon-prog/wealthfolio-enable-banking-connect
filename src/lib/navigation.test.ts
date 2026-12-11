@@ -4,6 +4,13 @@ import { hostNavigation, openAuthPage as open, type HostNavigation, type OpenOut
 
 const URL = 'https://tilisy.enablebanking.com/ais/start?sessionid=abc';
 const STATE = '0b6f3f7e-6a43-4a5e-9a39-3c1f0f9d2b11';
+/** A desktop return page, as Settings holds it. */
+const RELAY = 'https://example.com/wf-callback';
+const AUTH = { url: URL, state: STATE, redirectUrl: RELAY };
+const DESKTOP_RETURN = 'wealthfolio://addon/enable-banking-connect/callback';
+const WEB_RETURN = 'https://wealthfolio.example.com/addon-callback/enable-banking-connect';
+/** The addon route a web install declared before the host had its own return page. */
+const OLD_ROUTE = 'https://wealthfolio.example.com/addons/enable-banking-connect';
 const PASTE = 'You can still paste the address your bank returned to.';
 const DECLINED = 'The user declined to open the external URL';
 const unknown = (method: string) => new Error(`Unknown addon host API method 'navigation.${method}'`);
@@ -27,7 +34,7 @@ function nav(overrides: Partial<HostNavigation> = {}): Partial<HostNavigation> {
 describe('openAuthPage', () => {
   it('returns the code when the host brings the bank answer back', async () => {
     const n = nav({ startRedirectFlow: vi.fn().mockResolvedValue({ code: 'c0de', state: STATE }) });
-    await expect(openAuthPage(n, URL, STATE)).resolves.toEqual({
+    await expect(openAuthPage(n, AUTH)).resolves.toEqual({
       kind: 'returned',
       callback: { code: 'c0de', state: STATE },
     });
@@ -44,7 +51,7 @@ describe('openAuthPage', () => {
         errorDescription: 'User cancelled',
       }),
     });
-    await expect(openAuthPage(n, URL, STATE)).resolves.toEqual({
+    await expect(openAuthPage(n, AUTH)).resolves.toEqual({
       kind: 'returned',
       callback: { error: 'access_denied: User cancelled' },
     });
@@ -52,7 +59,7 @@ describe('openAuthPage', () => {
 
   it('reports the bank error code alone when it gives no description', async () => {
     const n = nav({ startRedirectFlow: vi.fn().mockResolvedValue({ state: STATE, error: 'access_denied' }) });
-    await expect(openAuthPage(n, URL, STATE)).resolves.toEqual({
+    await expect(openAuthPage(n, AUTH)).resolves.toEqual({
       kind: 'returned',
       callback: { error: 'access_denied' },
     });
@@ -62,7 +69,7 @@ describe('openAuthPage', () => {
     const n = nav({
       startRedirectFlow: vi.fn().mockResolvedValue({ code: 'c0de', state: 'ffffffff-ffff-ffff-ffff-ffffffffffff' }),
     });
-    const outcome = await openAuthPage(n, URL, STATE);
+    const outcome = await openAuthPage(n, AUTH);
     expect(outcome).toEqual({
       kind: 'manual',
       reason: `The answer from the bank does not match this sign-in. ${PASTE}`,
@@ -73,7 +80,7 @@ describe('openAuthPage', () => {
 
   it('refuses an answer with neither code nor error', async () => {
     const n = nav({ startRedirectFlow: vi.fn().mockResolvedValue({ state: STATE }) });
-    await expect(openAuthPage(n, URL, STATE)).resolves.toEqual({
+    await expect(openAuthPage(n, AUTH)).resolves.toEqual({
       kind: 'manual',
       reason: `The bank sent no answer back. ${PASTE}`,
     });
@@ -81,7 +88,7 @@ describe('openAuthPage', () => {
 
   it('opens the page in the browser when the host has no redirect flow', async () => {
     const n = nav({ openExternal: vi.fn().mockResolvedValue(undefined) });
-    await expect(openAuthPage(n, URL, STATE)).resolves.toEqual({ kind: 'opened' });
+    await expect(openAuthPage(n, AUTH)).resolves.toEqual({ kind: 'opened' });
     expect(n.openExternal).toHaveBeenCalledWith(URL);
   });
 
@@ -92,17 +99,17 @@ describe('openAuthPage', () => {
         .mockRejectedValue(new Error('Sign-in redirects are available only in the desktop app')),
       openExternal: vi.fn().mockResolvedValue(undefined),
     });
-    await expect(openAuthPage(n, URL, STATE)).resolves.toEqual({ kind: 'opened' });
+    await expect(openAuthPage(n, AUTH)).resolves.toEqual({ kind: 'opened' });
   });
 
   it('treats a missing method as an older host', async () => {
     const n: Partial<HostNavigation> = { openExternal: vi.fn().mockResolvedValue(undefined) };
-    await expect(openAuthPage(n, URL, STATE)).resolves.toEqual({ kind: 'opened' });
+    await expect(openAuthPage(n, AUTH)).resolves.toEqual({ kind: 'opened' });
   });
 
   it('falls back to copy and paste on a host with neither method', async () => {
-    await expect(openAuthPage(nav(), URL, STATE)).resolves.toEqual({ kind: 'manual' });
-    await expect(openAuthPage({}, URL, STATE)).resolves.toEqual({ kind: 'manual' });
+    await expect(openAuthPage(nav(), AUTH)).resolves.toEqual({ kind: 'manual' });
+    await expect(openAuthPage({}, AUTH)).resolves.toEqual({ kind: 'manual' });
   });
 
   it('does not ask again in the browser once the user declined the redirect flow', async () => {
@@ -110,7 +117,7 @@ describe('openAuthPage', () => {
       startRedirectFlow: vi.fn().mockRejectedValue(new Error(DECLINED)),
       openExternal: vi.fn().mockResolvedValue(undefined),
     });
-    await expect(openAuthPage(n, URL, STATE)).resolves.toEqual({
+    await expect(openAuthPage(n, AUTH)).resolves.toEqual({
       kind: 'manual',
       reason: DECLINED_REASON,
     });
@@ -124,13 +131,13 @@ describe('openAuthPage', () => {
       'The sign-in was cancelled',
     ]) {
       const n = nav({ startRedirectFlow: vi.fn().mockRejectedValue(new Error(message)) });
-      await expect(openAuthPage(n, URL, STATE)).resolves.toEqual({ kind: 'manual', reason: `${message}. ${PASTE}` });
+      await expect(openAuthPage(n, AUTH)).resolves.toEqual({ kind: 'manual', reason: `${message}. ${PASTE}` });
     }
   });
 
   it('tells the user they declined to open the page in the browser', async () => {
     const n = nav({ openExternal: vi.fn().mockRejectedValue(DECLINED) });
-    await expect(openAuthPage(n, URL, STATE)).resolves.toEqual({
+    await expect(openAuthPage(n, AUTH)).resolves.toEqual({
       kind: 'manual',
       reason: DECLINED_REASON,
     });
@@ -140,10 +147,91 @@ describe('openAuthPage', () => {
     const n = nav({
       openExternal: vi.fn().mockRejectedValue(new Error('External URLs cannot be confirmed right now')),
     });
-    await expect(openAuthPage(n, URL, STATE)).resolves.toEqual({
+    await expect(openAuthPage(n, AUTH)).resolves.toEqual({
       kind: 'manual',
       reason: `External URLs cannot be confirmed right now. ${PASTE}`,
     });
+  });
+});
+
+describe('openAuthPage return address', () => {
+  const code = () => vi.fn().mockResolvedValue({ code: 'c0de', state: STATE });
+  const returned = { kind: 'returned', callback: { code: 'c0de', state: STATE } };
+  const host = (redirectUri: string, overrides: Partial<HostNavigation> = {}) =>
+    nav({
+      getRedirectUri: vi.fn().mockResolvedValue(redirectUri),
+      startRedirectFlow: code(),
+      openExternal: vi.fn().mockResolvedValue(undefined),
+      ...overrides,
+    });
+
+  it('waits for the web redirect flow when the saved address is the host return page', async () => {
+    const n = host(WEB_RETURN);
+    await expect(openAuthPage(n, { ...AUTH, redirectUrl: WEB_RETURN })).resolves.toEqual(returned);
+    expect(n.startRedirectFlow).toHaveBeenCalledWith({ url: URL, state: STATE });
+    expect(n.openExternal).not.toHaveBeenCalled();
+  });
+
+  it('opens the browser on the web when the saved address is the old addon route', async () => {
+    const n = host(WEB_RETURN);
+    await expect(openAuthPage(n, { ...AUTH, redirectUrl: OLD_ROUTE })).resolves.toEqual({ kind: 'opened' });
+    expect(n.startRedirectFlow).not.toHaveBeenCalled();
+    expect(n.openExternal).toHaveBeenCalledWith(URL);
+  });
+
+  it('falls back to copy and paste, without a reason, when that web host cannot open the browser', async () => {
+    const n = host(WEB_RETURN, { openExternal: vi.fn().mockRejectedValue(unknown('openExternal')) });
+    await expect(openAuthPage(n, { ...AUTH, redirectUrl: OLD_ROUTE })).resolves.toEqual({ kind: 'manual' });
+    expect(n.startRedirectFlow).not.toHaveBeenCalled();
+  });
+
+  it('asks only once on that web host when the user declines to open the browser', async () => {
+    const n = host(WEB_RETURN, { openExternal: vi.fn().mockRejectedValue(new Error(DECLINED)) });
+    await expect(openAuthPage(n, { ...AUTH, redirectUrl: OLD_ROUTE })).resolves.toEqual({
+      kind: 'manual',
+      reason: DECLINED_REASON,
+    });
+    expect(n.startRedirectFlow).not.toHaveBeenCalled();
+  });
+
+  it('treats a local http instance as the web', async () => {
+    const n = host('http://localhost:8088/addon-callback/enable-banking-connect');
+    const redirectUrl = 'http://localhost:8088/addons/enable-banking-connect';
+    await expect(openAuthPage(n, { ...AUTH, redirectUrl })).resolves.toEqual({ kind: 'opened' });
+    expect(n.startRedirectFlow).not.toHaveBeenCalled();
+  });
+
+  it('keeps the redirect flow on desktop, where Settings holds the return page', async () => {
+    const n = host(DESKTOP_RETURN);
+    await expect(openAuthPage(n, AUTH)).resolves.toEqual(returned);
+    expect(n.openExternal).not.toHaveBeenCalled();
+  });
+
+  it('keeps the current order on a host without getRedirectUri', async () => {
+    for (const n of [
+      host(WEB_RETURN, { getRedirectUri: vi.fn().mockRejectedValue(unknown('getRedirectUri')) }),
+      nav({ startRedirectFlow: code(), openExternal: vi.fn().mockResolvedValue(undefined) }),
+    ]) {
+      await expect(openAuthPage(n, { ...AUTH, redirectUrl: OLD_ROUTE })).resolves.toEqual(returned);
+      expect(n.openExternal).not.toHaveBeenCalled();
+    }
+  });
+
+  it('keeps the current order when getRedirectUri fails otherwise', async () => {
+    const n = host(WEB_RETURN, { getRedirectUri: vi.fn().mockRejectedValue(new Error('Something went wrong')) });
+    await expect(openAuthPage(n, { ...AUTH, redirectUrl: OLD_ROUTE })).resolves.toEqual(returned);
+    expect(n.openExternal).not.toHaveBeenCalled();
+  });
+
+  it('compares the addresses exactly, as Enable Banking does', async () => {
+    for (const redirectUrl of [
+      `${WEB_RETURN}/`,
+      'https://Wealthfolio.example.com/addon-callback/enable-banking-connect',
+    ]) {
+      const n = host(WEB_RETURN);
+      await expect(openAuthPage(n, { ...AUTH, redirectUrl })).resolves.toEqual({ kind: 'opened' });
+      expect(n.startRedirectFlow).not.toHaveBeenCalled();
+    }
   });
 });
 

@@ -49,11 +49,34 @@ function stopped(reason: Wording): OpenOutcome {
   return { kind: 'manual', reason: msg('auth.stopped', { reason }) };
 }
 
+const WEB_ADDRESS = /^https?:\/\//;
+
+/**
+ * A web install may still declare the addon route (`/addons/<id>`) at Enable Banking, from before the
+ * host had its own return page: the bank comes back there, never where the redirect flow waits.
+ * Exact, as Enable Banking compares them. The desktop address (`wealthfolio://`) is never what Settings
+ * holds, and a host without `getRedirectUri` keeps the redirect flow.
+ */
+async function returnsElsewhere(nav: Partial<HostNavigation>, redirectUrl: string): Promise<boolean> {
+  let hostUri: unknown;
+  try {
+    hostUri = await nav.getRedirectUri!();
+  } catch {
+    return false;
+  }
+  return typeof hostUri === 'string' && WEB_ADDRESS.test(hostUri) && hostUri !== redirectUrl;
+}
+
 /**
  * Opens the bank page with the best the host offers: the redirect flow, else the
  * browser, else nothing. Never puts the address, the code or the state in a reason.
+ * `redirectUrl` is the return address Settings holds, the one sent to Enable Banking.
  */
-export async function openAuthPage(nav: Partial<HostNavigation>, url: string, state: string): Promise<OpenOutcome> {
+export async function openAuthPage(
+  nav: Partial<HostNavigation>,
+  { url, state, redirectUrl }: { url: string; state: string; redirectUrl: string },
+): Promise<OpenOutcome> {
+  if (await returnsElsewhere(nav, redirectUrl)) return openInBrowser(nav, url);
   let result: RedirectFlowResult;
   try {
     result = await nav.startRedirectFlow!({ url, state });

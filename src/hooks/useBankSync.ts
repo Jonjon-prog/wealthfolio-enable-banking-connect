@@ -259,7 +259,7 @@ export function useBankSync(ctx: AddonContext, search: string) {
     setAuthStatus('waiting');
     setAuthNote(undefined);
 
-    const outcome = await openAuthPage(hostNavigation(api.navigation), url, state);
+    const outcome = await openAuthPage(hostNavigation(api.navigation), { url, state, redirectUrl });
     const latest = attempt === attemptRef.current;
     if (outcome.kind === 'returned') {
       // An earlier sign-in that still comes back is valid: its state is in the pending store.
