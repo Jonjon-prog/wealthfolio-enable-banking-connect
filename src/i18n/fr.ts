@@ -205,7 +205,7 @@ export const fr = {
   },
   manageBank: {
     label: 'Gérer la banque',
-    appliesTo_one: 'Connexion bancaire · s’applique au compte ci-dessous',
+    appliesTo_one: 'Connexion bancaire · s’applique à {{count}} compte ci-dessous',
     appliesTo_many: 'Connexion bancaire · s’applique aux {{count}} de comptes ci-dessous',
     appliesTo_other: 'Connexion bancaire · s’applique aux {{count}} comptes ci-dessous',
     status: 'Statut',
@@ -227,13 +227,12 @@ export const fr = {
     },
     accounts: 'Comptes dans cette banque',
     removeTitle: 'Supprimer cette banque',
-    removeEffect_one:
-      'Clôture le consentement auprès de la banque, arrête la synchronisation de son compte et oublie la connexion.',
+    removeEffect_one: 'Clôture le consentement auprès de la banque, arrête la synchronisation et oublie la connexion.',
     removeEffect_many:
       'Clôture le consentement auprès de la banque, arrête la synchronisation de tous ses comptes et oublie la connexion.',
     removeEffect_other:
       'Clôture le consentement auprès de la banque, arrête la synchronisation de tous ses comptes et oublie la connexion.',
-    removeKept_one: 'La transaction importée reste dans Wealthfolio.',
+    removeKept_one: '{{count}} transaction importée reste dans Wealthfolio.',
     removeKept_many: 'Les {{count}} de transactions importées restent dans Wealthfolio.',
     removeKept_other: 'Les {{count}} transactions importées restent dans Wealthfolio.',
     removeLater: 'Vous pourrez reconnecter la banque plus tard.',

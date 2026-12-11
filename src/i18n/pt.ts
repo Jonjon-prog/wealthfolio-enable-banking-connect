@@ -205,7 +205,7 @@ export const pt = {
   },
   manageBank: {
     label: 'Gerenciar banco',
-    appliesTo_one: 'Conexão bancária · vale para a conta abaixo',
+    appliesTo_one: 'Conexão bancária · vale para {{count}} conta abaixo',
     appliesTo_many: 'Conexão bancária · vale para todas as {{count}} de contas abaixo',
     appliesTo_other: 'Conexão bancária · vale para todas as {{count}} contas abaixo',
     status: 'Status',
@@ -227,12 +227,12 @@ export const pt = {
     },
     accounts: 'Contas neste banco',
     removeTitle: 'Remover este banco',
-    removeEffect_one: 'Encerra o consentimento no banco, para de sincronizar a conta dele e esquece a conexão.',
+    removeEffect_one: 'Encerra o consentimento no banco, para a sincronização e esquece a conexão.',
     removeEffect_many:
       'Encerra o consentimento no banco, para de sincronizar todas as contas dele e esquece a conexão.',
     removeEffect_other:
       'Encerra o consentimento no banco, para de sincronizar todas as contas dele e esquece a conexão.',
-    removeKept_one: 'A transação importada continua no Wealthfolio.',
+    removeKept_one: '{{count}} transação importada continua no Wealthfolio.',
     removeKept_many: 'As {{count}} de transações importadas continuam no Wealthfolio.',
     removeKept_other: 'As {{count}} transações importadas continuam no Wealthfolio.',
     removeLater: 'Você pode reconectar o banco depois.',
