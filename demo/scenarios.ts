@@ -40,6 +40,8 @@ export type Host =
   | 'redirect-error'
   /** The same host, but the user declines its dialog before the bank page opens. */
   | 'redirect-declined'
+  /** A newer web host: its redirect flow waits on its own return page, `/addon-callback/<id>`. */
+  | 'web'
   /** A host with `openExternal` but no redirect flow: the browser opens, the user pastes the return address. */
   | 'open-external'
   /** A host with neither: the user copies the link, then pastes the return address. */
@@ -139,6 +141,10 @@ const CHECKING = { uid: 'uid-checking', name: 'JANE DOE', currency: 'EUR', cash_
 const JOINT = { uid: 'uid-joint', name: 'JANE AND JOHN DOE', currency: 'EUR', cash_account_type: 'CACC' };
 // Placeholder: the shape of a real card account (BoursoBank among others) is not verified yet.
 const CARD = { uid: 'uid-card', name: 'JANE DOE CARD', currency: 'EUR', cash_account_type: 'CARD' };
+
+/** The return page of the web host the demo stands for, as `navigation.getRedirectUri` gives it. */
+export const WEB_RETURN = 'https://wealthfolio.example.com/addon-callback/enable-banking-connect';
+export const DESKTOP_RETURN = 'wealthfolio://addon/enable-banking-connect/callback';
 
 /** Credentials saved, no bank yet, and a newer desktop host. Each scenario starts from here. */
 export function baseWorld(): DemoWorld {
@@ -388,6 +394,25 @@ export const SCENARIOS: Scenario[] = [
       'A newer desktop host, but the user declines its dialog: the sign-in falls back to pasting, with the reason on screen. Finish with the fictional bank below.',
     apply(world) {
       world.host = 'redirect-declined';
+    },
+  },
+  {
+    id: 'web-redirect',
+    title: 'Web: return page saved',
+    description:
+      'A newer web host, with its return page saved in Settings: the redirect flow brings the code back on its own after a short wait. Add a bank, List banks, pick a bank.',
+    apply(world) {
+      world.host = 'web';
+      world.redirectUrl = WEB_RETURN;
+    },
+  },
+  {
+    id: 'web-old-address',
+    title: 'Web: old address saved',
+    description:
+      'A newer web host, with the addon route still saved in Settings: the bank page opens in the browser, then the user pastes the return address. Finish with the fictional bank below.',
+    apply(world) {
+      world.host = 'web';
     },
   },
   {
