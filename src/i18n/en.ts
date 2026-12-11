@@ -2,7 +2,6 @@
 // checks it against the code; every other language holds the same keys (`bundles.test.ts`).
 export const en = {
   common: {
-    copy: 'Copy',
     backToOverview: 'Back to overview',
     loading: 'Loading…',
     notLinked: 'Not linked',
@@ -14,6 +13,7 @@ export const en = {
     accounts_one: '{{count}} account',
     accounts_other: '{{count}} accounts',
     currencyAssumed: '{{currency}} (assumed, the bank sends no currency)',
+    copy: 'Copy',
   },
   time: {
     never: 'never',
@@ -154,17 +154,20 @@ export const en = {
     manual: 'Open this link in your browser and authorize access at your bank.',
     openAgain: 'Open my bank again',
     linkLabel: 'Bank authorization link',
-    copy: 'Copy',
     linkCopied: 'Link copied',
     copyBlocked: 'Copy is blocked here: the link is selected, press Cmd+C or Ctrl+C',
     pasteHint:
       'If you are not brought back here, your bank sent you to your redirect page. Paste the full address shown there.',
+    keepTabHint: 'Keep this tab open and authorize at your bank within 10 minutes: the connection finishes here.',
+    restartHint: 'This sign-in did not finish. Open your bank again to start a new one.',
     returnedLabel: 'Address the bank returned to',
     connecting: 'Connecting…',
     finish: 'Finish',
     declined:
       'You chose not to open your bank. To connect anyway, copy the link into your browser, then paste the address your bank returns to.',
     stopped: '{{reason}}. You can still paste the address your bank returned to.',
+    declinedRestart: 'You chose not to open your bank. To connect anyway, open your bank again and confirm.',
+    stoppedRestart: '{{reason}}. Open your bank again to start a new sign-in.',
     stateMismatch: 'The answer from the bank does not match this sign-in',
     noAnswer: 'The bank sent no answer back',
     failed: 'Bank authorization failed: {{error}}',

@@ -3,7 +3,9 @@ import { formatEnglish } from './message';
 import {
   hostNavigation,
   openAuthPage as open,
+  pasteAllowed,
   readHostRedirectUri,
+  returnMode,
   type HostNavigation,
   type OpenOutcome,
 } from './navigation';
@@ -12,7 +14,7 @@ const URL = 'https://tilisy.enablebanking.com/ais/start?sessionid=abc';
 const STATE = '0b6f3f7e-6a43-4a5e-9a39-3c1f0f9d2b11';
 /** A desktop return page, as Settings holds it. */
 const RELAY = 'https://example.com/wf-callback';
-const AUTH = { url: URL, state: STATE, redirectUrl: RELAY, isCurrent: () => true };
+const AUTH = { url: URL, state: STATE, mode: 'flow', isCurrent: () => true } as const;
 const DESKTOP_RETURN = 'wealthfolio://addon/enable-banking-connect/callback';
 const WEB_RETURN = 'https://wealthfolio.example.com/addon-callback/enable-banking-connect';
 /** The addon route a web install declared before the host had its own return page. */
@@ -201,98 +203,6 @@ describe('openAuthPage', () => {
   });
 });
 
-describe('openAuthPage return address', () => {
-  const code = () => vi.fn().mockResolvedValue({ code: 'c0de', state: STATE });
-  const returned = { kind: 'returned', callback: { code: 'c0de', state: STATE } };
-  const host = (redirectUri: string, overrides: Partial<HostNavigation> = {}) =>
-    nav({
-      getRedirectUri: vi.fn().mockResolvedValue(redirectUri),
-      startRedirectFlow: code(),
-      openExternal: vi.fn().mockResolvedValue(undefined),
-      ...overrides,
-    });
-
-  it('waits for the web redirect flow when the saved address is the host return page', async () => {
-    const n = host(WEB_RETURN);
-    await expect(openAuthPage(n, { ...AUTH, redirectUrl: WEB_RETURN })).resolves.toEqual(returned);
-    expect(n.startRedirectFlow).toHaveBeenCalledWith({ url: URL, state: STATE });
-    expect(n.openExternal).not.toHaveBeenCalled();
-  });
-
-  it('opens the browser on the web when the saved address is the old addon route', async () => {
-    const n = host(WEB_RETURN);
-    await expect(openAuthPage(n, { ...AUTH, redirectUrl: OLD_ROUTE })).resolves.toEqual({ kind: 'opened' });
-    expect(n.startRedirectFlow).not.toHaveBeenCalled();
-    expect(n.openExternal).toHaveBeenCalledWith(URL);
-  });
-
-  it('falls back to copy and paste, without a reason, when that web host cannot open the browser', async () => {
-    const n = host(WEB_RETURN, { openExternal: vi.fn().mockRejectedValue(unknown('openExternal')) });
-    await expect(openAuthPage(n, { ...AUTH, redirectUrl: OLD_ROUTE })).resolves.toEqual({ kind: 'manual' });
-    expect(n.startRedirectFlow).not.toHaveBeenCalled();
-  });
-
-  it('asks only once on that web host when the user declines to open the browser', async () => {
-    const n = host(WEB_RETURN, { openExternal: vi.fn().mockRejectedValue(new Error(DECLINED)) });
-    await expect(openAuthPage(n, { ...AUTH, redirectUrl: OLD_ROUTE })).resolves.toEqual({
-      kind: 'manual',
-      reason: DECLINED_REASON,
-    });
-    expect(n.startRedirectFlow).not.toHaveBeenCalled();
-  });
-
-  it('treats a local http instance as the web', async () => {
-    const n = host('http://localhost:8088/addon-callback/enable-banking-connect');
-    const redirectUrl = 'http://localhost:8088/addons/enable-banking-connect';
-    await expect(openAuthPage(n, { ...AUTH, redirectUrl })).resolves.toEqual({ kind: 'opened' });
-    expect(n.startRedirectFlow).not.toHaveBeenCalled();
-  });
-
-  it('keeps the redirect flow on desktop, where Settings holds the return page', async () => {
-    const n = host(DESKTOP_RETURN);
-    await expect(openAuthPage(n, AUTH)).resolves.toEqual(returned);
-    expect(n.openExternal).not.toHaveBeenCalled();
-  });
-
-  it('keeps the current order on a host without getRedirectUri', async () => {
-    for (const n of [
-      host(WEB_RETURN, { getRedirectUri: vi.fn().mockRejectedValue(unknown('getRedirectUri')) }),
-      nav({ startRedirectFlow: code(), openExternal: vi.fn().mockResolvedValue(undefined) }),
-    ]) {
-      await expect(openAuthPage(n, { ...AUTH, redirectUrl: OLD_ROUTE })).resolves.toEqual(returned);
-      expect(n.openExternal).not.toHaveBeenCalled();
-    }
-  });
-
-  it('keeps the current order when getRedirectUri fails otherwise', async () => {
-    const n = host(WEB_RETURN, { getRedirectUri: vi.fn().mockRejectedValue(new Error('Something went wrong')) });
-    await expect(openAuthPage(n, { ...AUTH, redirectUrl: OLD_ROUTE })).resolves.toEqual(returned);
-    expect(n.openExternal).not.toHaveBeenCalled();
-  });
-
-  it('leaves the bank to a newer sign-in started during the lookup', async () => {
-    for (const redirectUrl of [WEB_RETURN, OLD_ROUTE]) {
-      const n = host(WEB_RETURN);
-      await expect(openAuthPage(n, { ...AUTH, redirectUrl, isCurrent: () => false })).resolves.toEqual({
-        kind: 'manual',
-      });
-      expect(n.startRedirectFlow).not.toHaveBeenCalled();
-      expect(n.openExternal).not.toHaveBeenCalled();
-    }
-  });
-
-  it('compares the addresses exactly, as Enable Banking does', async () => {
-    for (const redirectUrl of [
-      `${WEB_RETURN}/`,
-      'https://Wealthfolio.example.com/addon-callback/enable-banking-connect',
-    ]) {
-      const n = host(WEB_RETURN);
-      await expect(openAuthPage(n, { ...AUTH, redirectUrl })).resolves.toEqual({ kind: 'opened' });
-      expect(n.startRedirectFlow).not.toHaveBeenCalled();
-    }
-  });
-});
-
 describe('readHostRedirectUri', () => {
   it('gives the address the host expects', async () => {
     await expect(readHostRedirectUri({ getRedirectUri: vi.fn().mockResolvedValue(WEB_RETURN) })).resolves.toBe(
@@ -310,6 +220,130 @@ describe('readHostRedirectUri', () => {
       await expect(readHostRedirectUri(n)).resolves.toBeUndefined();
     }
     await expect(readHostRedirectUri(undefined as unknown as object)).resolves.toBeUndefined();
+  });
+});
+
+describe('returnMode', () => {
+  it('leaves the return to the web host when the saved address is its return page', () => {
+    expect(returnMode(WEB_RETURN, WEB_RETURN)).toBe('web-host');
+    const local = 'http://localhost:8088/addon-callback/enable-banking-connect';
+    expect(returnMode(local, local)).toBe('web-host');
+  });
+
+  it('sends the bank elsewhere on the web when the saved address differs, even by one character', () => {
+    for (const saved of [
+      OLD_ROUTE,
+      `${WEB_RETURN}/`,
+      'https://Wealthfolio.example.com/addon-callback/enable-banking-connect',
+      RELAY,
+      '',
+    ]) {
+      expect(returnMode(WEB_RETURN, saved)).toBe('web-elsewhere');
+    }
+    expect(returnMode('http://localhost:8088/addon-callback/enable-banking-connect', OLD_ROUTE)).toBe('web-elsewhere');
+  });
+
+  it('keeps the redirect flow on desktop, on mobile and on a host without getRedirectUri', () => {
+    expect(returnMode(DESKTOP_RETURN, RELAY)).toBe('flow');
+    expect(returnMode(DESKTOP_RETURN, DESKTOP_RETURN)).toBe('flow');
+    expect(returnMode(undefined, OLD_ROUTE)).toBe('flow');
+    expect(returnMode(undefined, WEB_RETURN)).toBe('flow');
+  });
+});
+
+describe('pasteAllowed', () => {
+  it('offers to paste everywhere but where the web host keeps the return', () => {
+    expect(pasteAllowed('web-host')).toBe(false);
+    expect(pasteAllowed('web-elsewhere')).toBe(true);
+    expect(pasteAllowed('flow')).toBe(true);
+    expect(pasteAllowed(undefined)).toBe(true);
+  });
+});
+
+describe('openAuthPage by return mode', () => {
+  const code = () => vi.fn().mockResolvedValue({ code: 'c0de', state: STATE });
+  const returned = { kind: 'returned', callback: { code: 'c0de', state: STATE } };
+  const host = (overrides: Partial<HostNavigation> = {}) =>
+    nav({ startRedirectFlow: code(), openExternal: vi.fn().mockResolvedValue(undefined), ...overrides });
+  const WEB_HOST = { ...AUTH, mode: 'web-host' } as const;
+  const ELSEWHERE = { ...AUTH, mode: 'web-elsewhere' } as const;
+  const RESTART = 'Open your bank again to start a new sign-in.';
+  const DECLINED_RESTART = 'You chose not to open your bank. To connect anyway, open your bank again and confirm.';
+
+  it('waits for the web redirect flow when the web host keeps the return', async () => {
+    const n = host();
+    await expect(openAuthPage(n, WEB_HOST)).resolves.toEqual(returned);
+    expect(n.startRedirectFlow).toHaveBeenCalledWith({ url: URL, state: STATE });
+    expect(n.openExternal).not.toHaveBeenCalled();
+  });
+
+  it('never asks the host for its address itself', async () => {
+    const n = host({ getRedirectUri: vi.fn().mockResolvedValue(WEB_RETURN) });
+    for (const auth of [AUTH, WEB_HOST, ELSEWHERE]) await openAuthPage(n, auth);
+    expect(n.getRedirectUri).not.toHaveBeenCalled();
+  });
+
+  it('asks to start again, without pasting, when the user declines on the web host', async () => {
+    const n = host({ startRedirectFlow: vi.fn().mockRejectedValue(new Error(DECLINED)) });
+    await expect(openAuthPage(n, WEB_HOST)).resolves.toEqual({ kind: 'manual', reason: DECLINED_RESTART });
+    expect(n.openExternal).not.toHaveBeenCalled();
+  });
+
+  it('asks to start again, without pasting, whenever the web host stops waiting', async () => {
+    for (const message of [
+      'The sign-in did not complete in time',
+      'The sign-in was cancelled',
+      'Another sign-in replaced this one',
+      'Sign-in results cannot be received right now',
+    ]) {
+      const n = host({ startRedirectFlow: vi.fn().mockRejectedValue(new Error(message)) });
+      await expect(openAuthPage(n, WEB_HOST)).resolves.toEqual({ kind: 'manual', reason: `${message}. ${RESTART}` });
+    }
+    const mismatch = host({
+      startRedirectFlow: vi.fn().mockResolvedValue({ code: 'c0de', state: 'other-state-0000' }),
+    });
+    await expect(openAuthPage(mismatch, WEB_HOST)).resolves.toEqual({
+      kind: 'manual',
+      reason: `The answer from the bank does not match this sign-in. ${RESTART}`,
+    });
+    const empty = host({ startRedirectFlow: vi.fn().mockResolvedValue({ state: STATE }) });
+    await expect(openAuthPage(empty, WEB_HOST)).resolves.toEqual({
+      kind: 'manual',
+      reason: `The bank sent no answer back. ${RESTART}`,
+    });
+  });
+
+  it('does not open the browser on the web host, where the bank could not come back', async () => {
+    const n = host({ startRedirectFlow: vi.fn().mockRejectedValue(unknown('startRedirectFlow')) });
+    const outcome = await openAuthPage(n, WEB_HOST);
+    expect(outcome).toMatchObject({ kind: 'manual' });
+    expect(outcome.kind === 'manual' && outcome.reason).toContain(RESTART);
+    expect(n.openExternal).not.toHaveBeenCalled();
+  });
+
+  it('opens the browser on the web when the saved address is elsewhere', async () => {
+    const n = host();
+    await expect(openAuthPage(n, ELSEWHERE)).resolves.toEqual({ kind: 'opened' });
+    expect(n.startRedirectFlow).not.toHaveBeenCalled();
+    expect(n.openExternal).toHaveBeenCalledWith(URL);
+  });
+
+  it('falls back to copy and paste, without a reason, when that web host cannot open the browser', async () => {
+    const n = host({ openExternal: vi.fn().mockRejectedValue(unknown('openExternal')) });
+    await expect(openAuthPage(n, ELSEWHERE)).resolves.toEqual({ kind: 'manual' });
+    expect(n.startRedirectFlow).not.toHaveBeenCalled();
+  });
+
+  it('keeps pasting in the reason when the user declines the browser on that web host', async () => {
+    const n = host({ openExternal: vi.fn().mockRejectedValue(new Error(DECLINED)) });
+    await expect(openAuthPage(n, ELSEWHERE)).resolves.toEqual({ kind: 'manual', reason: DECLINED_REASON });
+    expect(n.startRedirectFlow).not.toHaveBeenCalled();
+  });
+
+  it('keeps the redirect flow first in the flow mode', async () => {
+    const n = host();
+    await expect(openAuthPage(n, AUTH)).resolves.toEqual(returned);
+    expect(n.openExternal).not.toHaveBeenCalled();
   });
 });
 

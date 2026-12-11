@@ -167,17 +167,22 @@ export const fr = {
     manual: 'Ouvrez ce lien dans votre navigateur et autorisez l’accès auprès de votre banque.',
     openAgain: 'Rouvrir ma banque',
     linkLabel: 'Lien d’autorisation bancaire',
-    copy: 'Copier',
     linkCopied: 'Lien copié',
     copyBlocked: 'La copie est bloquée ici : le lien est sélectionné, appuyez sur Cmd+C ou Ctrl+C',
     pasteHint:
       'Si vous n’êtes pas ramené ici, votre banque vous a envoyé vers votre page de redirection. Collez l’adresse complète qui s’y affiche.',
+    keepTabHint:
+      'Gardez cet onglet ouvert et autorisez l’accès auprès de votre banque dans les 10 minutes : la connexion se termine ici.',
+    restartHint: 'Cette connexion n’a pas abouti. Rouvrez votre banque pour en lancer une nouvelle.',
     returnedLabel: 'Adresse vers laquelle la banque vous a renvoyé',
     connecting: 'Connexion…',
     finish: 'Terminer',
     declined:
       'Vous avez choisi de ne pas ouvrir votre banque. Pour vous connecter quand même, copiez le lien dans votre navigateur, puis collez l’adresse vers laquelle votre banque vous renvoie.',
     stopped: '{{reason}}. Vous pouvez encore coller l’adresse vers laquelle votre banque vous a renvoyé.',
+    declinedRestart:
+      'Vous avez choisi de ne pas ouvrir votre banque. Pour vous connecter quand même, rouvrez votre banque et confirmez.',
+    stoppedRestart: '{{reason}}. Rouvrez votre banque pour lancer une nouvelle connexion.',
     stateMismatch: 'La réponse de la banque ne correspond pas à cette connexion',
     noAnswer: 'La banque n’a renvoyé aucune réponse',
     failed: 'Échec de l’autorisation bancaire : {{error}}',

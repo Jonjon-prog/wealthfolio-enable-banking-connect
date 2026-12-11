@@ -60,18 +60,21 @@ function navigationFor(world: DemoWorld) {
     methods.openExternal = async () =>
       hostNotice('The bank page opened in the browser. Answer it with the fictional bank at the bottom of the page.');
   }
-  if (world.host.startsWith('redirect-') || world.host === 'web') {
-    const redirectUri = world.host === 'web' ? WEB_RETURN : DESKTOP_RETURN;
+  const web = world.host === 'web' || world.host === 'web-declined';
+  if (world.host.startsWith('redirect-') || web) {
+    const redirectUri = web ? WEB_RETURN : DESKTOP_RETURN;
     methods.getRedirectUri = async () => redirectUri;
     methods.startRedirectFlow = async ({ state }: { url: string; state: string }): Promise<RedirectFlowResult> => {
-      if (world.host === 'redirect-declined') throw new Error('The user declined to open the link');
+      if (world.host === 'redirect-declined' || world.host === 'web-declined') {
+        throw new Error('The user declined to open the link');
+      }
       hostNotice('The bank page opened. Wealthfolio waits for its answer.');
       await delay(REDIRECT_WAIT_MS);
       if (world.host === 'redirect-error') return { state, error: 'access_denied' };
       const signIn = signIns.get().find((s) => s.state === state);
       // The web host waits on its own page: a bank sent to another address never comes back to it,
       // and the real host gives up after 10 minutes.
-      if (world.host === 'web' && signIn?.redirectUrl !== redirectUri) {
+      if (web && signIn?.redirectUrl !== redirectUri) {
         throw new Error('The sign-in did not complete in time');
       }
       return { state, code: signIn ? codeFor(signIn) : 'demo-code-unknown' };

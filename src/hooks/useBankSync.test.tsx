@@ -280,4 +280,22 @@ describe('useBankSync: the return address', () => {
     expect(api.storage.set).not.toHaveBeenCalledWith('eb-redirect-url', expect.anything());
     expect(data.get('eb-redirect-url')).toBe(WEB_RETURN);
   });
+
+  it('decides the return mode from the address read on load, then opens the bank', async () => {
+    const getRedirectUri = vi.fn().mockResolvedValue(WEB_RETURN);
+    const startRedirectFlow = vi.fn(() => new Promise(() => {}));
+    const { ctx, data } = makeCtx({ navigation: { getRedirectUri, startRedirectFlow } });
+    data.set('eb-redirect-url', WEB_RETURN);
+    startAuth.mockResolvedValue({ url: 'https://tilisy.enablebanking.com/ais/start?sessionid=abc' });
+    const { result } = renderHook(() => useBankSync(ctx, ''));
+    await waitFor(() => expect(result.current.redirectUrl).toBe(WEB_RETURN));
+
+    void result.current.connect(BANK);
+
+    await waitFor(() => expect(startRedirectFlow).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(result.current.authMode).toBe('web-host'));
+    expect(result.current.authStatus).toBe('waiting');
+    expect(startAuth).toHaveBeenCalledWith(expect.objectContaining({ redirectUrl: WEB_RETURN }));
+    expect(getRedirectUri).toHaveBeenCalledTimes(1);
+  });
 });

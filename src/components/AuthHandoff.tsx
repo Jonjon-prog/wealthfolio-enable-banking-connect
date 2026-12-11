@@ -1,6 +1,8 @@
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import type { AuthStatus, BankSync } from '../hooks/useBankSync';
 import { useI18n, type Translate } from '../i18n';
+import { pasteAllowed } from '../lib/navigation';
+import { CopyField } from './CopyField';
 import { Note } from './ui';
 
 const statusText = (t: Translate, status: AuthStatus) =>
@@ -17,7 +19,9 @@ export type HandoffEntry = ReturnType<typeof useHandoffEntry>;
 
 /**
  * The host may bring the bank's answer back on its own, or only open the page, or neither,
- * so copying the link and pasting the return address always stay available.
+ * so copying the link and pasting the return address stay available, except where the web
+ * host keeps the return: its page hands the answer to this tab only while it waits, and
+ * leaves nothing to paste, so after a stop the user starts again.
  */
 export function AuthHandoff({
   app,
@@ -34,19 +38,49 @@ export function AuthHandoff({
   const { t, text } = useI18n();
   const ownEntry = useHandoffEntry();
   const { draft: returned, setDraft: edit, busy, setBusy } = entry ?? ownEntry;
-  const linkRef = useRef<HTMLInputElement>(null);
   if (!app.authUrl) return null;
-  const authUrl = app.authUrl;
+  const status = app.authStatus ?? 'manual';
+  const paste = pasteAllowed(app.authMode);
 
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(authUrl);
-      app.api.toast.success(t('auth.linkCopied'));
-    } catch {
-      linkRef.current?.select();
-      app.api.toast.info(t('auth.copyBlocked'));
+  const link = (
+    <CopyField
+      value={app.authUrl}
+      label={t('auth.linkLabel')}
+      copied={t('auth.linkCopied')}
+      blocked={t('auth.copyBlocked')}
+      toast={app.api.toast}
+    />
+  );
+
+  if (!paste) {
+    // The flow stopped: the link is tied to a state no tab waits for anymore.
+    if (status !== 'waiting') {
+      return (
+        <Note tone="info">
+          <div className="ebs-col" style={{ gap: 10, width: '100%', alignItems: 'flex-start' }}>
+            <strong role="status">{app.authNote ? text(app.authNote) : t('auth.restartHint')}</strong>
+            <button className="ebs-btn ebs-btn-primary" onClick={app.reopenAuth}>
+              {t('auth.openAgain')}
+            </button>
+          </div>
+        </Note>
+      );
     }
-  };
+    return (
+      <Note tone="info">
+        <div className="ebs-col" style={{ gap: 10, width: '100%' }}>
+          <span>
+            {statusText(t, status)}{' '}
+            <button className="ebs-btn" onClick={app.reopenAuth}>
+              {t('auth.openAgain')}
+            </button>
+          </span>
+          {link}
+          <span>{t('auth.keepTabHint')}</span>
+        </div>
+      </Note>
+    );
+  }
 
   const finish = async () => {
     setBusy(true);
@@ -58,30 +92,19 @@ export function AuthHandoff({
     <Note tone="info">
       <div className="ebs-col" style={{ gap: 10, width: '100%' }}>
         <span>
-          1. {statusText(t, app.authStatus ?? 'manual')}{' '}
+          1. {statusText(t, status)}{' '}
           <button className="ebs-btn" onClick={app.reopenAuth}>
             {t('auth.openAgain')}
           </button>
         </span>
-        <div className="ebs-row" style={{ flexWrap: 'nowrap', gap: 8 }}>
-          <input
-            ref={linkRef}
-            className="ebs-input"
-            aria-label={t('auth.linkLabel')}
-            readOnly
-            value={authUrl}
-            onFocus={(e) => e.target.select()}
-          />
-          <button className="ebs-btn" onClick={copy}>
-            {t('auth.copy')}
-          </button>
-        </div>
+        {link}
         {app.authNote && <strong role="status">{text(app.authNote)}</strong>}
         <span>2. {t('auth.pasteHint')}</span>
         <div className="ebs-row" style={{ flexWrap: 'nowrap', gap: 8 }}>
           <input
             className="ebs-input"
             aria-label={t('auth.returnedLabel')}
+            dir="ltr"
             placeholder="https://…?code=…&state=…"
             value={returned}
             onChange={(e) => edit(e.target.value)}

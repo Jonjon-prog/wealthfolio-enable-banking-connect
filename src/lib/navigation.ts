@@ -31,7 +31,8 @@ export type OpenOutcome =
   /** The bank page opened in the browser; the user pastes the return address. */
   | { kind: 'opened' }
   /**
-   * Nothing opened, or the automatic return stopped; the user copies the link and pastes the return address.
+   * Nothing opened, or the automatic return stopped; the user copies the link and pastes the return address,
+   * or starts again where nothing can be pasted (`pasteAllowed`).
    * `reason` is a sentence to show the user, when something worth telling happened.
    */
   | { kind: 'manual'; reason?: Message };
@@ -47,10 +48,28 @@ const DECLINED = /declined/i;
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-// A reason from the host stays as the host wrote it, inside our own sentence.
-function stopped(reason: Wording): OpenOutcome {
-  if (typeof reason === 'string' && DECLINED.test(reason)) return { kind: 'manual', reason: msg('auth.declined') };
-  return { kind: 'manual', reason: msg('auth.stopped', { reason }) };
+/**
+ * How the bank's answer comes back, decided once per sign-in from the saved return address.
+ * - `web-host`: on the web, the saved address is the host's own return page, which hands the answer
+ *   to a tab still waiting for it; with no tab waiting it clears the query, so nothing can be pasted.
+ * - `web-elsewhere`: on the web, the bank goes to another address (the addon route of 3.13.1, or a
+ *   page of the user's), never where the redirect flow waits: open the browser, then paste.
+ * - `flow`: the desktop or mobile app, or a host without `getRedirectUri`: the redirect flow, else the
+ *   browser, else copy and paste.
+ */
+export type ReturnMode = 'web-host' | 'web-elsewhere' | 'flow';
+
+/** Whether the user can finish by pasting the address the bank returned to. */
+export const pasteAllowed = (mode: ReturnMode | undefined) => mode !== 'web-host';
+
+// A reason from the host stays as the host wrote it, inside our own sentence. Where nothing can be
+// pasted, the sentence asks to start again instead.
+function stopped(reason: Wording, mode: ReturnMode): OpenOutcome {
+  const restart = !pasteAllowed(mode);
+  if (typeof reason === 'string' && DECLINED.test(reason)) {
+    return { kind: 'manual', reason: restart ? msg('auth.declinedRestart') : msg('auth.declined') };
+  }
+  return { kind: 'manual', reason: restart ? msg('auth.stoppedRestart', { reason }) : msg('auth.stopped', { reason }) };
 }
 
 const WEB_ADDRESS = /^https?:\/\//;
@@ -66,58 +85,50 @@ export async function readHostRedirectUri(nav: Partial<HostNavigation>): Promise
 }
 
 /**
- * A web install may still declare the addon route (`/addons/<id>`) at Enable Banking, from before the
- * host had its own return page: the bank comes back there, never where the redirect flow waits.
- * Exact, as Enable Banking compares them. The desktop address (`wealthfolio://`) is never what Settings
- * holds, and a host without `getRedirectUri` keeps the redirect flow.
+ * Compares the addresses exactly, as Enable Banking does. The desktop address (`wealthfolio://`)
+ * is never what Settings holds, and a host without `getRedirectUri` keeps the redirect flow.
  */
-async function returnsElsewhere(nav: Partial<HostNavigation>, redirectUrl: string): Promise<boolean> {
-  let hostUri: unknown;
-  try {
-    hostUri = await nav.getRedirectUri!();
-  } catch {
-    return false;
-  }
-  return typeof hostUri === 'string' && WEB_ADDRESS.test(hostUri) && hostUri !== redirectUrl;
+export function returnMode(hostRedirectUri: string | undefined, redirectUrl: string): ReturnMode {
+  if (!hostRedirectUri || !WEB_ADDRESS.test(hostRedirectUri)) return 'flow';
+  return hostRedirectUri === redirectUrl ? 'web-host' : 'web-elsewhere';
 }
 
 /**
- * Opens the bank page with the best the host offers: the redirect flow, else the
+ * Opens the bank page with the best the host offers for `mode`: the redirect flow, else the
  * browser, else nothing. Never puts the address, the code or the state in a reason.
- * `redirectUrl` is the return address Settings holds, the one sent to Enable Banking.
  * `isCurrent` tells whether this sign-in is still the latest one.
  */
 export async function openAuthPage(
   nav: Partial<HostNavigation>,
-  { url, state, redirectUrl, isCurrent }: { url: string; state: string; redirectUrl: string; isCurrent: () => boolean },
+  { url, state, mode, isCurrent }: { url: string; state: string; mode: ReturnMode; isCurrent: () => boolean },
 ): Promise<OpenOutcome> {
-  const elsewhere = await returnsElsewhere(nav, redirectUrl);
-  // A newer sign-in started during the lookup opens the bank itself: one host dialog, for the latest.
-  if (!isCurrent()) return { kind: 'manual' };
-  if (elsewhere) return openInBrowser(nav, url);
+  if (mode === 'web-elsewhere') return openInBrowser(nav, url, mode);
   let result: RedirectFlowResult;
   try {
     result = await nav.startRedirectFlow!({ url, state });
   } catch (e) {
     // Only a host without the redirect flow (an older one, or the mobile app) moves on: after a refusal, a second dialog would ask again.
+    // On the web host the bank would come back to a page that cannot hand its answer over, so the browser does not help.
     // A newer sign-in may have started while the flow was pending: it opens the bank itself.
-    if (UNSUPPORTED.test(message(e))) return isCurrent() ? openInBrowser(nav, url) : { kind: 'manual' };
-    return stopped(message(e));
+    if (mode === 'flow' && UNSUPPORTED.test(message(e))) {
+      return isCurrent() ? openInBrowser(nav, url, mode) : { kind: 'manual' };
+    }
+    return stopped(message(e), mode);
   }
-  if (result.state !== state) return stopped(msg('auth.stateMismatch'));
+  if (result.state !== state) return stopped(msg('auth.stateMismatch'), mode);
   if (result.error) {
     const error = result.errorDescription ? `${result.error}: ${result.errorDescription}` : result.error;
     return { kind: 'returned', callback: { error } };
   }
-  if (!result.code) return stopped(msg('auth.noAnswer'));
+  if (!result.code) return stopped(msg('auth.noAnswer'), mode);
   return { kind: 'returned', callback: { code: result.code, state } };
 }
 
-async function openInBrowser(nav: Partial<HostNavigation>, url: string): Promise<OpenOutcome> {
+async function openInBrowser(nav: Partial<HostNavigation>, url: string, mode: ReturnMode): Promise<OpenOutcome> {
   try {
     await nav.openExternal!(url);
     return { kind: 'opened' };
   } catch (e) {
-    return UNSUPPORTED.test(message(e)) ? { kind: 'manual' } : stopped(message(e));
+    return UNSUPPORTED.test(message(e)) ? { kind: 'manual' } : stopped(message(e), mode);
   }
 }
