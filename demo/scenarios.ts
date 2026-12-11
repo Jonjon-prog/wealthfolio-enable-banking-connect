@@ -42,6 +42,8 @@ export type Host =
   | 'redirect-declined'
   /** A newer web host: its redirect flow waits on its own return page, `/addon-callback/<id>`. */
   | 'web'
+  /** The same web host, but the user declines its dialog before the bank page opens. */
+  | 'web-declined'
   /** A host with `openExternal` but no redirect flow: the browser opens, the user pastes the return address. */
   | 'open-external'
   /** A host with neither: the user copies the link, then pastes the return address. */
@@ -414,9 +416,19 @@ export const SCENARIOS: Scenario[] = [
     id: 'web-redirect',
     title: 'Web: return page saved',
     description:
-      'A newer web host, with its return page saved in Settings, which shows it as the address to declare: the redirect flow brings the code back on its own after a short wait. Add a bank, List banks, pick a bank.',
+      'A newer web host, with its return page saved in Settings, which shows it as the address to declare: the redirect flow brings the code back on its own after a short wait, and nothing is offered to paste. Add a bank, List banks, pick a bank.',
     apply(world) {
       world.host = 'web';
+      world.redirectUrl = WEB_RETURN;
+    },
+  },
+  {
+    id: 'web-redirect-declined',
+    title: 'Web: user declines',
+    description:
+      'The same web host with its return page saved, but the user declines its dialog: nothing can be pasted, so the reason and Open my bank again stay on screen. Add a bank, List banks, pick a bank.',
+    apply(world) {
+      world.host = 'web-declined';
       world.redirectUrl = WEB_RETURN;
     },
   },

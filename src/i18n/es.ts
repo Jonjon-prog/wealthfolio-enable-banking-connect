@@ -166,17 +166,21 @@ export const es = {
     manual: 'Abre este enlace en el navegador y autoriza el acceso en tu banco.',
     openAgain: 'Abrir mi banco de nuevo',
     linkLabel: 'Enlace de autorización del banco',
-    copy: 'Copiar',
     linkCopied: 'Enlace copiado',
     copyBlocked: 'Aquí no se puede copiar: el enlace está seleccionado, pulsa Cmd+C o Ctrl+C',
     pasteHint:
       'Si no vuelves aquí, tu banco te envió a tu página de redirección. Pega la dirección completa que aparece allí.',
+    keepTabHint:
+      'Mantén esta pestaña abierta y autoriza el acceso en tu banco en menos de 10 minutos: la conexión termina aquí.',
+    restartHint: 'Este inicio de sesión no terminó. Abre tu banco de nuevo para empezar otro.',
     returnedLabel: 'Dirección a la que te devolvió el banco',
     connecting: 'Conectando…',
     finish: 'Finalizar',
     declined:
       'Elegiste no abrir tu banco. Para conectarte de todos modos, copia el enlace en el navegador y luego pega la dirección a la que te devuelve tu banco.',
     stopped: '{{reason}}. Aún puedes pegar la dirección a la que te devolvió tu banco.',
+    declinedRestart: 'Elegiste no abrir tu banco. Para conectarte de todos modos, abre tu banco de nuevo y confirma.',
+    stoppedRestart: '{{reason}}. Abre tu banco de nuevo para iniciar sesión otra vez.',
     stateMismatch: 'La respuesta del banco no corresponde a este inicio de sesión',
     noAnswer: 'El banco no devolvió ninguna respuesta',
     failed: 'La autorización del banco falló: {{error}}',

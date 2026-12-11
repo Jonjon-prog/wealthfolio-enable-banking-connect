@@ -156,17 +156,22 @@ export const de = {
     manual: 'Öffnen Sie diesen Link im Browser und erteilen Sie den Zugriff bei Ihrer Bank.',
     openAgain: 'Meine Bank erneut öffnen',
     linkLabel: 'Autorisierungslink der Bank',
-    copy: 'Kopieren',
     linkCopied: 'Link kopiert',
     copyBlocked: 'Kopieren ist hier blockiert: Der Link ist markiert, drücken Sie Cmd+C oder Strg+C',
     pasteHint:
       'Wenn Sie nicht hierher zurückgeleitet werden, hat Ihre Bank Sie zu Ihrer Weiterleitungsseite geschickt. Fügen Sie die dort angezeigte vollständige Adresse ein.',
+    keepTabHint:
+      'Lassen Sie diesen Tab geöffnet und autorisieren Sie den Zugriff bei Ihrer Bank innerhalb von 10 Minuten: Die Verbindung wird hier abgeschlossen.',
+    restartHint: 'Diese Anmeldung wurde nicht abgeschlossen. Öffnen Sie Ihre Bank erneut, um eine neue zu starten.',
     returnedLabel: 'Adresse, zu der die Bank zurückgeleitet hat',
     connecting: 'Verbindung wird hergestellt…',
     finish: 'Abschließen',
     declined:
       'Sie haben entschieden, Ihre Bank nicht zu öffnen. Um trotzdem zu verbinden, kopieren Sie den Link in Ihren Browser und fügen Sie dann die Adresse ein, zu der Ihre Bank zurückleitet.',
     stopped: '{{reason}}. Sie können weiterhin die Adresse einfügen, zu der Ihre Bank zurückgeleitet hat.',
+    declinedRestart:
+      'Sie haben entschieden, Ihre Bank nicht zu öffnen. Um trotzdem zu verbinden, öffnen Sie Ihre Bank erneut und bestätigen Sie.',
+    stoppedRestart: '{{reason}}. Öffnen Sie Ihre Bank erneut, um eine neue Anmeldung zu starten.',
     stateMismatch: 'Die Antwort der Bank passt nicht zu dieser Anmeldung',
     noAnswer: 'Die Bank hat keine Antwort zurückgesendet',
     failed: 'Bankautorisierung fehlgeschlagen: {{error}}',

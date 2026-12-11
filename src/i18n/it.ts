@@ -167,17 +167,21 @@ export const it = {
     manual: 'Apri questo link nel browser e autorizza l’accesso presso la tua banca.',
     openAgain: 'Riapri la mia banca',
     linkLabel: 'Link di autorizzazione della banca',
-    copy: 'Copia',
     linkCopied: 'Link copiato',
     copyBlocked: 'Qui la copia è bloccata: il link è selezionato, premi Cmd+C o Ctrl+C',
     pasteHint:
       'Se non vieni riportato qui, la tua banca ti ha mandato alla tua pagina di reindirizzamento. Incolla l’indirizzo completo mostrato lì.',
+    keepTabHint:
+      'Tieni aperta questa scheda e autorizza l’accesso presso la tua banca entro 10 minuti: il collegamento si completa qui.',
+    restartHint: 'Questo accesso non si è concluso. Riapri la tua banca per avviarne uno nuovo.',
     returnedLabel: 'Indirizzo a cui la banca ti ha riportato',
     connecting: 'Connessione…',
     finish: 'Termina',
     declined:
       'Hai scelto di non aprire la tua banca. Per collegarti comunque, copia il link nel browser, poi incolla l’indirizzo a cui la banca ti riporta.',
     stopped: '{{reason}}. Puoi ancora incollare l’indirizzo a cui la tua banca ti ha riportato.',
+    declinedRestart: 'Hai scelto di non aprire la tua banca. Per collegarti comunque, riapri la tua banca e conferma.',
+    stoppedRestart: '{{reason}}. Riapri la tua banca per avviare un nuovo accesso.',
     stateMismatch: 'La risposta della banca non corrisponde a questo accesso',
     noAnswer: 'La banca non ha restituito alcuna risposta',
     failed: 'Autorizzazione bancaria non riuscita: {{error}}',

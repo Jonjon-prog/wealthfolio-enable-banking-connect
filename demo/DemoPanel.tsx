@@ -1,6 +1,6 @@
 import { useState, type CSSProperties } from 'react';
 import { codeFor, signIns, type DemoSignIn } from './mock-context';
-import { SCENARIOS } from './scenarios';
+import { SCENARIOS, WEB_RETURN } from './scenarios';
 import { useStore } from './store';
 import { applyTheme, GAIN_COLORS, THEMES, themeFrom, withTheme, type DemoTheme } from './theme';
 
@@ -125,7 +125,8 @@ export function DemoPanel({ current }: { current: string }) {
   return (
     <footer style={panel}>
       <HostTheme value={theme} onChange={changeTheme} />
-      {latest && <FictionalBank signIn={latest} />}
+      {/* The web host's own return page hands the answer to the waiting tab and leaves nothing to paste. */}
+      {latest && latest.redirectUrl !== WEB_RETURN && <FictionalBank signIn={latest} />}
       <nav style={box} aria-label="Demo scenarios">
         <strong>Demo scenarios</strong>
         <span>

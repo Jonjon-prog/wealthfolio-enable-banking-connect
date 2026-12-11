@@ -13,7 +13,7 @@ import { appendLog, loadLog, type LogEntry } from '../lib/log';
 import { summarizeRun } from '../lib/run-summary';
 import { mapTransactions } from '../lib/mapping';
 import { AddonError, msg, wordingOf, type Message, type Wording } from '../lib/message';
-import { hostNavigation, openAuthPage, readHostRedirectUri } from '../lib/navigation';
+import { hostNavigation, openAuthPage, readHostRedirectUri, returnMode, type ReturnMode } from '../lib/navigation';
 import { consumePending, savePending } from '../lib/pending';
 import { DEFAULT_SETTINGS, loadSettings, saveSettings, type Settings } from '../lib/settings';
 import { spendingWarning, type SpendingContextLike } from '../lib/spending-check';
@@ -60,6 +60,8 @@ export function useBankSync(ctx: AddonContext, search: string) {
   const [busy, setBusy] = useState<string | null>(null);
   const [authUrl, setAuthUrl] = useState<string>();
   const [authStatus, setAuthStatus] = useState<AuthStatus>();
+  /** How the latest sign-in's answer comes back, which decides whether pasting is offered. */
+  const [authMode, setAuthMode] = useState<ReturnMode>();
   /** Why the latest sign-in fell back to pasting, kept on screen since a toast is gone when the user returns. */
   const [authNote, setAuthNote] = useState<Message>();
   const [now, setNow] = useState(() => Date.now());
@@ -186,6 +188,7 @@ export function useBankSync(ctx: AddonContext, search: string) {
       attemptRef.current++;
       setAuthUrl(undefined);
       setAuthStatus(undefined);
+      setAuthMode(undefined);
       setAuthNote(undefined);
       setView('add');
       api.toast.success(text(msg('auth.connected', { bank: pending.name })));
@@ -269,6 +272,8 @@ export function useBankSync(ctx: AddonContext, search: string) {
       api.toast.error(text(msg('addBank.missingReturnAddress')));
       return;
     }
+    // Before the attempt is counted, so a newer sign-in started meanwhile still wins below.
+    const mode = returnMode(await hostRedirectUriOnce(), redirectUrl);
     const attempt = ++attemptRef.current;
     authAspspRef.current = aspsp;
     const state = crypto.randomUUID();
@@ -291,12 +296,13 @@ export function useBankSync(ctx: AddonContext, search: string) {
     if (attempt !== attemptRef.current) return;
     setAuthUrl(url);
     setAuthStatus('waiting');
+    setAuthMode(mode);
     setAuthNote(undefined);
 
     const outcome = await openAuthPage(hostNavigation(api.navigation), {
       url,
       state,
-      redirectUrl,
+      mode,
       isCurrent: () => attempt === attemptRef.current,
     });
     const latest = attempt === attemptRef.current;
@@ -485,6 +491,7 @@ export function useBankSync(ctx: AddonContext, search: string) {
     busy,
     authUrl,
     authStatus,
+    authMode,
     authNote,
     now,
     spending,
