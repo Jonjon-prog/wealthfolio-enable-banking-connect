@@ -40,10 +40,12 @@ The **Host theme** box at the bottom switches between light and dark, and betwee
 | `return-code`         | A newer desktop host: `startRedirectFlow` brings the code back on its own. `?empty` opens this one.                          |
 | `return-error`        | `startRedirectFlow` returns `error: "access_denied"`, as the return page forwards it.                                        |
 | `return-declined`     | `startRedirectFlow` rejects because the user declined: the sign-in falls back to pasting, with the reason on screen.         |
+| `web-redirect`        | A newer web host whose return page is the saved address: `startRedirectFlow` brings the code back on its own.                |
+| `web-old-address`     | The same web host with the addon route still saved: `openExternal` opens the bank, then the user pastes the return address.  |
 | `host-open-external`  | An older host without `startRedirectFlow`: `openExternal` opens the bank, then the user pastes the return address.           |
 | `host-copy-link`      | A host with neither method: the user copies the link, then pastes the return address.                                        |
 
-On an older host, a missing method rejects with "Unknown addon host API method", as Wealthfolio's sandbox does. When the user has to paste, the **Fictional bank** box at the bottom of the page answers the latest sign-in: **Authorize** or **Refuse** builds the return address to paste in step 2.
+On an older host, a missing method rejects with "Unknown addon host API method", as Wealthfolio's sandbox does. A host with `startRedirectFlow` also answers `getRedirectUri`: `wealthfolio://addon/enable-banking-connect/callback` on desktop, `https://wealthfolio.example.com/addon-callback/enable-banking-connect` on the web. When the user has to paste, the **Fictional bank** box at the bottom of the page answers the latest sign-in: **Authorize** or **Refuse** builds the return address to paste in step 2.
 
 Everything in the scenarios is made up: banks, accounts, amounts, codes and error bodies. The error bodies only carry the words the addon reacts to; the real API words them its own way. The private key is generated in the browser at each load. Scenarios live in `demo/scenarios.ts`.
 
