@@ -6,27 +6,34 @@ import { Note } from './ui';
 const statusText = (t: Translate, status: AuthStatus) =>
   status === 'waiting' ? t('auth.waiting') : status === 'opened' ? t('auth.opened') : t('auth.manual');
 
+/** What the user typed and whether it is being sent, which `AuthHandoff` holds or takes from its parent. */
+export function useHandoffEntry() {
+  const [draft, setDraft] = useState('');
+  const [busy, setBusy] = useState(false);
+  return { draft, setDraft, busy, setBusy };
+}
+
+export type HandoffEntry = ReturnType<typeof useHandoffEntry>;
+
 /**
  * The host may bring the bank's answer back on its own, or only open the page, or neither,
  * so copying the link and pasting the return address always stay available.
  */
 export function AuthHandoff({
   app,
-  draft,
-  onDraftChange,
+  entry,
 }: {
   app: BankSync;
   /**
-   * The return address typed in, when the parent keeps it: inside a host dialog this
-   * component remounts when the window crosses the mobile width, which would drop it.
+   * The entry, when the parent keeps it: inside a host dialog this component remounts when
+   * the window crosses the mobile width, which would drop the address and unlock Finish
+   * while it is being sent.
    */
-  draft?: string;
-  onDraftChange?: (value: string) => void;
+  entry?: HandoffEntry;
 }) {
   const { t, text } = useI18n();
-  const [ownDraft, setOwnDraft] = useState('');
-  const returned = draft ?? ownDraft;
-  const [busy, setBusy] = useState(false);
+  const ownEntry = useHandoffEntry();
+  const { draft: returned, setDraft: edit, busy, setBusy } = entry ?? ownEntry;
   const linkRef = useRef<HTMLInputElement>(null);
   if (!app.authUrl) return null;
   const authUrl = app.authUrl;
@@ -40,8 +47,6 @@ export function AuthHandoff({
       app.api.toast.info(t('auth.copyBlocked'));
     }
   };
-
-  const edit = onDraftChange ?? setOwnDraft;
 
   const finish = async () => {
     setBusy(true);

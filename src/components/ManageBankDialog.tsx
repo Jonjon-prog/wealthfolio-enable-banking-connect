@@ -4,7 +4,7 @@ import { BANK_COLORS, BANK_INK, bankInitials, consentTone, daysLeft, syncLabel }
 import { calendarDate } from '../lib/formatting';
 import type { BankSync } from '../hooks/useBankSync';
 import { useI18n } from '../i18n';
-import { AuthHandoff } from './AuthHandoff';
+import { AuthHandoff, useHandoffEntry } from './AuthHandoff';
 import { HostDialog } from './ui';
 
 export function ManageBankDialog({ app, sessionId }: { app: BankSync; sessionId: string }) {
@@ -12,7 +12,7 @@ export function ManageBankDialog({ app, sessionId }: { app: BankSync; sessionId:
   const connection = app.connections.find((c) => c.sessionId === sessionId);
   const [confirming, setConfirming] = useState(false);
   // Kept here, above the host dialog, so a switch to or from the mobile sheet keeps it.
-  const [returned, setReturned] = useState('');
+  const handoff = useHandoffEntry();
   if (!connection) return null;
 
   const close = () => app.setDialog(null);
@@ -22,7 +22,7 @@ export function ManageBankDialog({ app, sessionId }: { app: BankSync; sessionId:
   const imported = connection.accounts.reduce((n, a) => n + (app.stats[a.uid]?.imported ?? 0), 0);
 
   return (
-    <HostDialog keep={!!app.authUrl && returned.trim() !== ''} onClose={close}>
+    <HostDialog keep={!!app.authUrl && handoff.draft.trim() !== ''} onClose={close}>
       <DialogTitle className="sr-only">{t('manageBank.label')}</DialogTitle>
       <div className="ebs-row ebs-between" style={{ flexWrap: 'nowrap' }}>
         <div className="ebs-row" style={{ flexWrap: 'nowrap', gap: 12 }}>
@@ -75,7 +75,7 @@ export function ManageBankDialog({ app, sessionId }: { app: BankSync; sessionId:
         >
           {t('manageBank.renew')}
         </button>
-        <AuthHandoff app={app} draft={returned} onDraftChange={setReturned} />
+        <AuthHandoff app={app} entry={handoff} />
       </div>
 
       <div className="ebs-col" style={{ gap: 10 }}>
