@@ -1,4 +1,5 @@
-import { useEffect, type ReactNode } from 'react';
+import { Dialog, DialogContent } from '@wealthfolio/ui';
+import type { ReactNode } from 'react';
 import { BANK_INK } from '../lib/bank';
 
 const stroke = { fill: 'none', strokeWidth: 1.7, strokeLinecap: 'round', strokeLinejoin: 'round' } as const;
@@ -86,25 +87,23 @@ export function Switch({ on, label, onChange }: { on: boolean; label: string; on
   );
 }
 
-export function Modal({ label, onClose, children }: { label: string; onClose: () => void; children: ReactNode }) {
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => event.key === 'Escape' && onClose();
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
-
+/**
+ * Wealthfolio's dialog, which keeps focus inside and gives it back to the opener on close.
+ * A click outside never closes it, so an edit is not lost by a stray click, and Escape does
+ * not either while `keep` is set; the dialog's own buttons always close it.
+ */
+export function HostDialog({ keep, onClose, children }: { keep: boolean; onClose: () => void; children: ReactNode }) {
   return (
-    <div className="ebs-overlay" onClick={onClose}>
-      <div
-        className="ebs-modal"
-        role="dialog"
-        aria-modal="true"
-        aria-label={label}
-        onClick={(e) => e.stopPropagation()}
-      >
-        {children}
-      </div>
-    </div>
+    <Dialog
+      open
+      disablePointerDismissal
+      onOpenChange={(open, details) => {
+        if (open || (keep && details.reason === 'escape-key')) return;
+        onClose();
+      }}
+    >
+      <DialogContent className="ebs-dialog">{children}</DialogContent>
+    </Dialog>
   );
 }
 

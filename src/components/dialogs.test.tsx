@@ -1,0 +1,214 @@
+// @vitest-environment jsdom
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { useState } from 'react';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import type { BankSync, Dialog } from '../hooks/useBankSync';
+import { resources } from '../i18n';
+import { translate } from '../i18n/format';
+import { EditAccountDialog } from './EditAccountDialog';
+import { ManageBankDialog } from './ManageBankDialog';
+
+beforeAll(() => {
+  // The translation runtime Wealthfolio installs in the sandbox, as the demo does.
+  globalThis.__wealthfolioAddonI18n = {
+    registerTranslations: () => {},
+    useAddonTranslation: () => ({ t: (key, options) => translate(resources, 'en', key, options), language: 'en' }),
+  };
+});
+
+afterEach(cleanup);
+
+const NOW = Date.parse('2026-12-11T12:00:00Z');
+
+function fakeApp(overrides: Partial<BankSync> = {}): BankSync {
+  return {
+    now: NOW,
+    connections: [
+      {
+        sessionId: 'session-1',
+        aspsp: { name: 'Demo Bank', country: 'FR' },
+        validUntil: '2027-03-01T00:00:00Z',
+        accounts: [{ uid: 'uid-1', name: 'JANE DOE', currency: 'EUR', accountId: 'wf-1', syncEnabled: true }],
+      },
+    ],
+    accounts: [
+      { id: 'wf-1', name: 'Checking', isActive: true, isArchived: false },
+      { id: 'wf-2', name: 'Savings', isActive: true, isArchived: false },
+    ],
+    stats: {},
+    spending: null,
+    authUrl: null,
+    warningFor: () => null,
+    wfAccountName: (id: string) => (id === 'wf-1' ? 'Checking' : undefined),
+    saveAccount: vi.fn(async () => {}),
+    submitReturnUrl: vi.fn(async () => false),
+    api: { toast: { success: vi.fn(), info: vi.fn() } },
+    ...overrides,
+  } as unknown as BankSync;
+}
+
+/** Opens the dialogs from a button and drops them on close, as BankSyncApp does. */
+function Harness({ app, first }: { app: BankSync; first: Exclude<Dialog, null> }) {
+  const [dialog, setDialog] = useState<Dialog>(null);
+  const wired = { ...app, setDialog } as BankSync;
+  return (
+    <>
+      <button onClick={() => setDialog(first)}>Open</button>
+      <input aria-label="Outside" />
+      {dialog?.kind === 'account' && <EditAccountDialog app={wired} sessionId={dialog.sessionId} uid={dialog.uid} />}
+      {dialog?.kind === 'bank' && <ManageBankDialog app={wired} sessionId={dialog.sessionId} />}
+    </>
+  );
+}
+
+const ACCOUNT = { kind: 'account', sessionId: 'session-1', uid: 'uid-1' } as const;
+const BANK = { kind: 'bank', sessionId: 'session-1' } as const;
+
+async function open(first: Exclude<Dialog, null>, app = fakeApp()) {
+  const user = userEvent.setup();
+  const view = render(<Harness app={app} first={first} />);
+  const opener = screen.getByRole('button', { name: 'Open' });
+  opener.focus();
+  await user.keyboard('{Enter}');
+  const dialog = await screen.findByRole('dialog');
+  const rerender = (next: BankSync) => view.rerender(<Harness app={next} first={first} />);
+  return { user, opener, dialog, app, rerender };
+}
+
+/** A click on the page behind the dialog, where its backdrop lies. */
+async function clickOutside(user: ReturnType<typeof userEvent.setup>) {
+  const backdrop = document.querySelector('[data-slot="dialog-overlay"]');
+  expect(backdrop).not.toBeNull();
+  await user.click(backdrop!);
+}
+
+describe('Edit account dialog', () => {
+  it('is named by its visible title', async () => {
+    await open(ACCOUNT);
+    expect(screen.getByRole('dialog', { name: 'Edit account JANE DOE' })).toBeTruthy();
+  });
+
+  it('stays open with the edit kept after a click outside', async () => {
+    const { user } = await open(ACCOUNT);
+    await user.selectOptions(screen.getByRole('combobox'), 'wf-2');
+    await clickOutside(user);
+    expect(screen.getByRole('dialog')).toBeTruthy();
+    expect((screen.getByRole('combobox') as HTMLSelectElement).value).toBe('wf-2');
+  });
+
+  it('stays open after a click outside with nothing changed', async () => {
+    const { user } = await open(ACCOUNT);
+    await clickOutside(user);
+    expect(screen.getByRole('dialog')).toBeTruthy();
+  });
+
+  it('closes on Escape with nothing changed and gives focus back to the opener', async () => {
+    const { user, opener } = await open(ACCOUNT);
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(opener));
+  });
+
+  it('ignores Escape once an edit is made, and Cancel still closes', async () => {
+    const { user, opener } = await open(ACCOUNT);
+    await user.click(screen.getByRole('switch'));
+    await user.keyboard('{Escape}');
+    expect(screen.getByRole('dialog')).toBeTruthy();
+    expect(screen.getByRole('switch').getAttribute('aria-checked')).toBe('false');
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(opener));
+  });
+
+  it('closes again on Escape once the edit is undone', async () => {
+    const { user } = await open(ACCOUNT);
+    await user.click(screen.getByRole('switch'));
+    await user.click(screen.getByRole('switch'));
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it('keeps Tab and Shift+Tab inside the dialog', async () => {
+    const { user, dialog } = await open(ACCOUNT);
+    await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true));
+    for (const shift of [false, true]) {
+      for (let i = 0; i < 12; i++) {
+        await user.tab({ shift });
+        await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true));
+      }
+    }
+  });
+
+  it('saves, then closes and gives focus back to the opener', async () => {
+    const { user, opener, app } = await open(ACCOUNT);
+    await user.selectOptions(screen.getByRole('combobox'), 'wf-2');
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    expect(app.saveAccount).toHaveBeenCalledWith('session-1', 'uid-1', {
+      accountId: 'wf-2',
+      syncEnabled: true,
+      importFrom: undefined,
+    });
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(opener));
+  });
+});
+
+describe('Manage bank dialog', () => {
+  const pending = () =>
+    fakeApp({ authUrl: 'https://bank.example/authorize', authStatus: 'manual' } as Partial<BankSync>);
+
+  it('is named by its hidden title', async () => {
+    await open(BANK);
+    expect(screen.getByRole('dialog', { name: 'Manage bank' })).toBeTruthy();
+  });
+
+  it('stays open after a click outside, and closes on Escape with nothing pasted', async () => {
+    const { user, opener } = await open(BANK);
+    await clickOutside(user);
+    expect(screen.getByRole('dialog')).toBeTruthy();
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(opener));
+  });
+
+  it('keeps a pasted return address through a click outside and Escape', async () => {
+    const { user } = await open(BANK, pending());
+    const field = screen.getByRole('textbox', { name: 'Address the bank returned to' });
+    await user.type(field, 'https://return.example/cb');
+    await clickOutside(user);
+    await user.keyboard('{Escape}');
+    expect(screen.getByRole('dialog')).toBeTruthy();
+    expect((screen.getByRole('textbox', { name: 'Address the bank returned to' }) as HTMLInputElement).value).toBe(
+      'https://return.example/cb',
+    );
+  });
+
+  it('closes on Escape again once the bank answer came back on its own', async () => {
+    const { user, rerender } = await open(BANK, pending());
+    await user.type(screen.getByRole('textbox', { name: 'Address the bank returned to' }), 'x');
+    rerender(fakeApp());
+    expect(screen.queryByRole('textbox', { name: 'Address the bank returned to' })).toBeNull();
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it('closes from its Close button with an address pasted', async () => {
+    const { user, opener } = await open(BANK, pending());
+    await user.type(screen.getByRole('textbox', { name: 'Address the bank returned to' }), 'x');
+    const closeButtons = screen.getAllByRole('button', { name: 'Close' });
+    await user.click(closeButtons[closeButtons.length - 1]);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(opener));
+  });
+
+  it('gives focus back to the first opener when reached from the account dialog', async () => {
+    const { user, opener } = await open(ACCOUNT);
+    await user.click(screen.getByRole('button', { name: /^Manage Demo Bank/ }));
+    await screen.findByRole('dialog', { name: 'Manage bank' });
+    const closeButtons = screen.getAllByRole('button', { name: 'Close' });
+    await user.click(closeButtons[closeButtons.length - 1]);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(opener));
+  });
+});
