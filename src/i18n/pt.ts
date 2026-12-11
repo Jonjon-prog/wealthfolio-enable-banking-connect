@@ -54,7 +54,7 @@ export const pt = {
     forBank: '{{bank}}: {{error}}',
   },
   overview: {
-    title: 'Sincronização bancária',
+    title: 'Bank Sync',
     banks_one: '{{count}} banco',
     banks_many: '{{count}} de bancos',
     banks_other: '{{count}} bancos',
