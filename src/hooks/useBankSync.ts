@@ -13,14 +13,7 @@ import { appendLog, loadLog, type LogEntry } from '../lib/log';
 import { summarizeRun } from '../lib/run-summary';
 import { mapTransactions } from '../lib/mapping';
 import { AddonError, msg, wordingOf, type Message, type Wording } from '../lib/message';
-import {
-  hostNavigation,
-  openAuthPage,
-  readHostRedirectUri,
-  returnMode,
-  type OpenOutcome,
-  type ReturnMode,
-} from '../lib/navigation';
+import { hostNavigation, openAuthPage, readHostRedirectUri, returnMode, type ReturnMode } from '../lib/navigation';
 import { consumePending, savePending } from '../lib/pending';
 import { DEFAULT_SETTINGS, loadSettings, saveSettings, type Settings } from '../lib/settings';
 import { spendingWarning, type SpendingContextLike } from '../lib/spending-check';
@@ -75,8 +68,9 @@ export function useBankSync(ctx: AddonContext, search: string) {
   const connectionsRef = useRef<Connection[]>([]);
   const attemptRef = useRef(0);
   const authAspspRef = useRef<Pick<Aspsp, 'name' | 'country' | 'maximum_consent_validity'>>(undefined);
-  /** The last sign-in that ended while a newer one held the screen, shown if that one hands the screen back. */
-  const endedRef = useRef<{ attempt: number; outcome: Exclude<OpenOutcome, { kind: 'returned' }> }>(undefined);
+  // The latest sign-in request, the only one allowed to open the bank, and the one whose link is on screen,
+  // the only one allowed to change it. They differ while a replacement waits for Enable Banking.
+  const shownRef = useRef<number>(undefined);
   // Kept once known: the host derives it from where Wealthfolio runs, which does not change while the addon is
   // open. Without an answer, from an older host or a passing failure, the next sign-in asks again.
   const hostRedirectUriRef = useRef<Promise<string | undefined>>(undefined);
@@ -195,6 +189,7 @@ export function useBankSync(ctx: AddonContext, search: string) {
       setLog(await loadLog(api.storage));
       // Sign-ins still waiting, such as one answered by pasting instead, no longer speak for the screen.
       attemptRef.current++;
+      shownRef.current = undefined;
       setAuthUrl(undefined);
       setAuthStatus(undefined);
       setAuthMode(undefined);
@@ -275,15 +270,6 @@ export function useBankSync(ctx: AddonContext, search: string) {
     }
   };
 
-  /** What the screen says once a sign-in stopped or only opened the bank. */
-  const showOutcome = (outcome: Exclude<OpenOutcome, { kind: 'returned' }>) => {
-    setAuthStatus(outcome.kind);
-    if (outcome.kind === 'manual' && outcome.reason) {
-      setAuthNote(outcome.reason);
-      api.toast.info(text(outcome.reason));
-    }
-  };
-
   const connect = async (aspsp: Pick<Aspsp, 'name' | 'country' | 'maximum_consent_validity'>) => {
     // Enable Banking refuses a sign-in without a redirect URL, in words that do not say which one.
     if (!redirectUrl) {
@@ -292,7 +278,6 @@ export function useBankSync(ctx: AddonContext, search: string) {
     }
     // Before the attempt is counted, so a newer sign-in started meanwhile still wins below.
     const mode = returnMode(await hostRedirectUriOnce(), redirectUrl);
-    const previous = attemptRef.current;
     const attempt = ++attemptRef.current;
     const state = crypto.randomUUID();
     let url: string;
@@ -307,18 +292,13 @@ export function useBankSync(ctx: AddonContext, search: string) {
       }));
       await savePending(api.storage, state, { name: aspsp.name, country: aspsp.country });
     } catch (e) {
+      // The sign-in on screen, if any, keeps it, and still shows its own stop.
       fail(e);
-      // The sign-in on screen, if any, still owns it: its link and its stop stay tied together,
-      // even when it stopped while this one was on its way.
-      if (attempt === attemptRef.current) {
-        attemptRef.current = previous;
-        const ended = endedRef.current;
-        if (ended?.attempt === previous) showOutcome(ended.outcome);
-      }
       return;
     }
     // A double click: the later sign-in opens the bank, this one stays valid for pasting.
     if (attempt !== attemptRef.current) return;
+    shownRef.current = attempt;
     authAspspRef.current = aspsp;
     setAuthUrl(url);
     setAuthStatus('waiting');
@@ -331,26 +311,25 @@ export function useBankSync(ctx: AddonContext, search: string) {
       mode,
       isCurrent: () => attempt === attemptRef.current,
     });
-    const latest = attempt === attemptRef.current;
+    // Read when the outcome lands, not before: a newer sign-in may have taken the screen meanwhile.
+    const onScreen = () => attempt === shownRef.current;
     if (outcome.kind === 'returned') {
       // An earlier sign-in that still comes back is valid: its state is in the pending store.
-      // Once overtaken, its failure is not worth a toast: the user already moved on.
+      // Once replaced on screen, its failure is not worth a toast: the user already moved on.
       await completeAuthorization(outcome.callback).catch((e: unknown) => {
-        if (!latest) {
-          endedRef.current = { attempt, outcome: { kind: 'manual' } };
-          return;
-        }
+        if (!onScreen()) return;
         fail(e);
         setAuthStatus('manual');
       });
       return;
     }
-    // A newer sign-in owns the screen; this one was replaced or overtaken.
-    if (!latest) {
-      endedRef.current = { attempt, outcome };
-      return;
+    // A newer sign-in shows its own link; this one was replaced.
+    if (!onScreen()) return;
+    setAuthStatus(outcome.kind);
+    if (outcome.kind === 'manual' && outcome.reason) {
+      setAuthNote(outcome.reason);
+      api.toast.info(text(outcome.reason));
     }
-    showOutcome(outcome);
   };
 
   /** A new sign-in, with a new state, since the provider ties each link to one state. */
