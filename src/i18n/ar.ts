@@ -4,6 +4,7 @@ import type { AddonTranslationBundle } from '@wealthfolio/addon-sdk';
 // (apps/frontend/src/i18n/locales/ar). Plurals take the six Arabic forms.
 export const ar = {
   common: {
+    copy: 'نسخ',
     backToOverview: 'العودة إلى النظرة العامة',
     loading: 'جارٍ التحميل…',
     notLinked: 'غير مرتبط',
@@ -169,6 +170,7 @@ export const ar = {
     title: 'ربط بنك',
     subtitle: 'أي بنك يدعمه Enable Banking، في 30 دولة. كرّر ذلك لكل بنك تستخدمه.',
     missingCredentials: 'بيانات اعتماد Enable Banking مفقودة.',
+    missingReturnAddress: 'عنوان العودة الخاص بـ Enable Banking مفقود.',
     openSettings: 'فتح الإعدادات',
     choose: 'اختر بنكًا',
     country: 'الدولة',
@@ -355,7 +357,7 @@ export const ar = {
   },
   settings: {
     title: 'الإعدادات',
-    subtitle: 'بيانات اعتماد Enable Banking وطريقة إعادة كتابة الأوصاف.',
+    subtitle: 'بيانات اعتماد Enable Banking وعنوان العودة وطريقة إعادة كتابة الأوصاف.',
     credentials: 'بيانات اعتماد Enable Banking',
     appId: 'معرّف التطبيق',
     privateKey: 'المفتاح الخاص',
@@ -363,7 +365,6 @@ export const ar = {
     keyPlaceholder: 'اختر ملف \u200e.pem الذي أعطاك إياه Enable Banking، أو الصق محتواه هنا',
     keyValid: 'المفتاح صالح.',
     keyConverted: 'المفتاح صالح، وقد حُوّل من صيغة RSA.',
-    redirectPlaceholder: 'عنوان إعادة التوجيه المسجَّل لدى Enable Banking، مثل {{example}}',
     save: 'حفظ بيانات الاعتماد',
     saved: 'تم حفظ بيانات الاعتماد',
     keyError: {
@@ -374,5 +375,26 @@ export const ar = {
     },
     vaultHint:
       'يُحفظ المفتاح في خزنة الأسرار في Wealthfolio ولا يُعرض مرة أخرى. يُقرأ الملف في متصفحك ولا يُحفظ إلا محتواه.',
+    returnAddress: {
+      title: 'عنوان العودة',
+      label: 'عنوان إعادة التوجيه المسجَّل لدى Enable Banking',
+      placeholder: 'مثل {{example}}',
+      hostWeb: 'العنوان الذي تسجّله لدى Enable Banking لـ Wealthfolio هذا:',
+      hostDesktop: 'أدخل عنوان HTTPS لصفحة العودة الخاصة بك. في تطبيق سطح المكتب، تُحوِّل هذه الصفحة ردّ البنك إلى:',
+      hostLabel: 'العنوان الذي يتوقعه Wealthfolio',
+      use: 'استخدم هذا العنوان',
+      differs:
+        'العنوان المحفوظ مختلف، لذا يُفتح بنكك في علامة تبويب جديدة ويعود إلى ذلك العنوان. للعودة إلى علامة التبويب هذه تلقائيًا، سجِّل العنوان أعلاه لدى Enable Banking (يمكنك الإبقاء على الآخر أيضًا)، ثم احفظه هنا.',
+      save: 'حفظ العنوان',
+      saved: 'تم حفظ عنوان العودة',
+      hint: 'يقارنه Enable Banking حرفًا بحرف، بما في ذلك الشرطة المائلة في النهاية.',
+      copied: 'تم نسخ العنوان',
+      copyBlocked: 'النسخ محظور هنا: العنوان محدَّد، اضغط Cmd+C أو Ctrl+C',
+      error: {
+        desktop:
+          'هذا هو العنوان الذي تُحوِّل إليه صفحة العودة الرد، وليس العنوان الذي يعيدك إليه Enable Banking. لا يقبل Enable Banking إلا عناوين https://: أدخل عنوان صفحة العودة الخاصة بك.',
+        invalid: 'أدخل عنوانًا كاملًا يبدأ بـ https://، بلا مسافات.',
+      },
+    },
   },
 } satisfies AddonTranslationBundle;

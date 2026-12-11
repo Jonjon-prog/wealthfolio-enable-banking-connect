@@ -68,10 +68,10 @@ export function AddBankView({ app }: { app: BankSync }) {
         </button>
       </div>
 
-      {!app.configured && (
+      {(!app.configured || !app.redirectUrl) && (
         <Note tone="warn">
           <span>
-            {t('addBank.missingCredentials')}{' '}
+            {app.configured ? t('addBank.missingReturnAddress') : t('addBank.missingCredentials')}{' '}
             <button className="ebs-btn" onClick={() => app.setView('settings')}>
               {t('addBank.openSettings')}
             </button>
@@ -106,7 +106,13 @@ export function AddBankView({ app }: { app: BankSync }) {
         </div>
         <div className="ebs-row" style={{ maxHeight: 260, overflow: 'auto' }}>
           {filterAspsps(banks, query).map((b) => (
-            <button key={b.name} className="ebs-chip" style={{ cursor: 'pointer' }} onClick={() => app.connect(b)}>
+            <button
+              key={b.name}
+              className="ebs-chip"
+              // Without a return address, Enable Banking refuses the sign-in: the banks stay visible, closed.
+              disabled={!app.redirectUrl}
+              onClick={() => app.connect(b)}
+            >
               <svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true">
                 <circle cx="14" cy="14" r="14" fill={defaultBankColor(1)} />
                 <text x="14" y="18" textAnchor="middle" fontSize="11" fontWeight="700" fill={BANK_INK}>

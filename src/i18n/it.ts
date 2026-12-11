@@ -4,6 +4,7 @@ import type { AddonTranslationBundle } from '@wealthfolio/addon-sdk';
 // where activities are "movimenti": bank entries are "operazioni" here, to keep them apart.
 export const it = {
   common: {
+    copy: 'Copia',
     backToOverview: 'Torna alla panoramica',
     loading: 'Caricamento…',
     notLinked: 'Non collegato',
@@ -140,6 +141,7 @@ export const it = {
     title: 'Collega una banca',
     subtitle: 'Qualsiasi banca supportata da Enable Banking, in 30 paesi. Ripeti per ogni banca che usi.',
     missingCredentials: 'Mancano le credenziali di Enable Banking.',
+    missingReturnAddress: 'Manca l’indirizzo di ritorno di Enable Banking.',
     openSettings: 'Apri le impostazioni',
     choose: 'Scegli una banca',
     country: 'Paese',
@@ -317,7 +319,7 @@ export const it = {
   },
   settings: {
     title: 'Impostazioni',
-    subtitle: 'Le tue credenziali Enable Banking e come vengono riscritte le descrizioni.',
+    subtitle: 'Le tue credenziali Enable Banking, l’indirizzo di ritorno e come vengono riscritte le descrizioni.',
     credentials: 'Credenziali Enable Banking',
     appId: 'ID applicazione',
     privateKey: 'Chiave privata',
@@ -325,7 +327,6 @@ export const it = {
     keyPlaceholder: 'Scegli il file .pem fornito da Enable Banking, o incollane qui il contenuto',
     keyValid: 'La chiave è valida.',
     keyConverted: 'La chiave è valida, convertita dal formato RSA.',
-    redirectPlaceholder: 'URL di reindirizzamento registrato su Enable Banking, ad es. {{example}}',
     save: 'Salva le credenziali',
     saved: 'Credenziali salvate',
     keyError: {
@@ -337,5 +338,27 @@ export const it = {
     },
     vaultHint:
       'La chiave è conservata nell’archivio dei segreti di Wealthfolio e non viene più mostrata. Il file viene letto nel browser e solo il suo contenuto viene salvato.',
+    returnAddress: {
+      title: 'Indirizzo di ritorno',
+      label: 'URL di reindirizzamento registrato su Enable Banking',
+      placeholder: 'ad es. {{example}}',
+      hostWeb: 'L’indirizzo da registrare su Enable Banking per questo Wealthfolio:',
+      hostDesktop:
+        'Inserisci l’indirizzo HTTPS della tua pagina di ritorno. Nell’app desktop, quella pagina inoltra la risposta della banca a:',
+      hostLabel: 'Indirizzo atteso da Wealthfolio',
+      use: 'Usa questo indirizzo',
+      differs:
+        'L’indirizzo salvato è diverso, quindi la tua banca si apre in una nuova scheda e torna a quell’indirizzo. Per tornare automaticamente a questa scheda, registra l’indirizzo qui sopra su Enable Banking (puoi tenere anche l’altro), poi salvalo qui.',
+      save: 'Salva indirizzo',
+      saved: 'Indirizzo di ritorno salvato',
+      hint: 'Enable Banking lo confronta carattere per carattere, barra finale compresa.',
+      copied: 'Indirizzo copiato',
+      copyBlocked: 'Qui la copia è bloccata: l’indirizzo è selezionato, premi Cmd+C o Ctrl+C',
+      error: {
+        desktop:
+          'Questo è l’indirizzo a cui la tua pagina di ritorno inoltra la risposta, non quello a cui Enable Banking ti riporta. Enable Banking accetta solo indirizzi https://: inserisci l’indirizzo della tua pagina di ritorno.',
+        invalid: 'Inserisci un indirizzo completo che inizi con https://, senza spazi.',
+      },
+    },
   },
 } satisfies AddonTranslationBundle;

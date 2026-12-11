@@ -2,6 +2,7 @@
 // checks it against the code; every other language holds the same keys (`bundles.test.ts`).
 export const en = {
   common: {
+    copy: 'Copy',
     backToOverview: 'Back to overview',
     loading: 'Loading…',
     notLinked: 'Not linked',
@@ -128,6 +129,7 @@ export const en = {
     title: 'Connect a bank',
     subtitle: 'Any bank Enable Banking supports, across 30 countries. Repeat for each bank you use.',
     missingCredentials: 'Enable Banking credentials are missing.',
+    missingReturnAddress: 'Enable Banking return address is missing.',
     openSettings: 'Open settings',
     choose: 'Choose a bank',
     country: 'Country',
@@ -293,7 +295,7 @@ export const en = {
   },
   settings: {
     title: 'Settings',
-    subtitle: 'Your Enable Banking credentials and how descriptions are rewritten.',
+    subtitle: 'Your Enable Banking credentials, the return address and how descriptions are rewritten.',
     credentials: 'Enable Banking credentials',
     appId: 'Application ID',
     privateKey: 'Private key',
@@ -301,7 +303,6 @@ export const en = {
     keyPlaceholder: 'Choose the .pem file Enable Banking gave you, or paste its content here',
     keyValid: 'Key is valid.',
     keyConverted: 'Key is valid, converted from the RSA format.',
-    redirectPlaceholder: 'Redirect URL registered at Enable Banking, e.g. {{example}}',
     save: 'Save credentials',
     saved: 'Credentials saved',
     keyError: {
@@ -313,5 +314,27 @@ export const en = {
     },
     vaultHint:
       "The key is kept in Wealthfolio's secrets vault and never shown again. The file is read in your browser and only its content is stored.",
+    returnAddress: {
+      title: 'Return address',
+      label: 'Redirect URL declared at Enable Banking',
+      placeholder: 'e.g. {{example}}',
+      hostWeb: 'The address to declare at Enable Banking for this Wealthfolio:',
+      hostDesktop:
+        "Enter the HTTPS address of your return page. On the desktop app, that page forwards the bank's answer to:",
+      hostLabel: 'Address Wealthfolio expects',
+      use: 'Use this address',
+      differs:
+        'Your saved address is different, so your bank opens in a new tab and returns to that address. To come back to this tab on its own, declare the address above at Enable Banking (you can keep the other one too), then save it here.',
+      save: 'Save address',
+      saved: 'Return address saved',
+      hint: 'Enable Banking compares it character by character, trailing slash included.',
+      copied: 'Address copied',
+      copyBlocked: 'Copy is blocked here: the address is selected, press Cmd+C or Ctrl+C',
+      error: {
+        desktop:
+          'This is where your return page forwards the answer, not where Enable Banking sends you back. Enable Banking only accepts https:// addresses: enter the address of your return page.',
+        invalid: 'Enter a full address starting with https://, without spaces.',
+      },
+    },
   },
 } as const;

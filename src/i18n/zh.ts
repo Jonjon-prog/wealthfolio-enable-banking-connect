@@ -3,6 +3,7 @@ import type { AddonTranslationBundle } from '@wealthfolio/addon-sdk';
 // Simplified Chinese. Words follow Wealthfolio's interface (apps/frontend/src/i18n/locales/zh).
 export const zh = {
   common: {
+    copy: '复制',
     backToOverview: '返回概览',
     loading: '加载中…',
     notLinked: '未关联',
@@ -117,6 +118,7 @@ export const zh = {
     title: '连接银行',
     subtitle: 'Enable Banking 支持的任何银行，覆盖 30 个国家。每使用一家银行，重复一次。',
     missingCredentials: '缺少 Enable Banking 凭据。',
+    missingReturnAddress: '缺少 Enable Banking 返回地址。',
     openSettings: '打开设置',
     choose: '选择银行',
     country: '国家',
@@ -271,7 +273,7 @@ export const zh = {
   },
   settings: {
     title: '设置',
-    subtitle: '您的 Enable Banking 凭据，以及描述的改写方式。',
+    subtitle: '您的 Enable Banking 凭据、返回地址，以及描述的改写方式。',
     credentials: 'Enable Banking 凭据',
     appId: '应用 ID',
     privateKey: '私钥',
@@ -279,7 +281,6 @@ export const zh = {
     keyPlaceholder: '选择 Enable Banking 提供的 .pem 文件，或在此粘贴其内容',
     keyValid: '密钥有效。',
     keyConverted: '密钥有效，已从 RSA 格式转换。',
-    redirectPlaceholder: '在 Enable Banking 注册的重定向 URL，例如 {{example}}',
     save: '保存凭据',
     saved: '凭据已保存',
     keyError: {
@@ -289,5 +290,26 @@ export const zh = {
       notPem: '这不是 PEM 私钥。它应以“-----BEGIN PRIVATE KEY-----”开头。',
     },
     vaultHint: '密钥保存在 Wealthfolio 的密钥库中，不会再次显示。文件在您的浏览器中读取，只保存其内容。',
+    returnAddress: {
+      title: '返回地址',
+      label: '在 Enable Banking 注册的重定向 URL',
+      placeholder: '例如 {{example}}',
+      hostWeb: '要为此 Wealthfolio 在 Enable Banking 注册的地址：',
+      hostDesktop: '请输入您的返回页面的 HTTPS 地址。在桌面应用中，该页面会将银行的响应转发到：',
+      hostLabel: 'Wealthfolio 期望的地址',
+      use: '使用此地址',
+      differs:
+        '您保存的地址与此不同，因此银行会在新标签页中打开，并返回到该地址。若要自动回到此标签页，请在 Enable Banking 注册上面的地址（也可以保留另一个），然后在这里保存。',
+      save: '保存地址',
+      saved: '返回地址已保存',
+      hint: 'Enable Banking 会逐字符比较，包括末尾的斜杠。',
+      copied: '地址已复制',
+      copyBlocked: '此处无法复制：地址已选中，请按 Cmd+C 或 Ctrl+C',
+      error: {
+        desktop:
+          '这是您的返回页面转发响应的地址，而不是 Enable Banking 将您送回的地址。Enable Banking 只接受 https:// 地址：请输入您的返回页面的地址。',
+        invalid: '请输入以 https:// 开头的完整地址，不含空格。',
+      },
+    },
   },
 } satisfies AddonTranslationBundle;

@@ -3,6 +3,7 @@ import type { AddonTranslationBundle } from '@wealthfolio/addon-sdk';
 // French. Words follow Wealthfolio's French interface (apps/frontend/src/i18n/locales/fr).
 export const fr = {
   common: {
+    copy: 'Copier',
     backToOverview: 'Retour à l’aperçu',
     loading: 'Chargement…',
     notLinked: 'Non lié',
@@ -140,6 +141,7 @@ export const fr = {
     subtitle:
       'Toute banque prise en charge par Enable Banking, dans 30 pays. Recommencez pour chaque banque que vous utilisez.',
     missingCredentials: 'Les identifiants Enable Banking manquent.',
+    missingReturnAddress: 'L’adresse de retour Enable Banking manque.',
     openSettings: 'Ouvrir les paramètres',
     choose: 'Choisir une banque',
     country: 'Pays',
@@ -316,7 +318,7 @@ export const fr = {
   },
   settings: {
     title: 'Paramètres',
-    subtitle: 'Vos identifiants Enable Banking et la réécriture des descriptions.',
+    subtitle: 'Vos identifiants Enable Banking, l’adresse de retour et la réécriture des descriptions.',
     credentials: 'Identifiants Enable Banking',
     appId: 'Identifiant de l’application',
     privateKey: 'Clé privée',
@@ -324,7 +326,6 @@ export const fr = {
     keyPlaceholder: 'Choisissez le fichier .pem fourni par Enable Banking, ou collez son contenu ici',
     keyValid: 'La clé est valide.',
     keyConverted: 'La clé est valide, convertie depuis le format RSA.',
-    redirectPlaceholder: 'Adresse de redirection enregistrée chez Enable Banking, par ex. {{example}}',
     save: 'Enregistrer les identifiants',
     saved: 'Identifiants enregistrés',
     keyError: {
@@ -337,5 +338,27 @@ export const fr = {
     },
     vaultHint:
       'La clé est gardée dans le coffre à secrets de Wealthfolio et n’est plus jamais affichée. Le fichier est lu dans votre navigateur et seul son contenu est enregistré.',
+    returnAddress: {
+      title: 'Adresse de retour',
+      label: 'URL de redirection déclarée chez Enable Banking',
+      placeholder: 'par ex. {{example}}',
+      hostWeb: 'L’adresse à déclarer chez Enable Banking pour ce Wealthfolio :',
+      hostDesktop:
+        'Saisissez l’adresse HTTPS de votre page de retour. Dans l’application de bureau, cette page transmet la réponse de la banque à :',
+      hostLabel: 'Adresse attendue par Wealthfolio',
+      use: 'Utiliser cette adresse',
+      differs:
+        'L’adresse enregistrée est différente : votre banque s’ouvre donc dans un nouvel onglet et revient à cette adresse. Pour revenir automatiquement dans cet onglet, déclarez l’adresse ci-dessus chez Enable Banking (vous pouvez aussi garder l’autre), puis enregistrez-la ici.',
+      save: 'Enregistrer l’adresse',
+      saved: 'Adresse de retour enregistrée',
+      hint: 'Enable Banking la compare caractère par caractère, barre oblique finale comprise.',
+      copied: 'Adresse copiée',
+      copyBlocked: 'La copie est bloquée ici : l’adresse est sélectionnée, appuyez sur Cmd+C ou Ctrl+C',
+      error: {
+        desktop:
+          'C’est l’adresse à laquelle votre page de retour transmet la réponse, pas celle où Enable Banking vous renvoie. Enable Banking n’accepte que des adresses https:// : saisissez l’adresse de votre page de retour.',
+        invalid: 'Saisissez une adresse complète commençant par https://, sans espace.',
+      },
+    },
   },
 } satisfies AddonTranslationBundle;

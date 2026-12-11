@@ -1,16 +1,99 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import type { BankSync } from '../hooks/useBankSync';
 import { useI18n } from '../i18n';
 import { ADDON_ID } from '../lib/addon-id';
+import { CopyField } from '../components/CopyField';
 import { Note } from '../components/ui';
+import type { Message } from '../lib/message';
 import { applicationIdFromFileName, normalizePrivateKey } from '../lib/pem';
+import { checkReturnAddress } from '../lib/return-address';
 import { RewriteRulesCard } from '../components/RewriteRulesCard';
+
+const WEB_ADDRESS = /^https?:\/\//;
+// Examples only. A known web host gets its own kind of address; the desktop app, the mobile app and a
+// host that does not say (3.13.1) get a page the user hosts, as in the guide.
+const WEB_EXAMPLE = `https://wealthfolio.example.com/addon-callback/${ADDON_ID}`;
+const PAGE_EXAMPLE = 'https://example.com/wf-callback';
+
+/**
+ * The address Enable Banking sends the bank back to. Saved on its own, as typed: it must match the
+ * one declared at Enable Banking, so it never changes without the user, not even to what the host expects.
+ */
+function ReturnAddressCard({ app }: { app: BankSync }) {
+  const { t, text } = useI18n();
+  const fieldId = useId();
+  const [draft, setDraft] = useState(app.redirectUrl);
+  const [error, setError] = useState<Message>();
+  const host = app.hostRedirectUri;
+  const web = !!host && WEB_ADDRESS.test(host);
+
+  const edit = (value: string) => {
+    setDraft(value);
+    setError(undefined);
+  };
+
+  const save = async () => {
+    const checked = checkReturnAddress(draft, host);
+    if ('error' in checked) return setError(checked.error);
+    if (await app.saveRedirectUrl(checked.url)) setDraft(checked.url);
+  };
+
+  return (
+    <div className="ebs-card" style={{ maxWidth: 760 }}>
+      <strong style={{ fontSize: 15 }}>{t('settings.returnAddress.title')}</strong>
+      {host && (
+        <div className="ebs-col" style={{ gap: 8 }}>
+          <span>{web ? t('settings.returnAddress.hostWeb') : t('settings.returnAddress.hostDesktop')}</span>
+          <CopyField
+            value={host}
+            label={t('settings.returnAddress.hostLabel')}
+            copied={t('settings.returnAddress.copied')}
+            blocked={t('settings.returnAddress.copyBlocked')}
+            toast={app.api.toast}
+          >
+            {web && (
+              <button className="ebs-btn" style={{ whiteSpace: 'nowrap' }} onClick={() => edit(host)}>
+                {t('settings.returnAddress.use')}
+              </button>
+            )}
+          </CopyField>
+          {web && app.redirectUrl && app.redirectUrl !== host && (
+            <Note tone="warn">{t('settings.returnAddress.differs')}</Note>
+          )}
+        </div>
+      )}
+      <div className="ebs-col" style={{ gap: 8 }}>
+        <label className="ebs-label" htmlFor={fieldId}>
+          {t('settings.returnAddress.label')}
+        </label>
+        <input
+          id={fieldId}
+          className="ebs-input"
+          dir="ltr"
+          placeholder={t('settings.returnAddress.placeholder', { example: web ? WEB_EXAMPLE : PAGE_EXAMPLE })}
+          value={draft}
+          onChange={(e) => edit(e.target.value)}
+          spellCheck={false}
+        />
+        {error && <Note tone="bad">{text(error)}</Note>}
+      </div>
+      <button
+        className="ebs-btn ebs-btn-primary"
+        style={{ alignSelf: 'flex-start' }}
+        disabled={!draft.trim()}
+        onClick={save}
+      >
+        {t('settings.returnAddress.save')}
+      </button>
+      <span className="ebs-muted ebs-small">{t('settings.returnAddress.hint')}</span>
+    </div>
+  );
+}
 
 export function SettingsView({ app }: { app: BankSync }) {
   const { t, text } = useI18n();
   const [appId, setAppId] = useState('');
   const [privateKey, setPrivateKey] = useState('');
-  const [redirect, setRedirect] = useState(app.redirectUrl);
 
   const key = privateKey.trim() ? normalizePrivateKey(privateKey) : null;
   const keyError = key && 'error' in key ? key.error : null;
@@ -75,21 +158,13 @@ export function SettingsView({ app }: { app: BankSync }) {
           )}
         </div>
 
-        <input
-          className="ebs-input"
-          placeholder={t('settings.redirectPlaceholder', {
-            example: `https://wealthfolio.example.com/addons/${ADDON_ID}`,
-          })}
-          value={redirect}
-          onChange={(e) => setRedirect(e.target.value)}
-        />
         <button
           className="ebs-btn ebs-btn-primary"
           style={{ alignSelf: 'flex-start' }}
-          disabled={!appId || !validKey || !redirect}
+          disabled={!appId || !validKey}
           onClick={async () => {
             if (!validKey) return;
-            await app.saveCredentials(appId, validKey.pem, redirect);
+            await app.saveCredentials(appId, validKey.pem);
             setPrivateKey('');
           }}
         >
@@ -97,6 +172,9 @@ export function SettingsView({ app }: { app: BankSync }) {
         </button>
         <span className="ebs-muted ebs-small">{t('settings.vaultHint')}</span>
       </div>
+
+      {/* Starts again from the saved address whenever it changes, such as once the mount load gives it. */}
+      <ReturnAddressCard key={app.redirectUrl} app={app} />
 
       <RewriteRulesCard rules={app.settings.rewrites} onSave={(rewrites) => app.updateSettings({ rewrites })} />
     </>

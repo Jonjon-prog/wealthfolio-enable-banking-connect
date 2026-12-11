@@ -55,6 +55,16 @@ function stopped(reason: Wording): OpenOutcome {
 
 const WEB_ADDRESS = /^https?:\/\//;
 
+/** The address the host expects the bank to return to, or nothing on a host without it. Never throws. */
+export async function readHostRedirectUri(nav: Partial<HostNavigation>): Promise<string | undefined> {
+  try {
+    const uri: unknown = await nav.getRedirectUri!();
+    return typeof uri === 'string' ? uri : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /**
  * A web install may still declare the addon route (`/addons/<id>`) at Enable Banking, from before the
  * host had its own return page: the bank comes back there, never where the redirect flow waits.

@@ -3,6 +3,7 @@ import type { AddonTranslationBundle } from '@wealthfolio/addon-sdk';
 // Korean. Words follow Wealthfolio's Korean interface (apps/frontend/src/i18n/locales/ko).
 export const ko = {
   common: {
+    copy: '복사',
     backToOverview: '개요로 돌아가기',
     loading: '불러오는 중…',
     notLinked: '연결되지 않음',
@@ -118,6 +119,7 @@ export const ko = {
     title: '은행 연결',
     subtitle: 'Enable Banking이 지원하는 30개국의 모든 은행. 사용하는 은행마다 반복하세요.',
     missingCredentials: 'Enable Banking 인증 정보가 없습니다.',
+    missingReturnAddress: 'Enable Banking 반환 주소가 없습니다.',
     openSettings: '설정 열기',
     choose: '은행 선택',
     country: '국가',
@@ -277,7 +279,7 @@ export const ko = {
   },
   settings: {
     title: '설정',
-    subtitle: 'Enable Banking 인증 정보와 설명을 다시 쓰는 방식.',
+    subtitle: 'Enable Banking 인증 정보, 반환 주소, 설명을 다시 쓰는 방식.',
     credentials: 'Enable Banking 인증 정보',
     appId: '애플리케이션 ID',
     privateKey: '개인 키',
@@ -285,7 +287,6 @@ export const ko = {
     keyPlaceholder: 'Enable Banking에서 받은 .pem 파일을 선택하거나 내용을 여기에 붙여넣으세요',
     keyValid: '키가 유효합니다.',
     keyConverted: '키가 유효합니다. RSA 형식에서 변환했습니다.',
-    redirectPlaceholder: 'Enable Banking에 등록한 리디렉션 URL (예: {{example}})',
     save: '인증 정보 저장',
     saved: '인증 정보가 저장되었습니다',
     keyError: {
@@ -296,5 +297,27 @@ export const ko = {
     },
     vaultHint:
       '키는 Wealthfolio의 비밀 보관소에 저장되며 다시 표시되지 않습니다. 파일은 브라우저에서 읽히며 내용만 저장됩니다.',
+    returnAddress: {
+      title: '반환 주소',
+      label: 'Enable Banking에 등록한 리디렉션 URL',
+      placeholder: '예: {{example}}',
+      hostWeb: '이 Wealthfolio용으로 Enable Banking에 등록할 주소:',
+      hostDesktop:
+        '반환 페이지의 HTTPS 주소를 입력하세요. 데스크톱 앱에서는 이 페이지가 은행의 응답을 다음 주소로 전달합니다:',
+      hostLabel: 'Wealthfolio가 기대하는 주소',
+      use: '이 주소 사용',
+      differs:
+        '저장된 주소가 다르므로 은행이 새 탭에서 열리고 그 주소로 돌아갑니다. 이 탭으로 자동으로 돌아오게 하려면 위 주소를 Enable Banking에 등록하고(다른 주소도 유지할 수 있습니다) 여기에 저장하세요.',
+      save: '주소 저장',
+      saved: '반환 주소 저장됨',
+      hint: 'Enable Banking은 끝의 슬래시까지 한 글자씩 비교합니다.',
+      copied: '주소 복사됨',
+      copyBlocked: '여기서는 복사가 차단됩니다. 주소가 선택되어 있으니 Cmd+C 또는 Ctrl+C를 누르세요',
+      error: {
+        desktop:
+          '이 주소는 반환 페이지가 응답을 전달하는 주소이지, Enable Banking이 돌려보내는 주소가 아닙니다. Enable Banking은 https:// 주소만 허용합니다. 반환 페이지의 주소를 입력하세요.',
+        invalid: 'https://로 시작하는 전체 주소를 공백 없이 입력하세요.',
+      },
+    },
   },
 } satisfies AddonTranslationBundle;

@@ -145,13 +145,17 @@ const CARD = { uid: 'uid-card', name: 'JANE DOE CARD', currency: 'EUR', cash_acc
 /** The return page of the web host the demo stands for, as `navigation.getRedirectUri` gives it. */
 export const WEB_RETURN = 'https://wealthfolio.example.com/addon-callback/enable-banking-connect';
 export const DESKTOP_RETURN = 'wealthfolio://addon/enable-banking-connect/callback';
+/** A return page the user hosts for the desktop app, as Settings holds it. */
+export const RETURN_PAGE = 'https://example.com/wf-callback';
+/** The addon route a web install declared before the host had its own return page. */
+export const OLD_ROUTE = 'https://wealthfolio.example.com/addons/enable-banking-connect';
 
 /** Credentials saved, no bank yet, and a newer desktop host. Each scenario starts from here. */
 export function baseWorld(): DemoWorld {
   const checking = fakeTransactions('9100', 42);
   return {
     credentials: true,
-    redirectUrl: 'https://wealthfolio.example.com/addons/enable-banking-connect',
+    redirectUrl: RETURN_PAGE,
     connections: [],
     settings: null,
     lastAutoSync: null,
@@ -239,6 +243,16 @@ export const SCENARIOS: Scenario[] = [
     description: 'No credentials, no bank, no settings: what a new user sees after installing the addon.',
     apply(world) {
       world.credentials = false;
+      world.redirectUrl = null;
+    },
+  },
+  {
+    id: 'no-return-address',
+    title: 'No return address',
+    description:
+      'Credentials saved on a newer web host, but no return address yet: Add a bank says so and the banks cannot be picked. Settings shows the address to declare at Enable Banking, with Use this address.',
+    apply(world) {
+      world.host = 'web';
       world.redirectUrl = null;
     },
   },
@@ -400,7 +414,7 @@ export const SCENARIOS: Scenario[] = [
     id: 'web-redirect',
     title: 'Web: return page saved',
     description:
-      'A newer web host, with its return page saved in Settings: the redirect flow brings the code back on its own after a short wait. Add a bank, List banks, pick a bank.',
+      'A newer web host, with its return page saved in Settings, which shows it as the address to declare: the redirect flow brings the code back on its own after a short wait. Add a bank, List banks, pick a bank.',
     apply(world) {
       world.host = 'web';
       world.redirectUrl = WEB_RETURN;
@@ -410,9 +424,10 @@ export const SCENARIOS: Scenario[] = [
     id: 'web-old-address',
     title: 'Web: old address saved',
     description:
-      'A newer web host, with the addon route still saved in Settings: the bank page opens in the browser, then the user pastes the return address. Finish with the fictional bank below.',
+      'A newer web host, with the addon route still saved in Settings, which warns that it differs from the address to declare: the bank page opens in the browser, then the user pastes the return address. Finish with the fictional bank below.',
     apply(world) {
       world.host = 'web';
+      world.redirectUrl = OLD_ROUTE;
     },
   },
   {
