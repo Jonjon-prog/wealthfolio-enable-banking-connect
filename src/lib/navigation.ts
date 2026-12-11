@@ -90,7 +90,8 @@ export async function openAuthPage(
     result = await nav.startRedirectFlow!({ url, state });
   } catch (e) {
     // Only a host without the redirect flow (an older one, or the mobile app) moves on: after a refusal, a second dialog would ask again.
-    if (UNSUPPORTED.test(message(e))) return openInBrowser(nav, url);
+    // A newer sign-in may have started while the flow was pending: it opens the bank itself.
+    if (UNSUPPORTED.test(message(e))) return isCurrent() ? openInBrowser(nav, url) : { kind: 'manual' };
     return stopped(message(e));
   }
   if (result.state !== state) return stopped(msg('auth.stateMismatch'));

@@ -110,6 +110,19 @@ describe('openAuthPage', () => {
     await expect(openAuthPage(n, AUTH)).resolves.toEqual({ kind: 'manual', reason: DECLINED_REASON });
   });
 
+  it('does not open the browser for a sign-in replaced while the redirect flow was pending', async () => {
+    let current = true;
+    const n = nav({
+      startRedirectFlow: vi.fn().mockImplementation(async () => {
+        current = false;
+        throw new Error(MOBILE);
+      }),
+      openExternal: vi.fn().mockResolvedValue(undefined),
+    });
+    await expect(openAuthPage(n, { ...AUTH, isCurrent: () => current })).resolves.toEqual({ kind: 'manual' });
+    expect(n.openExternal).not.toHaveBeenCalled();
+  });
+
   it('keeps the transient "cannot be received" refusal as a stop, without the browser', async () => {
     const message = 'Sign-in results cannot be received right now';
     const n = nav({
