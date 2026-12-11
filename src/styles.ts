@@ -57,7 +57,9 @@ export const STYLES = `
 .ebs-tab[aria-selected=true]{background:var(--primary);border-color:var(--primary);color:var(--primary-foreground)}
 .ebs-switch{width:44px;height:26px;border-radius:13px;border:0;padding:0;cursor:pointer;background:var(--input);position:relative}
 .ebs-switch[aria-checked=true]{background:var(--primary)}
-.ebs-switch::after{content:'';position:absolute;top:4px;left:4px;width:18px;height:18px;border-radius:50%;background:var(--background);transition:left .12s}
-.ebs-switch[aria-checked=true]::after{left:22px}
+.ebs-switch::after{content:'';position:absolute;top:4px;inset-inline-start:4px;width:18px;height:18px;border-radius:50%;background:var(--background);transition:inset-inline-start .12s}
+.ebs-switch[aria-checked=true]::after{inset-inline-start:22px}
+.ebs-flow::before{content:'→'}
+.ebs-flow:dir(rtl)::before{content:'←'}
 @media (max-width:720px){.ebs{padding:16px}.ebs-account{flex-wrap:wrap}}
 `;

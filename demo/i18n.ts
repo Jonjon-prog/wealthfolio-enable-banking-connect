@@ -13,6 +13,7 @@ export function installDemoI18n(requested?: string | null): string {
   const api: AddonTranslationApi = { t: (key, options) => translate(resources, language, key, options), language };
 
   document.documentElement.setAttribute('lang', language);
+  document.documentElement.setAttribute('dir', direction(language));
   globalThis.__wealthfolioAddonI18n = {
     registerTranslations: (added) => Object.assign(resources, added),
     useAddonTranslation: () => api,
@@ -28,4 +29,12 @@ export function languageTag(requested: string | null | undefined) {
   } catch {
     return FALLBACK_LANGUAGE;
   }
+}
+
+// Wealthfolio sets the iframe's `dir` from i18next's list of right-to-left languages; of the
+// languages it ships, only Arabic is one.
+const RIGHT_TO_LEFT = new Set(['ar', 'arc', 'ckb', 'dv', 'fa', 'he', 'ps', 'sd', 'ur', 'yi']);
+
+export function direction(language: string): 'ltr' | 'rtl' {
+  return RIGHT_TO_LEFT.has(language.split('-')[0].toLowerCase()) ? 'rtl' : 'ltr';
 }
