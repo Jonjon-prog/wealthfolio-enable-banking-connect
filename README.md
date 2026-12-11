@@ -30,7 +30,7 @@ You need Wealthfolio 3.13 or newer, either served over HTTPS or the desktop app 
 3. Create an Enable Banking **production application** in restricted mode and activate it with **Activate by linking accounts**, authorizing your own accounts. Until then it is Inactive and returns no account. [This guide](docs/enable-banking.md) walks through it, starting with your return address.
 4. Open **Bank Sync → Settings** and enter the application id and its private key.
 5. Open **Add a bank**, pick yours and authorize it again, this time from the addon, then link each account.
-6. In Wealthfolio's **Settings → Suivi des dépenses**, turn on tracking for the new accounts, so they count as spending.
+6. In Wealthfolio's **Settings → Spending tracker**, turn on tracking for the new accounts, so they count as spending.
 
 ## The return page (desktop app)
 
