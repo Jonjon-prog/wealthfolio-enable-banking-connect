@@ -48,7 +48,7 @@ export const zhHant = {
     forBank: '{{bank}}：{{error}}',
   },
   overview: {
-    title: '銀行同步',
+    title: 'Bank Sync',
     banks_other: '{{count}} 家銀行',
     subtitle: '{{banks}} · {{accounts}} · 透過 Enable Banking 唯讀存取',
     autoSyncOn_other: '自動同步已開啟 · 每 {{count}} 小時',

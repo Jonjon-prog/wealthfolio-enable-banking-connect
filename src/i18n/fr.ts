@@ -53,7 +53,7 @@ export const fr = {
     forBank: '{{bank}} : {{error}}',
   },
   overview: {
-    title: 'Synchro bancaire',
+    title: 'Bank Sync',
     banks_one: '{{count}} banque',
     banks_many: '{{count}} de banques',
     banks_other: '{{count}} banques',

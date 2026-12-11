@@ -1,5 +1,6 @@
 import type { AddonTranslationBundle } from '@wealthfolio/addon-sdk';
 import { describe, expect, it } from 'vitest';
+import manifest from '../../manifest.json';
 import { en } from './en';
 import { resources } from '.';
 
@@ -44,6 +45,15 @@ const translations = Object.entries(resources).filter(([language]) => language !
 describe('the language bundles', () => {
   it('cover every Wealthfolio language, under the code Wealthfolio uses', () => {
     expect(Object.keys(resources).sort()).toEqual([...WEALTHFOLIO_LANGUAGES].sort());
+  });
+
+  it('name the page as the sidebar does, untranslated: the host shows the manifest label as is', () => {
+    const sidebar = manifest.contributes.links.sidebar[0].label;
+    const titles = Object.entries(resources).map(([language, bundle]) => [
+      language,
+      leaves(bundle).get('overview.title'),
+    ]);
+    expect(titles.filter(([, title]) => title !== sidebar)).toEqual([]);
   });
 
   describe.each(translations)('%s', (language, bundle) => {

@@ -48,7 +48,7 @@ export const ko = {
     forBank: '{{bank}}: {{error}}',
   },
   overview: {
-    title: '은행 동기화',
+    title: 'Bank Sync',
     banks_other: '은행 {{count}}곳',
     subtitle: '{{banks}} · {{accounts}} · Enable Banking을 통한 읽기 전용 접근',
     autoSyncOn_other: '자동 동기화 켜짐 · {{count}}시간마다',

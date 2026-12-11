@@ -53,7 +53,7 @@ export const es = {
     forBank: '{{bank}}: {{error}}',
   },
   overview: {
-    title: 'Sincronización bancaria',
+    title: 'Bank Sync',
     banks_one: '{{count}} banco',
     banks_many: '{{count}} de bancos',
     banks_other: '{{count}} bancos',

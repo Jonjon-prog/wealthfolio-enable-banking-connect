@@ -59,7 +59,7 @@ export const ar = {
     forBank: '{{bank}}: {{error}}',
   },
   overview: {
-    title: 'مزامنة البنوك',
+    title: 'Bank Sync',
     banks_zero: 'لا بنوك',
     banks_one: 'بنك واحد',
     banks_two: 'بنكان',
