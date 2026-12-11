@@ -1,15 +1,17 @@
+import { DialogTitle } from '@wealthfolio/ui';
 import { useState } from 'react';
 import { BANK_COLORS, BANK_INK, bankInitials, consentTone, daysLeft, syncLabel } from '../lib/bank';
 import { calendarDate } from '../lib/formatting';
 import type { BankSync } from '../hooks/useBankSync';
 import { useI18n } from '../i18n';
 import { AuthHandoff } from './AuthHandoff';
-import { Modal } from './ui';
+import { HostDialog } from './ui';
 
 export function ManageBankDialog({ app, sessionId }: { app: BankSync; sessionId: string }) {
   const { t, text } = useI18n();
   const connection = app.connections.find((c) => c.sessionId === sessionId);
   const [confirming, setConfirming] = useState(false);
+  const [pasted, setPasted] = useState(false);
   if (!connection) return null;
 
   const close = () => app.setDialog(null);
@@ -19,7 +21,8 @@ export function ManageBankDialog({ app, sessionId }: { app: BankSync; sessionId:
   const imported = connection.accounts.reduce((n, a) => n + (app.stats[a.uid]?.imported ?? 0), 0);
 
   return (
-    <Modal label={t('manageBank.label')} onClose={close}>
+    <HostDialog keep={pasted && !!app.authUrl} onClose={close}>
+      <DialogTitle className="sr-only">{t('manageBank.label')}</DialogTitle>
       <div className="ebs-row ebs-between" style={{ flexWrap: 'nowrap' }}>
         <div className="ebs-row" style={{ flexWrap: 'nowrap', gap: 12 }}>
           <svg width="40" height="40" viewBox="0 0 28 28" aria-hidden="true">
@@ -71,7 +74,7 @@ export function ManageBankDialog({ app, sessionId }: { app: BankSync; sessionId:
         >
           {t('manageBank.renew')}
         </button>
-        <AuthHandoff app={app} />
+        <AuthHandoff app={app} onDraftChange={setPasted} />
       </div>
 
       <div className="ebs-col" style={{ gap: 10 }}>
@@ -152,6 +155,6 @@ export function ManageBankDialog({ app, sessionId }: { app: BankSync; sessionId:
           {t('manageBank.close')}
         </button>
       </div>
-    </Modal>
+    </HostDialog>
   );
 }

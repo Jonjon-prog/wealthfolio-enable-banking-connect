@@ -45,9 +45,8 @@ export const STYLES = `
 .ebs-ellipsis{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ebs-bar{height:8px;border-radius:4px;background:var(--muted)}
 .ebs-bar>div{height:8px;border-radius:4px}
+.ebs-dialog{font-size:13px}
 .ebs-note{display:flex;gap:10px;border-radius:10px;padding:10px 12px;font-size:12px;line-height:1.5}
-.ebs-overlay{position:fixed;inset:0;z-index:50;background:color-mix(in oklab,var(--color-black) 50%,transparent);display:flex;align-items:center;justify-content:center;padding:24px}
-.ebs-modal{width:100%;max-width:600px;max-height:calc(100vh - 48px);overflow:auto;background:var(--background);color:var(--foreground);border:1px solid var(--foreground);border-radius:16px;padding:26px;display:flex;flex-direction:column;gap:20px}
 .ebs-swatch{width:44px;height:44px;border-radius:50%;border:0;cursor:pointer}
 .ebs-swatch[aria-pressed=true]{box-shadow:0 0 0 2px var(--background),0 0 0 4px var(--foreground)}
 .ebs-table-row{border-bottom:1px solid var(--border)}

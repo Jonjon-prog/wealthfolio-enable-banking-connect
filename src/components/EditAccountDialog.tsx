@@ -1,8 +1,9 @@
+import { DialogDescription, DialogHeader, DialogTitle } from '@wealthfolio/ui';
 import { useState } from 'react';
 import type { BankSync } from '../hooks/useBankSync';
 import { useI18n } from '../i18n';
 import { currencyLabel } from '../lib/accounts';
-import { Modal, Note, Switch } from './ui';
+import { HostDialog, Note, Switch } from './ui';
 
 export function EditAccountDialog({ app, sessionId, uid }: { app: BankSync; sessionId: string; uid: string }) {
   const { t, text } = useI18n();
@@ -16,6 +17,10 @@ export function EditAccountDialog({ app, sessionId, uid }: { app: BankSync; sess
   const close = () => app.setDialog(null);
   const warning = app.warningFor(account.accountId);
   const others = connection.accounts.length - 1;
+  const edited =
+    target !== (account.accountId ?? '') ||
+    syncEnabled !== (account.syncEnabled !== false) ||
+    importFrom !== (account.importFrom ?? '');
 
   const save = async () => {
     await app.saveAccount(sessionId, uid, {
@@ -27,15 +32,13 @@ export function EditAccountDialog({ app, sessionId, uid }: { app: BankSync; sess
   };
 
   return (
-    <Modal label={t('common.editAccount')} onClose={close}>
-      <div className="ebs-row ebs-between">
-        <div className="ebs-col">
-          <strong style={{ fontSize: 17 }}>{t('editAccount.title', { name: account.name })}</strong>
-          <span className="ebs-muted ebs-small">
-            {t('editAccount.scope', { currency: text(currencyLabel(account.currency)) })}
-          </span>
-        </div>
-      </div>
+    <HostDialog keep={edited} onClose={close}>
+      <DialogHeader>
+        <DialogTitle>{t('editAccount.title', { name: account.name })}</DialogTitle>
+        <DialogDescription>
+          {t('editAccount.scope', { currency: text(currencyLabel(account.currency)) })}
+        </DialogDescription>
+      </DialogHeader>
 
       <label className="ebs-col">
         <span className="ebs-label">{t('editAccount.feeds')}</span>
@@ -96,6 +99,6 @@ export function EditAccountDialog({ app, sessionId, uid }: { app: BankSync; sess
           {t('editAccount.save')}
         </button>
       </div>
-    </Modal>
+    </HostDialog>
   );
 }

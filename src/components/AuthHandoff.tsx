@@ -10,7 +10,14 @@ const statusText = (t: Translate, status: AuthStatus) =>
  * The host may bring the bank's answer back on its own, or only open the page, or neither,
  * so copying the link and pasting the return address always stay available.
  */
-export function AuthHandoff({ app }: { app: BankSync }) {
+export function AuthHandoff({
+  app,
+  onDraftChange,
+}: {
+  app: BankSync;
+  /** Told whether a return address is typed in and not submitted yet. */
+  onDraftChange?: (hasDraft: boolean) => void;
+}) {
   const { t, text } = useI18n();
   const [returned, setReturned] = useState('');
   const [busy, setBusy] = useState(false);
@@ -28,9 +35,14 @@ export function AuthHandoff({ app }: { app: BankSync }) {
     }
   };
 
+  const edit = (value: string) => {
+    setReturned(value);
+    onDraftChange?.(value.trim() !== '');
+  };
+
   const finish = async () => {
     setBusy(true);
-    if (await app.submitReturnUrl(returned)) setReturned('');
+    if (await app.submitReturnUrl(returned)) edit('');
     setBusy(false);
   };
 
@@ -64,7 +76,7 @@ export function AuthHandoff({ app }: { app: BankSync }) {
             aria-label={t('auth.returnedLabel')}
             placeholder="https://…?code=…&state=…"
             value={returned}
-            onChange={(e) => setReturned(e.target.value)}
+            onChange={(e) => edit(e.target.value)}
             spellCheck={false}
           />
           <button className="ebs-btn ebs-btn-primary" disabled={!returned.trim() || busy} onClick={finish}>
