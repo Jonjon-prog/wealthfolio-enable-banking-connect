@@ -123,6 +123,15 @@
   --loss-blue-subtle-border: var(--color-blue-800);
 }
 
+/* The shape of Wealthfolio's popups, from the Classic theme definition (themes/definitions/classic.css). */
+:root {
+  --radius: 0.625rem;
+  --dialog-radius: var(--radius);
+  --overlay-border: var(--border);
+  --overlay-shadow: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);
+  --sheet-bg: var(--background);
+}
+
 /* The addon must not read these: they follow the user's gain and loss colors, not a status. */
 :root {
   --gain: var(--success);
