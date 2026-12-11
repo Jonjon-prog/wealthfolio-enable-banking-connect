@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -172,6 +172,13 @@ describe('Manage bank dialog', () => {
   it('is named by its hidden title', async () => {
     await open(BANK);
     expect(screen.getByRole('dialog', { name: 'Manage bank' })).toBeTruthy();
+  });
+
+  it('names its color choices, not their codes', async () => {
+    await open(BANK);
+    const group = screen.getByRole('group', { name: 'Bank color' });
+    expect(within(group).getByRole('button', { name: 'Olive green' })).toBeTruthy();
+    expect(within(group).queryByRole('button', { name: /#/ })).toBeNull();
   });
 
   it('stays open after a click outside, and closes on Escape with nothing pasted', async () => {
