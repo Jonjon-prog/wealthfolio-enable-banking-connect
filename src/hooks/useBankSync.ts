@@ -274,8 +274,8 @@ export function useBankSync(ctx: AddonContext, search: string) {
     }
     // Before the attempt is counted, so a newer sign-in started meanwhile still wins below.
     const mode = returnMode(await hostRedirectUriOnce(), redirectUrl);
+    const previous = attemptRef.current;
     const attempt = ++attemptRef.current;
-    authAspspRef.current = aspsp;
     const state = crypto.randomUUID();
     let url: string;
     try {
@@ -290,10 +290,13 @@ export function useBankSync(ctx: AddonContext, search: string) {
       await savePending(api.storage, state, { name: aspsp.name, country: aspsp.country });
     } catch (e) {
       fail(e);
+      // The sign-in on screen, if any, still owns it: its link and its stop stay tied together.
+      if (attempt === attemptRef.current) attemptRef.current = previous;
       return;
     }
     // A double click: the later sign-in opens the bank, this one stays valid for pasting.
     if (attempt !== attemptRef.current) return;
+    authAspspRef.current = aspsp;
     setAuthUrl(url);
     setAuthStatus('waiting');
     setAuthMode(mode);
