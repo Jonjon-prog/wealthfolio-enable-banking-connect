@@ -24,6 +24,8 @@ function ReturnAddressCard({ app }: { app: BankSync }) {
   const fieldId = useId();
   const [draft, setDraft] = useState(app.redirectUrl);
   const [error, setError] = useState<Message>();
+  // Until the save ends, the card stays still: it starts again from the saved address afterwards.
+  const [saving, setSaving] = useState(false);
   const host = app.hostRedirectUri;
   const web = !!host && WEB_ADDRESS.test(host);
 
@@ -35,7 +37,9 @@ function ReturnAddressCard({ app }: { app: BankSync }) {
   const save = async () => {
     const checked = checkReturnAddress(draft, host);
     if ('error' in checked) return setError(checked.error);
+    setSaving(true);
     if (await app.saveRedirectUrl(checked.url)) setDraft(checked.url);
+    setSaving(false);
   };
 
   return (
@@ -52,7 +56,7 @@ function ReturnAddressCard({ app }: { app: BankSync }) {
             toast={app.api.toast}
           >
             {web && (
-              <button className="ebs-btn" style={{ whiteSpace: 'nowrap' }} onClick={() => edit(host)}>
+              <button className="ebs-btn" style={{ whiteSpace: 'nowrap' }} disabled={saving} onClick={() => edit(host)}>
                 {t('settings.returnAddress.use')}
               </button>
             )}
@@ -72,6 +76,7 @@ function ReturnAddressCard({ app }: { app: BankSync }) {
           dir="ltr"
           placeholder={t('settings.returnAddress.placeholder', { example: web ? WEB_EXAMPLE : PAGE_EXAMPLE })}
           value={draft}
+          disabled={saving}
           onChange={(e) => edit(e.target.value)}
           spellCheck={false}
         />
@@ -80,7 +85,7 @@ function ReturnAddressCard({ app }: { app: BankSync }) {
       <button
         className="ebs-btn ebs-btn-primary"
         style={{ alignSelf: 'flex-start' }}
-        disabled={!draft.trim()}
+        disabled={!draft.trim() || saving}
         onClick={save}
       >
         {t('settings.returnAddress.save')}

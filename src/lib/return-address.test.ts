@@ -41,7 +41,17 @@ describe('checkReturnAddress', () => {
   });
 
   it('refuses what is not a full web address', () => {
-    for (const value of ['', '   ', 'example.com/wf-callback', '/addons/x', 'https://', 'ftp://example.com/x']) {
+    for (const value of [
+      '',
+      '   ',
+      'example.com/wf-callback',
+      '/addons/x',
+      'https://',
+      'ftp://example.com/x',
+      // URL reads these as https://example.com/wf-callback, but the address would be saved as typed.
+      'https:example.com/wf-callback',
+      'https:/example.com/wf-callback',
+    ]) {
       expect(checkReturnAddress(value, undefined)).toEqual(INVALID);
     }
   });

@@ -23,7 +23,8 @@ export function checkReturnAddress(
   } catch {
     return invalid;
   }
-  if (parsed.protocol === 'https:') return { url };
+  // URL also reads `https:example.com` as https://example.com/, but the address is saved as typed.
+  if (parsed.protocol === 'https:' && /^https:\/\//i.test(url)) return { url };
   if (parsed.protocol === 'http:' && url === hostRedirectUri) return { url };
   return invalid;
 }

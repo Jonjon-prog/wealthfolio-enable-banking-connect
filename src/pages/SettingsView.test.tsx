@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { installHostUiI18n } from '../../demo/host-ui-i18n';
@@ -161,5 +161,22 @@ describe('SettingsView: the return address card', () => {
     await user.click(screen.getByRole('button', { name: 'Use this address' }));
     await user.click(saveAddress());
     expect(app.saveRedirectUrl).toHaveBeenCalledWith(local);
+  });
+
+  it('keeps the address and its buttons still while the save is on its way', async () => {
+    const user = userEvent.setup();
+    let finish = (_saved: boolean) => {};
+    const saveRedirectUrl = vi.fn(() => new Promise<boolean>((resolve) => (finish = resolve)));
+    render(<SettingsView app={fakeApp({ hostRedirectUri: WEB_RETURN, saveRedirectUrl })} />);
+
+    await user.click(screen.getByRole('button', { name: 'Use this address' }));
+    await user.click(saveAddress());
+
+    expect(field()).toHaveProperty('disabled', true);
+    expect(saveAddress()).toHaveProperty('disabled', true);
+    expect(screen.getByRole('button', { name: 'Use this address' })).toHaveProperty('disabled', true);
+    await act(async () => finish(true));
+    expect(field()).toHaveProperty('disabled', false);
+    expect(saveRedirectUrl).toHaveBeenCalledTimes(1);
   });
 });
