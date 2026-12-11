@@ -7,6 +7,26 @@ import type { Connection, LinkedAccount } from './state';
 export const BANK_COLORS = ['#35500a', '#234e78', '#7a4a00', '#8a1c14', '#5a3a7a', '#151515'];
 export const BANK_INK = '#fffcf0';
 
+/** What a screen reader says for a bank color; a color from elsewhere is shown as stored. */
+export function colorName(color: string): Wording {
+  switch (color) {
+    case '#35500a':
+      return msg('manageBank.colors.oliveGreen');
+    case '#234e78':
+      return msg('manageBank.colors.blue');
+    case '#7a4a00':
+      return msg('manageBank.colors.brown');
+    case '#8a1c14':
+      return msg('manageBank.colors.red');
+    case '#5a3a7a':
+      return msg('manageBank.colors.purple');
+    case '#151515':
+      return msg('manageBank.colors.black');
+    default:
+      return color;
+  }
+}
+
 const DAY_MS = 86_400_000;
 const FILLER_WORDS = new Set(['de', 'du', 'des', 'la', 'le', 'les', 'of', 'the', 'and', 'et']);
 const SOON_DAYS = 15;

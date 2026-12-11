@@ -3,6 +3,7 @@ import {
   bankInitials,
   BANK_COLORS,
   BANK_INK,
+  colorName,
   consentTone,
   daysLeft,
   defaultBankColor,
@@ -56,6 +57,15 @@ describe('colors', () => {
       return (hi + 0.05) / (lo + 0.05);
     };
     BANK_COLORS.forEach((color) => expect(contrast(color, BANK_INK)).toBeGreaterThanOrEqual(4.5));
+  });
+
+  it('names every palette color, so a screen reader does not read a hex code', () => {
+    const names = BANK_COLORS.map((color) => formatEnglish(colorName(color)));
+    expect(names).toEqual(['Olive green', 'Blue', 'Brown', 'Red', 'Purple', 'Black']);
+  });
+
+  it('shows a color outside the palette as it is stored', () => {
+    expect(colorName('#123456')).toBe('#123456');
   });
 
   it('sets the color of one connection only', () => {

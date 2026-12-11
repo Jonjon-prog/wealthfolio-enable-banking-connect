@@ -1,6 +1,6 @@
 import { DialogTitle } from '@wealthfolio/ui';
-import { useState } from 'react';
-import { BANK_COLORS, BANK_INK, bankInitials, consentTone, daysLeft, syncLabel } from '../lib/bank';
+import { useId, useState } from 'react';
+import { BANK_COLORS, BANK_INK, bankInitials, colorName, consentTone, daysLeft, syncLabel } from '../lib/bank';
 import { calendarDate } from '../lib/formatting';
 import type { BankSync } from '../hooks/useBankSync';
 import { useI18n } from '../i18n';
@@ -13,6 +13,7 @@ export function ManageBankDialog({ app, sessionId }: { app: BankSync; sessionId:
   const [confirming, setConfirming] = useState(false);
   // Kept here, above the host dialog, so a switch to or from the mobile sheet keeps it.
   const handoff = useHandoffEntry();
+  const colorLabel = useId();
   if (!connection) return null;
 
   const close = () => app.setDialog(null);
@@ -79,13 +80,15 @@ export function ManageBankDialog({ app, sessionId }: { app: BankSync; sessionId:
       </div>
 
       <div className="ebs-col" style={{ gap: 10 }}>
-        <span className="ebs-label">{t('manageBank.color')}</span>
-        <div className="ebs-row" style={{ gap: 12, padding: 4 }}>
+        <span className="ebs-label" id={colorLabel}>
+          {t('manageBank.color')}
+        </span>
+        <div className="ebs-row" role="group" aria-labelledby={colorLabel} style={{ gap: 12, padding: 4 }}>
           {BANK_COLORS.map((c) => (
             <button
               key={c}
               className="ebs-swatch"
-              aria-label={t('manageBank.colorSwatch', { color: c })}
+              aria-label={text(colorName(c))}
               aria-pressed={c === color}
               style={{ background: c }}
               onClick={() => app.setColor(sessionId, c)}
