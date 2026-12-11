@@ -244,7 +244,7 @@ export const ko = {
     period: '기간',
     last30: '최근 30일',
     last90: '최근 90일',
-    lastYear: '작년',
+    last365: '최근 365일',
     loadingEntries: '은행에서 내역을 불러오는 중…',
     empty: '내역이 없습니다.',
     hide: '숨기기',

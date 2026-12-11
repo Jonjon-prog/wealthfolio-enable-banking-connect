@@ -282,7 +282,7 @@ export const pt = {
     period: 'Período',
     last30: 'Últimos 30 dias',
     last90: 'Últimos 90 dias',
-    lastYear: 'Ano passado',
+    last365: 'Últimos 365 dias',
     loadingEntries: 'Carregando lançamentos dos seus bancos…',
     empty: 'Nenhum lançamento.',
     hide: 'Ocultar',
