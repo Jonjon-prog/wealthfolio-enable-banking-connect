@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client';
 import { resources } from '../src/i18n';
 import { BankSyncApp } from '../src/pages/BankSyncApp';
 import { DemoPanel } from './DemoPanel';
+import { installHostUiI18n } from './host-ui-i18n';
 import { direction, installDemoI18n, languageTag } from './i18n';
 import { createDemoContext } from './mock-context';
 import { SCENARIOS, scenarioIdFrom } from './scenarios';
@@ -14,6 +15,7 @@ const params = new URLSearchParams(window.location.search);
 // The demo renders BankSyncApp without enable(), so it registers the bundles itself.
 const language = installDemoI18n(params.get('lang'));
 registerTranslations(resources);
+installHostUiI18n(language);
 // Wealthfolio wraps every addon route in this provider, from the user's language and region.
 // `&locale=` stands for the region of the formats; without it, the formats follow `&lang=`.
 const locale = params.has('locale') ? languageTag(params.get('locale')) : language;
