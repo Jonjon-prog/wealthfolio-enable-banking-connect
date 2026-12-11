@@ -90,7 +90,8 @@ export function Switch({ on, label, onChange }: { on: boolean; label: string; on
 /**
  * Wealthfolio's dialog, which keeps focus inside and gives it back to the opener on close.
  * A click outside never closes it, so an edit is not lost by a stray click, and Escape does
- * not either while `keep` is set; the dialog's own buttons always close it.
+ * not either while `keep` is set. Its Cancel, Save or Close buttons and the close cross still
+ * close it.
  */
 export function HostDialog({ keep, onClose, children }: { keep: boolean; onClose: () => void; children: ReactNode }) {
   return (

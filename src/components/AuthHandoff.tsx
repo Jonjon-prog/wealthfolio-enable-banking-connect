@@ -12,14 +12,20 @@ const statusText = (t: Translate, status: AuthStatus) =>
  */
 export function AuthHandoff({
   app,
+  draft,
   onDraftChange,
 }: {
   app: BankSync;
-  /** Told whether a return address is typed in and not submitted yet. */
-  onDraftChange?: (hasDraft: boolean) => void;
+  /**
+   * The return address typed in, when the parent keeps it: inside a host dialog this
+   * component remounts when the window crosses the mobile width, which would drop it.
+   */
+  draft?: string;
+  onDraftChange?: (value: string) => void;
 }) {
   const { t, text } = useI18n();
-  const [returned, setReturned] = useState('');
+  const [ownDraft, setOwnDraft] = useState('');
+  const returned = draft ?? ownDraft;
   const [busy, setBusy] = useState(false);
   const linkRef = useRef<HTMLInputElement>(null);
   if (!app.authUrl) return null;
@@ -35,10 +41,7 @@ export function AuthHandoff({
     }
   };
 
-  const edit = (value: string) => {
-    setReturned(value);
-    onDraftChange?.(value.trim() !== '');
-  };
+  const edit = onDraftChange ?? setOwnDraft;
 
   const finish = async () => {
     setBusy(true);
