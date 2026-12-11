@@ -68,10 +68,16 @@ export function useBankSync(ctx: AddonContext, search: string) {
   const connectionsRef = useRef<Connection[]>([]);
   const attemptRef = useRef(0);
   const authAspspRef = useRef<Pick<Aspsp, 'name' | 'country' | 'maximum_consent_validity'>>(undefined);
-  // Read once: the host derives it from where Wealthfolio runs, which does not change while the addon is open.
+  // Kept once known: the host derives it from where Wealthfolio runs, which does not change while the addon is
+  // open. Without an answer, from an older host or a passing failure, the next sign-in asks again.
   const hostRedirectUriRef = useRef<Promise<string | undefined>>(undefined);
   const hostRedirectUriOnce = useCallback(
-    () => (hostRedirectUriRef.current ??= readHostRedirectUri(hostNavigation(api.navigation))),
+    () =>
+      (hostRedirectUriRef.current ??= readHostRedirectUri(hostNavigation(api.navigation)).then((uri) => {
+        if (uri === undefined) hostRedirectUriRef.current = undefined;
+        else setHostRedirectUri(uri);
+        return uri;
+      })),
     [api],
   );
 
@@ -124,13 +130,7 @@ export function useBankSync(ctx: AddonContext, search: string) {
   }, [api, loadStats]);
 
   useEffect(() => {
-    let current = true;
-    void hostRedirectUriOnce().then((uri) => {
-      if (current) setHostRedirectUri(uri);
-    });
-    return () => {
-      current = false;
-    };
+    void hostRedirectUriOnce();
   }, [hostRedirectUriOnce]);
 
   useEffect(() => {
