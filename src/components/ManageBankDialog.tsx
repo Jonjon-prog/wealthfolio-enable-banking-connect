@@ -5,7 +5,7 @@ import { calendarDate } from '../lib/formatting';
 import type { BankSync } from '../hooks/useBankSync';
 import { useI18n } from '../i18n';
 import { AuthHandoff, useHandoffEntry } from './AuthHandoff';
-import { HostDialog } from './ui';
+import { FeedsLabel, HostDialog } from './ui';
 
 export function ManageBankDialog({ app, sessionId }: { app: BankSync; sessionId: string }) {
   const { t, text } = useI18n();
@@ -113,9 +113,7 @@ export function ManageBankDialog({ app, sessionId }: { app: BankSync; sessionId:
             <div className="ebs-col" style={{ gap: 2, minWidth: 0 }}>
               <strong className="ebs-small">{a.name}</strong>
               <span className="ebs-muted" style={{ fontSize: 11 }}>
-                {a.accountId
-                  ? t('common.feeds', { account: app.wfAccountName(a.accountId) ?? t('common.aWealthfolioAccount') })
-                  : t('common.notLinkedInline')}
+                <FeedsLabel app={app} accountId={a.accountId} />
               </span>
             </div>
             <button className="ebs-btn" onClick={() => app.setDialog({ kind: 'account', sessionId, uid: a.uid })}>

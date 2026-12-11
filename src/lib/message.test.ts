@@ -86,7 +86,7 @@ describe('isKnown', () => {
   });
 
   it('refuses a relative time read back from storage, as it went stale', () => {
-    expect(isKnown(msg('overview.synced', { when: relativeTime(-5, 'minute') }))).toBe(false);
+    expect(isKnown(msg('overview.syncedAgo', { when: relativeTime(-5, 'minute') }))).toBe(false);
     expect(isKnown(msg('sync.errors', { errors: [relativeTime(-5, 'minute')] }))).toBe(false);
     expect(isKnown(relativeTime(-5, 'minute'))).toBe(false);
   });

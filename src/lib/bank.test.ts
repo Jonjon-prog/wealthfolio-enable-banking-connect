@@ -10,6 +10,7 @@ import {
   removeConnection,
   renewConnection,
   setBankColor,
+  syncedLabel,
   syncLabel,
   timeAgo,
   updateAccount,
@@ -198,5 +199,22 @@ describe('syncLabel', () => {
   });
   it('says never when nothing was synced', () => {
     expect(formatEnglish(syncLabel([{}, {}], now))).toBe('never');
+  });
+});
+
+describe('syncedLabel', () => {
+  const now = Date.parse('2026-11-27T12:00:00Z');
+  const english = (accounts: Parameters<typeof syncedLabel>[0]) => formatEnglish(syncedLabel(accounts, now));
+  it('says how long ago, as a whole sentence', () => {
+    expect(english([{ lastSyncedAt: now - 3 * 60_000 }])).toBe('synced 3 minutes ago');
+  });
+  it('says just now within the minute', () => {
+    expect(english([{ lastSyncedAt: now - 20_000 }])).toBe('synced just now');
+  });
+  it('gives the sync date for data saved by older versions', () => {
+    expect(english([{ lastSyncedOn: '2026-11-27' }])).toBe('synced on 2026-11-27');
+  });
+  it('says when nothing was synced yet', () => {
+    expect(english([{}])).toBe('not synced yet');
   });
 });

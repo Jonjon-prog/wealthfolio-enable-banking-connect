@@ -7,13 +7,13 @@ const english = (warning: ReturnType<typeof spendingWarning>) => warning && form
 describe('spendingWarning', () => {
   it('warns when Spending is disabled', () => {
     expect(english(spendingWarning({ enabled: false, accountIds: [] }, 'a1'))).toBe(
-      'Spending is disabled: enable it in Settings → Suivi des dépenses.',
+      'Spending is disabled: enable it in Settings → Spending tracker.',
     );
   });
 
   it('warns when the account is not tracked by Spending', () => {
     expect(english(spendingWarning({ enabled: true, accountIds: ['a2'] }, 'a1'))).toBe(
-      'This account is not tracked by Spending, so its transactions show under Investments. Turn it on in Settings → Suivi des dépenses.',
+      'This account is not tracked by Spending, so its transactions show under Investments. Turn it on in Settings → Spending tracker.',
     );
   });
 

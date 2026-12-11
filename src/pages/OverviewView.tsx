@@ -1,11 +1,11 @@
 import { useNumberFormatting } from '@wealthfolio/ui';
-import { bankInitials, consentTone, daysLeft, defaultBankColor, syncLabel, timeAgo } from '../lib/bank';
+import { bankInitials, consentTone, daysLeft, defaultBankColor, syncedLabel, timeAgo } from '../lib/bank';
 import { calendarDate, span } from '../lib/formatting';
 import { logWording, minutesUntilNextSync } from '../lib/log';
 import { MIN_INTERVAL_HOURS } from '../lib/settings';
 import type { BankSync } from '../hooks/useBankSync';
 import { useI18n } from '../i18n';
-import { Avatar, IconButton, PencilIcon, Switch, SyncIcon } from '../components/ui';
+import { Avatar, FeedsLabel, IconButton, PencilIcon, Switch, SyncIcon } from '../components/ui';
 
 const INTERVALS = [MIN_INTERVAL_HOURS, 24];
 const CONSENT_SPAN_DAYS = 90;
@@ -100,7 +100,7 @@ export function OverviewView({ app }: { app: BankSync }) {
           const tone = consentTone(days);
           const status =
             tone === 'ok'
-              ? t('overview.synced', { when: text(syncLabel(c.accounts, now)) })
+              ? text(syncedLabel(c.accounts, now))
               : tone === 'soon'
                 ? t('overview.consentEndsIn', { count: days })
                 : t('overview.consentExpired');
@@ -175,19 +175,14 @@ export function OverviewView({ app }: { app: BankSync }) {
                       {a.name}
                     </strong>
                     <span className="ebs-muted ebs-small ebs-ellipsis">
-                      {c.aspsp.name} ·{' '}
-                      {a.accountId
-                        ? t('common.feeds', {
-                            account: app.wfAccountName(a.accountId) ?? t('common.aWealthfolioAccount'),
-                          })
-                        : t('common.notLinkedInline')}
+                      {c.aspsp.name} · <FeedsLabel app={app} accountId={a.accountId} />
                       {a.syncEnabled === false ? ` · ${t('overview.paused')}` : ''}
                     </span>
                   </div>
                   <span className={`ebs-pill ${pill.cls}`}>{pill.text}</span>
                   <div className="ebs-col ebs-small" style={{ gap: 2, width: 170, flex: 'none' }}>
                     <span>{st ? t('overview.recent', { count: st.recent }) : '—'}</span>
-                    <span className="ebs-muted">{t('overview.synced', { when: text(syncLabel([a], now)) })}</span>
+                    <span className="ebs-muted">{text(syncedLabel([a], now))}</span>
                   </div>
                   <div className="ebs-row" style={{ gap: 8, flex: 'none', flexWrap: 'nowrap' }}>
                     <IconButton

@@ -15,7 +15,7 @@ describe('summarizeRun', () => {
     expect(summarizeRun('manual', totals)).toEqual({
       ok: true,
       title: 'Manual sync',
-      detail: '3 new, 40 already known',
+      detail: 'New: 3, already known: 40',
     });
   });
 
@@ -40,7 +40,7 @@ describe('summarizeRun', () => {
 
   it('tells when the bank limited how far back it went', () => {
     expect(summarizeRun('manual', { ...totals, limited: true }).detail).toBe(
-      '3 new, 40 already known. The bank limits how far back it goes, so the oldest entries were not fetched.',
+      'New: 3, already known: 40. The bank limits how far back it goes, so the oldest entries were not fetched.',
     );
   });
 });
