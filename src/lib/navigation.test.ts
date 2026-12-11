@@ -6,7 +6,7 @@ const URL = 'https://tilisy.enablebanking.com/ais/start?sessionid=abc';
 const STATE = '0b6f3f7e-6a43-4a5e-9a39-3c1f0f9d2b11';
 /** A desktop return page, as Settings holds it. */
 const RELAY = 'https://example.com/wf-callback';
-const AUTH = { url: URL, state: STATE, redirectUrl: RELAY };
+const AUTH = { url: URL, state: STATE, redirectUrl: RELAY, isCurrent: () => true };
 const DESKTOP_RETURN = 'wealthfolio://addon/enable-banking-connect/callback';
 const WEB_RETURN = 'https://wealthfolio.example.com/addon-callback/enable-banking-connect';
 /** The addon route a web install declared before the host had its own return page. */
@@ -221,6 +221,17 @@ describe('openAuthPage return address', () => {
     const n = host(WEB_RETURN, { getRedirectUri: vi.fn().mockRejectedValue(new Error('Something went wrong')) });
     await expect(openAuthPage(n, { ...AUTH, redirectUrl: OLD_ROUTE })).resolves.toEqual(returned);
     expect(n.openExternal).not.toHaveBeenCalled();
+  });
+
+  it('leaves the bank to a newer sign-in started during the lookup', async () => {
+    for (const redirectUrl of [WEB_RETURN, OLD_ROUTE]) {
+      const n = host(WEB_RETURN);
+      await expect(openAuthPage(n, { ...AUTH, redirectUrl, isCurrent: () => false })).resolves.toEqual({
+        kind: 'manual',
+      });
+      expect(n.startRedirectFlow).not.toHaveBeenCalled();
+      expect(n.openExternal).not.toHaveBeenCalled();
+    }
   });
 
   it('compares the addresses exactly, as Enable Banking does', async () => {
