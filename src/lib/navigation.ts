@@ -71,12 +71,16 @@ async function returnsElsewhere(nav: Partial<HostNavigation>, redirectUrl: strin
  * Opens the bank page with the best the host offers: the redirect flow, else the
  * browser, else nothing. Never puts the address, the code or the state in a reason.
  * `redirectUrl` is the return address Settings holds, the one sent to Enable Banking.
+ * `isCurrent` tells whether this sign-in is still the latest one.
  */
 export async function openAuthPage(
   nav: Partial<HostNavigation>,
-  { url, state, redirectUrl }: { url: string; state: string; redirectUrl: string },
+  { url, state, redirectUrl, isCurrent }: { url: string; state: string; redirectUrl: string; isCurrent: () => boolean },
 ): Promise<OpenOutcome> {
-  if (await returnsElsewhere(nav, redirectUrl)) return openInBrowser(nav, url);
+  const elsewhere = await returnsElsewhere(nav, redirectUrl);
+  // A newer sign-in started during the lookup opens the bank itself: one host dialog, for the latest.
+  if (!isCurrent()) return { kind: 'manual' };
+  if (elsewhere) return openInBrowser(nav, url);
   let result: RedirectFlowResult;
   try {
     result = await nav.startRedirectFlow!({ url, state });
