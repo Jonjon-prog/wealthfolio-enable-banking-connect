@@ -210,6 +210,21 @@ describe('Manage bank dialog', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 
+  it('keeps Finish locked while the address is sent, across the mobile width', async () => {
+    let settle: (done: boolean) => void = () => {};
+    const submitReturnUrl = vi.fn(() => new Promise<boolean>((resolve) => (settle = resolve)));
+    const { user } = await open(BANK, { ...pending(), submitReturnUrl } as BankSync);
+    await user.type(screen.getByRole('textbox', { name: 'Address the bank returned to' }), 'https://return.example/cb');
+    await user.click(screen.getByRole('button', { name: 'Finish' }));
+    await resizeTo(700);
+    await waitFor(() => expect(document.querySelector('[data-slot="sheet-content"]')).not.toBeNull());
+    const sending = screen.getByRole('button', { name: 'Connecting…' }) as HTMLButtonElement;
+    expect(sending.disabled).toBe(true);
+    await act(async () => settle(false));
+    expect((screen.getByRole('button', { name: 'Finish' }) as HTMLButtonElement).disabled).toBe(false);
+    expect(submitReturnUrl).toHaveBeenCalledTimes(1);
+  });
+
   it('closes on Escape again once the bank answer came back on its own', async () => {
     const { user, rerender } = await open(BANK, pending());
     await user.type(screen.getByRole('textbox', { name: 'Address the bank returned to' }), 'x');
