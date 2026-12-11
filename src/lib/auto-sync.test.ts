@@ -88,7 +88,7 @@ describe('autoSyncIfDue', () => {
     await autoSyncIfDue(deps);
 
     const [entry] = JSON.parse(store.get('eb-sync-log')!) as LogEntry[];
-    expect(entry).toMatchObject({ kind: 'auto', ok: true, title: 'Auto sync', detail: '1 new, 4 already known' });
+    expect(entry).toMatchObject({ kind: 'auto', ok: true, title: 'Auto sync', detail: 'New: 1, already known: 4' });
   });
 
   it('puts the error messages in the log entry so a failure can be diagnosed', async () => {
@@ -99,6 +99,6 @@ describe('autoSyncIfDue', () => {
 
     const [entry] = JSON.parse(store.get('eb-sync-log')!) as LogEntry[];
     expect(entry.ok).toBe(false);
-    expect(entry.detail).toBe('a: Enable Banking GET /accounts failed (429): rate limited (0 new)');
+    expect(entry.detail).toBe('a: Enable Banking GET /accounts failed (429): rate limited (new: 0)');
   });
 });

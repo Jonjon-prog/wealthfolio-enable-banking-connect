@@ -1,5 +1,7 @@
 import { Dialog, DialogContent } from '@wealthfolio/ui';
 import type { ReactNode } from 'react';
+import type { BankSync } from '../hooks/useBankSync';
+import { useI18n } from '../i18n';
 import { BANK_INK } from '../lib/bank';
 
 const stroke = { fill: 'none', strokeWidth: 1.7, strokeLinecap: 'round', strokeLinejoin: 'round' } as const;
@@ -111,3 +113,11 @@ export function HostDialog({ keep, onClose, children }: { keep: boolean; onClose
 export const Note = ({ tone, children }: { tone: 'ok' | 'warn' | 'info' | 'bad'; children: ReactNode }) => (
   <div className={`ebs-note ebs-${tone}`}>{children}</div>
 );
+
+/** Which Wealthfolio account a bank account feeds, each case a whole sentence. */
+export function FeedsLabel({ app, accountId }: { app: Pick<BankSync, 'wfAccountName'>; accountId?: string }) {
+  const { t } = useI18n();
+  if (!accountId) return <>{t('common.notLinkedInline')}</>;
+  const account = app.wfAccountName(accountId);
+  return <>{account ? t('common.feeds', { account }) : t('common.feedsUnnamed')}</>;
+}

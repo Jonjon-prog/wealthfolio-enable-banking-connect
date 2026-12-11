@@ -1,6 +1,6 @@
 import { calendarDate } from '../src/lib/formatting';
 import type { LogEntry } from '../src/lib/log';
-import { formatEnglish, msg } from '../src/lib/message';
+import { formatEnglish, msg, type Message } from '../src/lib/message';
 import type { BankTransaction } from '../src/lib/mapping';
 import type { Connection } from '../src/lib/state';
 
@@ -15,6 +15,20 @@ export const EXAMPLE_BANK = 'Example Bank';
 export const DAY = 86_400_000;
 export const MINUTE = 60_000;
 export const HOUR = 60 * MINUTE;
+
+/** A log entry as appendLog stores it: English text for older versions, the message to translate. */
+function logEntry(at: number, kind: LogEntry['kind'], ok: boolean, title: Message, detail: Message | string): LogEntry {
+  return {
+    at,
+    kind,
+    ok,
+    title: formatEnglish(title),
+    detail: formatEnglish(detail),
+    wording: typeof detail === 'string' ? { title } : { title, detail },
+  };
+}
+
+const counts = (imported: number, duplicates: number) => msg('log.counts', { imported, duplicates });
 
 export const isoDaysAgo = (days: number) => new Date(Date.now() - days * DAY).toISOString().slice(0, 10);
 
@@ -192,10 +206,10 @@ function connected(world: DemoWorld) {
   world.settings = { autoSync: true, intervalHours: 6 };
   world.lastAutoSync = lastRun;
   world.log = [
-    { at: lastRun, kind: 'auto', ok: true, title: 'Auto sync', detail: '0 new, 68 already known' },
-    { at: lastRun - 6 * HOUR, kind: 'auto', ok: true, title: 'Auto sync', detail: '3 new, 65 already known' },
-    { at: now - DAY, kind: 'manual', ok: true, title: 'Manual sync', detail: '65 new, 0 already known' },
-    { at: now - DAY - 5 * MINUTE, kind: 'bank', ok: true, title: 'Bank connected', detail: 'Example Bank' },
+    logEntry(lastRun, 'auto', true, msg('log.autoSync'), counts(0, 68)),
+    logEntry(lastRun - 6 * HOUR, 'auto', true, msg('log.autoSync'), counts(3, 65)),
+    logEntry(now - DAY, 'manual', true, msg('log.manualSync'), counts(65, 0)),
+    logEntry(now - DAY - 5 * MINUTE, 'bank', true, msg('log.bankConnected'), EXAMPLE_BANK),
   ];
 }
 
@@ -257,7 +271,7 @@ export const SCENARIOS: Scenario[] = [
         },
       ];
       world.sessionAccounts = [CHECKING, CARD];
-      world.log = [{ at: now - 10 * MINUTE, kind: 'bank', ok: true, title: 'Bank connected', detail: 'Example Bank' }];
+      world.log = [logEntry(now - 10 * MINUTE, 'bank', true, msg('log.bankConnected'), EXAMPLE_BANK)];
     },
   },
   {
@@ -296,8 +310,8 @@ export const SCENARIOS: Scenario[] = [
       const now = Date.now();
       world.connections = [exampleBank(now + 90 * DAY, now - 5 * MINUTE)];
       world.log = [
-        { at: now - 5 * MINUTE, kind: 'manual', ok: true, title: 'Manual sync', detail: '70 new, 0 already known' },
-        { at: now - 8 * MINUTE, kind: 'bank', ok: true, title: 'Bank connected', detail: 'Example Bank' },
+        logEntry(now - 5 * MINUTE, 'manual', true, msg('log.manualSync'), counts(70, 0)),
+        logEntry(now - 8 * MINUTE, 'bank', true, msg('log.bankConnected'), EXAMPLE_BANK),
       ];
     },
   },
@@ -335,22 +349,19 @@ export const SCENARIOS: Scenario[] = [
       const connection = exampleBank(now - 3 * DAY, now - 4 * DAY);
       world.connections = [connection];
       world.lastAutoSync = now - 2 * HOUR;
-      // As autoSyncIfDue logs a connection whose consent has ended (src/lib/sync.ts, log.ts).
+      // As autoSyncIfDue logs a connection whose consent has ended (src/lib/sync.ts).
       const expired = msg('errors.consentExpired', {
         bank: connection.aspsp.name,
         date: calendarDate(connection.validUntil),
       });
-      const title = msg('log.autoSync');
-      const detail = msg('log.autoFailed', { errors: [expired], imported: 0 });
       world.log = [
-        {
-          at: now - 2 * HOUR,
-          kind: 'auto',
-          ok: false,
-          title: formatEnglish(title),
-          detail: formatEnglish(detail),
-          wording: { title, detail },
-        },
+        logEntry(
+          now - 2 * HOUR,
+          'auto',
+          false,
+          msg('log.autoSync'),
+          msg('log.autoFailed', { errors: [expired], imported: 0 }),
+        ),
         ...world.log.map((entry) => ({ ...entry, at: entry.at - 4 * DAY })),
       ];
     },

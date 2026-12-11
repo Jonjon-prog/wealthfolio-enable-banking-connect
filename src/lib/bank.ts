@@ -99,13 +99,32 @@ export function renewConnection(connections: Connection[], fresh: Connection): C
   return connections.map((c, i) => (i === index ? merged : c));
 }
 
-export function syncLabel(accounts: Array<Pick<LinkedAccount, 'lastSyncedAt' | 'lastSyncedOn'>>, now: number): Wording {
+type Synced = Array<Pick<LinkedAccount, 'lastSyncedAt' | 'lastSyncedOn'>>;
+
+// The latest sync: a timestamp, else the date older versions saved.
+function lastSync(accounts: Synced): { at: number } | { on: string } | null {
   const at = Math.max(0, ...accounts.map((a) => a.lastSyncedAt ?? 0));
-  if (at) return timeAgo(at, now);
+  if (at) return { at };
   const on = accounts
     .map((a) => a.lastSyncedOn)
-    .filter(Boolean)
+    .filter((d): d is string => !!d)
     .sort()
     .pop();
-  return on ? msg('time.on', { date: calendarDate(on) }) : msg('time.never');
+  return on ? { on } : null;
+}
+
+/** When the accounts last synced, as a value under a "Last sync" label. */
+export function syncLabel(accounts: Synced, now: number): Wording {
+  const last = lastSync(accounts);
+  if (!last) return msg('time.never');
+  return 'at' in last ? timeAgo(last.at, now) : msg('time.on', { date: calendarDate(last.on) });
+}
+
+/** When the accounts last synced, as a whole sentence, so each language words it its own way. */
+export function syncedLabel(accounts: Synced, now: number): Wording {
+  const last = lastSync(accounts);
+  if (!last) return msg('overview.syncedNever');
+  if ('on' in last) return msg('overview.syncedOn', { date: calendarDate(last.on) });
+  if (now - last.at < 60_000) return msg('overview.syncedJustNow');
+  return msg('overview.syncedAgo', { when: span(last.at - now) });
 }

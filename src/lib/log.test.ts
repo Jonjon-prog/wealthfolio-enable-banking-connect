@@ -90,7 +90,7 @@ describe('sync log wording', () => {
 
   it('never stores a relative time, which would go stale: only its English text of the moment', async () => {
     const s = memory();
-    const detail = msg('overview.synced', { when: relativeTime(-5, 'minute') });
+    const detail = msg('overview.syncedAgo', { when: relativeTime(-5, 'minute') });
     await appendLog(s, { at: 1, kind: 'manual', ok: true, title: relativeTime(-1, 'hour'), detail });
 
     const raw = (await s.get('eb-sync-log'))!;
@@ -107,7 +107,7 @@ describe('sync log wording', () => {
       kind: 'manual',
       ok: true,
       title: 'Manual sync',
-      detail: '2 new, 68 already known',
+      detail: 'New: 2, already known: 68',
       wording: { title: { key: 'log.oldTitle' } as never, detail: msg('log.counts', { imported: 2, duplicates: 68 }) },
     };
     expect(en).not.toHaveProperty('log.oldTitle');
