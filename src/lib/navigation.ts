@@ -36,7 +36,11 @@ export type OpenOutcome =
    */
   | { kind: 'manual'; reason?: Message };
 
-const UNSUPPORTED = /unknown addon host api method|available only in the desktop app|is not a function/i;
+// Host texts for "no redirect flow here": the method is missing on an older host, the first desktop-only
+// wording ("available only in the desktop app") ran in some dev builds, and the mobile app says
+// "not available in the mobile app". Nothing broader: other refusals must stay stops.
+const UNSUPPORTED =
+  /unknown addon host api method|available only in the desktop app|not available in the mobile app|is not a function/i;
 
 // The host words a refusal for developers ("The user declined…"); the person who just clicked Cancel reads it.
 const DECLINED = /declined/i;
@@ -85,7 +89,7 @@ export async function openAuthPage(
   try {
     result = await nav.startRedirectFlow!({ url, state });
   } catch (e) {
-    // Only an older host or a non-desktop build moves on: after a refusal, a second dialog would ask again.
+    // Only a host without the redirect flow (an older one, or the mobile app) moves on: after a refusal, a second dialog would ask again.
     if (UNSUPPORTED.test(message(e))) return openInBrowser(nav, url);
     return stopped(message(e));
   }

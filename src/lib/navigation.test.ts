@@ -13,6 +13,7 @@ const WEB_RETURN = 'https://wealthfolio.example.com/addon-callback/enable-bankin
 const OLD_ROUTE = 'https://wealthfolio.example.com/addons/enable-banking-connect';
 const PASTE = 'You can still paste the address your bank returned to.';
 const DECLINED = 'The user declined to open the external URL';
+const MOBILE = 'Sign-in redirects are not available in the mobile app';
 const unknown = (method: string) => new Error(`Unknown addon host API method 'navigation.${method}'`);
 
 const DECLINED_REASON =
@@ -92,7 +93,34 @@ describe('openAuthPage', () => {
     expect(n.openExternal).toHaveBeenCalledWith(URL);
   });
 
-  it('opens the page in the browser outside the desktop app', async () => {
+  it('opens the page in the browser on the mobile app', async () => {
+    const n = nav({
+      startRedirectFlow: vi.fn().mockRejectedValue(new Error(MOBILE)),
+      openExternal: vi.fn().mockResolvedValue(undefined),
+    });
+    await expect(openAuthPage(n, AUTH)).resolves.toEqual({ kind: 'opened' });
+    expect(n.openExternal).toHaveBeenCalledWith(URL);
+  });
+
+  it('tells the user they declined the browser after the mobile app refused the redirect flow', async () => {
+    const n = nav({
+      startRedirectFlow: vi.fn().mockRejectedValue(new Error(MOBILE)),
+      openExternal: vi.fn().mockRejectedValue(new Error(DECLINED)),
+    });
+    await expect(openAuthPage(n, AUTH)).resolves.toEqual({ kind: 'manual', reason: DECLINED_REASON });
+  });
+
+  it('keeps the transient "cannot be received" refusal as a stop, without the browser', async () => {
+    const message = 'Sign-in results cannot be received right now';
+    const n = nav({
+      startRedirectFlow: vi.fn().mockRejectedValue(new Error(message)),
+      openExternal: vi.fn().mockResolvedValue(undefined),
+    });
+    await expect(openAuthPage(n, AUTH)).resolves.toEqual({ kind: 'manual', reason: `${message}. ${PASTE}` });
+    expect(n.openExternal).not.toHaveBeenCalled();
+  });
+
+  it('opens the page in the browser on the older desktop-only wording', async () => {
     const n = nav({
       startRedirectFlow: vi
         .fn()
