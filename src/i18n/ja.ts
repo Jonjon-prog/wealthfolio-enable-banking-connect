@@ -246,7 +246,7 @@ export const ja = {
     period: '期間',
     last30: '過去 30 日間',
     last90: '過去 90 日間',
-    lastYear: '昨年',
+    last365: '過去 365 日間',
     loadingEntries: '銀行から明細を読み込み中…',
     empty: '明細はありません。',
     hide: '非表示',

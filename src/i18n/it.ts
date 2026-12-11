@@ -284,7 +284,7 @@ export const it = {
     period: 'Periodo',
     last30: 'Ultimi 30 giorni',
     last90: 'Ultimi 90 giorni',
-    lastYear: 'Anno scorso',
+    last365: 'Ultimi 365 giorni',
     loadingEntries: 'Caricamento delle operazioni dalle tue banche…',
     empty: 'Nessuna operazione.',
     hide: 'Nascondi',

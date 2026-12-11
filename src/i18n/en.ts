@@ -260,7 +260,7 @@ export const en = {
     period: 'Period',
     last30: 'Last 30 days',
     last90: 'Last 90 days',
-    lastYear: 'Last year',
+    last365: 'Last 365 days',
     loadingEntries: 'Loading entries from your banks…',
     empty: 'No entries.',
     hide: 'Hide',

@@ -266,7 +266,7 @@ export const de = {
     period: 'Zeitraum',
     last30: 'Letzte 30 Tage',
     last90: 'Letzte 90 Tage',
-    lastYear: 'Letztes Jahr',
+    last365: 'Letzte 365 Tage',
     loadingEntries: 'Buchungen werden von Ihren Banken geladen…',
     empty: 'Keine Buchungen.',
     hide: 'Ausblenden',

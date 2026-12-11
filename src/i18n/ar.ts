@@ -322,7 +322,7 @@ export const ar = {
     period: 'الفترة',
     last30: 'آخر 30 يومًا',
     last90: 'آخر 90 يومًا',
-    lastYear: 'العام الماضي',
+    last365: 'آخر 365 يومًا',
     loadingEntries: 'جارٍ تحميل القيود من بنوكك…',
     empty: 'لا قيود.',
     hide: 'إخفاء',

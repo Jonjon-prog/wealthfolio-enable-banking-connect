@@ -62,7 +62,7 @@ export function EntriesView({ app }: { app: BankSync }) {
   const periods = [
     { days: 30, label: t('entries.last30') },
     { days: 90, label: t('entries.last90') },
-    { days: 365, label: t('entries.lastYear') },
+    { days: 365, label: t('entries.last365') },
   ];
 
   return (

@@ -281,7 +281,7 @@ export const es = {
     period: 'Periodo',
     last30: 'Últimos 30 días',
     last90: 'Últimos 90 días',
-    lastYear: 'Año pasado',
+    last365: 'Últimos 365 días',
     loadingEntries: 'Cargando los movimientos de tus bancos…',
     empty: 'No hay movimientos.',
     hide: 'Ocultar',

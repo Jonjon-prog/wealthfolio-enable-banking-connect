@@ -238,7 +238,7 @@ export const zh = {
     period: '期间',
     last30: '过去 30 天',
     last90: '过去 90 天',
-    lastYear: '去年',
+    last365: '过去 365 天',
     loadingEntries: '正在从您的银行加载明细…',
     empty: '没有明细。',
     hide: '隐藏',

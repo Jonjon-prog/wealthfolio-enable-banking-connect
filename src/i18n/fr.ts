@@ -282,7 +282,7 @@ export const fr = {
     period: 'Période',
     last30: '30 derniers jours',
     last90: '90 derniers jours',
-    lastYear: 'Année dernière',
+    last365: '365 derniers jours',
     loadingEntries: 'Chargement des opérations de vos banques…',
     empty: 'Aucune opération.',
     hide: 'Masquer',

@@ -239,7 +239,7 @@ export const zhHant = {
     period: '期間',
     last30: '過去 30 天',
     last90: '過去 90 天',
-    lastYear: '去年',
+    last365: '過去 365 天',
     loadingEntries: '正在從您的銀行載入明細…',
     empty: '沒有明細。',
     hide: '隱藏',
