@@ -1,10 +1,10 @@
 import { registerTranslations } from '@wealthfolio/addon-sdk';
-import { FormattingProvider } from '@wealthfolio/ui';
+import { DirectionProvider, FormattingProvider } from '@wealthfolio/ui';
 import { createRoot } from 'react-dom/client';
 import { resources } from '../src/i18n';
 import { BankSyncApp } from '../src/pages/BankSyncApp';
 import { DemoPanel } from './DemoPanel';
-import { installDemoI18n, languageTag } from './i18n';
+import { direction, installDemoI18n, languageTag } from './i18n';
 import { createDemoContext } from './mock-context';
 import { SCENARIOS, scenarioIdFrom } from './scenarios';
 import { applyTheme, themeFrom } from './theme';
@@ -28,9 +28,11 @@ if (!scenario) {
   createDemoContext(scenario).then((ctx) => {
     root.render(
       <>
-        <FormattingProvider locale={locale} uiLocale={language}>
-          <BankSyncApp ctx={ctx} search="" />
-        </FormattingProvider>
+        <DirectionProvider direction={direction(language)}>
+          <FormattingProvider locale={locale} uiLocale={language}>
+            <BankSyncApp ctx={ctx} search="" />
+          </FormattingProvider>
+        </DirectionProvider>
         <DemoPanel current={id} />
         <Toasts />
       </>,

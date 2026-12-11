@@ -107,7 +107,7 @@ export function EntriesView({ app }: { app: BankSync }) {
             aria-selected={status === key}
             onClick={() => setStatus(key)}
           >
-            {label} <strong style={{ marginLeft: 6 }}>{counts[key]}</strong>
+            {label} <strong style={{ marginInlineStart: 6 }}>{counts[key]}</strong>
           </button>
         ))}
       </div>
@@ -183,7 +183,7 @@ export function EntriesView({ app }: { app: BankSync }) {
                 <strong
                   style={{
                     flex: '0 0 110px',
-                    textAlign: 'right',
+                    textAlign: 'end',
                     color: e.amount < 0 ? 'var(--destructive-subtle-foreground)' : 'var(--success-subtle-foreground)',
                   }}
                 >
@@ -234,7 +234,7 @@ export function EntriesView({ app }: { app: BankSync }) {
                           <span className="ebs-muted" style={{ flex: '0 0 120px' }}>
                             {k}
                           </span>
-                          <span style={{ flex: 1, textAlign: 'right', wordBreak: 'break-all' }}>{v}</span>
+                          <span style={{ flex: 1, textAlign: 'end', wordBreak: 'break-all' }}>{v}</span>
                         </div>
                       ))}
                     </div>

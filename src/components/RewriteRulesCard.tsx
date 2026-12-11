@@ -41,7 +41,7 @@ export function RewriteRulesCard({ rules, onSave }: { rules: Rewrite[]; onSave: 
                 onChange={(e) => change(i, { pattern: e.target.value })}
                 style={invalid ? { borderColor: 'var(--warning)' } : undefined}
               />
-              <span className="ebs-muted">→</span>
+              <span className="ebs-muted ebs-flow" aria-hidden="true" />
               <input
                 className="ebs-input"
                 aria-label={t('rewrite.replacementLabel', { n: i + 1 })}
