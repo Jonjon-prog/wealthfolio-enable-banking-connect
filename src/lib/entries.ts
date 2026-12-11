@@ -1,5 +1,13 @@
 import { LEGACY_SOURCE_PREFIX, SOURCE_PREFIX } from './addon-id';
 import { resolveEntry, type BankTransaction } from './mapping';
+import { msg, type Wording } from './message';
+
+/** Wealthfolio's activity type in words, for the two this addon imports; any other as stored. */
+export function activityTypeLabel(type: string): Wording {
+  if (type === 'DEPOSIT') return msg('entries.type.deposit');
+  if (type === 'WITHDRAWAL') return msg('entries.type.withdrawal');
+  return type;
+}
 
 export type EntryStatus = 'imported' | 'not-imported';
 

@@ -1,7 +1,7 @@
 import { useAmountFormatting } from '@wealthfolio/ui';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { SOURCE_PREFIX } from '../lib/addon-id';
-import { summarizeEntries, type EntryStatus } from '../lib/entries';
+import { activityTypeLabel, summarizeEntries, type EntryStatus } from '../lib/entries';
 import type { BankSync, EntryItem } from '../hooks/useBankSync';
 import { useI18n } from '../i18n';
 import { calendarDate, signedAmount } from '../lib/formatting';
@@ -209,7 +209,7 @@ export function EntriesView({ app }: { app: BankSync }) {
                     <div className="ebs-pre ebs-col" style={{ gap: 8 }}>
                       {(e.activity
                         ? [
-                            [t('entries.field.activityType'), e.activity.activityType],
+                            [t('entries.field.activityType'), text(activityTypeLabel(e.activity.activityType))],
                             [t('entries.field.amount'), formatAmount(e.activity.amount, e.activity.currency)],
                             [t('entries.field.date'), text(calendarDate(new Date(e.activity.date)))],
                             [t('entries.field.account'), e.activity.accountName],
@@ -219,7 +219,10 @@ export function EntriesView({ app }: { app: BankSync }) {
                           ]
                         : [
                             [t('entries.field.status'), t('entries.notImportedYet')],
-                            [t('entries.field.wouldBe'), e.amount < 0 ? 'WITHDRAWAL' : 'DEPOSIT'],
+                            [
+                              t('entries.field.wouldBe'),
+                              text(activityTypeLabel(e.amount < 0 ? 'WITHDRAWAL' : 'DEPOSIT')),
+                            ],
                             [t('entries.field.sourceRecordId'), `${SOURCE_PREFIX}${e.ref}`],
                           ]
                       ).map(([k, v]) => (

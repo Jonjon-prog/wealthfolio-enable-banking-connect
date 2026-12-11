@@ -272,6 +272,10 @@ export const en = {
     beforeStart: 'This entry is before the start date of the account ({{date}}), so it is not imported.',
     entryImported: 'Entry imported',
     alreadyImported: 'Already in Wealthfolio',
+    type: {
+      deposit: 'Deposit',
+      withdrawal: 'Withdrawal',
+    },
     field: {
       activityType: 'Activity type',
       amount: 'Amount',

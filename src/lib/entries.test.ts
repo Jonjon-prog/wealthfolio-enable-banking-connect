@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { importedRefs, legacyRefs, summarizeEntries, toEntryRows } from './entries';
+import { activityTypeLabel, importedRefs, legacyRefs, summarizeEntries, toEntryRows } from './entries';
+import { formatEnglish } from './message';
 import type { BankTransaction } from './mapping';
 
 const tx = (ref: string | undefined, amount: string, indicator: 'DBIT' | 'CRDT' = 'DBIT'): BankTransaction => ({
@@ -81,5 +82,16 @@ describe('summarizeEntries', () => {
   it('counts per status', () => {
     const rows = toEntryRows('u', [tx('1', '1.00'), tx('2', '1.00'), tx('3', '1.00')], new Set(['1', '2']));
     expect(summarizeEntries(rows)).toEqual({ all: 3, imported: 2, 'not-imported': 1 });
+  });
+});
+
+describe('activityTypeLabel', () => {
+  it('names the types the addon imports, as Wealthfolio does', () => {
+    expect(formatEnglish(activityTypeLabel('DEPOSIT'))).toBe('Deposit');
+    expect(formatEnglish(activityTypeLabel('WITHDRAWAL'))).toBe('Withdrawal');
+  });
+
+  it('shows any other type as Wealthfolio stores it', () => {
+    expect(activityTypeLabel('TRANSFER_IN')).toBe('TRANSFER_IN');
   });
 });
