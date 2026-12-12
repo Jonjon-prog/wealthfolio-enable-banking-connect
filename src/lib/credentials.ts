@@ -2,7 +2,7 @@ import { ApiError, EnableBankingClient, type NetworkLike } from './client';
 import type { SignJwtOptions } from './jwt';
 import { msg, wordingOf, type Wording } from './message';
 import { isApplicationId } from './pem';
-import { APP_ID_SECRET, PRIVATE_KEY_SECRET, TOKEN_EXP_KEY } from './token';
+import { APP_ID_SECRET, PRIVATE_KEY_SECRET, TOKEN_EXP_KEY, withCredentialsLock } from './token';
 
 /**
  * Holds the token signed with the credentials being checked, apart from `eb-jwt`, so a sync running meanwhile
@@ -108,30 +108,29 @@ export async function checkCredentials(deps: CredentialDeps, candidate: Candidat
 }
 
 /**
- * Saves checked credentials: the key when a new one was given, the id, and the summary. A write that fails puts
- * the previous id and key back, so the vault never holds an id with another application's key; the vault cannot
- * delete, so a first key is blanked instead. Throws only when the credentials were not saved.
+ * Saves checked credentials: the key when a new one was given, the id, and the summary. A token refresh waits until
+ * the writes end (`withCredentialsLock`), so it never signs with half of them. Whatever fails before the token expiry
+ * is dropped puts the previous id and key back, whose cached token stays valid; the vault cannot delete, so a first
+ * key is blanked instead. Throws only when the credentials were not saved.
  */
-export async function storeCredentials(deps: CredentialDeps, candidate: Candidate, application: CheckedApplication) {
+export function storeCredentials(deps: CredentialDeps, candidate: Candidate, application: CheckedApplication) {
   const { secrets } = deps;
-  const [previousId, previousKey] = await Promise.all([secrets.get(APP_ID_SECRET), secrets.get(PRIVATE_KEY_SECRET)]);
-  // Before, so that a failed write never leaves the previous application's token in use.
-  await deps.storage.delete(TOKEN_EXP_KEY);
-  try {
-    if (candidate.privateKey) await secrets.set(PRIVATE_KEY_SECRET, candidate.privateKey.trim());
-    await secrets.set(APP_ID_SECRET, candidate.appId.trim());
-  } catch (e) {
-    await Promise.allSettled([
-      candidate.privateKey ? secrets.set(PRIVATE_KEY_SECRET, previousKey ?? '') : undefined,
-      previousId !== null ? secrets.set(APP_ID_SECRET, previousId) : undefined,
-    ]);
-    throw e;
-  }
-  // And after: a sync running meanwhile may have signed a token with the previous pair, or a mixed one, while the
-  // secrets were being written. A refresh still signing at this point can outlive it: a token revision would close that.
-  await deps.storage.delete(TOKEN_EXP_KEY).catch(() => {});
-  // Only what Settings shows without a call: the saved credentials stand without it.
-  await saveApplication(deps.storage, application).catch(() => {});
+  return withCredentialsLock(async () => {
+    const [previousId, previousKey] = await Promise.all([secrets.get(APP_ID_SECRET), secrets.get(PRIVATE_KEY_SECRET)]);
+    try {
+      if (candidate.privateKey) await secrets.set(PRIVATE_KEY_SECRET, candidate.privateKey.trim());
+      await secrets.set(APP_ID_SECRET, candidate.appId.trim());
+      await deps.storage.delete(TOKEN_EXP_KEY);
+    } catch (e) {
+      await Promise.allSettled([
+        candidate.privateKey ? secrets.set(PRIVATE_KEY_SECRET, previousKey ?? '') : undefined,
+        previousId !== null ? secrets.set(APP_ID_SECRET, previousId) : undefined,
+      ]);
+      throw e;
+    }
+    // Only what Settings shows without a call: the saved credentials stand without it.
+    await saveApplication(deps.storage, application).catch(() => {});
+  });
 }
 
 export function saveApplication(storage: CredentialDeps['storage'], application: CheckedApplication) {

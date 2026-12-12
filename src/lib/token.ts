@@ -8,6 +8,17 @@ export const TOKEN_EXP_KEY = 'eb-jwt-exp';
 const TTL_SECONDS = 3600;
 const REFRESH_MARGIN_SECONDS = 300;
 
+// Settings and the background sync run in the same addon module, so one chain is enough to keep a token refresh
+// from reading the credentials while they are being replaced.
+let credentialsTail: Promise<unknown> = Promise.resolve();
+
+/** Runs a token refresh or a credentials write once the previous one has ended. */
+export function withCredentialsLock<T>(operation: () => Promise<T>): Promise<T> {
+  const next = credentialsTail.then(operation, operation);
+  credentialsTail = next.catch(() => {});
+  return next;
+}
+
 export interface TokenDeps {
   secrets: { get(k: string): Promise<string | null>; set(k: string, v: string): Promise<void> };
   storage: { get(k: string): Promise<string | null>; set(k: string, v: string): Promise<void> };
@@ -16,18 +27,23 @@ export interface TokenDeps {
 }
 
 /** Returns the secret key holding a valid JWT, for use as `auth.secretKey` in brokered requests. */
-export async function ensureToken({ secrets, storage, sign, now }: TokenDeps) {
-  const current = now();
-  const exp = Number(await storage.get(TOKEN_EXP_KEY));
-  if (exp - current > REFRESH_MARGIN_SECONDS) return TOKEN_SECRET;
+export function ensureToken({ secrets, storage, sign, now }: TokenDeps) {
+  return withCredentialsLock(async () => {
+    const current = now();
+    const exp = Number(await storage.get(TOKEN_EXP_KEY));
+    if (exp - current > REFRESH_MARGIN_SECONDS) return TOKEN_SECRET;
 
-  const [applicationId, privateKeyPem] = await Promise.all([
-    secrets.get(APP_ID_SECRET),
-    secrets.get(PRIVATE_KEY_SECRET),
-  ]);
-  if (!applicationId || !privateKeyPem) throw new AddonError(msg('errors.notConfigured'));
+    const [applicationId, privateKeyPem] = await Promise.all([
+      secrets.get(APP_ID_SECRET),
+      secrets.get(PRIVATE_KEY_SECRET),
+    ]);
+    if (!applicationId || !privateKeyPem) throw new AddonError(msg('errors.notConfigured'));
 
-  await secrets.set(TOKEN_SECRET, await sign({ applicationId, privateKeyPem, now: current, ttlSeconds: TTL_SECONDS }));
-  await storage.set(TOKEN_EXP_KEY, String(current + TTL_SECONDS));
-  return TOKEN_SECRET;
+    await secrets.set(
+      TOKEN_SECRET,
+      await sign({ applicationId, privateKeyPem, now: current, ttlSeconds: TTL_SECONDS }),
+    );
+    await storage.set(TOKEN_EXP_KEY, String(current + TTL_SECONDS));
+    return TOKEN_SECRET;
+  });
 }
