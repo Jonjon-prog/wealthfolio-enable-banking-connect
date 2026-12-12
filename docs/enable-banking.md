@@ -92,7 +92,9 @@ Choosing the file also fills the application id, because Enable Banking names th
 
 Press **Save credentials**. The addon first asks Enable Banking which application the id and key open, and saves them only if it answers: a refused pair changes nothing that was saved, and the card says why. Once saved, the card shows the application, for example "Connected to application _My app_ (Production), checked on …". **Check again** asks once more. The id stays in its field. The key goes into Wealthfolio's secrets vault and is never shown again: the card only says that one is saved. To replace the key, choose the new file and keep the id; to correct the id alone, change it and leave the key empty, and the saved key is used for the check. Credentials saved by an older version show "Saved, not checked yet" until you press **Check now**.
 
-If your saved return address was not among the redirect URLs declared on the application at the last check, the card notes it: the bank would refuse to send you back. Press **Save address** in the return address card.
+If your saved return address was not among the redirect URLs declared on the application at the last check, the card notes it: the bank would refuse to send you back. Declare that address on the application at Enable Banking, then press **Check again**, or save an address the application already declares. **Save address** only saves it in the addon: it neither declares it at Enable Banking nor checks the application again.
+
+The return address has its own **Save address** button, in the card below.
 
 The addon accepts the key as a **`.pem` file or as pasted text**, in either format:
 

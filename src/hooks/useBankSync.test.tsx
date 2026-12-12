@@ -87,7 +87,9 @@ function makeCtx(options: { holdFirstConnectionsRead?: boolean; navigation?: obj
     ['eb-private-key', 'key'],
   ]);
   const sent: Array<string | undefined> = [];
-  const network = { reply: () => ({ status: 200, headers: {}, body: JSON.stringify(APPLICATION) }) };
+  const network: { reply: () => Reply | Promise<Reply> } = {
+    reply: () => ({ status: 200, headers: {}, body: JSON.stringify(APPLICATION) }),
+  };
   const api = {
     storage,
     secrets: {
@@ -99,7 +101,7 @@ function makeCtx(options: { holdFirstConnectionsRead?: boolean; navigation?: obj
     network: {
       request: vi.fn(async (req: { auth: { secretKey: string } }) => {
         sent.push(secrets.get(req.auth.secretKey));
-        return network.reply();
+        return await network.reply();
       }),
     },
     accounts: { getAll: vi.fn(async () => []) },
@@ -111,6 +113,7 @@ function makeCtx(options: { holdFirstConnectionsRead?: boolean; navigation?: obj
   return { ctx: { api } as unknown as AddonContext, api, data, release, secrets, sent, network };
 }
 
+type Reply = { status: number; headers: Record<string, string>; body: string };
 const DEMO = { name: 'Demo Bank', country: 'FR' };
 const APPLICATION = {
   name: 'My app',
@@ -551,6 +554,51 @@ describe('useBankSync: the credentials', () => {
     expect(result.current.savedAppId).toBe('new-id');
     expect(result.current.application).toEqual(expect.objectContaining({ kid: 'new-id', name: 'My app' }));
     expect(api.toast.success).toHaveBeenCalledWith('Application checked and credentials saved');
+  });
+
+  it('runs one credentials check at a time, so two never share the check token', async () => {
+    const { ctx, api, secrets, sent, network } = makeCtx();
+    const ok = network.reply;
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    let calls = 0;
+    network.reply = async () => {
+      if (calls++ === 0) await gate;
+      return ok();
+    };
+    const { result } = renderHook(() => useBankSync(ctx, ''));
+    await waitFor(() => expect(result.current.savedAppId).toBe('app-id'));
+
+    let first: Promise<unknown> = Promise.resolve();
+    let second: Promise<unknown> = Promise.resolve();
+    act(() => {
+      first = result.current.saveCredentials({ appId: 'new-id', privateKey: 'k1' });
+      second = result.current.saveCredentials({ appId: 'app-id', privateKey: 'k2' });
+    });
+    await waitFor(() => expect(api.network.request).toHaveBeenCalledTimes(1));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(api.network.request).toHaveBeenCalledTimes(1);
+
+    release();
+    await act(async () => {
+      await Promise.all([first, second]);
+    });
+    expect(sent).toEqual(['jwt(new-id,k1)', 'jwt(app-id,k2)']);
+    expect(secrets.get('eb-app-id')).toBe('app-id');
+    expect(secrets.get('eb-private-key')).toBe('k2');
+  });
+
+  it('checks the id the vault holds when the check runs', async () => {
+    const { ctx, secrets, sent } = makeCtx();
+    const { result } = renderHook(() => useBankSync(ctx, ''));
+    await waitFor(() => expect(result.current.savedAppId).toBe('app-id'));
+    secrets.set('eb-app-id', 'other-id');
+
+    await act(() => result.current.checkSavedCredentials());
+
+    expect(sent).toEqual(['jwt(other-id,key)']);
+    expect(result.current.savedAppId).toBe('other-id');
+    expect(result.current.application).toEqual(expect.objectContaining({ kid: 'other-id' }));
   });
 
   it('checks the saved credentials again and keeps the summary when that fails', async () => {

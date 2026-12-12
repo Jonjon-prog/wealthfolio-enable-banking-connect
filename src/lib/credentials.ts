@@ -109,23 +109,26 @@ export async function checkCredentials(deps: CredentialDeps, candidate: Candidat
 
 /**
  * Saves checked credentials: the key when a new one was given, the id, and the summary. A write that fails puts
- * the previous id and key back, so the vault never holds an id with another application's key.
+ * the previous id and key back, so the vault never holds an id with another application's key; the vault cannot
+ * delete, so a first key is blanked instead. Throws only when the credentials were not saved.
  */
 export async function storeCredentials(deps: CredentialDeps, candidate: Candidate, application: CheckedApplication) {
   const { secrets } = deps;
   const [previousId, previousKey] = await Promise.all([secrets.get(APP_ID_SECRET), secrets.get(PRIVATE_KEY_SECRET)]);
+  // First, so that no failure further on leaves the previous application's token in use.
+  await deps.storage.delete(TOKEN_EXP_KEY);
   try {
     if (candidate.privateKey) await secrets.set(PRIVATE_KEY_SECRET, candidate.privateKey.trim());
     await secrets.set(APP_ID_SECRET, candidate.appId.trim());
   } catch (e) {
     await Promise.allSettled([
-      previousKey !== null && candidate.privateKey ? secrets.set(PRIVATE_KEY_SECRET, previousKey) : undefined,
+      candidate.privateKey ? secrets.set(PRIVATE_KEY_SECRET, previousKey ?? '') : undefined,
       previousId !== null ? secrets.set(APP_ID_SECRET, previousId) : undefined,
     ]);
     throw e;
   }
-  await deps.storage.delete(TOKEN_EXP_KEY);
-  await saveApplication(deps.storage, application);
+  // Only what Settings shows without a call: the saved credentials stand without it.
+  await saveApplication(deps.storage, application).catch(() => {});
 }
 
 export function saveApplication(storage: CredentialDeps['storage'], application: CheckedApplication) {
