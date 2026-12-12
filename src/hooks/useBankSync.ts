@@ -287,7 +287,12 @@ export function useBankSync(ctx: AddonContext, search: string) {
     oneAtATime(async () => {
       const deps = credentialDeps();
       // Read when the check runs, not when it was asked for: a save queued before it may have changed the id.
-      const appId = await api.secrets.get(APP_ID_SECRET);
+      let appId: string | null;
+      try {
+        appId = await api.secrets.get(APP_ID_SECRET);
+      } catch (e) {
+        return wordingOf(e);
+      }
       if (!appId) return msg('errors.notConfigured');
       const checked = await checkCredentials(deps, { appId });
       if ('problem' in checked) return checked.problem;

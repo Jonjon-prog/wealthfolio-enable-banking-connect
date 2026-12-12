@@ -588,6 +588,17 @@ describe('useBankSync: the credentials', () => {
     expect(secrets.get('eb-private-key')).toBe('k2');
   });
 
+  it('answers with the host message when the vault cannot be read, so Settings is not left waiting', async () => {
+    const { ctx, api } = makeCtx();
+    const { result } = renderHook(() => useBankSync(ctx, ''));
+    await waitFor(() => expect(result.current.savedAppId).toBe('app-id'));
+    api.secrets.get.mockRejectedValue(new Error('The secret store is unavailable'));
+
+    await act(async () => {
+      await expect(result.current.checkSavedCredentials()).resolves.toBe('The secret store is unavailable');
+    });
+  });
+
   it('checks the id the vault holds when the check runs', async () => {
     const { ctx, secrets, sent } = makeCtx();
     const { result } = renderHook(() => useBankSync(ctx, ''));
