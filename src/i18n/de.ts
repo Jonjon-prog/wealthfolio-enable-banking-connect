@@ -355,6 +355,11 @@ export const de = {
     },
     vaultHint:
       'Der Schlüssel wird im Geheimnistresor von Wealthfolio aufbewahrt und nie wieder angezeigt. Die Datei wird in Ihrem Browser gelesen, und nur ihr Inhalt wird gespeichert.',
+    controlPanel: {
+      open: 'Enable-Banking-Kontrollpanel öffnen',
+      manual: 'Wealthfolio kann es von hier aus nicht öffnen. Kopieren Sie diese Adresse in Ihren Browser:',
+      label: 'Adresse des Enable-Banking-Kontrollpanels',
+    },
     returnAddress: {
       title: 'Rücksprungadresse',
       label: 'Bei Enable Banking registrierte Weiterleitungs-URL',

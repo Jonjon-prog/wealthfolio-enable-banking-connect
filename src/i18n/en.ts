@@ -346,6 +346,11 @@ export const en = {
     },
     vaultHint:
       "The key is kept in Wealthfolio's secrets vault and never shown again. The file is read in your browser and only its content is stored.",
+    controlPanel: {
+      open: 'Open the Enable Banking Control Panel',
+      manual: 'Wealthfolio cannot open it from here. Copy this address into your browser:',
+      label: 'Enable Banking Control Panel address',
+    },
     returnAddress: {
       title: 'Return address',
       label: 'Redirect URL declared at Enable Banking',

@@ -321,6 +321,11 @@ export const zh = {
       notPem: '这不是 PEM 私钥。它应以“-----BEGIN PRIVATE KEY-----”开头。',
     },
     vaultHint: '密钥保存在 Wealthfolio 的密钥库中，不会再次显示。文件在您的浏览器中读取，只保存其内容。',
+    controlPanel: {
+      open: '打开 Enable Banking 控制面板',
+      manual: '无法在此处打开。请将此地址复制到浏览器中：',
+      label: 'Enable Banking 控制面板地址',
+    },
     returnAddress: {
       title: '返回地址',
       label: '在 Enable Banking 注册的重定向 URL',

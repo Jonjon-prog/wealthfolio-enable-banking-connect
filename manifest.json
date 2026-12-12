@@ -59,9 +59,10 @@
       "functions": [
         "get",
         "set",
-        "use"
+        "use",
+        "delete"
       ],
-      "purpose": "Store the Enable Banking application key and signed token"
+      "purpose": "Store the Enable Banking application key and signed token, and delete the short-lived token of a credentials check"
     },
     {
       "category": "network",
@@ -76,7 +77,7 @@
         "openExternal",
         "startRedirectFlow"
       ],
-      "purpose": "Open your bank's sign-in page in your browser and bring its answer back to the addon"
+      "purpose": "Open your bank's sign-in page and the Enable Banking Control Panel in your browser, and bring your bank's answer back to the addon"
     },
     {
       "category": "spending",
@@ -94,6 +95,8 @@
   "network": {
     "allowedHosts": [
       "api.enablebanking.com",
+      "enablebanking.com",
+      "tilisy-sandbox.enablebanking.com",
       "tilisy.enablebanking.com"
     ]
   }

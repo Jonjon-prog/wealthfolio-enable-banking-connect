@@ -6,8 +6,8 @@ import { APP_ID_SECRET, PRIVATE_KEY_SECRET, TOKEN_EXP_KEY, withCredentialsLock }
 
 /**
  * Holds the token signed with the credentials being checked, apart from `eb-jwt`, so a sync running meanwhile
- * keeps the saved application. The manifest does not grant `secrets.delete`, so it is blanked after use: the
- * host refuses an empty secret as a bearer, and the token's short life covers a blanking that fails.
+ * keeps the saved application. It is deleted after use, or blanked where the vault cannot delete it: the host
+ * refuses an empty secret as a bearer, and the token's short life covers a blanking that fails too.
  */
 export const CHECK_TOKEN_SECRET = 'eb-jwt-check';
 const CHECK_TTL_SECONDS = 120;
@@ -35,7 +35,12 @@ export interface Candidate {
 }
 
 export interface CredentialDeps {
-  secrets: { get(k: string): Promise<string | null>; set(k: string, v: string): Promise<void> };
+  secrets: {
+    get(k: string): Promise<string | null>;
+    set(k: string, v: string): Promise<void>;
+    /** Missing, or refused, on a host that has not granted `secrets.delete`. */
+    delete?(k: string): Promise<void>;
+  };
   storage: {
     get(k: string): Promise<string | null>;
     set(k: string, v: string): Promise<void>;
@@ -48,6 +53,15 @@ export interface CredentialDeps {
 }
 
 export type CheckResult = { application: CheckedApplication } | { problem: Wording };
+
+/** Removes the check token. Never throws: whatever fails, the token dies on its own within minutes. */
+async function dropCheckToken(secrets: CredentialDeps['secrets']) {
+  try {
+    await secrets.delete!(CHECK_TOKEN_SECRET);
+  } catch {
+    await secrets.set(CHECK_TOKEN_SECRET, '').catch(() => {});
+  }
+}
 
 const localDay = (date: Date) =>
   [date.getFullYear(), date.getMonth() + 1, date.getDate()].map((n) => String(n).padStart(2, '0')).join('-');
@@ -103,15 +117,15 @@ export async function checkCredentials(deps: CredentialDeps, candidate: Candidat
   } catch (e) {
     return { problem: problemOf(e) };
   } finally {
-    await deps.secrets.set(CHECK_TOKEN_SECRET, '').catch(() => {});
+    await dropCheckToken(deps.secrets);
   }
 }
 
 /**
  * Saves checked credentials: the key when a new one was given, the id, and the summary. A token refresh waits until
  * the writes end (`withCredentialsLock`), so it never signs with half of them. Whatever fails before the token expiry
- * is dropped puts the previous id and key back, whose cached token stays valid; the vault cannot delete, so a first
- * id or key is blanked instead. Throws only when the credentials were not saved.
+ * is dropped puts the previous id and key back, whose cached token stays valid; a first id or key is blanked
+ * instead, which works on a host that has not granted `secrets.delete` yet. Throws only when the credentials were not saved.
  */
 export function storeCredentials(deps: CredentialDeps, candidate: Candidate, application: CheckedApplication) {
   const { secrets } = deps;

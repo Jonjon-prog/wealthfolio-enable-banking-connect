@@ -363,3 +363,67 @@ describe('SettingsView: the credentials card', () => {
     expect(screen.queryByText('Application ID taken from the file name.')).toBeNull();
   });
 });
+
+describe('SettingsView: the Control Panel button', () => {
+  const PANEL = 'https://enablebanking.com/cp/applications';
+  const open = () => screen.getByRole('button', { name: 'Open the Enable Banking Control Panel' });
+  const copyField = () => screen.queryByLabelText<HTMLInputElement>('Enable Banking Control Panel address');
+  const withOpen = (openExternal: () => Promise<void>) =>
+    fakeApp({
+      api: { toast: { success: vi.fn(), info: vi.fn(), error: vi.fn() }, navigation: { openExternal } },
+    } as unknown as Partial<BankSync>);
+
+  it('opens the Control Panel in the browser, with nothing more on screen', async () => {
+    const user = userEvent.setup();
+    const openExternal = vi.fn(async () => {});
+    render(<SettingsView app={withOpen(openExternal)} />);
+
+    await user.click(open());
+
+    expect(openExternal).toHaveBeenCalledWith(PANEL);
+    expect(copyField()).toBeNull();
+  });
+
+  it('shows nothing more when the user declines', async () => {
+    const user = userEvent.setup();
+    render(
+      <SettingsView
+        app={withOpen(async () => {
+          throw new Error('The user declined to open the external URL');
+        })}
+      />,
+    );
+
+    await user.click(open());
+
+    expect(copyField()).toBeNull();
+  });
+
+  it.each([
+    ['an older host, without the method', "Unknown addon host API method 'navigation.openExternal'"],
+    ['a host that has not approved the address', 'Addon external URL host is not an approved network host'],
+  ])('gives the address to copy on %s', async (_, reason) => {
+    const user = userEvent.setup();
+    const app = withOpen(async () => {
+      throw new Error(reason);
+    });
+    render(<SettingsView app={app} />);
+
+    await user.click(open());
+
+    expect(screen.getByText('Wealthfolio cannot open it from here. Copy this address into your browser:')).toBeTruthy();
+    expect(copyField()!.value).toBe(PANEL);
+    await user.click(screen.getByRole('button', { name: 'Copy' }));
+    await expect(navigator.clipboard.readText()).resolves.toBe(PANEL);
+    expect(app.api.toast.success).toHaveBeenCalledWith('Address copied');
+  });
+
+  it('gives the address to copy on a host with no navigation method at all', async () => {
+    const user = userEvent.setup();
+    render(<SettingsView app={fakeApp({ api: { toast: { success: vi.fn() }, navigation: {} } } as never)} />);
+
+    await user.click(open());
+
+    expect(copyField()!.value).toBe(PANEL);
+  });
+});

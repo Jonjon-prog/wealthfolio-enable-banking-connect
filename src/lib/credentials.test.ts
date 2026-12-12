@@ -49,6 +49,7 @@ function deps(response: () => Promise<Awaited<ReturnType<NetworkLike['request']>
     secrets: {
       get: async (k) => secrets.get(k) ?? null,
       set: vi.fn(async (k: string, v: string) => void secrets.set(k, v)),
+      delete: vi.fn(async (k: string) => void secrets.delete(k)),
     },
     storage: {
       get: async (k) => storage.get(k) ?? null,
@@ -142,13 +143,13 @@ describe('checkCredentials', () => {
       },
       msg('settings.checkError.unreachable'),
     ],
-  ])('words %s, blanks the check token and changes nothing saved', async (_, response, problem) => {
+  ])('words %s, deletes the check token and changes nothing saved', async (_, response, problem) => {
     const { d, secrets, storage } = deps(response);
 
     const result = await checkCredentials(d, { appId: NEW_ID, privateKey: 'NEW-PEM' });
 
     expect(result).toEqual({ problem });
-    expect(secrets.get(CHECK_TOKEN_SECRET)).toBe('');
+    expect(secrets.has(CHECK_TOKEN_SECRET)).toBe(false);
     untouched(secrets, storage);
   });
 
@@ -158,15 +159,53 @@ describe('checkCredentials', () => {
     expect(JSON.stringify(result)).not.toMatch(/application|GET/);
   });
 
-  it('blanks the check token after a success too', async () => {
+  it('deletes the check token after a success too, without blanking it', async () => {
     const { d, secrets } = deps(async () => reply(200, APPLICATION));
-    await checkCredentials(d, { appId: NEW_ID, privateKey: 'NEW-PEM' });
-    expect(secrets.get(CHECK_TOKEN_SECRET)).toBe('');
+
+    const result = await checkCredentials(d, { appId: NEW_ID, privateKey: 'NEW-PEM' });
+
+    expect('application' in result).toBe(true);
+    expect(d.secrets.delete).toHaveBeenCalledWith(CHECK_TOKEN_SECRET);
+    expect(d.secrets.set).not.toHaveBeenCalledWith(CHECK_TOKEN_SECRET, '');
+    expect(secrets.has(CHECK_TOKEN_SECRET)).toBe(false);
   });
 
-  it('still answers when blanking the check token fails, as the token dies on its own', async () => {
+  it.each([
+    [
+      'refuses to delete',
+      (d: CredentialDeps) => {
+        d.secrets.delete = vi.fn(async () => {
+          throw new Error("Unknown addon host API method 'secrets.delete'");
+        });
+      },
+    ],
+    [
+      'has no delete',
+      (d: CredentialDeps) => {
+        delete d.secrets.delete;
+      },
+    ],
+  ])('blanks the check token when the host %s, and answers the same', async (_, withoutDelete) => {
+    const { d, secrets, storage } = deps(async () => reply(200, APPLICATION));
+    const expected = await checkCredentials(deps(async () => reply(200, APPLICATION)).d, {
+      appId: NEW_ID,
+      privateKey: 'NEW-PEM',
+    });
+    withoutDelete(d);
+
+    const result = await checkCredentials(d, { appId: NEW_ID, privateKey: 'NEW-PEM' });
+
+    expect(result).toEqual(expected);
+    expect(secrets.get(CHECK_TOKEN_SECRET)).toBe('');
+    untouched(secrets, storage);
+  });
+
+  it('still answers when the check token can be neither deleted nor blanked, as it dies on its own', async () => {
     const { d, secrets, storage } = deps(async () => reply(401, { message: 'Unauthorized' }));
     const set = d.secrets.set;
+    d.secrets.delete = vi.fn(async () => {
+      throw new Error('SECRET_STORE_UNAVAILABLE');
+    });
     d.secrets.set = vi.fn(async (k: string, v: string) => {
       if (k === CHECK_TOKEN_SECRET && v === '') throw new Error('SECRET_STORE_UNAVAILABLE');
       return set(k, v);

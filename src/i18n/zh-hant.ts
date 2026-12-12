@@ -322,6 +322,11 @@ export const zhHant = {
       notPem: '這不是 PEM 私密金鑰。它應以「-----BEGIN PRIVATE KEY-----」開頭。',
     },
     vaultHint: '金鑰保存在 Wealthfolio 的密鑰保管庫中，不會再次顯示。檔案在您的瀏覽器中讀取，只會儲存其內容。',
+    controlPanel: {
+      open: '開啟 Enable Banking 控制台',
+      manual: '無法在此處開啟。請將此網址複製到瀏覽器中：',
+      label: 'Enable Banking 控制台網址',
+    },
     returnAddress: {
       title: '返回網址',
       label: '在 Enable Banking 註冊的重新導向網址',

@@ -7,6 +7,7 @@ import { Note } from '../components/ui';
 import { candidateFrom } from '../lib/credentials';
 import { calendarDate } from '../lib/formatting';
 import { msg, type Message, type Wording } from '../lib/message';
+import { CONTROL_PANEL_URL, hostNavigation, openPage } from '../lib/navigation';
 import { appIdFromKeyFile, isApplicationId, normalizePrivateKey } from '../lib/pem';
 import { checkReturnAddress } from '../lib/return-address';
 import { RewriteRulesCard } from '../components/RewriteRulesCard';
@@ -119,6 +120,8 @@ function CredentialsCard({ app }: { app: BankSync }) {
   // Kept in the card until the user changes something: a toast is gone before it is read.
   const [problem, setProblem] = useState<Wording>();
   const [busy, setBusy] = useState<'save' | 'check'>();
+  // Shown once the host could not open the Control Panel; a refusal by the user shows nothing.
+  const [panelToCopy, setPanelToCopy] = useState(false);
   const { application } = app;
 
   const key = privateKey.trim() ? normalizePrivateKey(privateKey) : null;
@@ -169,6 +172,10 @@ function CredentialsCard({ app }: { app: BankSync }) {
     setBusy('check');
     setProblem(await app.checkSavedCredentials());
     setBusy(undefined);
+  };
+
+  const openControlPanel = async () => {
+    if ((await openPage(hostNavigation(app.api.navigation), CONTROL_PANEL_URL)) === 'manual') setPanelToCopy(true);
   };
 
   const status = !app.configured
@@ -254,7 +261,22 @@ function CredentialsCard({ app }: { app: BankSync }) {
             {busy === 'check' ? t('settings.checking') : application ? t('settings.checkAgain') : t('settings.check')}
           </button>
         )}
+        <button className="ebs-btn" onClick={openControlPanel}>
+          {t('settings.controlPanel.open')}
+        </button>
       </div>
+      {panelToCopy && (
+        <div className="ebs-col" style={{ gap: 8 }}>
+          <span>{t('settings.controlPanel.manual')}</span>
+          <CopyField
+            value={CONTROL_PANEL_URL}
+            label={t('settings.controlPanel.label')}
+            copied={t('settings.returnAddress.copied')}
+            blocked={t('settings.returnAddress.copyBlocked')}
+            toast={app.api.toast}
+          />
+        </div>
+      )}
       <span className="ebs-muted ebs-small">{t('settings.vaultHint')}</span>
     </div>
   );

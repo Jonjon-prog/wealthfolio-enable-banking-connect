@@ -329,6 +329,11 @@ export const ko = {
     },
     vaultHint:
       '키는 Wealthfolio의 비밀 보관소에 저장되며 다시 표시되지 않습니다. 파일은 브라우저에서 읽히며 내용만 저장됩니다.',
+    controlPanel: {
+      open: 'Enable Banking 제어판 열기',
+      manual: '여기서는 열 수 없습니다. 이 주소를 브라우저에 복사하세요:',
+      label: 'Enable Banking 제어판 주소',
+    },
     returnAddress: {
       title: '반환 주소',
       label: 'Enable Banking에 등록한 리디렉션 URL',

@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { ADDON_ID } from './lib/addon-id';
+import { CONTROL_PANEL_URL } from './lib/navigation';
 
 const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 const manifest = JSON.parse(read('manifest.json'));
@@ -27,8 +28,22 @@ describe('release consistency', () => {
     expect(read('docs/return-page.html')).toContain(`wealthfolio://addon/${ADDON_ID}/callback`);
   });
 
-  it('only ever talks to Enable Banking', () => {
-    expect(manifest.network.allowedHosts).toEqual(['api.enablebanking.com', 'tilisy.enablebanking.com']);
+  it('only ever talks to Enable Banking, each host spelled out, with no wildcard', () => {
+    expect(manifest.network.allowedHosts).toEqual([
+      'api.enablebanking.com',
+      'enablebanking.com',
+      'tilisy-sandbox.enablebanking.com',
+      'tilisy.enablebanking.com',
+    ]);
+  });
+
+  it('lists the host of the Control Panel, as the host opens only an exact allowed host', () => {
+    expect(manifest.network.allowedHosts).toContain(new URL(CONTROL_PANEL_URL).hostname);
+  });
+
+  it('declares each secrets method it calls, delete included', () => {
+    const secrets = manifest.permissions.find((p: { category: string }) => p.category === 'secrets');
+    expect(secrets.functions).toEqual(['get', 'set', 'use', 'delete']);
   });
 
   it('asks for no more host permissions than it uses', () => {
