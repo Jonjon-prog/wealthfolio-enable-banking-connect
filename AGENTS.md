@@ -1,6 +1,6 @@
-# AGENT.md
+# AGENTS.md
 
-Guidance for Claude Code (claude.ai/code) when working in this repository.
+Guidance for coding agents (Claude Code, CodeRabbit) when working in this repository.
 
 ## What this is
 
