@@ -10,7 +10,9 @@ import {
   type CheckedApplication,
   type CredentialDeps,
 } from './credentials';
+import type { SignJwtOptions } from './jwt';
 import { msg } from './message';
+import { ensureToken } from './token';
 
 const SAVED_ID = '11111111-1111-4111-8111-111111111111';
 const NEW_ID = '22222222-2222-4222-8222-222222222222';
@@ -272,31 +274,60 @@ describe('storeCredentials', () => {
     expect(storage.has('eb-application')).toBe(false);
   });
 
-  it('drops the token expiry before writing, so no write can leave the old token in use', async () => {
+  it('keeps the cached token of the restored pair when a write fails, so sync goes on with it', async () => {
     const { d, storage } = deps(async () => reply(200, APPLICATION));
-    let expiryAtFirstWrite: boolean | undefined;
-    d.secrets.set = vi.fn(async () => {
-      expiryAtFirstWrite ??= storage.has('eb-jwt-exp');
-      throw new Error('The secret store is unavailable');
-    });
-
-    await expect(storeCredentials(d, { appId: NEW_ID, privateKey: 'NEW-PEM' }, CHECKED)).rejects.toThrow();
-    expect(expiryAtFirstWrite).toBe(false);
-  });
-
-  it('drops the token expiry after writing too, so a token refreshed during the writes is not reused', async () => {
-    const { d, secrets, storage } = deps(async () => reply(200, APPLICATION));
     const set = d.secrets.set;
-    // A sync elsewhere refreshes the token while the id is being written, with the previous id.
     d.secrets.set = vi.fn(async (k: string, v: string) => {
-      if (k === 'eb-app-id') storage.set('eb-jwt-exp', String(NOW + 3600));
+      if (k === 'eb-app-id' && v === NEW_ID) throw new Error('The secret store is unavailable');
       return set(k, v);
     });
 
-    await storeCredentials(d, { appId: NEW_ID, privateKey: 'NEW-PEM' }, CHECKED);
+    await expect(storeCredentials(d, { appId: NEW_ID, privateKey: 'NEW-PEM' }, CHECKED)).rejects.toThrow();
+    expect(storage.get('eb-jwt-exp')).toBe(String(NOW + 1000));
+  });
 
-    expect(secrets.get('eb-app-id')).toBe(NEW_ID);
-    expect(storage.has('eb-jwt-exp')).toBe(false);
+  it('undoes the save when the token expiry cannot be dropped, so it never reports a save sync would not use', async () => {
+    const { d, secrets, storage } = deps(async () => reply(200, APPLICATION));
+    const drop = d.storage.delete;
+    d.storage.delete = async (k: string) => {
+      if (secrets.get('eb-app-id') === NEW_ID) throw new Error('Storage is unavailable');
+      return drop(k);
+    };
+
+    await expect(storeCredentials(d, { appId: NEW_ID, privateKey: 'NEW-PEM' }, CHECKED)).rejects.toThrow(
+      'Storage is unavailable',
+    );
+    untouched(secrets, storage);
+  });
+
+  it('makes a token refresh wait for the writes, then sign with the new pair', async () => {
+    const { d, secrets, storage } = deps(async () => reply(200, APPLICATION));
+    storage.delete('eb-jwt-exp');
+    const set = d.secrets.set;
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    // The key is written, then the id waits: a refresh now would read the new key with the previous id.
+    d.secrets.set = vi.fn(async (k: string, v: string) => {
+      await set(k, v);
+      if (k === 'eb-private-key') await gate;
+    });
+    const sign = vi.fn(
+      async ({ applicationId, privateKeyPem }: SignJwtOptions) => `jwt(${applicationId},${privateKeyPem})`,
+    );
+    const tokenDeps = { secrets: d.secrets, storage: d.storage, sign, now: () => NOW };
+
+    const saving = storeCredentials(d, { appId: NEW_ID, privateKey: 'NEW-PEM' }, CHECKED);
+    await vi.waitFor(() => expect(secrets.get('eb-private-key')).toBe('NEW-PEM'));
+    const refreshing = ensureToken(tokenDeps);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(sign).not.toHaveBeenCalled();
+
+    release();
+    await saving;
+    await refreshing;
+    expect(sign).toHaveBeenCalledTimes(1);
+    expect(secrets.get('eb-jwt')).toBe(`jwt(${NEW_ID},NEW-PEM)`);
+    expect(storage.get('eb-jwt-exp')).toBe(String(NOW + 3600));
   });
 
   it('blanks a first key when the id cannot be written, leaving no key without its id', async () => {
