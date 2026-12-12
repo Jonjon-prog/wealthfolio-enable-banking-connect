@@ -297,6 +297,8 @@ export const ko = {
     checking: '확인 중…',
     keySaved: '개인 키가 저장되어 있습니다. 유지하려면 이 칸을 비워 두세요.',
     idFromFile: '파일 이름에서 애플리케이션 ID를 가져왔습니다.',
+    appIdInvalid:
+      '애플리케이션 ID 형식이 아닙니다(예: {{example}}). 빠지거나 남는 문자가 없는지 확인하거나, ID로 이름 붙은 .pem 파일을 선택하세요.',
     status: {
       empty: '아직 저장된 인증 정보가 없습니다.',
       unchecked: '저장됨, 아직 확인하지 않음.',
@@ -311,9 +313,9 @@ export const ko = {
       '저장한 반환 주소가 마지막 확인 때 이 애플리케이션에 등록된 리디렉션 URL에 없었습니다. Enable Banking은 모르는 주소로 돌려보내지 않습니다. 애플리케이션에 등록하세요.',
     checkError: {
       refused:
-        'Enable Banking이 이 애플리케이션 ID와 키를 거부했습니다. 서로 맞지 않거나 키가 다시 생성되었습니다. 애플리케이션 ID로 이름 붙은 .pem 파일을 사용하세요.',
+        'Enable Banking이 이 애플리케이션 ID와 키를 거부했습니다. 서로 맞지 않거나(예: 프로덕션 ID와 Sandbox 키, 또는 그 반대) 키가 다시 생성되었습니다. 애플리케이션 ID로 이름 붙은 .pem 파일을 사용하세요.',
       unknownApplication:
-        'Enable Banking이 이 환경에서 이 애플리케이션 ID를 알지 못합니다. 보통 프로덕션 ID와 Sandbox 키를 함께 쓴 경우이거나 그 반대입니다. .pem 파일 이름에 있는 ID를 사용하세요.',
+        'Enable Banking이 이 애플리케이션 ID를 알지 못합니다. 빠지거나 남는 문자 없이 전체가 복사되었는지 확인하거나, .pem 파일 이름에 있는 ID를 사용하세요.',
       unreachable:
         'Enable Banking에 연결할 수 없습니다. 연결 상태와, Wealthfolio의 설정 → 확장 기능에서 이 애드온에 api.enablebanking.com이 승인되어 있는지 확인하세요.',
       keyUnusable: '이 키로 요청에 서명할 수 없었습니다. .pem 파일을 다시 선택하세요.',

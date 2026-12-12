@@ -266,17 +266,17 @@ export const SCENARIOS: Scenario[] = [
     id: 'credentials-refused',
     title: 'Credentials refused',
     description:
-      'Credentials are saved but never checked, and every API call answers 401, as for a key that does not match the id. Settings, Check now: the refusal stays in the card. Add a bank, List banks: a toast.',
+      'Credentials are saved but never checked, and every API call answers 401, as for a key that does not match the id, such as a production id with a Sandbox key. Settings, Check now: the refusal stays in the card. Add a bank, List banks: a toast.',
     apply(world) {
       world.checked = false;
       world.fail = () => apiError(401, 'Unauthorized');
     },
   },
   {
-    id: 'credentials-wrong-environment',
-    title: 'Credentials of the wrong environment',
+    id: 'credentials-unknown-id',
+    title: 'Unknown application id',
     description:
-      'Credentials are saved but never checked, and every API call answers 403 Application does not exist, as for a production id with a Sandbox key. Settings, Check now.',
+      'Credentials are saved but never checked, and every API call answers 403 Application does not exist, as for an id copied with a character missing. Settings, Check now.',
     apply(world) {
       world.checked = false;
       world.fail = () => apiError(403, 'Application does not exist');

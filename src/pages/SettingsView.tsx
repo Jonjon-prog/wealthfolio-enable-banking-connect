@@ -7,7 +7,7 @@ import { Note } from '../components/ui';
 import { candidateFrom } from '../lib/credentials';
 import { calendarDate } from '../lib/formatting';
 import { msg, type Message, type Wording } from '../lib/message';
-import { appIdFromKeyFile, normalizePrivateKey } from '../lib/pem';
+import { appIdFromKeyFile, isApplicationId, normalizePrivateKey } from '../lib/pem';
 import { checkReturnAddress } from '../lib/return-address';
 import { RewriteRulesCard } from '../components/RewriteRulesCard';
 
@@ -16,6 +16,7 @@ const WEB_ADDRESS = /^https?:\/\//;
 // host that does not say (3.13.1) get a page the user hosts, as in the guide.
 const WEB_EXAMPLE = `https://wealthfolio.example.com/addon-callback/${ADDON_ID}`;
 const PAGE_EXAMPLE = 'https://example.com/wf-callback';
+const ID_EXAMPLE = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
 
 /**
  * The address Enable Banking sends the bank back to. Saved on its own, as typed: it must match the
@@ -123,6 +124,7 @@ function CredentialsCard({ app }: { app: BankSync }) {
   const key = privateKey.trim() ? normalizePrivateKey(privateKey) : null;
   const keyError = key && 'error' in key ? key.error : null;
   const validKey = key && 'pem' in key ? key : null;
+  const idMalformed = !!appId.trim() && !isApplicationId(appId);
   const candidate = candidateFrom({
     appId,
     savedAppId: app.savedAppId,
@@ -206,6 +208,7 @@ function CredentialsCard({ app }: { app: BankSync }) {
           onChange={(e) => editId(e.target.value)}
           spellCheck={false}
         />
+        {idMalformed && <Note tone="bad">{t('settings.appIdInvalid', { example: ID_EXAMPLE })}</Note>}
         {idFromFile && <Note tone="info">{t('settings.idFromFile')}</Note>}
       </div>
 

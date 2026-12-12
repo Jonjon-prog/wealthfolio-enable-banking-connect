@@ -1,7 +1,7 @@
 import { generateKeyPairSync } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { formatEnglish } from './message';
-import { applicationIdFromFileName, appIdFromKeyFile, normalizePrivateKey } from './pem';
+import { applicationIdFromFileName, appIdFromKeyFile, isApplicationId, normalizePrivateKey } from './pem';
 
 const keys = generateKeyPairSync('rsa', { modulusLength: 2048 });
 const pkcs8 = keys.privateKey.export({ type: 'pkcs8', format: 'pem' }) as string;
@@ -92,6 +92,23 @@ describe('applicationIdFromFileName', () => {
     expect(applicationIdFromFileName('aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee (1).pem')).toBe(
       'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',
     );
+  });
+});
+
+describe('isApplicationId', () => {
+  it('accepts the id Enable Banking gives, in either case, with spaces around', () => {
+    expect(isApplicationId('aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee')).toBe(true);
+    expect(isApplicationId(' 0A1B2C3D-4E5F-6071-8293-A4B5C6D7E8F9 ')).toBe(true);
+  });
+
+  it.each([
+    ['a missing character', 'aaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee'],
+    ['an extra character at the end', 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee)'],
+    ['a character that is not hexadecimal', 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeeg'],
+    ['no dashes', 'aaaaaaaabbbbccccddddeeeeeeeeeeee'],
+    ['a space inside', 'aaaaaaaa-bbbb-cccc-dddd -eeeeeeeeeeee'],
+  ])('refuses an id with %s', (_, id) => {
+    expect(isApplicationId(id)).toBe(false);
   });
 });
 

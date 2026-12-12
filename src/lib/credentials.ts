@@ -1,6 +1,7 @@
 import { ApiError, EnableBankingClient, type NetworkLike } from './client';
 import type { SignJwtOptions } from './jwt';
 import { msg, wordingOf, type Wording } from './message';
+import { isApplicationId } from './pem';
 import { APP_ID_SECRET, PRIVATE_KEY_SECRET, TOKEN_EXP_KEY } from './token';
 
 /**
@@ -161,7 +162,8 @@ export async function loadApplication(
 }
 
 /**
- * What Save credentials would check, or null when it has nothing to do. A typed key must be valid, and is checked
+ * What Save credentials would check, or null when it has nothing to do. The id must be shaped like one. A typed key
+ * must be valid, and is checked
  * with the id in the field. Without one, a changed id is checked with the saved key.
  */
 export function candidateFrom(form: {
@@ -174,7 +176,7 @@ export function candidateFrom(form: {
   keySaved: boolean;
 }): Candidate | null {
   const appId = form.appId.trim();
-  if (!appId) return null;
+  if (!isApplicationId(appId)) return null;
   if (form.keyTyped) return form.pem ? { appId, privateKey: form.pem } : null;
   return form.keySaved && appId !== form.savedAppId ? { appId } : null;
 }
