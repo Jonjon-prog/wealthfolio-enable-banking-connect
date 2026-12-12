@@ -57,7 +57,7 @@ Everything in the scenarios is made up: banks, accounts, amounts, codes and erro
 
 On macOS, a `wealthfolio://addon/enable-banking-connect/callback` return opens the installed app in `/Applications`, not your dev build. The installed app drops it, because no sign-in of its own is waiting for that `state`. It may also show `Unknown authorization state; start the connection again` before any API call; the code stays usable.
 
-Either paste the return address into the dev build, or point the `wealthfolio://` scheme at the dev bundle for the time of the test, for example with `NSWorkspace.setDefaultApplication(at:toOpenURLsWithScheme:)`. **Always point it back to the installed app afterwards**, otherwise real bank returns land in the dev build. In the Sandbox, switching is useless, because Wealthfolio does not open the sign-in page ([why](enable-banking.md#6-optional-try-the-sandbox)).
+Either paste the return address into the dev build, or point the `wealthfolio://` scheme at the dev bundle for the time of the test, for example with `NSWorkspace.setDefaultApplication(at:toOpenURLsWithScheme:)`. **Always point it back to the installed app afterwards**, otherwise real bank returns land in the dev build. A Sandbox application comes back the same way, once `tilisy-sandbox.enablebanking.com` is approved ([Sandbox](enable-banking.md#6-optional-try-the-sandbox)).
 
 Never run a test sign-in with a real bank already synced in your installed app: with the same Enable Banking application, the new connection may replace its consent. Prefer the Sandbox.
 
