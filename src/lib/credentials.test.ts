@@ -14,7 +14,8 @@ import { msg } from './message';
 
 const SAVED_ID = '11111111-1111-4111-8111-111111111111';
 const NEW_ID = '22222222-2222-4222-8222-222222222222';
-const NOW = Date.UTC(2026, 11, 11, 10, 0, 0) / 1000;
+// Local noon, so the local day of the check is December 11 in every time zone.
+const NOW = new Date(2026, 11, 11, 12, 0, 0).getTime() / 1000;
 
 const APPLICATION = {
   name: 'My app',
@@ -266,7 +267,47 @@ describe('storeCredentials', () => {
     await expect(storeCredentials(d, { appId: NEW_ID, privateKey: 'NEW-PEM' }, CHECKED)).rejects.toThrow(
       'The secret store is unavailable',
     );
-    untouched(secrets, storage);
+    expect(secrets.get('eb-app-id')).toBe(SAVED_ID);
+    expect(secrets.get('eb-private-key')).toBe('SAVED-PEM');
+    expect(storage.has('eb-application')).toBe(false);
+  });
+
+  it('drops the token expiry before writing, so no write can leave the old token in use', async () => {
+    const { d, storage } = deps(async () => reply(200, APPLICATION));
+    let expiryAtFirstWrite: boolean | undefined;
+    d.secrets.set = vi.fn(async () => {
+      expiryAtFirstWrite ??= storage.has('eb-jwt-exp');
+      throw new Error('The secret store is unavailable');
+    });
+
+    await expect(storeCredentials(d, { appId: NEW_ID, privateKey: 'NEW-PEM' }, CHECKED)).rejects.toThrow();
+    expect(expiryAtFirstWrite).toBe(false);
+  });
+
+  it('blanks a first key when the id cannot be written, leaving no key without its id', async () => {
+    const { d, secrets } = deps(async () => reply(200, APPLICATION));
+    secrets.delete('eb-app-id');
+    secrets.delete('eb-private-key');
+    const set = d.secrets.set;
+    d.secrets.set = vi.fn(async (k: string, v: string) => {
+      if (k === 'eb-app-id') throw new Error('The secret store is unavailable');
+      return set(k, v);
+    });
+
+    await expect(storeCredentials(d, { appId: NEW_ID, privateKey: 'NEW-PEM' }, CHECKED)).rejects.toThrow();
+    expect(secrets.get('eb-private-key')).toBe('');
+  });
+
+  it('keeps the saved credentials when only the summary cannot be written, as it is a display cache', async () => {
+    const { d, secrets, storage } = deps(async () => reply(200, APPLICATION));
+    d.storage.set = async () => {
+      throw new Error('Storage is full');
+    };
+
+    await expect(storeCredentials(d, { appId: NEW_ID, privateKey: 'NEW-PEM' }, CHECKED)).resolves.toBeUndefined();
+    expect(secrets.get('eb-app-id')).toBe(NEW_ID);
+    expect(secrets.get('eb-private-key')).toBe('NEW-PEM');
+    expect(storage.has('eb-jwt-exp')).toBe(false);
   });
 });
 

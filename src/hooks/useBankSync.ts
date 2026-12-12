@@ -243,6 +243,15 @@ export function useBankSync(ctx: AddonContext, search: string) {
     }
   };
 
+  // One credentials operation at a time: they share the check token and the vault. The hook outlives Settings,
+  // so leaving and reopening it while a check runs would otherwise start a second one.
+  const credentialsQueueRef = useRef<Promise<unknown>>(Promise.resolve());
+  const oneAtATime = <T>(operation: () => Promise<T>): Promise<T> => {
+    const next = credentialsQueueRef.current.then(operation, operation);
+    credentialsQueueRef.current = next.catch(() => {});
+    return next;
+  };
+
   const credentialDeps = (): CredentialDeps => ({
     secrets: api.secrets,
     storage: api.storage,
@@ -255,35 +264,42 @@ export function useBankSync(ctx: AddonContext, search: string) {
    * Checks the candidate with Enable Banking, then saves it; nothing saved changes when the check fails.
    * Returns the problem to show in Settings, or nothing once saved.
    */
-  const saveCredentials = async (candidate: Candidate): Promise<Wording | undefined> => {
-    const deps = credentialDeps();
-    const checked = await checkCredentials(deps, candidate);
-    if ('problem' in checked) return checked.problem;
-    // A confirmation before replacing a different saved application belongs here, once its name is known.
-    try {
-      await storeCredentials(deps, candidate, checked.application);
-    } catch (e) {
-      return wordingOf(e);
-    }
-    setSavedAppId(checked.application.kid);
-    setApplication(checked.application);
-    setConfigured(true);
-    api.toast.success(text(msg('settings.saved')));
-  };
+  const saveCredentials = (candidate: Candidate): Promise<Wording | undefined> =>
+    oneAtATime(async () => {
+      const deps = credentialDeps();
+      const checked = await checkCredentials(deps, candidate);
+      if ('problem' in checked) return checked.problem;
+      // A confirmation before replacing a different saved application belongs here, once its name is known.
+      try {
+        await storeCredentials(deps, candidate, checked.application);
+      } catch (e) {
+        return wordingOf(e);
+      }
+      setSavedAppId(checked.application.kid);
+      setApplication(checked.application);
+      setConfigured(true);
+      api.toast.success(text(msg('settings.saved')));
+      return undefined;
+    });
 
   /** Checks the saved credentials again and keeps what it learns. Returns the problem to show, if any. */
-  const checkSavedCredentials = async (): Promise<Wording | undefined> => {
-    if (!savedAppId) return msg('errors.notConfigured');
-    const deps = credentialDeps();
-    const checked = await checkCredentials(deps, { appId: savedAppId });
-    if ('problem' in checked) return checked.problem;
-    try {
-      await saveApplication(deps.storage, checked.application);
-    } catch (e) {
-      return wordingOf(e);
-    }
-    setApplication(checked.application);
-  };
+  const checkSavedCredentials = (): Promise<Wording | undefined> =>
+    oneAtATime(async () => {
+      const deps = credentialDeps();
+      // Read when the check runs, not when it was asked for: a save queued before it may have changed the id.
+      const appId = await api.secrets.get(APP_ID_SECRET);
+      if (!appId) return msg('errors.notConfigured');
+      const checked = await checkCredentials(deps, { appId });
+      if ('problem' in checked) return checked.problem;
+      try {
+        await saveApplication(deps.storage, checked.application);
+      } catch (e) {
+        return wordingOf(e);
+      }
+      setSavedAppId(appId);
+      setApplication(checked.application);
+      return undefined;
+    });
 
   /** Saves the return address as given: Settings checks it first (`checkReturnAddress`). Never logs it. */
   const saveRedirectUrl = async (url: string) => {
