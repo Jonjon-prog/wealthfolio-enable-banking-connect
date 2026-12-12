@@ -1,8 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 import { formatEnglish } from './message';
 import {
+  CONTROL_PANEL_URL,
   hostNavigation,
   openAuthPage as open,
+  openPage,
   pasteAllowed,
   readHostRedirectUri,
   returnMode,
@@ -351,5 +353,32 @@ describe('hostNavigation', () => {
   it('exposes the navigation object with the newer methods typed as optional', () => {
     const navigation = { navigate: async () => undefined };
     expect(hostNavigation(navigation)).toBe(navigation);
+  });
+});
+
+describe('openPage', () => {
+  it('opens the Control Panel in the browser', async () => {
+    const openExternal = vi.fn().mockResolvedValue(undefined);
+    await expect(openPage({ openExternal }, CONTROL_PANEL_URL)).resolves.toBe('opened');
+    expect(openExternal).toHaveBeenCalledWith('https://enablebanking.com/cp/applications');
+  });
+
+  it('shows nothing more when the user declines', async () => {
+    await expect(openPage({ openExternal: vi.fn().mockRejectedValue(new Error(DECLINED)) }, URL)).resolves.toBe(
+      'declined',
+    );
+    await expect(openPage({ openExternal: vi.fn().mockRejectedValue(DECLINED) }, URL)).resolves.toBe('declined');
+  });
+
+  it.each([
+    ['an older host, without the method', unknown('openExternal')],
+    ['a host that has not approved the address', new Error('Addon external URL host is not an approved network host')],
+    ['a passing refusal', new Error('External URLs cannot be confirmed right now')],
+  ])('leaves the address to copy on %s', async (_, error) => {
+    await expect(openPage({ openExternal: vi.fn().mockRejectedValue(error) }, URL)).resolves.toBe('manual');
+  });
+
+  it('leaves the address to copy when the host has no openExternal at all', async () => {
+    await expect(openPage({}, URL)).resolves.toBe('manual');
   });
 });

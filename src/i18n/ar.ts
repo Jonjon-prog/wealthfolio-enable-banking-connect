@@ -407,6 +407,11 @@ export const ar = {
     },
     vaultHint:
       'يُحفظ المفتاح في خزنة الأسرار في Wealthfolio ولا يُعرض مرة أخرى. يُقرأ الملف في متصفحك ولا يُحفظ إلا محتواه.',
+    controlPanel: {
+      open: 'فتح لوحة تحكم Enable Banking',
+      manual: 'لا يستطيع Wealthfolio فتحها من هنا. انسخ هذا العنوان إلى متصفحك:',
+      label: 'عنوان لوحة تحكم Enable Banking',
+    },
     returnAddress: {
       title: 'عنوان العودة',
       label: 'عنوان إعادة التوجيه المسجَّل لدى Enable Banking',

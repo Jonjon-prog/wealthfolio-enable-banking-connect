@@ -1,6 +1,6 @@
 import type { ActivityImport, AddonContext } from '@wealthfolio/addon-sdk';
 import { SOURCE_PREFIX } from '../src/lib/addon-id';
-import type { RedirectFlowResult } from '../src/lib/navigation';
+import { CONTROL_PANEL_URL, type RedirectFlowResult } from '../src/lib/navigation';
 import {
   baseWorld,
   DAY,
@@ -70,8 +70,12 @@ function navigationFor(world: DemoWorld) {
     navigate: async (route: string) => hostNotice(`Wealthfolio would open ${route}.`),
   };
   if (world.host !== 'copy-link') {
-    methods.openExternal = async () =>
-      hostNotice('The bank page opened in the browser. Answer it with the fictional bank at the bottom of the page.');
+    methods.openExternal = async (url: string) =>
+      hostNotice(
+        url === CONTROL_PANEL_URL
+          ? 'The Enable Banking Control Panel opened in the browser.'
+          : 'The bank page opened in the browser. Answer it with the fictional bank at the bottom of the page.',
+      );
   }
   const web = world.host === 'web' || world.host === 'web-declined';
   if (world.host.startsWith('redirect-') || web) {

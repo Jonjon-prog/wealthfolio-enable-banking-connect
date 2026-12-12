@@ -368,6 +368,11 @@ export const es = {
     },
     vaultHint:
       'La clave se guarda en el almacén de secretos de Wealthfolio y nunca se vuelve a mostrar. El archivo se lee en tu navegador y solo se guarda su contenido.',
+    controlPanel: {
+      open: 'Abrir el panel de control de Enable Banking',
+      manual: 'Wealthfolio no puede abrirlo desde aquí. Copia esta dirección en tu navegador:',
+      label: 'Dirección del panel de control de Enable Banking',
+    },
     returnAddress: {
       title: 'Dirección de retorno',
       label: 'URL de redirección registrada en Enable Banking',

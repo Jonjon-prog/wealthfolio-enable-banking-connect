@@ -332,6 +332,11 @@ export const ja = {
     },
     vaultHint:
       '鍵は Wealthfolio のシークレット保管庫に保存され、二度と表示されません。ファイルはブラウザ内で読み込まれ、内容だけが保存されます。',
+    controlPanel: {
+      open: 'Enable Banking のコントロールパネルを開く',
+      manual: 'ここからは開けません。このアドレスをブラウザにコピーしてください:',
+      label: 'Enable Banking コントロールパネルのアドレス',
+    },
     returnAddress: {
       title: '戻り先アドレス',
       label: 'Enable Banking に登録したリダイレクト URL',

@@ -132,3 +132,22 @@ async function openInBrowser(nav: Partial<HostNavigation>, url: string, mode: Re
     return UNSUPPORTED.test(message(e)) ? { kind: 'manual' } : stopped(message(e), mode);
   }
 }
+
+/**
+ * The Enable Banking Control Panel, on its API applications page, for production and Sandbox alike.
+ * https://enablebanking.com/docs/api/control-panel/ links it as such; its host is in `network.allowedHosts`.
+ */
+export const CONTROL_PANEL_URL = 'https://enablebanking.com/cp/applications';
+
+/**
+ * Opens a page in the browser. `declined`: the user said no, nothing more to show. `manual`: nothing opened
+ * (an older host, or the host refused the address, such as a host left unapproved), so the user copies it.
+ */
+export async function openPage(nav: Partial<HostNavigation>, url: string): Promise<'opened' | 'declined' | 'manual'> {
+  try {
+    await nav.openExternal!(url);
+    return 'opened';
+  } catch (e) {
+    return DECLINED.test(message(e)) ? 'declined' : 'manual';
+  }
+}
