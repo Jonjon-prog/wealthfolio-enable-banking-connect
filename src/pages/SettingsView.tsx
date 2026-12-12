@@ -175,7 +175,7 @@ function CredentialsCard({ app }: { app: BankSync }) {
   };
 
   const openControlPanel = async () => {
-    if ((await openPage(hostNavigation(app.api.navigation), CONTROL_PANEL_URL)) === 'manual') setPanelToCopy(true);
+    setPanelToCopy((await openPage(hostNavigation(app.api.navigation), CONTROL_PANEL_URL)) === 'manual');
   };
 
   const status = !app.configured

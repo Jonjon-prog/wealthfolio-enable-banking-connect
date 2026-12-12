@@ -418,6 +418,22 @@ describe('SettingsView: the Control Panel button', () => {
     expect(app.api.toast.success).toHaveBeenCalledWith('Address copied');
   });
 
+  it('takes the address away once a later attempt opens the Control Panel', async () => {
+    const user = userEvent.setup();
+    const openExternal = vi
+      .fn<() => Promise<void>>()
+      .mockRejectedValueOnce(new Error('Addon external URL host is not an approved network host'))
+      .mockResolvedValueOnce(undefined);
+    render(<SettingsView app={withOpen(openExternal)} />);
+
+    await user.click(open());
+    expect(copyField()).not.toBeNull();
+    await user.click(open());
+
+    expect(openExternal).toHaveBeenCalledTimes(2);
+    expect(copyField()).toBeNull();
+  });
+
   it('gives the address to copy on a host with no navigation method at all', async () => {
     const user = userEvent.setup();
     render(<SettingsView app={fakeApp({ api: { toast: { success: vi.fn() }, navigation: {} } } as never)} />);
