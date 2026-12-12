@@ -483,6 +483,47 @@ export function useBankSync(ctx: AddonContext, search: string) {
     }
   };
 
+  /**
+   * On the web the bank may come back to another tab, the addon route, which connects it there, while this one
+   * still shows the sign-in to paste. Once the user is back, the stored connections tell: a new session for the
+   * bank on screen closes the sign-in here too.
+   */
+  const closeIfConnectedElsewhere = useCallback(async () => {
+    const shown = shownRef.current;
+    const bank = authAspspRef.current;
+    if (shown === undefined || !bank || (authStatus !== 'opened' && authStatus !== 'manual')) return;
+    const stored = await loadConnections(api.storage);
+    const known = new Set(connectionsRef.current.map((c) => c.sessionId));
+    const added = stored.find(
+      (c) => !known.has(c.sessionId) && c.aspsp.name === bank.name && c.aspsp.country === bank.country,
+    );
+    if (!added || shownRef.current !== shown) return;
+    connectionsRef.current = stored;
+    setConnections(stored);
+    attemptRef.current++;
+    shownRef.current = undefined;
+    setAuthUrl(undefined);
+    setAuthStatus(undefined);
+    setAuthMode(undefined);
+    setAuthNote(undefined);
+    setView('add');
+    api.toast.success(text(msg('auth.connected', { bank: added.aspsp.name })));
+    setLog(await loadLog(api.storage));
+    await loadStats(stored);
+  }, [api, authStatus, loadStats, text]);
+
+  useEffect(() => {
+    const check = () => {
+      if (document.visibilityState === 'visible') closeIfConnectedElsewhere().catch(fail);
+    };
+    document.addEventListener('visibilitychange', check);
+    window.addEventListener('focus', check);
+    return () => {
+      document.removeEventListener('visibilitychange', check);
+      window.removeEventListener('focus', check);
+    };
+  }, [closeIfConnectedElsewhere, fail]);
+
   /** A new sign-in, with a new state, since the provider ties each link to one state. */
   const reopenAuth = () => (authAspspRef.current ? connect(authAspspRef.current) : Promise.resolve());
 

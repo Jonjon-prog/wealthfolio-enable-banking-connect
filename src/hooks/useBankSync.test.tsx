@@ -855,3 +855,67 @@ describe('useBankSync: a refusal stays on screen', () => {
     expect(api.toast.warning).not.toHaveBeenCalled();
   });
 });
+
+describe('useBankSync: a sign-in finished in another tab', () => {
+  /** A web host with the addon route saved: the bank opens in a new tab and returns to yet another. */
+  async function openedInBrowser() {
+    const openExternal = vi.fn().mockResolvedValue(undefined);
+    const made = makeCtx({ navigation: { openExternal } });
+    made.data.set('eb-redirect-url', RELAY);
+    startAuth.mockResolvedValue({ url: 'https://tilisy.enablebanking.com/ais/start?sessionid=abc' });
+    const hook = renderHook(() => useBankSync(made.ctx, ''));
+    await waitFor(() => expect(hook.result.current.redirectUrl).toBe(RELAY));
+    await act(() => hook.result.current.connect(BANK));
+    expect(hook.result.current.authStatus).toBe('opened');
+    return { ...made, ...hook };
+  }
+
+  const otherTab = (data: Map<string, string>, connection: Partial<Connection>) =>
+    data.set(
+      'eb-connections',
+      JSON.stringify([
+        {
+          sessionId: 'sess-other',
+          aspsp: DEMO,
+          validUntil: '2027-03-01T00:00:00Z',
+          color: '#234e78',
+          accounts: [],
+          ...connection,
+        },
+      ]),
+    );
+
+  const comeBack = (event: 'focus' | 'visibilitychange') =>
+    act(async () => {
+      if (event === 'focus') window.dispatchEvent(new Event('focus'));
+      else document.dispatchEvent(new Event('visibilitychange'));
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+
+  it.each(['focus', 'visibilitychange'] as const)(
+    'closes the sign-in here once the bank is connected there (%s)',
+    async (event) => {
+      const { result, api, data } = await openedInBrowser();
+      otherTab(data, {});
+
+      await comeBack(event);
+
+      expect(result.current.authUrl).toBeUndefined();
+      expect(result.current.authStatus).toBeUndefined();
+      expect(result.current.connections.map((c) => c.sessionId)).toEqual(['sess-other']);
+      expect(api.toast.success).toHaveBeenCalledWith('Connected Demo Bank. Link its accounts below.');
+    },
+  );
+
+  it('keeps the sign-in while nothing new is connected, or only another bank', async () => {
+    const { result, api, data } = await openedInBrowser();
+
+    await comeBack('focus');
+    otherTab(data, { aspsp: { name: 'Other Bank', country: 'FR' } });
+    await comeBack('focus');
+
+    expect(result.current.authStatus).toBe('opened');
+    expect(result.current.authUrl).toBeDefined();
+    expect(api.toast.success).not.toHaveBeenCalled();
+  });
+});
