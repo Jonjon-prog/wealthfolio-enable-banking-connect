@@ -111,7 +111,7 @@ export async function checkCredentials(deps: CredentialDeps, candidate: Candidat
  * Saves checked credentials: the key when a new one was given, the id, and the summary. A token refresh waits until
  * the writes end (`withCredentialsLock`), so it never signs with half of them. Whatever fails before the token expiry
  * is dropped puts the previous id and key back, whose cached token stays valid; the vault cannot delete, so a first
- * key is blanked instead. Throws only when the credentials were not saved.
+ * id or key is blanked instead. Throws only when the credentials were not saved.
  */
 export function storeCredentials(deps: CredentialDeps, candidate: Candidate, application: CheckedApplication) {
   const { secrets } = deps;
@@ -124,7 +124,7 @@ export function storeCredentials(deps: CredentialDeps, candidate: Candidate, app
     } catch (e) {
       await Promise.allSettled([
         candidate.privateKey ? secrets.set(PRIVATE_KEY_SECRET, previousKey ?? '') : undefined,
-        previousId !== null ? secrets.set(APP_ID_SECRET, previousId) : undefined,
+        secrets.set(APP_ID_SECRET, previousId ?? ''),
       ]);
       throw e;
     }
