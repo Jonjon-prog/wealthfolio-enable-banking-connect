@@ -35,6 +35,7 @@ export const ja = {
     autoSync: '自動同期',
     bankConnected: '銀行を接続しました',
     bankRemoved: '銀行を削除しました',
+    signInFailed: '銀行のサインインに失敗しました',
     counts: '新規: {{imported}}、既存: {{duplicates}}',
     countsLimited:
       '新規: {{imported}}、既存: {{duplicates}}。銀行が遡れる期間を制限しているため、古い明細は取得されませんでした。',
@@ -147,6 +148,8 @@ export const ja = {
   },
   auth: {
     waiting: '銀行の応答を待っています… 銀行で承認すると、Wealthfolio がここに戻します。',
+    waitingWeb: '別のタブで銀行の応答を待っています… 銀行で承認すると、そのタブからこちらに戻るよう案内されます。',
+    opening: '新しいタブで銀行を開いています…',
     opened: 'ブラウザで銀行を開きました。そこでアクセスを承認してください。',
     manual: 'このリンクをブラウザで開き、銀行でアクセスを承認してください。',
     openAgain: '銀行をもう一度開く',

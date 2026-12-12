@@ -37,6 +37,7 @@ export const de = {
     autoSync: 'Automatische Synchronisierung',
     bankConnected: 'Bank verbunden',
     bankRemoved: 'Bank entfernt',
+    signInFailed: 'Bankanmeldung fehlgeschlagen',
     counts: 'Neu: {{imported}}, bereits bekannt: {{duplicates}}',
     countsLimited:
       'Neu: {{imported}}, bereits bekannt: {{duplicates}}. Die Bank begrenzt, wie weit sie zurückreicht, daher wurden die ältesten Buchungen nicht abgerufen.',
@@ -159,6 +160,9 @@ export const de = {
   },
   auth: {
     waiting: 'Warten auf Ihre Bank… Sobald Sie dort zustimmen, bringt Wealthfolio Sie hierher zurück.',
+    waitingWeb:
+      'Warten auf Ihre Bank in einem anderen Tab… Sobald Sie dort zustimmen, bittet Sie der andere Tab, hierher zurückzukehren.',
+    opening: 'Ihre Bank wird in einem neuen Tab geöffnet…',
     opened: 'Ihre Bank wurde im Browser geöffnet. Erteilen Sie dort den Zugriff.',
     manual: 'Öffnen Sie diesen Link im Browser und erteilen Sie den Zugriff bei Ihrer Bank.',
     openAgain: 'Meine Bank erneut öffnen',

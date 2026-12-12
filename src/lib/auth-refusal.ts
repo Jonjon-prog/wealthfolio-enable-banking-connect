@@ -9,6 +9,8 @@ export interface AuthNote {
   message: Message;
   /** The raw text, as sent: shown apart and logged. */
   detail?: string;
+  /** `alert`: the sign-in failed or was refused. `neutral`: the user chose to stop it. */
+  tone: 'alert' | 'neutral';
 }
 
 /** The refusal as the bank sent it, code first. */
@@ -19,7 +21,7 @@ export const refusalDetail = ({ error, description }: Refusal) => (description ?
  * whether to try again now or later. `sandbox`: the saved application is a Sandbox one.
  */
 export function bankRefusal(refusal: Refusal, { sandbox }: { sandbox: boolean }): AuthNote {
-  return { message: refusalMessage(refusal.error, sandbox), detail: refusalDetail(refusal) };
+  return { message: refusalMessage(refusal.error, sandbox), detail: refusalDetail(refusal), tone: 'alert' };
 }
 
 function refusalMessage(code: string, sandbox: boolean): Message {

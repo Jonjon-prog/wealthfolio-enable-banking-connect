@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { consumePending, savePending } from './pending';
+import { consumePending, peekPending, savePending } from './pending';
 
 const memory = () => {
   const m = new Map<string, string>();
@@ -35,5 +35,17 @@ describe('pending authorizations', () => {
     const s = memory();
     await s.set('eb-pending:bad', '{oops');
     expect(await consumePending(s, 'bad')).toBeNull();
+  });
+
+  it('reads a sign-in without consuming it, consent length included', async () => {
+    const s = memory();
+    const bank = { name: 'Bank A', country: 'FR', maximum_consent_validity: 15_552_000 };
+    await savePending(s, 'st-1', bank);
+
+    expect(await peekPending(s, 'st-1')).toEqual(bank);
+    expect(await peekPending(s, 'st-1')).toEqual(bank);
+    expect(await peekPending(s, 'nope')).toBeNull();
+    await s.set('eb-pending:bad', '{oops');
+    expect(await peekPending(s, 'bad')).toBeNull();
   });
 });

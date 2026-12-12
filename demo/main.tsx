@@ -32,7 +32,7 @@ if (!scenario) {
       <>
         <DirectionProvider direction={direction(language)}>
           <FormattingProvider locale={locale} uiLocale={language}>
-            <BankSyncApp ctx={ctx} search="" />
+            <BankSyncApp ctx={ctx} search={scenario.search ?? ''} />
           </FormattingProvider>
         </DirectionProvider>
         <DemoPanel current={id} />

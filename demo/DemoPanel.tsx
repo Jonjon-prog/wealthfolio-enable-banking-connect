@@ -56,8 +56,17 @@ function FictionalBank({ signIn }: { signIn: DemoSignIn }) {
         <button style={button} onClick={() => reply({ code: codeFor(signIn) })}>
           Authorize
         </button>
-        <button style={button} onClick={() => reply({ error: 'access_denied' })}>
+        <button
+          style={button}
+          onClick={() => reply({ error: 'access_denied', error_description: 'Consent denied by the user' })}
+        >
           Refuse
+        </button>
+        <button
+          style={button}
+          onClick={() => reply({ error: 'server_error', error_description: 'The bank did not respond' })}
+        >
+          Unavailable
         </button>
       </div>
       {url && (

@@ -40,6 +40,7 @@ export const it = {
     autoSync: 'Sincronizzazione automatica',
     bankConnected: 'Banca collegata',
     bankRemoved: 'Banca rimossa',
+    signInFailed: 'Accesso alla banca non riuscito',
     counts: 'Nuove: {{imported}}, già note: {{duplicates}}',
     countsLimited:
       'Nuove: {{imported}}, già note: {{duplicates}}. La banca limita quanto indietro si può andare, quindi le operazioni più vecchie non sono state recuperate.',
@@ -170,6 +171,9 @@ export const it = {
   },
   auth: {
     waiting: 'In attesa della tua banca… Appena autorizzi lì, Wealthfolio ti riporta qui.',
+    waitingWeb:
+      'In attesa della tua banca in un’altra scheda… Appena autorizzi lì, quella scheda ti chiederà di tornare qui.',
+    opening: 'Apertura della tua banca in una nuova scheda…',
     opened: 'La tua banca si è aperta nel browser. Autorizza l’accesso lì.',
     manual: 'Apri questo link nel browser e autorizza l’accesso presso la tua banca.',
     openAgain: 'Riapri la mia banca',

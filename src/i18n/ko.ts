@@ -34,6 +34,7 @@ export const ko = {
     autoSync: '자동 동기화',
     bankConnected: '은행 연결됨',
     bankRemoved: '은행 제거됨',
+    signInFailed: '은행 로그인 실패',
     counts: '신규: {{imported}}, 기존: {{duplicates}}',
     countsLimited:
       '신규: {{imported}}, 기존: {{duplicates}}. 은행이 조회 가능한 기간을 제한하여 가장 오래된 내역은 가져오지 못했습니다.',
@@ -146,6 +147,8 @@ export const ko = {
   },
   auth: {
     waiting: '은행을 기다리는 중… 은행에서 승인하면 Wealthfolio가 이곳으로 다시 데려옵니다.',
+    waitingWeb: '다른 탭에서 은행을 기다리는 중… 은행에서 승인하면 그 탭이 이곳으로 돌아오라고 안내합니다.',
+    opening: '새 탭에서 은행을 여는 중…',
     opened: '브라우저에서 은행이 열렸습니다. 그곳에서 접근을 승인하세요.',
     manual: '이 링크를 브라우저에서 열고 은행에서 접근을 승인하세요.',
     openAgain: '은행 다시 열기',

@@ -2,6 +2,7 @@ import { calendarDate } from '../src/lib/formatting';
 import type { LogEntry } from '../src/lib/log';
 import { formatEnglish, msg, type Message } from '../src/lib/message';
 import type { BankTransaction } from '../src/lib/mapping';
+import type { PendingAspsp } from '../src/lib/pending';
 import type { Connection } from '../src/lib/state';
 
 /*
@@ -11,6 +12,9 @@ import type { Connection } from '../src/lib/state';
 
 /** The bank of every stored connection; any other bank only appears after a sign-in. */
 export const EXAMPLE_BANK = 'Example Bank';
+
+/** The sign-in the bank refused before `return-on-load-refused` opens. */
+const REFUSED_STATE = 'demo-state-refused';
 
 export const DAY = 86_400_000;
 export const MINUTE = 60_000;
@@ -38,6 +42,8 @@ export type Host =
   | 'redirect-code'
   /** The same host, but the return page forwards the bank's `error=access_denied`. */
   | 'redirect-error'
+  /** The same host, but the bank answers `error=server_error`. */
+  | 'redirect-server-error'
   /** The same host, but the user declines its dialog before the bank page opens. */
   | 'redirect-declined'
   /** The same host, but it gives up waiting, as the real one does after 10 minutes. */
@@ -108,6 +114,8 @@ export interface DemoWorld {
   apiUnapproved: boolean;
   /** Answers a request with an error before the regular mock does. */
   fail?: (request: ApiRequest) => Failure | undefined;
+  /** Sign-ins started before the addon opened, by state, as the pending store keeps them. */
+  pending: Record<string, PendingAspsp>;
 }
 
 export interface Scenario {
@@ -115,6 +123,8 @@ export interface Scenario {
   title: string;
   /** What the page shows, and what to click to get the rest. */
   description: string;
+  /** The query the addon opens on, as when the bank returns to the addon route. */
+  search?: string;
   apply?(world: DemoWorld): void;
 }
 
@@ -204,6 +214,7 @@ export function baseWorld(): DemoWorld {
     host: 'redirect-code',
     authHost: 'example.com',
     apiUnapproved: false,
+    pending: {},
   };
 }
 
@@ -425,9 +436,30 @@ export const SCENARIOS: Scenario[] = [
     id: 'return-error',
     title: 'Return: access_denied',
     description:
-      'A newer desktop host whose return page forwards error=access_denied from the bank. Add a bank, List banks, pick a bank.',
+      'A newer desktop host whose return page forwards error=access_denied from the bank: the sign-in area explains it in the user language, keeps the bank text under Details and offers Open my bank again, with nothing to paste. A toast announces it and the overview log keeps the bank text. Add a bank, List banks, pick a bank.',
     apply(world) {
       world.host = 'redirect-error';
+    },
+  },
+  {
+    id: 'return-server-error',
+    title: 'Return: server_error',
+    description:
+      'The same, but the bank answers error=server_error: the sentence says the bank or Enable Banking did not answer and to try again later. Add a bank, List banks, pick a bank.',
+    apply(world) {
+      world.host = 'redirect-server-error';
+    },
+  },
+  {
+    id: 'return-on-load-refused',
+    title: 'Return: refused, read on load',
+    description:
+      'The addon opens on a refusal in its address, as when the bank returns to the addon route an older web install saved: the add bank view explains it, and Open my bank again starts a new sign-in with Demo Credit Union, for the 30 days that bank allows.',
+    search: `?error=access_denied&error_description=Consent%20denied%20by%20the%20user&state=${REFUSED_STATE}`,
+    apply(world) {
+      world.host = 'web';
+      world.redirectUrl = OLD_ROUTE;
+      world.pending[REFUSED_STATE] = { name: 'Demo Credit Union', country: 'FR', maximum_consent_validity: 2_592_000 };
     },
   },
   {

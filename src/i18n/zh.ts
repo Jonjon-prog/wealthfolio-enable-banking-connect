@@ -34,6 +34,7 @@ export const zh = {
     autoSync: '自动同步',
     bankConnected: '已连接银行',
     bankRemoved: '已移除银行',
+    signInFailed: '银行登录失败',
     counts: '新增：{{imported}}，已存在：{{duplicates}}',
     countsLimited: '新增：{{imported}}，已存在：{{duplicates}}。银行限制了可追溯的时间范围，因此未获取最早的明细。',
     autoFailed: '{{errors}}（新增：{{imported}}）',
@@ -145,6 +146,8 @@ export const zh = {
   },
   auth: {
     waiting: '正在等待您的银行… 在银行完成授权后，Wealthfolio 会带您回到这里。',
+    waitingWeb: '正在另一个标签页中等待您的银行… 在银行完成授权后，该标签页会提示您回到这里。',
+    opening: '正在新标签页中打开您的银行…',
     opened: '已在浏览器中打开您的银行。请在那里授权访问。',
     manual: '请在浏览器中打开此链接，并在您的银行授权访问。',
     openAgain: '再次打开我的银行',

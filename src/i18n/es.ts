@@ -39,6 +39,7 @@ export const es = {
     autoSync: 'Sincronización automática',
     bankConnected: 'Banco conectado',
     bankRemoved: 'Banco eliminado',
+    signInFailed: 'El inicio de sesión en el banco falló',
     counts: 'Nuevas: {{imported}}, ya conocidas: {{duplicates}}',
     countsLimited:
       'Nuevas: {{imported}}, ya conocidas: {{duplicates}}. El banco limita hasta dónde se remonta, así que no se obtuvieron los movimientos más antiguos.',
@@ -169,6 +170,9 @@ export const es = {
   },
   auth: {
     waiting: 'Esperando a tu banco… En cuanto autorices allí, Wealthfolio te traerá de vuelta aquí.',
+    waitingWeb:
+      'Esperando a tu banco en otra pestaña… En cuanto autorices allí, esa pestaña te pedirá que vuelvas aquí.',
+    opening: 'Abriendo tu banco en una pestaña nueva…',
     opened: 'Tu banco se abrió en el navegador. Autoriza el acceso allí.',
     manual: 'Abre este enlace en el navegador y autoriza el acceso en tu banco.',
     openAgain: 'Abrir mi banco de nuevo',
