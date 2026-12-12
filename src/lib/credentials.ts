@@ -1,6 +1,6 @@
 import { ApiError, EnableBankingClient, type NetworkLike } from './client';
 import type { SignJwtOptions } from './jwt';
-import { msg, wordingOf, type Wording } from './message';
+import { AddonError, msg, wordingOf, type Wording } from './message';
 import { isApplicationId } from './pem';
 import { APP_ID_SECRET, PRIVATE_KEY_SECRET, TOKEN_EXP_KEY, withCredentialsLock } from './token';
 
@@ -67,7 +67,10 @@ const localDay = (date: Date) =>
   [date.getFullYear(), date.getMonth() + 1, date.getDate()].map((n) => String(n).padStart(2, '0')).join('-');
 
 function problemOf(error: unknown): Wording {
-  if (!(error instanceof ApiError)) return msg('settings.checkError.unreachable');
+  if (!(error instanceof ApiError)) {
+    // The only wording of ours that `getApplication` raises is a host the user has not approved.
+    return error instanceof AddonError ? error.wording : msg('settings.checkError.unreachable');
+  }
   if (error.status === 401) return msg('settings.checkError.refused');
   if (error.status === 403 && UNKNOWN_APPLICATION.test(error.apiMessage)) {
     return msg('settings.checkError.unknownApplication');

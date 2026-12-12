@@ -51,6 +51,13 @@ export const de = {
     notConfigured: 'Die Enable-Banking-Zugangsdaten sind nicht eingerichtet',
     forBank: '{{bank}}: {{error}}',
   },
+  hostApproval: {
+    request:
+      'Wealthfolio hat diese Anfrage blockiert, weil {{host}} für dieses Add-on nicht freigegeben ist. Öffnen Sie in den Wealthfolio-Einstellungen Erweiterungen, wählen Sie Enable Banking Connect, dann Berechtigungen anzeigen, setzen Sie das Häkchen bei {{host}} und versuchen Sie es erneut.',
+    page: 'Wealthfolio hat diese Seite blockiert, weil {{host}} für dieses Add-on nicht freigegeben ist. Öffnen Sie in den Wealthfolio-Einstellungen Erweiterungen, wählen Sie Enable Banking Connect, dann Berechtigungen anzeigen, setzen Sie das Häkchen bei {{host}} und öffnen Sie die Seite erneut.',
+    sandboxPage:
+      'Wealthfolio hat diese Seite blockiert, weil {{host}} für dieses Add-on nicht freigegeben ist. Dieser Host wird nur für eine Sandbox-Anwendung gebraucht. Öffnen Sie in den Wealthfolio-Einstellungen Erweiterungen, wählen Sie Enable Banking Connect, dann Berechtigungen anzeigen, setzen Sie das Häkchen bei {{host}} und öffnen Sie die Seite erneut.',
+  },
   overview: {
     title: 'Enable Banking Connect',
     banks_one: '{{count}} Bank',
@@ -341,7 +348,7 @@ export const de = {
       unknownApplication:
         'Enable Banking kennt diese Anwendungs-ID nicht. Prüfen Sie, ob sie vollständig kopiert wurde, ohne fehlende oder überzählige Zeichen, oder verwenden Sie die ID aus dem Namen der .pem-Datei.',
       unreachable:
-        'Enable Banking ist nicht erreichbar. Prüfen Sie Ihre Verbindung und ob api.enablebanking.com für dieses Add-on unter Einstellungen → Erweiterungen in Wealthfolio freigegeben ist.',
+        'Enable Banking ist nicht erreichbar. Prüfen Sie Ihre Verbindung. Prüfen Sie im Web auch, ob api.enablebanking.com in den Wealthfolio-Einstellungen unter Erweiterungen, Enable Banking Connect, Berechtigungen anzeigen angehakt ist.',
       keyUnusable: 'Mit diesem Schlüssel ließ sich die Anfrage nicht signieren. Wählen Sie die .pem-Datei erneut aus.',
       other: 'Enable Banking hat die Prüfung abgelehnt ({{status}}): {{detail}}',
     },

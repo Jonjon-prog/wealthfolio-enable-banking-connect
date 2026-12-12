@@ -48,6 +48,13 @@ export const ko = {
     notConfigured: 'Enable Banking 인증 정보가 설정되지 않았습니다',
     forBank: '{{bank}}: {{error}}',
   },
+  hostApproval: {
+    request:
+      '{{host}}이(가) 이 애드온에 승인되지 않아 Wealthfolio가 이 요청을 차단했습니다. Wealthfolio 설정에서 애드온을 열고 Enable Banking Connect를 선택한 다음 권한 보기에서 {{host}}을(를) 체크하고 다시 시도하세요.',
+    page: '{{host}}이(가) 이 애드온에 승인되지 않아 Wealthfolio가 이 페이지를 차단했습니다. Wealthfolio 설정에서 애드온을 열고 Enable Banking Connect를 선택한 다음 권한 보기에서 {{host}}을(를) 체크하고 페이지를 다시 여세요.',
+    sandboxPage:
+      '{{host}}이(가) 이 애드온에 승인되지 않아 Wealthfolio가 이 페이지를 차단했습니다. 이 호스트는 Sandbox 애플리케이션에만 필요합니다. Wealthfolio 설정에서 애드온을 열고 Enable Banking Connect를 선택한 다음 권한 보기에서 {{host}}을(를) 체크하고 페이지를 다시 여세요.',
+  },
   overview: {
     title: 'Enable Banking Connect',
     banks_other: '은행 {{count}}곳',
@@ -317,7 +324,7 @@ export const ko = {
       unknownApplication:
         'Enable Banking이 이 애플리케이션 ID를 알지 못합니다. 빠지거나 남는 문자 없이 전체가 복사되었는지 확인하거나, .pem 파일 이름에 있는 ID를 사용하세요.',
       unreachable:
-        'Enable Banking에 연결할 수 없습니다. 연결 상태와, Wealthfolio의 설정 → 확장 기능에서 이 애드온에 api.enablebanking.com이 승인되어 있는지 확인하세요.',
+        'Enable Banking에 연결할 수 없습니다. 연결 상태를 확인하세요. 웹에서는 Wealthfolio 설정의 애드온, Enable Banking Connect, 권한 보기에서 api.enablebanking.com이 체크되어 있는지도 확인하세요.',
       keyUnusable: '이 키로 요청에 서명할 수 없었습니다. .pem 파일을 다시 선택하세요.',
       other: 'Enable Banking이 확인을 거부했습니다({{status}}): {{detail}}',
     },

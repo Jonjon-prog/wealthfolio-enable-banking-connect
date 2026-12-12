@@ -47,6 +47,13 @@ export const zh = {
     notConfigured: '尚未配置 Enable Banking 凭据',
     forBank: '{{bank}}：{{error}}',
   },
+  hostApproval: {
+    request:
+      '由于此插件尚未批准 {{host}}，Wealthfolio 已拦截此请求。请在 Wealthfolio 的设置中打开“插件”，选择 Enable Banking Connect，点击“查看权限”，勾选 {{host}} 后重试。',
+    page: '由于此插件尚未批准 {{host}}，Wealthfolio 已拦截此页面。请在 Wealthfolio 的设置中打开“插件”，选择 Enable Banking Connect，点击“查看权限”，勾选 {{host}} 后重新打开该页面。',
+    sandboxPage:
+      '由于此插件尚未批准 {{host}}，Wealthfolio 已拦截此页面。此主机仅用于 Sandbox 应用。请在 Wealthfolio 的设置中打开“插件”，选择 Enable Banking Connect，点击“查看权限”，勾选 {{host}} 后重新打开该页面。',
+  },
   overview: {
     title: 'Enable Banking Connect',
     banks_other: '{{count}} 家银行',
@@ -310,7 +317,7 @@ export const zh = {
       unknownApplication:
         'Enable Banking 不认识此应用 ID。请检查是否完整复制，没有缺少或多出字符，或使用 .pem 文件名中的 ID。',
       unreachable:
-        '无法连接 Enable Banking。请检查网络连接，并确认已在 Wealthfolio 的 设置 → 扩展 中为此插件批准 api.enablebanking.com。',
+        '无法连接 Enable Banking。请检查网络连接。在网页版中，还请确认已在 Wealthfolio 设置的 插件 → Enable Banking Connect → 查看权限 中勾选 api.enablebanking.com。',
       keyUnusable: '无法使用此密钥签署请求。请重新选择 .pem 文件。',
       other: 'Enable Banking 拒绝了验证（{{status}}）：{{detail}}',
     },

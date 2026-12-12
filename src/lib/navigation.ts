@@ -1,4 +1,5 @@
 import type { Callback } from './auth-callback';
+import { unapprovedMessage } from './host-approval';
 import { msg, type Message, type Wording } from './message';
 
 /*
@@ -72,6 +73,13 @@ function stopped(reason: Wording, mode: ReturnMode): OpenOutcome {
   return { kind: 'manual', reason: restart ? msg('auth.stoppedRestart', { reason }) : msg('auth.stopped', { reason }) };
 }
 
+// A host the user has not approved is named, with where to tick it, instead of the host's own text.
+// The paste or the restart stays on screen as before: the sentence says to open the page again.
+function refused(error: unknown, url: string, mode: ReturnMode): OpenOutcome {
+  const reason = unapprovedMessage(error, url);
+  return reason ? { kind: 'manual', reason } : stopped(message(error), mode);
+}
+
 const WEB_ADDRESS = /^https?:\/\//;
 
 /** The address the host expects the bank to return to, or nothing on a host without it. Never throws. */
@@ -113,7 +121,7 @@ export async function openAuthPage(
     if (mode === 'flow' && UNSUPPORTED.test(message(e))) {
       return isCurrent() ? openInBrowser(nav, url, mode) : { kind: 'manual' };
     }
-    return stopped(message(e), mode);
+    return refused(e, url, mode);
   }
   if (result.state !== state) return stopped(msg('auth.stateMismatch'), mode);
   if (result.error) {
@@ -129,7 +137,7 @@ async function openInBrowser(nav: Partial<HostNavigation>, url: string, mode: Re
     await nav.openExternal!(url);
     return { kind: 'opened' };
   } catch (e) {
-    return UNSUPPORTED.test(message(e)) ? { kind: 'manual' } : stopped(message(e), mode);
+    return UNSUPPORTED.test(message(e)) ? { kind: 'manual' } : refused(e, url, mode);
   }
 }
 
@@ -141,13 +149,19 @@ export const CONTROL_PANEL_URL = 'https://enablebanking.com/cp/applications';
 
 /**
  * Opens a page in the browser. `declined`: the user said no, nothing more to show. `manual`: nothing opened
- * (an older host, or the host refused the address, such as a host left unapproved), so the user copies it.
+ * (an older host, or the host refused the address), so the user copies it. `unapproved`: the same, and
+ * the host is left unapproved: the sentence names it and where to tick it.
  */
-export async function openPage(nav: Partial<HostNavigation>, url: string): Promise<'opened' | 'declined' | 'manual'> {
+export async function openPage(
+  nav: Partial<HostNavigation>,
+  url: string,
+): Promise<'opened' | 'declined' | 'manual' | { unapproved: Message }> {
   try {
     await nav.openExternal!(url);
     return 'opened';
   } catch (e) {
-    return DECLINED.test(message(e)) ? 'declined' : 'manual';
+    if (DECLINED.test(message(e))) return 'declined';
+    const unapproved = unapprovedMessage(e, url);
+    return unapproved ? { unapproved } : 'manual';
   }
 }

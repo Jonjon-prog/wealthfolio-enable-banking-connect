@@ -50,6 +50,13 @@ export const en = {
     notConfigured: 'Enable Banking credentials are not configured',
     forBank: '{{bank}}: {{error}}',
   },
+  hostApproval: {
+    request:
+      "Wealthfolio blocked this request because {{host}} is not approved for this addon. In Wealthfolio's Settings, open Add-ons, choose Enable Banking Connect, then View permissions, tick {{host}} and try again.",
+    page: "Wealthfolio blocked this page because {{host}} is not approved for this addon. In Wealthfolio's Settings, open Add-ons, choose Enable Banking Connect, then View permissions, tick {{host}} and open the page again.",
+    sandboxPage:
+      "Wealthfolio blocked this page because {{host}} is not approved for this addon. This host is only for a Sandbox application. In Wealthfolio's Settings, open Add-ons, choose Enable Banking Connect, then View permissions, tick {{host}} and open the page again.",
+  },
   overview: {
     title: 'Enable Banking Connect',
     banks_one: '{{count}} bank',
@@ -333,7 +340,7 @@ export const en = {
       unknownApplication:
         'Enable Banking does not know this application ID. Check that it was copied whole, without missing or extra characters, or use the ID in the name of the .pem file.',
       unreachable:
-        "Enable Banking could not be reached. Check your connection, and that api.enablebanking.com is approved for this addon in Wealthfolio's Settings → Extensions.",
+        "Enable Banking could not be reached. Check your connection. On the web, also check that api.enablebanking.com is ticked in Wealthfolio's Settings, under Add-ons, Enable Banking Connect, View permissions.",
       keyUnusable: 'This key could not be used to sign the request. Choose the .pem file again.',
       other: 'Enable Banking refused the check ({{status}}): {{detail}}',
     },

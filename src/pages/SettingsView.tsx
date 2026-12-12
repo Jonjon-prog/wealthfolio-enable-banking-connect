@@ -122,6 +122,7 @@ function CredentialsCard({ app }: { app: BankSync }) {
   const [busy, setBusy] = useState<'save' | 'check'>();
   // Shown once the host could not open the Control Panel; a refusal by the user shows nothing.
   const [panelToCopy, setPanelToCopy] = useState(false);
+  const [panelUnapproved, setPanelUnapproved] = useState<Message>();
   const { application } = app;
 
   const key = privateKey.trim() ? normalizePrivateKey(privateKey) : null;
@@ -175,7 +176,9 @@ function CredentialsCard({ app }: { app: BankSync }) {
   };
 
   const openControlPanel = async () => {
-    setPanelToCopy((await openPage(hostNavigation(app.api.navigation), CONTROL_PANEL_URL)) === 'manual');
+    const outcome = await openPage(hostNavigation(app.api.navigation), CONTROL_PANEL_URL);
+    setPanelUnapproved(typeof outcome === 'object' ? outcome.unapproved : undefined);
+    setPanelToCopy(outcome === 'manual' || typeof outcome === 'object');
   };
 
   const status = !app.configured
@@ -267,6 +270,7 @@ function CredentialsCard({ app }: { app: BankSync }) {
       </div>
       {panelToCopy && (
         <div className="ebs-col" style={{ gap: 8 }}>
+          {panelUnapproved && <Note tone="warn">{text(panelUnapproved)}</Note>}
           <span>{t('settings.controlPanel.manual')}</span>
           <CopyField
             value={CONTROL_PANEL_URL}

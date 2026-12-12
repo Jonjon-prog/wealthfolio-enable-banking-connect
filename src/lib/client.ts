@@ -1,4 +1,5 @@
 import type { BankTransaction as Transaction } from './mapping';
+import { unapprovedMessage } from './host-approval';
 import { AddonError, msg } from './message';
 
 const BASE_URL = 'https://api.enablebanking.com';
@@ -148,14 +149,19 @@ export class EnableBankingClient {
   }
 
   private async call<R>(method: 'GET' | 'POST' | 'DELETE', path: string, body?: unknown): Promise<R> {
-    const response = await this.network.request({
-      url: `${BASE_URL}${path}`,
-      method,
-      headers: { Accept: 'application/json', ...(body ? { 'Content-Type': 'application/json' } : {}) },
-      body: body ? JSON.stringify(body) : undefined,
-      auth: { type: 'bearer', secretKey: this.tokenSecretKey },
-      timeoutSecs: 60,
-    });
+    const response = await this.network
+      .request({
+        url: `${BASE_URL}${path}`,
+        method,
+        headers: { Accept: 'application/json', ...(body ? { 'Content-Type': 'application/json' } : {}) },
+        body: body ? JSON.stringify(body) : undefined,
+        auth: { type: 'bearer', secretKey: this.tokenSecretKey },
+        timeoutSecs: 60,
+      })
+      .catch((e: unknown) => {
+        const unapproved = unapprovedMessage(e);
+        throw unapproved ? new AddonError(unapproved) : e;
+      });
 
     if (response.status < 200 || response.status >= 300) {
       const failure: ApiFailure = { status: response.status, method, path, apiMessage: errorMessage(response.body) };

@@ -40,6 +40,8 @@ export type Host =
   | 'redirect-error'
   /** The same host, but the user declines its dialog before the bank page opens. */
   | 'redirect-declined'
+  /** The same host, but the user left the bank's host unticked: every page it asked to open is refused. */
+  | 'redirect-unapproved'
   /** A newer web host: its redirect flow waits on its own return page, `/addon-callback/<id>`. */
   | 'web'
   /** The same web host, but the user declines its dialog before the bank page opens. */
@@ -96,6 +98,10 @@ export interface DemoWorld {
   /** The accounts each new session returns. */
   sessionAccounts: SessionAccountFixture[];
   host: Host;
+  /** The host of the bank page `POST /auth` returns, which a refused page is named after. */
+  authHost: string;
+  /** Wealthfolio refuses every API call, as when `api.enablebanking.com` is left unticked. */
+  apiUnapproved: boolean;
   /** Answers a request with an error before the regular mock does. */
   fail?: (request: ApiRequest) => Failure | undefined;
 }
@@ -192,6 +198,8 @@ export function baseWorld(): DemoWorld {
     spending: { enabled: true, accountIds: ['wf-checking', 'wf-joint'] },
     sessionAccounts: [CHECKING, JOINT],
     host: 'redirect-code',
+    authHost: 'example.com',
+    apiUnapproved: false,
   };
 }
 
@@ -455,6 +463,36 @@ export const SCENARIOS: Scenario[] = [
     apply(world) {
       world.host = 'web';
       world.redirectUrl = OLD_ROUTE;
+    },
+  },
+  {
+    id: 'host-unapproved',
+    title: 'Bank host not approved',
+    description:
+      'The user left tilisy.enablebanking.com unticked: Wealthfolio refuses to open the bank, and the sign-in names the host to tick, with the address to copy and paste. In Settings, Open the Enable Banking Control Panel is refused the same way for enablebanking.com. Connect any bank.',
+    apply(world) {
+      world.host = 'redirect-unapproved';
+      world.authHost = 'tilisy.enablebanking.com';
+    },
+  },
+  {
+    id: 'host-unapproved-sandbox',
+    title: 'Sandbox host not approved',
+    description:
+      'The same refusal for tilisy-sandbox.enablebanking.com: the sentence says this host is only for a Sandbox application. Connect any bank.',
+    apply(world) {
+      world.host = 'redirect-unapproved';
+      world.authHost = 'tilisy-sandbox.enablebanking.com';
+    },
+  },
+  {
+    id: 'api-host-unapproved',
+    title: 'API host not approved',
+    description:
+      'The user left api.enablebanking.com unticked: every API call is refused. In Settings, Check now keeps the host to tick in the card. Sync all now and Add a bank, List banks show it too.',
+    apply(world) {
+      world.checked = false;
+      world.apiUnapproved = true;
     },
   },
   {

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { formatEnglish } from './message';
+import { formatEnglish, msg } from './message';
 import {
   CONTROL_PANEL_URL,
   hostNavigation,
@@ -205,6 +205,55 @@ describe('openAuthPage', () => {
   });
 });
 
+describe('openAuthPage when the host is not approved', () => {
+  const REFUSAL = new Error('Addon external URL host is not an approved network host');
+  const reason = (host: string) => formatEnglish(msg('hostApproval.page', { host }));
+  const sandboxReason = (host: string) => formatEnglish(msg('hostApproval.sandboxPage', { host }));
+
+  it('names the host instead of the host text, and offers the paste, when the redirect flow is refused', async () => {
+    const n = nav({ startRedirectFlow: vi.fn().mockRejectedValue(REFUSAL) });
+    await expect(openAuthPage(n, AUTH)).resolves.toEqual({
+      kind: 'manual',
+      reason: reason('tilisy.enablebanking.com'),
+    });
+    expect(n.openExternal).not.toHaveBeenCalled();
+  });
+
+  it('says a Sandbox host is only for a Sandbox application', async () => {
+    const n = nav({ startRedirectFlow: vi.fn().mockRejectedValue(REFUSAL) });
+    const url = 'https://tilisy-sandbox.enablebanking.com/ais/start?sessionid=abc';
+    await expect(openAuthPage(n, { ...AUTH, url })).resolves.toEqual({
+      kind: 'manual',
+      reason: sandboxReason('tilisy-sandbox.enablebanking.com'),
+    });
+  });
+
+  it('names the host when the browser opening is refused', async () => {
+    const n = nav({ openExternal: vi.fn().mockRejectedValue(REFUSAL) });
+    await expect(openAuthPage(n, { ...AUTH, mode: 'web-elsewhere' })).resolves.toEqual({
+      kind: 'manual',
+      reason: reason('tilisy.enablebanking.com'),
+    });
+  });
+
+  it('names the host on the web host too, where nothing can be pasted', async () => {
+    const n = nav({ startRedirectFlow: vi.fn().mockRejectedValue(REFUSAL) });
+    await expect(openAuthPage(n, { ...AUTH, mode: 'web-host' })).resolves.toEqual({
+      kind: 'manual',
+      reason: reason('tilisy.enablebanking.com'),
+    });
+  });
+
+  it('keeps a local-host refusal as the host wrote it', async () => {
+    const n = nav({
+      startRedirectFlow: vi.fn().mockRejectedValue(new Error('Addon external URL host is not allowed')),
+    });
+    await expect(openAuthPage(n, AUTH)).resolves.toMatchObject({
+      reason: expect.stringContaining('Addon external URL host is not allowed'),
+    });
+  });
+});
+
 describe('readHostRedirectUri', () => {
   it('gives the address the host expects', async () => {
     await expect(readHostRedirectUri({ getRedirectUri: vi.fn().mockResolvedValue(WEB_RETURN) })).resolves.toBe(
@@ -372,10 +421,20 @@ describe('openPage', () => {
 
   it.each([
     ['an older host, without the method', unknown('openExternal')],
-    ['a host that has not approved the address', new Error('Addon external URL host is not an approved network host')],
     ['a passing refusal', new Error('External URLs cannot be confirmed right now')],
   ])('leaves the address to copy on %s', async (_, error) => {
     await expect(openPage({ openExternal: vi.fn().mockRejectedValue(error) }, URL)).resolves.toBe('manual');
+  });
+
+  it('names the host to approve, and still leaves the address to copy, when the host is not approved', async () => {
+    const refusal = new Error('Addon external URL host is not an approved network host');
+    const result = await openPage({ openExternal: vi.fn().mockRejectedValue(refusal) }, CONTROL_PANEL_URL);
+    expect(result).toEqual({ unapproved: msg('hostApproval.page', { host: 'enablebanking.com' }) });
+  });
+
+  it('does not take a local-host refusal for an approval', async () => {
+    const refusal = new Error('Addon external URL host is not allowed');
+    await expect(openPage({ openExternal: vi.fn().mockRejectedValue(refusal) }, URL)).resolves.toBe('manual');
   });
 
   it('leaves the address to copy when the host has no openExternal at all', async () => {

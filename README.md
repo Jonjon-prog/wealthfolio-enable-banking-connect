@@ -26,7 +26,14 @@ In Wealthfolio it shows as **Enable Banking Connect**, with the addon id `enable
 You need Wealthfolio 3.13 or newer, either served over HTTPS or the desktop app with a small redirect page of your own ([desktop setup](docs/enable-banking.md#desktop-app)). On a desktop app that offers sign-in redirects, you come back from your bank automatically; otherwise you paste the address your bank returned to.
 
 1. Download the zip from the [latest release](../../releases/latest).
-2. In Wealthfolio, go to **Settings → Extensions**, install it from the file and approve the permissions, including the hosts `api.enablebanking.com` (the API), `tilisy.enablebanking.com` (your bank's sign-in page) and `enablebanking.com` (the Control Panel button in Settings); `tilisy-sandbox.enablebanking.com` is only needed with a Sandbox application. Opening those pages in your browser is the `external-links` permission. Every zip install, an update included, starts with these hosts unticked: tick them again.
+2. In Wealthfolio, go to **Settings → Add-ons**, install it from the file and approve the permissions. Tick the hosts the addon needs:
+   - `api.enablebanking.com`: the Enable Banking API, for every call.
+   - `tilisy.enablebanking.com`: your bank's sign-in page, which the addon opens in your browser.
+   - `enablebanking.com`: the Control Panel button in Settings.
+   - `tilisy-sandbox.enablebanking.com`: only with a Sandbox application, where the fake banks sign you in.
+
+   Opening those pages in your browser is the `external-links` permission. Every zip install, an update included, starts with these hosts unticked: tick them again. To change them later, open Wealthfolio's **Settings → Add-ons**, choose Enable Banking Connect, then **View permissions**. When a host is missing, the addon names it and says where to tick it.
+
 3. Create an Enable Banking **production application** in restricted mode and activate it with **Activate by linking accounts**, authorizing your own accounts. Until then it is Inactive and returns no account. [This guide](docs/enable-banking.md) walks through it, starting with your return address.
 4. Open **Enable Banking Connect → Settings** and enter the application id and its private key.
 5. Open **Add a bank**, pick yours and authorize it again, this time from the addon, then link each account.

@@ -59,6 +59,13 @@ export const ar = {
     notConfigured: 'لم تُضبط بيانات اعتماد Enable Banking',
     forBank: '{{bank}}: {{error}}',
   },
+  hostApproval: {
+    request:
+      'حظر Wealthfolio هذا الطلب لأن {{host}} غير معتمد لهذه الإضافة. في إعدادات Wealthfolio افتح الإضافات، واختر Enable Banking Connect، ثم عرض الأذونات، وحدّد {{host}} وأعد المحاولة.',
+    page: 'حظر Wealthfolio هذه الصفحة لأن {{host}} غير معتمد لهذه الإضافة. في إعدادات Wealthfolio افتح الإضافات، واختر Enable Banking Connect، ثم عرض الأذونات، وحدّد {{host}} ثم افتح الصفحة من جديد.',
+    sandboxPage:
+      'حظر Wealthfolio هذه الصفحة لأن {{host}} غير معتمد لهذه الإضافة. هذا المضيف مخصص لتطبيق Sandbox فقط. في إعدادات Wealthfolio افتح الإضافات، واختر Enable Banking Connect، ثم عرض الأذونات، وحدّد {{host}} ثم افتح الصفحة من جديد.',
+  },
   overview: {
     title: 'Enable Banking Connect',
     banks_zero: 'لا بنوك',
@@ -395,7 +402,7 @@ export const ar = {
       unknownApplication:
         'لا يعرف Enable Banking معرّف التطبيق هذا. تحقّق من نسخه كاملًا دون أحرف ناقصة أو زائدة، أو استخدم المعرّف الموجود في اسم ملف \u200e.pem.',
       unreachable:
-        'تعذّر الوصول إلى Enable Banking. تحقّق من اتصالك، ومن أن api.enablebanking.com معتمد لهذه الإضافة في الإعدادات ← الامتدادات في Wealthfolio.',
+        'تعذّر الوصول إلى Enable Banking. تحقّق من اتصالك. على الويب، تحقّق أيضًا من تحديد api.enablebanking.com في إعدادات Wealthfolio ← الإضافات ← Enable Banking Connect ← عرض الأذونات.',
       keyUnusable: 'تعذّر توقيع الطلب بهذا المفتاح. اختر ملف \u200e.pem مرة أخرى.',
       other: 'رفض Enable Banking التحقق ({{status}}): {{detail}}',
     },
