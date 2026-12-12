@@ -40,12 +40,16 @@ export type Host =
   | 'redirect-error'
   /** The same host, but the user declines its dialog before the bank page opens. */
   | 'redirect-declined'
+  /** The same host, but it gives up waiting, as the real one does after 10 minutes. */
+  | 'redirect-timeout'
   /** The same host, but the user left the bank's host unticked: every page it asked to open is refused. */
   | 'redirect-unapproved'
   /** A newer web host: its redirect flow waits on its own return page, `/addon-callback/<id>`. */
   | 'web'
   /** The same web host, but the user declines its dialog before the bank page opens. */
   | 'web-declined'
+  /** The same web host, but it gives up waiting, as the real one does after 10 minutes. */
+  | 'web-timeout'
   /** A host with `openExternal` but no redirect flow: the browser opens, the user pastes the return address. */
   | 'open-external'
   /** A host with neither: the user copies the link, then pastes the return address. */
@@ -436,6 +440,15 @@ export const SCENARIOS: Scenario[] = [
     },
   },
   {
+    id: 'return-timeout',
+    title: 'Return: timed out',
+    description:
+      'A newer desktop host that gives up waiting after a short wait, as the real one does after 10 minutes: the sentence says so in the user language, offers to paste, and keeps the host text under Details. Add a bank, List banks, pick a bank, then finish with the fictional bank below.',
+    apply(world) {
+      world.host = 'redirect-timeout';
+    },
+  },
+  {
     id: 'web-redirect',
     title: 'Web: return page saved',
     description:
@@ -452,6 +465,16 @@ export const SCENARIOS: Scenario[] = [
       'The same web host with its return page saved, but the user declines its dialog: nothing can be pasted, so the reason and Open my bank again stay on screen. Add a bank, List banks, pick a bank.',
     apply(world) {
       world.host = 'web-declined';
+      world.redirectUrl = WEB_RETURN;
+    },
+  },
+  {
+    id: 'web-timeout',
+    title: 'Web: timed out',
+    description:
+      'The same web host with its return page saved, but it gives up waiting after a short wait: nothing can be pasted, so the sentence asks to open the bank again, with the host text under Details. Add a bank, List banks, pick a bank.',
+    apply(world) {
+      world.host = 'web-timeout';
       world.redirectUrl = WEB_RETURN;
     },
   },

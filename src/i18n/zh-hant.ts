@@ -164,7 +164,22 @@ export const zhHant = {
     stoppedRestart: '{{reason}}。請再次開啟您的銀行，開始新的登入。',
     stateMismatch: '銀行的回應與本次登入不符',
     noAnswer: '銀行未傳回任何回應',
-    failed: '銀行授權失敗：{{error}}',
+    timedOut:
+      '登入未在 10 分鐘內完成，Wealthfolio 已停止等待。如果銀行將您導向了您的重新導向頁面，請在下方貼上該頁面的網址；否則請再次開啟您的銀行。',
+    timedOutRestart: '登入未在 10 分鐘內完成，Wealthfolio 已停止等待。請再次開啟您的銀行，開始新的登入。',
+    hostStopped: 'Wealthfolio 未能取回銀行的回應。您仍可貼上銀行返回的網址。',
+    hostStoppedRestart: 'Wealthfolio 未能取回銀行的回應。請再次開啟您的銀行，開始新的登入。',
+    browserFailed: 'Wealthfolio 無法開啟您的銀行。請將連結複製到瀏覽器，然後貼上銀行返回的網址。',
+    refused: {
+      accessDenied: '存取在您的銀行遭到拒絕，因此沒有連線任何帳戶。準備好授權時，請再次開啟您的銀行。',
+      unavailable: '您的銀行或 Enable Banking 沒有回應此次登入，因此沒有連線任何項目。請稍後再試。',
+      invalidRequest: '您的銀行拒絕了登入要求，因此沒有連線任何項目。請再次開啟您的銀行；如果再次遭拒，請稍後再試。',
+      invalidRequestSandbox:
+        'Sandbox 銀行拒絕了登入要求。未新增測試帳戶時，Mock ASPSP 會這樣做：請在授權前新增一個測試帳戶，然後再次開啟您的銀行。',
+      other:
+        'Enable Banking 或您的銀行中止了登入，因此沒有連線任何項目。請再次開啟您的銀行；如果再次中止，請稍後再試。',
+    },
+    details: '詳細資料',
     unknownState: '授權狀態不明；請重新開始連線',
     noAnswerInAddress: '此網址中沒有銀行的回應。請貼上您返回的頁面的完整網址。',
     connected: '已連線 {{bank}}。請在下方連結其帳戶。',

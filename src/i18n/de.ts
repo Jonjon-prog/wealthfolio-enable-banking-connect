@@ -181,7 +181,29 @@ export const de = {
     stoppedRestart: '{{reason}}. Öffnen Sie Ihre Bank erneut, um eine neue Anmeldung zu starten.',
     stateMismatch: 'Die Antwort der Bank passt nicht zu dieser Anmeldung',
     noAnswer: 'Die Bank hat keine Antwort zurückgesendet',
-    failed: 'Bankautorisierung fehlgeschlagen: {{error}}',
+    timedOut:
+      'Die Anmeldung wurde nicht innerhalb von 10 Minuten abgeschlossen, daher wartet Wealthfolio nicht mehr. Wenn Ihre Bank Sie zu Ihrer Weiterleitungsseite geschickt hat, fügen Sie deren Adresse unten ein; andernfalls öffnen Sie Ihre Bank erneut.',
+    timedOutRestart:
+      'Die Anmeldung wurde nicht innerhalb von 10 Minuten abgeschlossen, daher wartet Wealthfolio nicht mehr. Öffnen Sie Ihre Bank erneut, um eine neue Anmeldung zu starten.',
+    hostStopped:
+      'Wealthfolio konnte die Antwort Ihrer Bank nicht zurückholen. Sie können weiterhin die Adresse einfügen, zu der Ihre Bank zurückgeleitet hat.',
+    hostStoppedRestart:
+      'Wealthfolio konnte die Antwort Ihrer Bank nicht zurückholen. Öffnen Sie Ihre Bank erneut, um eine neue Anmeldung zu starten.',
+    browserFailed:
+      'Wealthfolio konnte Ihre Bank nicht öffnen. Kopieren Sie den Link in Ihren Browser und fügen Sie dann die Adresse ein, zu der Ihre Bank zurückleitet.',
+    refused: {
+      accessDenied:
+        'Der Zugriff wurde bei Ihrer Bank abgelehnt, daher wurde kein Konto verbunden. Öffnen Sie Ihre Bank erneut, sobald Sie zustimmen möchten.',
+      unavailable:
+        'Ihre Bank oder Enable Banking hat auf die Anmeldung nicht geantwortet, daher wurde nichts verbunden. Versuchen Sie es später erneut.',
+      invalidRequest:
+        'Ihre Bank hat die Anmeldeanfrage abgelehnt, daher wurde nichts verbunden. Öffnen Sie Ihre Bank erneut; wenn sie wieder ablehnt, versuchen Sie es später.',
+      invalidRequestSandbox:
+        'Die Sandbox-Bank hat die Anmeldeanfrage abgelehnt. Mock ASPSP tut das, wenn kein Testkonto hinzugefügt wurde: Fügen Sie eines hinzu, bevor Sie zustimmen, und öffnen Sie dann Ihre Bank erneut.',
+      other:
+        'Enable Banking oder Ihre Bank hat die Anmeldung abgebrochen, daher wurde nichts verbunden. Öffnen Sie Ihre Bank erneut; wenn sie wieder abbricht, versuchen Sie es später.',
+    },
+    details: 'Details',
     unknownState: 'Unbekannter Autorisierungsstatus; starten Sie die Verbindung erneut',
     noAnswerInAddress:
       'Diese Adresse enthält keine Antwort der Bank. Fügen Sie die vollständige Adresse der Seite ein, auf die Sie zurückgekehrt sind.',

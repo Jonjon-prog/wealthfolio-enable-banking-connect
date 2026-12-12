@@ -123,6 +123,15 @@ const APPLICATION = {
   active: true,
 };
 const stored = (data: Map<string, string>) => JSON.parse(data.get('eb-connections') ?? '[]') as Connection[];
+/** What a check of a Sandbox application leaves in storage. */
+const SANDBOX_CHECK = {
+  kid: 'new-id',
+  name: 'My app',
+  environment: 'SANDBOX',
+  active: true,
+  redirectUrls: ['https://example.com/wf-callback'],
+  checkedOn: '2026-12-01',
+};
 
 describe('useBankSync: the bank answer read on load', () => {
   it('finishes a valid answer once: session, pending state, connection, toast and view', async () => {
@@ -178,17 +187,31 @@ describe('useBankSync: the bank answer read on load', () => {
     expect(api.toast.error).not.toHaveBeenCalled();
   });
 
-  it('shows the bank error and keeps the pending connection', async () => {
+  it('explains the bank refusal in the user language, without the bank text, and keeps the pending connection', async () => {
     const { ctx, api, data } = makeCtx();
     await savePending(api.storage, 's', DEMO);
+    language = 'fr';
 
-    renderHook(() => useBankSync(ctx, '?error=access_denied&error_description=User%20canceled'));
+    renderHook(() => useBankSync(ctx, '?error=access_denied&error_description=User%20canceled&state=s'));
 
     await waitFor(() => expect(api.toast.error).toHaveBeenCalledTimes(1));
-    expect(api.toast.error).toHaveBeenCalledWith('Bank authorization failed: access_denied: User canceled');
+    expect(api.toast.error).toHaveBeenCalledWith(translate(resources, 'fr', 'auth.refused.accessDenied'));
+    expect(api.toast.error).not.toHaveBeenCalledWith(expect.stringContaining('User canceled'));
     expect(createSession).not.toHaveBeenCalled();
     expect(data.has('eb-pending:s')).toBe(true);
     expect(api.toast.success).not.toHaveBeenCalled();
+  });
+
+  it('gives the Sandbox cause of invalid_request when the saved application is a Sandbox one', async () => {
+    const { ctx, api, data } = makeCtx();
+    data.set('eb-application', JSON.stringify({ ...SANDBOX_CHECK, kid: 'app-id' }));
+
+    renderHook(() => useBankSync(ctx, '?error=invalid_request&state=s'));
+
+    await waitFor(() => expect(api.toast.error).toHaveBeenCalledTimes(1));
+    expect(api.toast.error).toHaveBeenCalledWith(
+      'The Sandbox bank refused the sign-in request. Mock ASPSP does this when no test account was added: add one before you authorize, then open your bank again.',
+    );
   });
 
   it('rejects a state it never issued', async () => {
@@ -238,6 +261,8 @@ describe('useBankSync: the bank answer read on load', () => {
 });
 
 const WEB_RETURN = 'https://wealthfolio.example.com/addon-callback/enable-banking-connect';
+/** What a web-host sign-in shows once the host gave up waiting. */
+const TIMED_OUT_NOTE = { message: msg('auth.timedOutRestart'), detail: 'The sign-in did not complete in time' };
 const BANK = { name: 'Demo Bank', country: 'FR', maximum_consent_validity: 7_776_000 };
 
 describe('useBankSync: the return address', () => {
@@ -346,10 +371,7 @@ describe('useBankSync: the return address', () => {
     await act(async () => stop(new Error('The sign-in did not complete in time')));
 
     await waitFor(() => expect(result.current.authStatus).toBe('manual'));
-    expect(result.current.authNote).toEqual({
-      key: 'auth.stoppedRestart',
-      params: { reason: 'The sign-in did not complete in time' },
-    });
+    expect(result.current.authNote).toEqual(TIMED_OUT_NOTE);
   });
 
   it('asks the host again at the next sign-in when the address lookup failed', async () => {
@@ -400,10 +422,7 @@ describe('useBankSync: the return address', () => {
     await act(async () => refuse(new Error('Enable Banking is down')));
 
     await waitFor(() => expect(result.current.authStatus).toBe('manual'));
-    expect(result.current.authNote).toEqual({
-      key: 'auth.stoppedRestart',
-      params: { reason: 'The sign-in did not complete in time' },
-    });
+    expect(result.current.authNote).toEqual(TIMED_OUT_NOTE);
   });
 
   /** A web-host sign-in on screen, then each later startAuth held until the test settles it. */
@@ -449,10 +468,7 @@ describe('useBankSync: the return address', () => {
     await act(async () => held[1].reject(new Error('Enable Banking is down')));
 
     await waitFor(() => expect(result.current.authStatus).toBe('manual'));
-    expect(result.current.authNote).toEqual({
-      key: 'auth.stoppedRestart',
-      params: { reason: 'The sign-in did not complete in time' },
-    });
+    expect(result.current.authNote).toEqual(TIMED_OUT_NOTE);
   });
 
   it('keeps a newer sign-in on screen when an older answer fails to complete late', async () => {

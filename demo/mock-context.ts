@@ -81,7 +81,7 @@ function navigationFor(world: DemoWorld) {
       );
     };
   }
-  const web = world.host === 'web' || world.host === 'web-declined';
+  const web = world.host === 'web' || world.host === 'web-declined' || world.host === 'web-timeout';
   if (world.host.startsWith('redirect-') || web) {
     const redirectUri = web ? WEB_RETURN : DESKTOP_RETURN;
     methods.getRedirectUri = async () => redirectUri;
@@ -94,6 +94,9 @@ function navigationFor(world: DemoWorld) {
       }
       hostNotice('The bank page opened. Wealthfolio waits for its answer.');
       await delay(REDIRECT_WAIT_MS);
+      if (world.host === 'redirect-timeout' || world.host === 'web-timeout') {
+        throw new Error('The sign-in did not complete in time');
+      }
       if (world.host === 'redirect-error') return { state, error: 'access_denied' };
       const signIn = signIns.get().find((s) => s.state === state);
       // The web host waits on its own page: a bank sent to another address never comes back to it,

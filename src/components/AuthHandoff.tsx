@@ -1,12 +1,29 @@
 import { useState } from 'react';
 import type { AuthStatus, BankSync } from '../hooks/useBankSync';
 import { useI18n, type Translate } from '../i18n';
+import type { AuthNote } from '../lib/auth-refusal';
 import { pasteAllowed } from '../lib/navigation';
 import { CopyField } from './CopyField';
 import { Note } from './ui';
 
 const statusText = (t: Translate, status: AuthStatus) =>
   status === 'waiting' ? t('auth.waiting') : status === 'opened' ? t('auth.opened') : t('auth.manual');
+
+/** Our sentence, then what the bank or the host sent, folded away: it is in their words, often English. */
+function StopNote({ note }: { note: AuthNote }) {
+  const { t, text } = useI18n();
+  return (
+    <div className="ebs-col" style={{ gap: 4, alignItems: 'flex-start' }}>
+      <strong role="status">{text(note.message)}</strong>
+      {note.detail && (
+        <details className="ebs-small">
+          <summary>{t('auth.details')}</summary>
+          <span dir="auto">{note.detail}</span>
+        </details>
+      )}
+    </div>
+  );
+}
 
 /** What the user typed and whether it is being sent, which `AuthHandoff` holds or takes from its parent. */
 export function useHandoffEntry() {
@@ -35,7 +52,7 @@ export function AuthHandoff({
    */
   entry?: HandoffEntry;
 }) {
-  const { t, text } = useI18n();
+  const { t } = useI18n();
   const ownEntry = useHandoffEntry();
   const { draft: returned, setDraft: edit, busy, setBusy } = entry ?? ownEntry;
   if (!app.authUrl) return null;
@@ -58,7 +75,7 @@ export function AuthHandoff({
       return (
         <Note tone="info">
           <div className="ebs-col" style={{ gap: 10, width: '100%', alignItems: 'flex-start' }}>
-            <strong role="status">{app.authNote ? text(app.authNote) : t('auth.restartHint')}</strong>
+            {app.authNote ? <StopNote note={app.authNote} /> : <strong role="status">{t('auth.restartHint')}</strong>}
             <button className="ebs-btn ebs-btn-primary" onClick={app.reopenAuth}>
               {t('auth.openAgain')}
             </button>
@@ -98,7 +115,7 @@ export function AuthHandoff({
           </button>
         </span>
         {link}
-        {app.authNote && <strong role="status">{text(app.authNote)}</strong>}
+        {app.authNote && <StopNote note={app.authNote} />}
         <span>2. {t('auth.pasteHint')}</span>
         <div className="ebs-row" style={{ flexWrap: 'nowrap', gap: 8 }}>
           <input

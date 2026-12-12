@@ -191,7 +191,29 @@ export const it = {
     stoppedRestart: '{{reason}}. Riapri la tua banca per avviare un nuovo accesso.',
     stateMismatch: 'La risposta della banca non corrisponde a questo accesso',
     noAnswer: 'La banca non ha restituito alcuna risposta',
-    failed: 'Autorizzazione bancaria non riuscita: {{error}}',
+    timedOut:
+      'L’accesso non si è concluso entro 10 minuti, quindi Wealthfolio ha smesso di attendere. Se la tua banca ti ha mandato alla tua pagina di reindirizzamento, incolla qui sotto il suo indirizzo; altrimenti riapri la tua banca.',
+    timedOutRestart:
+      'L’accesso non si è concluso entro 10 minuti, quindi Wealthfolio ha smesso di attendere. Riapri la tua banca per avviare un nuovo accesso.',
+    hostStopped:
+      'Wealthfolio non è riuscito a recuperare la risposta della tua banca. Puoi ancora incollare l’indirizzo a cui la tua banca ti ha riportato.',
+    hostStoppedRestart:
+      'Wealthfolio non è riuscito a recuperare la risposta della tua banca. Riapri la tua banca per avviare un nuovo accesso.',
+    browserFailed:
+      'Wealthfolio non è riuscito ad aprire la tua banca. Copia il link nel browser, poi incolla l’indirizzo a cui la banca ti riporta.',
+    refused: {
+      accessDenied:
+        'L’accesso è stato negato presso la tua banca, quindi nessun conto è stato collegato. Riapri la tua banca quando vuoi autorizzare.',
+      unavailable:
+        'La tua banca o Enable Banking non ha risposto all’accesso, quindi non è stato collegato nulla. Riprova più tardi.',
+      invalidRequest:
+        'La tua banca ha rifiutato la richiesta di accesso, quindi non è stato collegato nulla. Riapri la tua banca; se la rifiuta di nuovo, riprova più tardi.',
+      invalidRequestSandbox:
+        'La banca Sandbox ha rifiutato la richiesta di accesso. Mock ASPSP lo fa quando non è stato aggiunto alcun conto di prova: aggiungine uno prima di autorizzare, poi riapri la tua banca.',
+      other:
+        'Enable Banking o la tua banca ha interrotto l’accesso, quindi non è stato collegato nulla. Riapri la tua banca; se si interrompe di nuovo, riprova più tardi.',
+    },
+    details: 'Dettagli',
     unknownState: 'Stato di autorizzazione sconosciuto; avvia di nuovo la connessione',
     noAnswerInAddress:
       'Questo indirizzo non contiene alcuna risposta della banca. Incolla l’indirizzo completo della pagina a cui sei tornato.',

@@ -1,6 +1,7 @@
 import type { Callback } from './auth-callback';
+import type { AuthNote } from './auth-refusal';
 import { unapprovedMessage } from './host-approval';
-import { msg, type Message, type Wording } from './message';
+import { msg, type Message } from './message';
 
 /*
  * Navigation methods newer than the published @wealthfolio/addon-sdk (3.13.1).
@@ -34,9 +35,9 @@ export type OpenOutcome =
   /**
    * Nothing opened, or the automatic return stopped; the user copies the link and pastes the return address,
    * or starts again where nothing can be pasted (`pasteAllowed`).
-   * `reason` is a sentence to show the user, when something worth telling happened.
+   * `note` is what to show the user, when something worth telling happened.
    */
-  | { kind: 'manual'; reason?: Message };
+  | { kind: 'manual'; note?: AuthNote };
 
 // Host texts for "no redirect flow here": the method is missing on an older host, the first desktop-only
 // wording ("available only in the desktop app") ran in some dev builds, and the mobile app says
@@ -47,7 +48,10 @@ const UNSUPPORTED =
 // The host words a refusal for developers ("The user declined…"); the person who just clicked Cancel reads it.
 const DECLINED = /declined/i;
 
-const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
+// The host gives up after 10 minutes (ADDON_REDIRECT_FLOW_TIMEOUT_MS) with "The sign-in did not complete in time", no code.
+const TIMEOUT = /did not complete in time/i;
+
+const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /**
  * How the bank's answer comes back, decided once per sign-in from the saved return address.
@@ -63,21 +67,34 @@ export type ReturnMode = 'web-host' | 'web-elsewhere' | 'flow';
 /** Whether the user can finish by pasting the address the bank returned to. */
 export const pasteAllowed = (mode: ReturnMode | undefined) => mode !== 'web-host';
 
-// A reason from the host stays as the host wrote it, inside our own sentence. Where nothing can be
-// pasted, the sentence asks to start again instead.
-function stopped(reason: Wording, mode: ReturnMode): OpenOutcome {
+const manual = (note: AuthNote): OpenOutcome => ({ kind: 'manual', note });
+
+/** What the host was doing when it stopped: waiting for the bank's answer, or opening the browser. */
+type Step = 'wait' | 'open';
+
+// Our own reasons go inside our sentence. The host's words are English, so they go in `detail`, never
+// inside it. Where nothing can be pasted, the sentence asks to start again instead.
+function stopped(reason: Message | string, mode: ReturnMode, step: Step = 'wait'): OpenOutcome {
   const restart = !pasteAllowed(mode);
-  if (typeof reason === 'string' && DECLINED.test(reason)) {
-    return { kind: 'manual', reason: restart ? msg('auth.declinedRestart') : msg('auth.declined') };
+  if (typeof reason !== 'string') {
+    return manual({ message: restart ? msg('auth.stoppedRestart', { reason }) : msg('auth.stopped', { reason }) });
   }
-  return { kind: 'manual', reason: restart ? msg('auth.stoppedRestart', { reason }) : msg('auth.stopped', { reason }) };
+  if (DECLINED.test(reason)) return manual({ message: restart ? msg('auth.declinedRestart') : msg('auth.declined') });
+  return manual({ message: hostStop(reason, restart, step), detail: reason });
+}
+
+function hostStop(reason: string, restart: boolean, step: Step): Message {
+  // The browser only opens where pasting is offered, so this one has no restart wording.
+  if (step === 'open') return msg('auth.browserFailed');
+  if (TIMEOUT.test(reason)) return restart ? msg('auth.timedOutRestart') : msg('auth.timedOut');
+  return restart ? msg('auth.hostStoppedRestart') : msg('auth.hostStopped');
 }
 
 // A host the user has not approved is named, with where to tick it, instead of the host's own text.
 // The paste or the restart stays on screen as before: the sentence says to open the page again.
-function refused(error: unknown, url: string, mode: ReturnMode): OpenOutcome {
-  const reason = unapprovedMessage(error, url);
-  return reason ? { kind: 'manual', reason } : stopped(message(error), mode);
+function refused(error: unknown, url: string, mode: ReturnMode, step: Step = 'wait'): OpenOutcome {
+  const message = unapprovedMessage(error, url);
+  return message ? manual({ message }) : stopped(messageOf(error), mode, step);
 }
 
 const WEB_ADDRESS = /^https?:\/\//;
@@ -103,7 +120,7 @@ export function returnMode(hostRedirectUri: string | undefined, redirectUrl: str
 
 /**
  * Opens the bank page with the best the host offers for `mode`: the redirect flow, else the
- * browser, else nothing. Never puts the address, the code or the state in a reason.
+ * browser, else nothing. Never puts the address, the code or the state in a note.
  * `isCurrent` tells whether this sign-in is still the latest one.
  */
 export async function openAuthPage(
@@ -118,15 +135,15 @@ export async function openAuthPage(
     // Only a host without the redirect flow (an older one, or the mobile app) moves on: after a refusal, a second dialog would ask again.
     // On the web host the bank would come back to a page that cannot hand its answer over, so the browser does not help.
     // A newer sign-in may have started while the flow was pending: it opens the bank itself.
-    if (mode === 'flow' && UNSUPPORTED.test(message(e))) {
+    if (mode === 'flow' && UNSUPPORTED.test(messageOf(e))) {
       return isCurrent() ? openInBrowser(nav, url, mode) : { kind: 'manual' };
     }
     return refused(e, url, mode);
   }
   if (result.state !== state) return stopped(msg('auth.stateMismatch'), mode);
   if (result.error) {
-    const error = result.errorDescription ? `${result.error}: ${result.errorDescription}` : result.error;
-    return { kind: 'returned', callback: { error } };
+    const { error, errorDescription: description } = result;
+    return { kind: 'returned', callback: { error, ...(description && { description }), state } };
   }
   if (!result.code) return stopped(msg('auth.noAnswer'), mode);
   return { kind: 'returned', callback: { code: result.code, state } };
@@ -137,7 +154,7 @@ async function openInBrowser(nav: Partial<HostNavigation>, url: string, mode: Re
     await nav.openExternal!(url);
     return { kind: 'opened' };
   } catch (e) {
-    return UNSUPPORTED.test(message(e)) ? { kind: 'manual' } : refused(e, url, mode);
+    return UNSUPPORTED.test(messageOf(e)) ? { kind: 'manual' } : refused(e, url, mode, 'open');
   }
 }
 
@@ -160,7 +177,7 @@ export async function openPage(
     await nav.openExternal!(url);
     return 'opened';
   } catch (e) {
-    if (DECLINED.test(message(e))) return 'declined';
+    if (DECLINED.test(messageOf(e))) return 'declined';
     const unapproved = unapprovedMessage(e, url);
     return unapproved ? { unapproved } : 'manual';
   }
