@@ -2,12 +2,17 @@ import { useState } from 'react';
 import type { AuthStatus, BankSync } from '../hooks/useBankSync';
 import { useI18n, type Translate } from '../i18n';
 import type { AuthNote } from '../lib/auth-refusal';
-import { pasteAllowed } from '../lib/navigation';
+import { pasteAllowed, type ReturnMode } from '../lib/navigation';
 import { CopyField } from './CopyField';
 import { Note } from './ui';
 
-const statusText = (t: Translate, status: AuthStatus) =>
-  status === 'waiting' ? t('auth.waiting') : status === 'opened' ? t('auth.opened') : t('auth.manual');
+// On the web the bank opens in a new tab: the host's return page there sends the user back to this one,
+// and with the addon route saved the wait only lasts until the browser opens.
+const waitingText = (t: Translate, mode: ReturnMode | undefined) =>
+  mode === 'web-host' ? t('auth.waitingWeb') : mode === 'web-elsewhere' ? t('auth.opening') : t('auth.waiting');
+
+const statusText = (t: Translate, status: AuthStatus, mode: ReturnMode | undefined) =>
+  status === 'waiting' ? waitingText(t, mode) : status === 'opened' ? t('auth.opened') : t('auth.manual');
 
 /** Our sentence, then what the bank or the host sent, folded away: it is in their words, often English. */
 function StopNote({ note }: { note: AuthNote }) {
@@ -55,8 +60,26 @@ export function AuthHandoff({
   const { t } = useI18n();
   const ownEntry = useHandoffEntry();
   const { draft: returned, setDraft: edit, busy, setBusy } = entry ?? ownEntry;
-  if (!app.authUrl) return null;
   const status = app.authStatus ?? 'manual';
+  // A failure or a refusal turns the whole area to a warning; the user's own choice keeps it neutral.
+  const tone = app.authNote?.tone === 'alert' ? 'warn' : 'info';
+
+  // The bank refused: nothing left to wait for or paste, only a new sign-in to start.
+  if (status === 'refused') {
+    return (
+      <Note tone={tone}>
+        <div className="ebs-col" style={{ gap: 10, width: '100%', alignItems: 'flex-start' }}>
+          {app.authNote && <StopNote note={app.authNote} />}
+          {app.canReopen && (
+            <button className="ebs-btn ebs-btn-primary" onClick={app.reopenAuth}>
+              {t('auth.openAgain')}
+            </button>
+          )}
+        </div>
+      </Note>
+    );
+  }
+  if (!app.authUrl) return null;
   const paste = pasteAllowed(app.authMode);
 
   const link = (
@@ -73,7 +96,7 @@ export function AuthHandoff({
     // The flow stopped: the link is tied to a state no tab waits for anymore.
     if (status !== 'waiting') {
       return (
-        <Note tone="info">
+        <Note tone={tone}>
           <div className="ebs-col" style={{ gap: 10, width: '100%', alignItems: 'flex-start' }}>
             {app.authNote ? <StopNote note={app.authNote} /> : <strong role="status">{t('auth.restartHint')}</strong>}
             <button className="ebs-btn ebs-btn-primary" onClick={app.reopenAuth}>
@@ -87,7 +110,7 @@ export function AuthHandoff({
       <Note tone="info">
         <div className="ebs-col" style={{ gap: 10, width: '100%' }}>
           <span>
-            {statusText(t, status)}{' '}
+            {statusText(t, status, app.authMode)}{' '}
             <button className="ebs-btn" onClick={app.reopenAuth}>
               {t('auth.openAgain')}
             </button>
@@ -106,10 +129,10 @@ export function AuthHandoff({
   };
 
   return (
-    <Note tone="info">
+    <Note tone={tone}>
       <div className="ebs-col" style={{ gap: 10, width: '100%' }}>
         <span>
-          1. {statusText(t, status)}{' '}
+          1. {statusText(t, status, app.authMode)}{' '}
           <button className="ebs-btn" onClick={app.reopenAuth}>
             {t('auth.openAgain')}
           </button>

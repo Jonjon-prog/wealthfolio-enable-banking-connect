@@ -27,6 +27,7 @@ function fakeApp(authMode: ReturnMode, authStatus: AuthStatus, overrides: Partia
     authMode,
     authStatus,
     authNote: undefined,
+    canReopen: true,
     reopenAuth: vi.fn(),
     submitReturnUrl: vi.fn(async () => false),
     api: { toast: { success: vi.fn(), info: vi.fn() } },
@@ -50,9 +51,10 @@ describe('AuthHandoff when the web host keeps the return', () => {
 
   it('only offers to start again once the sign-in stopped, with the host text folded apart', () => {
     const app = fakeApp('web-host', 'manual', {
-      authNote: { message: msg('auth.timedOutRestart'), detail: 'The sign-in did not complete in time' },
+      authNote: { message: msg('auth.timedOutRestart'), detail: 'The sign-in did not complete in time', tone: 'alert' },
     });
-    render(<AuthHandoff app={app} />);
+    const { container } = render(<AuthHandoff app={app} />);
+    expect(container.querySelector('.ebs-note')!.className).toContain('ebs-warn');
     expect(pasteField()).toBeNull();
     expect(link()).toBeNull();
     expect(screen.getByRole('status').textContent).toBe(
@@ -64,6 +66,22 @@ describe('AuthHandoff when the web host keeps the return', () => {
     expect(openAgain().className).toContain('ebs-btn-primary');
     openAgain().click();
     expect(app.reopenAuth).toHaveBeenCalled();
+  });
+
+  it('stays neutral when the user declined the dialog', () => {
+    const app = fakeApp('web-host', 'manual', { authNote: { message: msg('auth.declinedRestart'), tone: 'neutral' } });
+    const { container } = render(<AuthHandoff app={app} />);
+    expect(container.querySelector('.ebs-note')!.className).toContain('ebs-info');
+    expect(screen.queryByText('Details')).toBeNull();
+  });
+
+  it('says the bank opens in another tab, which sends the user back here', () => {
+    render(<AuthHandoff app={fakeApp('web-host', 'waiting')} />);
+    expect(
+      screen.getByText(
+        /Waiting for your bank in another tab… Once you authorize there, the other tab asks you to come back here\./,
+      ),
+    ).toBeTruthy();
   });
 
   it('says the sign-in did not finish when it stopped without a reason', () => {
@@ -87,5 +105,63 @@ describe('AuthHandoff everywhere else', () => {
     expect(pasteField()).toBeTruthy();
     expect(screen.getByText(/Paste the full address shown there/)).toBeTruthy();
     expect(openAgain().className).not.toContain('ebs-btn-primary');
+  });
+});
+
+describe('AuthHandoff while waiting', () => {
+  it.each<[ReturnMode | undefined, string]>([
+    ['flow', 'Waiting for your bank… Once you authorize there, Wealthfolio brings you back here.'],
+    [undefined, 'Waiting for your bank… Once you authorize there, Wealthfolio brings you back here.'],
+    ['web-elsewhere', 'Opening your bank in a new tab…'],
+  ])('words the wait for the return mode (%s)', (mode, sentence) => {
+    const { container } = render(<AuthHandoff app={fakeApp(mode as ReturnMode, 'waiting')} />);
+    expect(container.textContent).toContain(`1. ${sentence}`);
+  });
+
+  it('turns the area to a warning when the host stopped, keeping the paste', () => {
+    const app = fakeApp('flow', 'manual', {
+      authNote: { message: msg('auth.timedOut'), detail: 'The sign-in did not complete in time', tone: 'alert' },
+    });
+    const { container } = render(<AuthHandoff app={app} />);
+    expect(container.querySelector('.ebs-note')!.className).toContain('ebs-warn');
+    expect(screen.getByRole('status').textContent).toMatch(/^The sign-in did not finish within 10 minutes/);
+    expect(pasteField()).toBeTruthy();
+  });
+});
+
+describe('AuthHandoff once the bank refused', () => {
+  const REFUSED = {
+    message: msg('auth.refused.accessDenied'),
+    detail: 'access_denied: Denied data sharing consent',
+    tone: 'alert' as const,
+  };
+
+  it.each([
+    ['the sign-in on screen', LINK],
+    ['an answer read on load, with no link', undefined],
+  ])('keeps the explanation and a new sign-in, nothing to paste (%s)', (_label, authUrl) => {
+    const app = fakeApp('flow', 'refused', { authUrl, authNote: REFUSED });
+    const { container } = render(<AuthHandoff app={app} />);
+    expect(container.querySelector('.ebs-note')!.className).toContain('ebs-warn');
+    expect(screen.getByRole('status').textContent).toBe(
+      'Access was declined at your bank, so no account was connected. Open your bank again when you are ready to authorize.',
+    );
+    const details = screen.getByText('Details').closest('details')!;
+    expect(details.open).toBe(false);
+    expect(details.textContent).toContain('access_denied: Denied data sharing consent');
+    expect(screen.getByRole('status').textContent).not.toContain('Denied data sharing consent');
+    expect(pasteField()).toBeNull();
+    expect(link()).toBeNull();
+    expect(openAgain().className).toContain('ebs-btn-primary');
+    openAgain().click();
+    expect(app.reopenAuth).toHaveBeenCalled();
+  });
+
+  it('offers no new sign-in when the bank is unknown', () => {
+    render(
+      <AuthHandoff app={fakeApp('flow', 'refused', { authUrl: undefined, authNote: REFUSED, canReopen: false })} />,
+    );
+    expect(screen.getByRole('status')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Open my bank again' })).toBeNull();
   });
 });

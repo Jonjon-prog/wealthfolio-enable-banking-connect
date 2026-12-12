@@ -77,10 +77,14 @@ type Step = 'wait' | 'open';
 function stopped(reason: Message | string, mode: ReturnMode, step: Step = 'wait'): OpenOutcome {
   const restart = !pasteAllowed(mode);
   if (typeof reason !== 'string') {
-    return manual({ message: restart ? msg('auth.stoppedRestart', { reason }) : msg('auth.stopped', { reason }) });
+    const message = restart ? msg('auth.stoppedRestart', { reason }) : msg('auth.stopped', { reason });
+    return manual({ message, tone: 'alert' });
   }
-  if (DECLINED.test(reason)) return manual({ message: restart ? msg('auth.declinedRestart') : msg('auth.declined') });
-  return manual({ message: hostStop(reason, restart, step), detail: reason });
+  // The user's own choice: nothing went wrong, so nothing to warn about.
+  if (DECLINED.test(reason)) {
+    return manual({ message: restart ? msg('auth.declinedRestart') : msg('auth.declined'), tone: 'neutral' });
+  }
+  return manual({ message: hostStop(reason, restart, step), detail: reason, tone: 'alert' });
 }
 
 function hostStop(reason: string, restart: boolean, step: Step): Message {
@@ -94,7 +98,7 @@ function hostStop(reason: string, restart: boolean, step: Step): Message {
 // The paste or the restart stays on screen as before: the sentence says to open the page again.
 function refused(error: unknown, url: string, mode: ReturnMode, step: Step = 'wait'): OpenOutcome {
   const message = unapprovedMessage(error, url);
-  return message ? manual({ message }) : stopped(messageOf(error), mode, step);
+  return message ? manual({ message, tone: 'alert' }) : stopped(messageOf(error), mode, step);
 }
 
 const WEB_ADDRESS = /^https?:\/\//;

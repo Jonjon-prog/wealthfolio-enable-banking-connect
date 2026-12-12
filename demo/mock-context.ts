@@ -97,7 +97,12 @@ function navigationFor(world: DemoWorld) {
       if (world.host === 'redirect-timeout' || world.host === 'web-timeout') {
         throw new Error('The sign-in did not complete in time');
       }
-      if (world.host === 'redirect-error') return { state, error: 'access_denied' };
+      if (world.host === 'redirect-error') {
+        return { state, error: 'access_denied', errorDescription: 'Consent denied by the user' };
+      }
+      if (world.host === 'redirect-server-error') {
+        return { state, error: 'server_error', errorDescription: 'The bank did not respond' };
+      }
       const signIn = signIns.get().find((s) => s.state === state);
       // The web host waits on its own page: a bank sent to another address never comes back to it,
       // and the real host gives up after 10 minutes.
@@ -139,6 +144,7 @@ export async function createDemoContext(scenario: Scenario): Promise<AddonContex
     }
   }
   if (world.redirectUrl) storage.set('eb-redirect-url', world.redirectUrl);
+  Object.entries(world.pending).forEach(([state, bank]) => storage.set(`eb-pending:${state}`, JSON.stringify(bank)));
   if (world.connections.length) storage.set('eb-connections', JSON.stringify(world.connections));
   if (world.settings) storage.set('eb-settings', JSON.stringify(world.settings));
   if (world.lastAutoSync) storage.set('eb-last-auto-sync', String(world.lastAutoSync));

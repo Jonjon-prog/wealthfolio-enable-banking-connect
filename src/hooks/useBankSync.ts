@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useI18n } from '../i18n';
 import { buildAccountPayload } from '../lib/accounts';
 import { createClient, createSyncDeps } from '../lib/api-deps';
-import { parseCallback, searchFromPasted, type Callback } from '../lib/auth-callback';
+import { parseCallback, searchFromPasted, type Grant, type Refusal } from '../lib/auth-callback';
 import { bankRefusal, type AuthNote } from '../lib/auth-refusal';
 import { defaultBankColor, removeConnection, renewConnection, setBankColor, updateAccount } from '../lib/bank';
 import type { Aspsp } from '../lib/client';
@@ -25,7 +25,7 @@ import { summarizeRun } from '../lib/run-summary';
 import { mapTransactions } from '../lib/mapping';
 import { AddonError, distinctWordings, msg, wordingOf, type Wording } from '../lib/message';
 import { hostNavigation, openAuthPage, readHostRedirectUri, returnMode, type ReturnMode } from '../lib/navigation';
-import { consumePending, savePending } from '../lib/pending';
+import { consumePending, peekPending, savePending } from '../lib/pending';
 import { DEFAULT_SETTINGS, loadSettings, saveSettings, type Settings } from '../lib/settings';
 import { spendingWarning, type SpendingContextLike } from '../lib/spending-check';
 import { loadConnections, saveConnections, type Connection } from '../lib/state';
@@ -37,8 +37,11 @@ const LAST_AUTO_KEY = 'eb-last-auto-sync';
 const RECENT_DAYS = 30;
 const DAY_MS = 86_400_000;
 
-/** Where the bank sign-in stands: waiting on the host, opened in the browser, or left to copy and paste. */
-export type AuthStatus = 'waiting' | 'opened' | 'manual';
+/**
+ * Where the bank sign-in stands: waiting on the host, opened in the browser, left to copy and paste,
+ * or refused by the bank, which ends it: only a new sign-in can follow.
+ */
+export type AuthStatus = 'waiting' | 'opened' | 'manual' | 'refused';
 export type View = 'overview' | 'add' | 'entries' | 'settings';
 export type Dialog = { kind: 'account'; sessionId: string; uid: string } | { kind: 'bank'; sessionId: string } | null;
 export interface AccountStats {
@@ -77,8 +80,10 @@ export function useBankSync(ctx: AddonContext, search: string) {
   const [authStatus, setAuthStatus] = useState<AuthStatus>();
   /** How the latest sign-in's answer comes back, which decides whether pasting is offered. */
   const [authMode, setAuthMode] = useState<ReturnMode>();
-  /** Why the latest sign-in fell back to pasting, kept on screen since a toast is gone when the user returns. */
+  /** Why the latest sign-in fell back to pasting or ended, kept on screen since a toast is gone when the user returns. */
   const [authNote, setAuthNote] = useState<AuthNote>();
+  /** Whether the bank of the sign-in on screen is known, so it can be opened again. */
+  const [canReopen, setCanReopen] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const connectionsRef = useRef<Connection[]>([]);
   const attemptRef = useRef(0);
@@ -178,11 +183,60 @@ export function useBankSync(ctx: AddonContext, search: string) {
     }
   }, [api]);
 
+  /** Shows why the sign-in stopped where it happened, since a toast is gone when the user comes back, and announces it. */
+  const announce = useCallback(
+    (note: AuthNote) => {
+      setAuthNote(note);
+      const sentence = text(note.message);
+      if (note.tone === 'alert') api.toast.warning(sentence);
+      else api.toast.info(sentence);
+    },
+    [api, text],
+  );
+
+  /** The raw text of a stop, from the bank or the host, goes to the log: the screen only folds it away. */
+  const logStop = useCallback(
+    async (note: AuthNote, bank: string | undefined) => {
+      if (!note.detail) return;
+      await appendLog(api.storage, {
+        at: Date.now(),
+        kind: 'bank',
+        ok: false,
+        title: msg('log.signInFailed'),
+        detail: bank ? msg('errors.forBank', { bank, error: note.detail }) : note.detail,
+      });
+      setLog(await loadLog(api.storage));
+    },
+    [api],
+  );
+
+  /**
+   * The bank refused: the sign-in is over, whether its answer came from the host, the address on load or a
+   * paste. It stays on screen with a new sign-in to the same bank, which the pending state names even when
+   * this tab did not start it. `onLoad`: the addon opened on the answer, so the add bank view shows it.
+   * `current`: whether the sign-in it answers still owns the screen once storage has been read.
+   */
+  const showRefusal = useCallback(
+    async (refusal: Refusal, { onLoad = false, current = () => true } = {}) => {
+      const note = bankRefusal(refusal, { sandbox: await isSandbox() });
+      const bank = refusal.state ? await peekPending(api.storage, refusal.state) : null;
+      if (!current()) return;
+      if (bank) authAspspRef.current = bank;
+      // Sign-ins still waiting no longer speak for the screen.
+      attemptRef.current++;
+      shownRef.current = undefined;
+      setAuthUrl(undefined);
+      setAuthStatus('refused');
+      setCanReopen(authAspspRef.current !== undefined);
+      if (onLoad) setView('add');
+      announce(note);
+      await logStop(note, authAspspRef.current?.name);
+    },
+    [api, announce, isSandbox, logStop],
+  );
+
   const completeAuthorization = useCallback(
-    async (callback: Callback) => {
-      if ('error' in callback) {
-        throw new AddonError(bankRefusal(callback, { sandbox: await isSandbox() }).message);
-      }
+    async (callback: Grant) => {
       const pending = await consumePending(api.storage, callback.state);
       if (!pending) throw new AddonError(msg('auth.unknownState'));
 
@@ -190,7 +244,8 @@ export function useBankSync(ctx: AddonContext, search: string) {
       const existing = await loadConnections(api.storage);
       const connection: Connection = {
         sessionId: session.session_id,
-        aspsp: pending,
+        // The consent length only served the sign-in.
+        aspsp: { name: pending.name, country: pending.country },
         validUntil: session.access.valid_until,
         color: defaultBankColor(existing.length),
         accounts: session.accounts.map((a) => ({
@@ -227,7 +282,7 @@ export function useBankSync(ctx: AddonContext, search: string) {
       setView('add');
       api.toast.success(text(msg('auth.connected', { bank: pending.name })));
     },
-    [api, isSandbox, persist, revokeSession, text],
+    [api, persist, revokeSession, text],
   );
 
   // The callbacks change with the language and formats; a rerun must not consume the same answer twice.
@@ -236,9 +291,10 @@ export function useBankSync(ctx: AddonContext, search: string) {
     if (handledSearchRef.current === search) return;
     handledSearchRef.current = search;
     const callback = parseCallback(search);
+    if (!callback) return;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- finishes the bank redirect on mount, setState runs after awaiting the API
-    if (callback) completeAuthorization(callback).catch(fail);
-  }, [search, completeAuthorization, fail]);
+    ('error' in callback ? showRefusal(callback, { onLoad: true }) : completeAuthorization(callback)).catch(fail);
+  }, [search, completeAuthorization, showRefusal, fail]);
 
   /** Desktop has no address for the bank to return to, so the user pastes the one their redirect page shows. */
   const submitReturnUrl = async (pasted: string) => {
@@ -248,7 +304,8 @@ export function useBankSync(ctx: AddonContext, search: string) {
       return false;
     }
     try {
-      await completeAuthorization(callback);
+      if ('error' in callback) await showRefusal(callback);
+      else await completeAuthorization(callback);
       return true;
     } catch (e) {
       fail(e);
@@ -371,7 +428,13 @@ export function useBankSync(ctx: AddonContext, search: string) {
         state,
         validUntil: consentValidUntil(aspsp.maximum_consent_validity, Date.now()),
       }));
-      await savePending(api.storage, state, { name: aspsp.name, country: aspsp.country });
+      await savePending(api.storage, state, {
+        name: aspsp.name,
+        country: aspsp.country,
+        ...(aspsp.maximum_consent_validity !== undefined && {
+          maximum_consent_validity: aspsp.maximum_consent_validity,
+        }),
+      });
     } catch (e) {
       // The sign-in on screen, if any, keeps it, and still shows its own stop.
       fail(e);
@@ -385,6 +448,7 @@ export function useBankSync(ctx: AddonContext, search: string) {
     setAuthStatus('waiting');
     setAuthMode(mode);
     setAuthNote(undefined);
+    setCanReopen(true);
 
     const outcome = await openAuthPage(hostNavigation(api.navigation), {
       url,
@@ -395,9 +459,15 @@ export function useBankSync(ctx: AddonContext, search: string) {
     // Read when the outcome lands, not before: a newer sign-in may have taken the screen meanwhile.
     const onScreen = () => attempt === shownRef.current;
     if (outcome.kind === 'returned') {
+      const { callback } = outcome;
+      // A refusal ends only this sign-in: once replaced on screen, the user already moved on.
+      if ('error' in callback) {
+        if (onScreen()) await showRefusal(callback, { current: onScreen });
+        return;
+      }
       // An earlier sign-in that still comes back is valid: its state is in the pending store.
       // Once replaced on screen, its failure is not worth a toast: the user already moved on.
-      await completeAuthorization(outcome.callback).catch((e: unknown) => {
+      await completeAuthorization(callback).catch((e: unknown) => {
         if (!onScreen()) return;
         fail(e);
         setAuthStatus('manual');
@@ -408,8 +478,8 @@ export function useBankSync(ctx: AddonContext, search: string) {
     if (!onScreen()) return;
     setAuthStatus(outcome.kind);
     if (outcome.kind === 'manual' && outcome.note) {
-      setAuthNote(outcome.note);
-      api.toast.info(text(outcome.note.message));
+      announce(outcome.note);
+      await logStop(outcome.note, aspsp.name);
     }
   };
 
@@ -584,6 +654,7 @@ export function useBankSync(ctx: AddonContext, search: string) {
     authStatus,
     authMode,
     authNote,
+    canReopen,
     now,
     spending,
     saveCredentials,

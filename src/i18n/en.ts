@@ -36,6 +36,7 @@ export const en = {
     autoSync: 'Auto sync',
     bankConnected: 'Bank connected',
     bankRemoved: 'Bank removed',
+    signInFailed: 'Bank sign-in failed',
     counts: 'New: {{imported}}, already known: {{duplicates}}',
     countsLimited:
       'New: {{imported}}, already known: {{duplicates}}. The bank limits how far back it goes, so the oldest entries were not fetched.',
@@ -157,6 +158,9 @@ export const en = {
   },
   auth: {
     waiting: 'Waiting for your bank… Once you authorize there, Wealthfolio brings you back here.',
+    waitingWeb:
+      'Waiting for your bank in another tab… Once you authorize there, the other tab asks you to come back here.',
+    opening: 'Opening your bank in a new tab…',
     opened: 'Your bank opened in your browser. Authorize access there.',
     manual: 'Open this link in your browser and authorize access at your bank.',
     openAgain: 'Open my bank again',

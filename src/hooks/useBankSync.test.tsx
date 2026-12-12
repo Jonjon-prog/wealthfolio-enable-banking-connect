@@ -107,7 +107,7 @@ function makeCtx(options: { holdFirstConnectionsRead?: boolean; navigation?: obj
     accounts: { getAll: vi.fn(async () => []) },
     spending: { getContext: vi.fn(async () => null) },
     activities: { getAll: vi.fn(async () => []) },
-    toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() },
+    toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() },
     navigation: options.navigation,
   };
   return { ctx: { api } as unknown as AddonContext, api, data, release, secrets, sent, network };
@@ -194,9 +194,10 @@ describe('useBankSync: the bank answer read on load', () => {
 
     renderHook(() => useBankSync(ctx, '?error=access_denied&error_description=User%20canceled&state=s'));
 
-    await waitFor(() => expect(api.toast.error).toHaveBeenCalledTimes(1));
-    expect(api.toast.error).toHaveBeenCalledWith(translate(resources, 'fr', 'auth.refused.accessDenied'));
-    expect(api.toast.error).not.toHaveBeenCalledWith(expect.stringContaining('User canceled'));
+    await waitFor(() => expect(api.toast.warning).toHaveBeenCalledTimes(1));
+    expect(api.toast.warning).toHaveBeenCalledWith(translate(resources, 'fr', 'auth.refused.accessDenied'));
+    expect(api.toast.warning).not.toHaveBeenCalledWith(expect.stringContaining('User canceled'));
+    expect(api.toast.error).not.toHaveBeenCalled();
     expect(createSession).not.toHaveBeenCalled();
     expect(data.has('eb-pending:s')).toBe(true);
     expect(api.toast.success).not.toHaveBeenCalled();
@@ -208,8 +209,8 @@ describe('useBankSync: the bank answer read on load', () => {
 
     renderHook(() => useBankSync(ctx, '?error=invalid_request&state=s'));
 
-    await waitFor(() => expect(api.toast.error).toHaveBeenCalledTimes(1));
-    expect(api.toast.error).toHaveBeenCalledWith(
+    await waitFor(() => expect(api.toast.warning).toHaveBeenCalledTimes(1));
+    expect(api.toast.warning).toHaveBeenCalledWith(
       'The Sandbox bank refused the sign-in request. Mock ASPSP does this when no test account was added: add one before you authorize, then open your bank again.',
     );
   });
@@ -243,6 +244,16 @@ describe('useBankSync: the bank answer read on load', () => {
     expect(result.current.view).toBe('overview');
   });
 
+  it('keeps only the bank name and country in the connection, not the consent length of the sign-in', async () => {
+    const { ctx, api, data } = makeCtx();
+    await savePending(api.storage, 's', { ...DEMO, maximum_consent_validity: 2_592_000 });
+
+    renderHook(() => useBankSync(ctx, '?code=c&state=s'));
+
+    await waitFor(() => expect(api.toast.success).toHaveBeenCalledTimes(1));
+    expect(stored(data)[0].aspsp).toEqual(DEMO);
+  });
+
   it('shows the API failure and records what happens to the pending state', async () => {
     const { ctx, api, data } = makeCtx();
     await savePending(api.storage, 's', DEMO);
@@ -262,7 +273,11 @@ describe('useBankSync: the bank answer read on load', () => {
 
 const WEB_RETURN = 'https://wealthfolio.example.com/addon-callback/enable-banking-connect';
 /** What a web-host sign-in shows once the host gave up waiting. */
-const TIMED_OUT_NOTE = { message: msg('auth.timedOutRestart'), detail: 'The sign-in did not complete in time' };
+const TIMED_OUT_NOTE = {
+  message: msg('auth.timedOutRestart'),
+  detail: 'The sign-in did not complete in time',
+  tone: 'alert',
+};
 const BANK = { name: 'Demo Bank', country: 'FR', maximum_consent_validity: 7_776_000 };
 
 describe('useBankSync: the return address', () => {
@@ -644,5 +659,199 @@ describe('useBankSync: the credentials', () => {
       await expect(result.current.checkSavedCredentials()).resolves.toEqual(msg('settings.checkError.refused'));
     });
     expect(result.current.application).toEqual(expect.objectContaining({ name: 'My app' }));
+  });
+});
+
+const RELAY = 'https://example.com/wf-callback';
+const log = (data: Map<string, string>) =>
+  JSON.parse(data.get('eb-sync-log') ?? '[]') as Array<{ ok: boolean; title: string; detail: string }>;
+
+describe('useBankSync: a refusal stays on screen', () => {
+  const ACCESS_DENIED =
+    'Access was declined at your bank, so no account was connected. Open your bank again when you are ready to authorize.';
+
+  /** A desktop host with a saved return page, whose redirect flow answers with `answer`. */
+  async function signedInWith(answer: (state: string) => Promise<object>) {
+    const startRedirectFlow = vi.fn(({ state }: { state: string }) => answer(state));
+    const made = makeCtx({ navigation: { startRedirectFlow } });
+    made.data.set('eb-redirect-url', RELAY);
+    startAuth.mockResolvedValue({ url: 'https://tilisy.enablebanking.com/ais/start?sessionid=abc' });
+    const hook = renderHook(() => useBankSync(made.ctx, ''));
+    await waitFor(() => expect(hook.result.current.redirectUrl).toBe(RELAY));
+    return { ...made, ...hook, startRedirectFlow };
+  }
+
+  it('when the redirect flow brings it back: the explanation, the bank text apart, a new sign-in and the log', async () => {
+    const { result, api, data } = await signedInWith(async (state) => ({
+      state,
+      error: 'server_error',
+      errorDescription: 'Upstream bank unavailable',
+    }));
+
+    await act(() => result.current.connect(BANK));
+
+    expect(result.current.authStatus).toBe('refused');
+    expect(result.current.authUrl).toBeUndefined();
+    expect(result.current.authNote).toEqual({
+      message: msg('auth.refused.unavailable'),
+      detail: 'server_error: Upstream bank unavailable',
+      tone: 'alert',
+    });
+    expect(result.current.canReopen).toBe(true);
+    expect(api.toast.warning).toHaveBeenCalledWith(
+      'Your bank or Enable Banking did not answer the sign-in, so nothing was connected. Try again later.',
+    );
+    expect(api.toast.error).not.toHaveBeenCalled();
+    expect(createSession).not.toHaveBeenCalled();
+    expect(log(data)[0]).toMatchObject({
+      ok: false,
+      title: 'Bank sign-in failed',
+      detail: 'Demo Bank: server_error: Upstream bank unavailable',
+    });
+
+    await act(() => result.current.reopenAuth());
+    expect(startAuth).toHaveBeenCalledTimes(2);
+    expect(startAuth.mock.calls[1][0].aspsp).toEqual(BANK);
+  });
+
+  it('when read on load: the add bank view, and a new sign-in with the consent length the bank allows', async () => {
+    const { ctx, api, data } = makeCtx();
+    data.set('eb-redirect-url', RELAY);
+    const bank = { ...DEMO, maximum_consent_validity: 2_592_000 };
+    await savePending(api.storage, 's', bank);
+    startAuth.mockResolvedValue({ url: 'https://tilisy.enablebanking.com/ais/start?sessionid=abc' });
+
+    const { result } = renderHook(() =>
+      useBankSync(ctx, '?error=access_denied&error_description=Denied%20data%20sharing%20consent&state=s'),
+    );
+
+    await waitFor(() => expect(result.current.authStatus).toBe('refused'));
+    expect(result.current.view).toBe('add');
+    expect(result.current.authNote?.detail).toBe('access_denied: Denied data sharing consent');
+    expect(result.current.canReopen).toBe(true);
+    expect(api.toast.warning).toHaveBeenCalledWith(ACCESS_DENIED);
+    expect(data.has('eb-pending:s')).toBe(true);
+    await waitFor(() =>
+      expect(result.current.log[0]?.detail).toBe('Demo Bank: access_denied: Denied data sharing consent'),
+    );
+
+    await waitFor(() => expect(result.current.redirectUrl).toBe(RELAY));
+    const before = Date.now();
+    await act(() => result.current.reopenAuth());
+    const { aspsp, validUntil } = startAuth.mock.calls[0][0] as { aspsp: object; validUntil: Date };
+    expect(aspsp).toEqual(bank);
+    expect(validUntil.getTime() - before).toBeGreaterThanOrEqual(30 * 86_400_000);
+    expect(validUntil.getTime() - before).toBeLessThan(31 * 86_400_000);
+  });
+
+  it('when read on load without a known sign-in: the explanation, without a new sign-in to offer', async () => {
+    const { ctx, api, data } = makeCtx();
+
+    const { result } = renderHook(() => useBankSync(ctx, '?error=access_denied'));
+
+    await waitFor(() => expect(result.current.authStatus).toBe('refused'));
+    expect(result.current.canReopen).toBe(false);
+    expect(api.toast.warning).toHaveBeenCalledWith(ACCESS_DENIED);
+    await waitFor(() => expect(log(data)[0]?.detail).toBe('access_denied'));
+  });
+
+  it('when pasted: the field is cleared and the explanation replaces it', async () => {
+    const openExternal = vi.fn().mockResolvedValue(undefined);
+    const { ctx, api, data } = makeCtx({ navigation: { openExternal } });
+    data.set('eb-redirect-url', RELAY);
+    startAuth.mockResolvedValue({ url: 'https://tilisy.enablebanking.com/ais/start?sessionid=abc' });
+    const { result } = renderHook(() => useBankSync(ctx, ''));
+    await waitFor(() => expect(result.current.redirectUrl).toBe(RELAY));
+    await act(() => result.current.connect(BANK));
+    expect(result.current.authStatus).toBe('opened');
+    const { state } = startAuth.mock.calls[0][0] as { state: string };
+
+    let cleared = false;
+    await act(async () => {
+      cleared = await result.current.submitReturnUrl(`${RELAY}?error=invalid_request&state=${state}`);
+    });
+
+    expect(cleared).toBe(true);
+    expect(result.current.authStatus).toBe('refused');
+    expect(result.current.authNote?.message).toEqual(msg('auth.refused.invalidRequest'));
+    expect(api.toast.warning).toHaveBeenCalledTimes(1);
+    expect(api.toast.error).not.toHaveBeenCalled();
+    expect(log(data)[0].detail).toBe('Demo Bank: invalid_request');
+  });
+
+  it('logs a host stop with its text, warns, and keeps the paste', async () => {
+    const { result, api, data } = await signedInWith(async () => {
+      throw new Error('The sign-in did not complete in time');
+    });
+
+    await act(() => result.current.connect(BANK));
+
+    expect(result.current.authStatus).toBe('manual');
+    expect(result.current.authNote).toEqual({
+      message: msg('auth.timedOut'),
+      detail: 'The sign-in did not complete in time',
+      tone: 'alert',
+    });
+    expect(api.toast.warning).toHaveBeenCalledTimes(1);
+    expect(log(data)[0].detail).toBe('Demo Bank: The sign-in did not complete in time');
+  });
+
+  it('keeps the user own decline neutral and out of the log', async () => {
+    const { result, api, data } = await signedInWith(async () => {
+      throw new Error('The user declined to open the external URL');
+    });
+
+    await act(() => result.current.connect(BANK));
+
+    expect(result.current.authNote?.tone).toBe('neutral');
+    expect(api.toast.info).toHaveBeenCalledTimes(1);
+    expect(api.toast.warning).not.toHaveBeenCalled();
+    expect(data.has('eb-sync-log')).toBe(false);
+  });
+
+  it('keeps a sign-in started while the refusal of the previous one was being read', async () => {
+    let releaseRead = () => {};
+    let held = false;
+    const { result, api, startRedirectFlow } = await signedInWith(async (state) => ({ state, error: 'access_denied' }));
+    startRedirectFlow.mockImplementationOnce(async ({ state }: { state: string }) => {
+      // The refusal is read once the vault answers: hold it until a second sign-in is on screen.
+      const get = api.secrets.get;
+      api.secrets.get = vi.fn(async (key: string) => {
+        held = true;
+        await new Promise<void>((resolve) => (releaseRead = resolve));
+        api.secrets.get = get;
+        return get(key);
+      });
+      return { state, error: 'access_denied' };
+    });
+    startRedirectFlow.mockImplementationOnce(() => new Promise(() => {}));
+    void result.current.connect(BANK);
+    await waitFor(() => expect(held).toBe(true));
+    void result.current.connect({ ...BANK, name: 'Bank B' });
+    await waitFor(() => expect(startRedirectFlow).toHaveBeenCalledTimes(2));
+
+    await act(async () => releaseRead());
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    expect(result.current.authStatus).toBe('waiting');
+    expect(result.current.authUrl).toBeDefined();
+    expect(api.toast.warning).not.toHaveBeenCalled();
+  });
+
+  it('ignores a refusal for a sign-in no longer on screen', async () => {
+    const answers: Array<(answer: object) => void> = [];
+    const { result, api } = await signedInWith((state) =>
+      new Promise((resolve) => answers.push(resolve)).then(() => ({ state, error: 'access_denied' })),
+    );
+    void result.current.connect(BANK);
+    await waitFor(() => expect(answers).toHaveLength(1));
+    void result.current.connect({ ...BANK, name: 'Bank B' });
+    await waitFor(() => expect(answers).toHaveLength(2));
+
+    await act(async () => answers[0]({}));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    expect(result.current.authStatus).toBe('waiting');
+    expect(api.toast.warning).not.toHaveBeenCalled();
   });
 });
