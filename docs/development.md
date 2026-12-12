@@ -73,7 +73,7 @@ To get the automatic return in a dev build, point the `wealthfolio://` scheme at
 
 2. Open **that bundle** and wait until it has finished loading. An address that arrives while the app starts is lost. Open the app before you approve anything at the bank.
 
-3. Save this script as `handler.swift`, anywhere outside the repository. Without an argument it prints the app that opens `wealthfolio://`. With the path of an app, it makes that app the one. Note the first answer, it is the app to restore.
+3. Save this script as `handler.swift`, anywhere outside the repository. Without an argument it prints the app that opens `wealthfolio://`. With the path of an app, it makes that app the one. Run it with its full path, as below, from any folder. Note the first answer: it is the app to restore.
 
    ```swift
    import AppKit
@@ -99,28 +99,32 @@ To get the automatic return in a dev build, point the `wealthfolio://` scheme at
    ```
 
    ```bash
-   swift handler.swift
-   swift handler.swift "/path/to/wealthfolio/target/debug/bundle/macos/Wealthfolio (Development).app"
+   swift /path/to/handler.swift
+   swift /path/to/handler.swift "/path/to/wealthfolio/target/debug/bundle/macos/Wealthfolio (Development).app"
    ```
 
 4. Check the switch with a made-up address, then look for the log line:
 
    ```bash
+   LOG="$HOME/Library/Logs/com.teymz.wealthfolio.dev/Wealthfolio (Development).log"
+   before=$(grep -c "Deep link received" "$LOG")
    open "wealthfolio://addon/enable-banking-connect/callback?state=probe"
-   grep "Deep link received" ~/Library/Logs/com.teymz.wealthfolio.dev/*.log | tail -n 1
+   sleep 3
+   after=$(grep -c "Deep link received" "$LOG")
+   echo "$before -> $after"
    ```
 
-   A new line means the dev bundle got it. No new line means it did not: do not start a sign-in.
+   A higher second number means the dev bundle got it. The same number means it did not: do not start a sign-in.
 
 5. Connect with a Sandbox application. The bank return then comes back on its own. It needs `tilisy-sandbox.enablebanking.com` approved: tick it when you install the addon, because installing from a zip leaves every host unticked ([Sandbox](enable-banking.md#6-optional-try-the-sandbox)).
 
 6. **Always point the scheme back to the installed app**, otherwise real bank returns land in the dev build, then check the answer:
 
    ```bash
-   swift handler.swift "/Applications/Wealthfolio.app"
+   swift /path/to/handler.swift "<the app noted in step 3>"
    ```
 
-   It must print `/Applications/Wealthfolio.app`.
+   It must print the path you noted in step 3, usually `/Applications/Wealthfolio.app`.
 
 Never run a test sign-in with a real bank already synced in your installed app: with the same Enable Banking application, the new connection may replace its consent. Prefer the Sandbox.
 
