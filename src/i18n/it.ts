@@ -338,6 +338,8 @@ export const it = {
     checking: 'Verifica in corso…',
     keySaved: 'È salvata una chiave privata. Lascia vuoto questo campo per mantenerla.',
     idFromFile: 'ID applicazione preso dal nome del file.',
+    appIdInvalid:
+      'Non sembra un ID applicazione, come {{example}}. Controlla che non manchino né avanzino caratteri, oppure scegli il file .pem, che porta il suo nome.',
     status: {
       empty: 'Nessuna credenziale salvata.',
       unchecked: 'Salvate, non ancora verificate.',
@@ -352,9 +354,9 @@ export const it = {
       'Il tuo indirizzo di ritorno salvato non era tra gli URL di reindirizzamento registrati su questa applicazione all’ultima verifica. Enable Banking non ti rimanda a un indirizzo che non conosce: registralo sull’applicazione.',
     checkError: {
       refused:
-        'Enable Banking ha rifiutato questo ID applicazione e questa chiave: non vanno insieme, oppure la chiave è stata rigenerata. Usa il file .pem che porta il nome dell’ID applicazione.',
+        'Enable Banking ha rifiutato questo ID applicazione e questa chiave: non vanno insieme, per esempio un ID di produzione con una chiave Sandbox o il contrario, oppure la chiave è stata rigenerata. Usa il file .pem che porta il nome dell’ID applicazione.',
       unknownApplication:
-        'Enable Banking non conosce questo ID applicazione in questo ambiente. Di solito è un ID di produzione con una chiave Sandbox, o il contrario. Usa l’ID nel nome del file .pem.',
+        'Enable Banking non conosce questo ID applicazione. Controlla che sia stato copiato per intero, senza caratteri mancanti o in più, oppure usa l’ID nel nome del file .pem.',
       unreachable:
         'Impossibile raggiungere Enable Banking. Controlla la connessione e che api.enablebanking.com sia approvato per questo componente aggiuntivo in Impostazioni → Estensioni di Wealthfolio.',
       keyUnusable: 'Questa chiave non ha permesso di firmare la richiesta. Scegli di nuovo il file .pem.',

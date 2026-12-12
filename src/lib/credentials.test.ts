@@ -314,6 +314,11 @@ describe('candidateFrom', () => {
     expect(candidateFrom({ ...base, appId: NEW_ID, keyTyped: true, pem: null })).toBeNull();
   });
 
+  it('refuses an id that is not shaped like one, before any call', () => {
+    expect(candidateFrom({ ...base, appId: `${NEW_ID})`, keyTyped: true, pem: 'NEW-PEM' })).toBeNull();
+    expect(candidateFrom({ ...base, appId: NEW_ID.slice(1) })).toBeNull();
+  });
+
   it('refuses an empty id', () => {
     expect(candidateFrom({ ...base, appId: '  ', keyTyped: true, pem: 'NEW-PEM' })).toBeNull();
   });

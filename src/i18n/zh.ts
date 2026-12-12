@@ -291,6 +291,7 @@ export const zh = {
     checking: '正在验证…',
     keySaved: '已保存私钥。留空此字段即可保留它。',
     idFromFile: '已从文件名中获取应用 ID。',
+    appIdInvalid: '这看起来不像应用 ID（例如 {{example}}）。请检查是否缺少或多出字符，或选择以它命名的 .pem 文件。',
     status: {
       empty: '尚未保存凭据。',
       unchecked: '已保存，尚未验证。',
@@ -305,9 +306,9 @@ export const zh = {
       '上次验证时，您保存的返回地址不在此应用注册的重定向 URL 中。Enable Banking 不会将您送回它不认识的地址：请在应用中注册该地址。',
     checkError: {
       refused:
-        'Enable Banking 拒绝了此应用 ID 和密钥：二者不匹配，或密钥已重新生成。请使用以应用 ID 命名的 .pem 文件。',
+        'Enable Banking 拒绝了此应用 ID 和密钥：二者不匹配（例如生产环境的 ID 配上 Sandbox 密钥，或者相反），或密钥已重新生成。请使用以应用 ID 命名的 .pem 文件。',
       unknownApplication:
-        'Enable Banking 在此环境中不认识此应用 ID。通常是生产环境的 ID 配上 Sandbox 密钥，或者相反。请使用 .pem 文件名中的 ID。',
+        'Enable Banking 不认识此应用 ID。请检查是否完整复制，没有缺少或多出字符，或使用 .pem 文件名中的 ID。',
       unreachable:
         '无法连接 Enable Banking。请检查网络连接，并确认已在 Wealthfolio 的 设置 → 扩展 中为此插件批准 api.enablebanking.com。',
       keyUnusable: '无法使用此密钥签署请求。请重新选择 .pem 文件。',

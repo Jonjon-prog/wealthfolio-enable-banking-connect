@@ -338,6 +338,8 @@ export const fr = {
     checking: 'Vérification…',
     keySaved: 'Une clé privée est enregistrée. Laissez ce champ vide pour la conserver.',
     idFromFile: 'Identifiant de l’application repris du nom du fichier.',
+    appIdInvalid:
+      'Cela ne ressemble pas à un identifiant d’application, comme {{example}}. Vérifiez qu’il ne manque aucun caractère et qu’il n’y en a pas en trop, ou choisissez le fichier .pem, qui porte son nom.',
     status: {
       empty: 'Aucun identifiant enregistré pour l’instant.',
       unchecked: 'Enregistrés, pas encore vérifiés.',
@@ -352,9 +354,9 @@ export const fr = {
       'Votre adresse de retour enregistrée ne fait pas partie des URL de redirection déclarées sur cette application lors de la dernière vérification. Enable Banking refuse de vous renvoyer vers une adresse qu’il ne connaît pas : déclarez-la sur l’application.',
     checkError: {
       refused:
-        'Enable Banking a refusé cet identifiant d’application et cette clé : ils ne vont pas ensemble, ou la clé a été régénérée. Utilisez le fichier .pem qui porte le nom de l’identifiant de l’application.',
+        'Enable Banking a refusé cet identifiant d’application et cette clé : ils ne vont pas ensemble, par exemple un identifiant de production avec une clé Sandbox ou l’inverse, ou la clé a été régénérée. Utilisez le fichier .pem qui porte le nom de l’identifiant de l’application.',
       unknownApplication:
-        'Enable Banking ne connaît pas cet identifiant d’application dans cet environnement. C’est souvent un identifiant de production avec une clé Sandbox, ou l’inverse. Utilisez l’identifiant qui figure dans le nom du fichier .pem.',
+        'Enable Banking ne connaît pas cet identifiant d’application. Vérifiez qu’il a été copié en entier, sans caractère manquant ni en trop, ou utilisez l’identifiant qui figure dans le nom du fichier .pem.',
       unreachable:
         'Impossible de joindre Enable Banking. Vérifiez votre connexion, et que api.enablebanking.com est approuvé pour cette extension dans Paramètres → Extensions de Wealthfolio.',
       keyUnusable: 'Cette clé n’a pas pu servir à signer la requête. Choisissez de nouveau le fichier .pem.',

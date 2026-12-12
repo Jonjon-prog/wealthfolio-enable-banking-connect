@@ -292,6 +292,7 @@ export const zhHant = {
     checking: '正在驗證…',
     keySaved: '已儲存私密金鑰。將此欄位留空即可保留。',
     idFromFile: '已從檔案名稱取得應用程式 ID。',
+    appIdInvalid: '這看起來不像應用程式 ID（例如 {{example}}）。請檢查是否缺少或多出字元，或選擇以它命名的 .pem 檔案。',
     status: {
       empty: '尚未儲存憑證。',
       unchecked: '已儲存，尚未驗證。',
@@ -306,9 +307,9 @@ export const zhHant = {
       '上次驗證時，您儲存的返回網址不在此應用程式註冊的重新導向網址中。Enable Banking 不會將您送回它不認識的網址：請在應用程式中註冊該網址。',
     checkError: {
       refused:
-        'Enable Banking 拒絕了此應用程式 ID 和金鑰：兩者不相符，或金鑰已重新產生。請使用以應用程式 ID 命名的 .pem 檔案。',
+        'Enable Banking 拒絕了此應用程式 ID 和金鑰：兩者不相符（例如正式環境的 ID 搭配 Sandbox 金鑰，或者相反），或金鑰已重新產生。請使用以應用程式 ID 命名的 .pem 檔案。',
       unknownApplication:
-        'Enable Banking 在此環境中不認得此應用程式 ID。通常是正式環境的 ID 搭配 Sandbox 金鑰，或者相反。請使用 .pem 檔案名稱中的 ID。',
+        'Enable Banking 不認得此應用程式 ID。請檢查是否完整複製，沒有缺少或多出字元，或使用 .pem 檔案名稱中的 ID。',
       unreachable:
         '無法連線至 Enable Banking。請檢查網路連線，並確認已在 Wealthfolio 的 設定 → 擴充功能 中為此附加元件核准 api.enablebanking.com。',
       keyUnusable: '無法使用此金鑰簽署請求。請重新選擇 .pem 檔案。',

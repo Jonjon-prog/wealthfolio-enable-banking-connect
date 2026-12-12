@@ -129,13 +129,13 @@ describe('SettingsView: the return address card', () => {
     const app = fakeApp();
     render(<SettingsView app={app} />);
 
-    await user.type(appIdField(), 'app-id');
+    await user.type(appIdField(), 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee');
     await user.click(keyField());
     await user.paste(PEM);
     await user.click(saveCredentials());
 
     expect(app.saveCredentials).toHaveBeenCalledWith({
-      appId: 'app-id',
+      appId: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',
       privateKey: expect.stringContaining('BEGIN PRIVATE KEY'),
     });
     expect(app.saveRedirectUrl).not.toHaveBeenCalled();
@@ -203,8 +203,9 @@ const CHECKED: CheckedApplication = {
   checkedOn: '2026-12-01',
 };
 const REFUSED = /refused this application ID and key/;
-const UNKNOWN = /does not know this application ID in this environment/;
+const UNKNOWN = /does not know this application ID\. Check that it was copied whole/;
 const NOT_DECLARED = /not among the redirect URLs declared/;
+const NOT_AN_ID = /does not look like an application ID/;
 
 describe('SettingsView: the credentials card', () => {
   it('labels the id and the key fields, beyond their placeholder', () => {
@@ -283,6 +284,23 @@ describe('SettingsView: the credentials card', () => {
     // The explanation goes once the user changes something.
     await user.type(appIdField(), 'x');
     expect(screen.queryByText(UNKNOWN)).toBeNull();
+  });
+
+  it('says an id is not shaped like one and saves nothing', async () => {
+    const user = userEvent.setup();
+    const app = fakeApp({ savedAppId: SAVED_ID });
+    render(<SettingsView app={app} />);
+
+    await user.type(appIdField(), ')');
+    await user.click(keyField());
+    await user.paste(PEM);
+
+    expect(screen.getByText(NOT_AN_ID)).toBeTruthy();
+    expect(saveCredentials()).toHaveProperty('disabled', true);
+
+    await user.type(appIdField(), '{Backspace}');
+    expect(screen.queryByText(NOT_AN_ID)).toBeNull();
+    expect(saveCredentials()).toHaveProperty('disabled', false);
   });
 
   it('corrects the id alone, keeping the saved key', async () => {
