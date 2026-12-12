@@ -115,7 +115,7 @@ export async function checkCredentials(deps: CredentialDeps, candidate: Candidat
 export async function storeCredentials(deps: CredentialDeps, candidate: Candidate, application: CheckedApplication) {
   const { secrets } = deps;
   const [previousId, previousKey] = await Promise.all([secrets.get(APP_ID_SECRET), secrets.get(PRIVATE_KEY_SECRET)]);
-  // First, so that no failure further on leaves the previous application's token in use.
+  // Before, so that a failed write never leaves the previous application's token in use.
   await deps.storage.delete(TOKEN_EXP_KEY);
   try {
     if (candidate.privateKey) await secrets.set(PRIVATE_KEY_SECRET, candidate.privateKey.trim());
@@ -127,6 +127,9 @@ export async function storeCredentials(deps: CredentialDeps, candidate: Candidat
     ]);
     throw e;
   }
+  // And after: a sync running meanwhile may have signed a token with the previous pair, or a mixed one, while the
+  // secrets were being written. A refresh still signing at this point can outlive it: a token revision would close that.
+  await deps.storage.delete(TOKEN_EXP_KEY).catch(() => {});
   // Only what Settings shows without a call: the saved credentials stand without it.
   await saveApplication(deps.storage, application).catch(() => {});
 }

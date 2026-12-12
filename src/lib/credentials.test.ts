@@ -284,6 +284,21 @@ describe('storeCredentials', () => {
     expect(expiryAtFirstWrite).toBe(false);
   });
 
+  it('drops the token expiry after writing too, so a token refreshed during the writes is not reused', async () => {
+    const { d, secrets, storage } = deps(async () => reply(200, APPLICATION));
+    const set = d.secrets.set;
+    // A sync elsewhere refreshes the token while the id is being written, with the previous id.
+    d.secrets.set = vi.fn(async (k: string, v: string) => {
+      if (k === 'eb-app-id') storage.set('eb-jwt-exp', String(NOW + 3600));
+      return set(k, v);
+    });
+
+    await storeCredentials(d, { appId: NEW_ID, privateKey: 'NEW-PEM' }, CHECKED);
+
+    expect(secrets.get('eb-app-id')).toBe(NEW_ID);
+    expect(storage.has('eb-jwt-exp')).toBe(false);
+  });
+
   it('blanks a first key when the id cannot be written, leaving no key without its id', async () => {
     const { d, secrets } = deps(async () => reply(200, APPLICATION));
     secrets.delete('eb-app-id');
