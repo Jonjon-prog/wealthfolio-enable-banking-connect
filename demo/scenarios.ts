@@ -491,6 +491,7 @@ export const SCENARIOS: Scenario[] = [
     description:
       'The user left api.enablebanking.com unticked: every API call is refused. In Settings, Check now keeps the host to tick in the card. Sync all now and Add a bank, List banks show it too.',
     apply(world) {
+      connected(world);
       world.checked = false;
       world.apiUnapproved = true;
     },

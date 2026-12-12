@@ -22,7 +22,7 @@ import { signJwt } from '../lib/jwt';
 import { appendLog, loadLog, type LogEntry } from '../lib/log';
 import { summarizeRun } from '../lib/run-summary';
 import { mapTransactions } from '../lib/mapping';
-import { AddonError, msg, wordingOf, type Message, type Wording } from '../lib/message';
+import { AddonError, distinctWordings, msg, wordingOf, type Message, type Wording } from '../lib/message';
 import { hostNavigation, openAuthPage, readHostRedirectUri, returnMode, type ReturnMode } from '../lib/navigation';
 import { consumePending, savePending } from '../lib/pending';
 import { DEFAULT_SETTINGS, loadSettings, saveSettings, type Settings } from '../lib/settings';
@@ -488,10 +488,11 @@ export function useBankSync(ctx: AddonContext, search: string) {
       }
 
       await persist(next);
-      const summary = summarizeRun(kind, { imported, duplicates, limited, errors });
+      const shown = distinctWordings(errors);
+      const summary = summarizeRun(kind, { imported, duplicates, limited, errors: shown });
       await appendLog(api.storage, { at: Date.now(), kind, ...summary });
       setLog(await loadLog(api.storage));
-      if (errors.length) api.toast.error(text(msg('sync.errors', { errors })));
+      if (shown.length) api.toast.error(text(msg('sync.errors', { errors: shown })));
       else api.toast.success(text(limited ? summary.detail : msg('sync.imported', { count: imported })));
       await loadStats(next);
     } catch (e) {

@@ -101,4 +101,16 @@ describe('autoSyncIfDue', () => {
     expect(entry.ok).toBe(false);
     expect(entry.detail).toBe('a: Enable Banking GET /accounts failed (429): rate limited (new: 0)');
   });
+
+  it('logs one error when every account of a bank fails for the same reason', async () => {
+    const twoAccounts = conn('a');
+    twoAccounts.accounts.push({ uid: 'a-u2', name: 'B', currency: 'EUR', accountId: 'wf-a2' });
+    const { deps, syncDeps, store } = setup({ connections: [twoAccounts] });
+    syncDeps.getTransactions.mockRejectedValue(new Error('Addon network host is not allowed'));
+
+    await autoSyncIfDue(deps);
+
+    const [entry] = JSON.parse(store.get('eb-sync-log')!) as LogEntry[];
+    expect(entry.detail.match(/not allowed/g)).toHaveLength(1);
+  });
 });

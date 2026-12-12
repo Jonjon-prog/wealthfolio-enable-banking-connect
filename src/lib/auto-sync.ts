@@ -1,5 +1,5 @@
 import { appendLog } from './log';
-import { formatEnglish, msg, wordingOf, type Wording } from './message';
+import { distinctWordings, formatEnglish, msg, wordingOf, type Wording } from './message';
 import { isSyncDue, loadSettings } from './settings';
 import { loadConnections, saveConnections } from './state';
 import { syncConnection, type SyncDeps } from './sync';
@@ -58,7 +58,7 @@ export async function autoSyncIfDue({ storage, createSyncDeps, now, log }: AutoS
       ok: totals.errors.length === 0,
       title: msg('log.autoSync'),
       detail: totals.errors.length
-        ? msg('log.autoFailed', { errors: totals.errors, imported: totals.imported })
+        ? msg('log.autoFailed', { errors: distinctWordings(totals.errors), imported: totals.imported })
         : msg('log.counts', { imported: totals.imported, duplicates: totals.duplicates }),
     });
     return true;
