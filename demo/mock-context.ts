@@ -70,18 +70,25 @@ function navigationFor(world: DemoWorld) {
     navigate: async (route: string) => hostNotice(`Wealthfolio would open ${route}.`),
   };
   if (world.host !== 'copy-link') {
-    methods.openExternal = async (url: string) =>
-      hostNotice(
+    methods.openExternal = async (url: string) => {
+      // Wealthfolio's wording, which does not name the host (apps/frontend/src/addons/addon-external-url.ts).
+      if (world.host === 'redirect-unapproved')
+        throw new Error('Addon external URL host is not an approved network host');
+      return hostNotice(
         url === CONTROL_PANEL_URL
           ? 'The Enable Banking Control Panel opened in the browser.'
           : 'The bank page opened in the browser. Answer it with the fictional bank at the bottom of the page.',
       );
+    };
   }
   const web = world.host === 'web' || world.host === 'web-declined';
   if (world.host.startsWith('redirect-') || web) {
     const redirectUri = web ? WEB_RETURN : DESKTOP_RETURN;
     methods.getRedirectUri = async () => redirectUri;
     methods.startRedirectFlow = async ({ state }: { url: string; state: string }): Promise<RedirectFlowResult> => {
+      if (world.host === 'redirect-unapproved') {
+        throw new Error('Addon external URL host is not an approved network host');
+      }
       if (world.host === 'redirect-declined' || world.host === 'web-declined') {
         throw new Error('The user declined to open the link');
       }
@@ -212,6 +219,8 @@ export async function createDemoContext(scenario: Scenario): Promise<AddonContex
     auth?: { secretKey: string };
   }) => {
     const { pathname: path, searchParams: params } = new URL(url);
+    // Wealthfolio's wording for a host left unticked (crates/core/src/addons/network.rs).
+    if (world.apiUnapproved) throw new Error("Addon network host 'api.enablebanking.com' is not approved");
     const failure = world.fail?.({ method, path, params });
     if (failure) return reply(failure.status, failure.body);
 
@@ -256,7 +265,7 @@ export async function createDemoContext(scenario: Scenario): Promise<AddonContex
         },
       ]);
       return reply(200, {
-        url: `https://example.com/demo-bank/authorize/demo-auth-${n}`,
+        url: `https://${world.authHost}/demo-bank/authorize/demo-auth-${n}`,
         authorization_id: `demo-auth-${n}`,
       });
     }

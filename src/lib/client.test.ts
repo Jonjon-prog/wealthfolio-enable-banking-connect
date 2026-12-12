@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { ApiError, EnableBankingClient, TransactionsPeriodError, type NetworkLike } from './client';
-import { AddonError } from './message';
+import { AddonError, msg } from './message';
 
 const json = (body: unknown, status = 200) => ({ status, headers: {}, body: JSON.stringify(body) });
 
@@ -158,6 +158,19 @@ describe('EnableBankingClient', () => {
     const { client } = setup([json({ message: { field: 'invalid' } }, 400)]);
     const error = await client.listAspsps('FR').catch((e) => e);
     expect(typeof error.apiMessage).toBe('string');
+  });
+
+  it('words a host the user has not approved, naming it', async () => {
+    const request = vi.fn().mockRejectedValue(new Error("Addon network host 'api.enablebanking.com' is not approved"));
+    const error = await new EnableBankingClient({ request }, 's').getApplication().catch((e) => e);
+    expect(error).toBeInstanceOf(AddonError);
+    expect(error.wording).toEqual(msg('hostApproval.request', { host: 'api.enablebanking.com' }));
+  });
+
+  it('lets any other network failure through as it came', async () => {
+    const failure = new Error('Addon network host is not allowed');
+    const request = vi.fn().mockRejectedValue(failure);
+    await expect(new EnableBankingClient({ request }, 's').getApplication()).rejects.toBe(failure);
   });
 
   it('stops after a maximum number of pages to avoid endless loops', async () => {

@@ -48,6 +48,13 @@ export const zhHant = {
     notConfigured: '尚未設定 Enable Banking 憑證',
     forBank: '{{bank}}：{{error}}',
   },
+  hostApproval: {
+    request:
+      '由於此附加元件尚未核准 {{host}}，Wealthfolio 已攔截此請求。請在 Wealthfolio 的設定中開啟「擴充功能」，選擇 Enable Banking Connect，點選「查看權限」，勾選 {{host}} 後重試。',
+    page: '由於此附加元件尚未核准 {{host}}，Wealthfolio 已攔截此頁面。請在 Wealthfolio 的設定中開啟「擴充功能」，選擇 Enable Banking Connect，點選「查看權限」，勾選 {{host}} 後重新開啟該頁面。',
+    sandboxPage:
+      '由於此附加元件尚未核准 {{host}}，Wealthfolio 已攔截此頁面。此主機僅用於 Sandbox 應用程式。請在 Wealthfolio 的設定中開啟「擴充功能」，選擇 Enable Banking Connect，點選「查看權限」，勾選 {{host}} 後重新開啟該頁面。',
+  },
   overview: {
     title: 'Enable Banking Connect',
     banks_other: '{{count}} 家銀行',
@@ -311,7 +318,7 @@ export const zhHant = {
       unknownApplication:
         'Enable Banking 不認得此應用程式 ID。請檢查是否完整複製，沒有缺少或多出字元，或使用 .pem 檔案名稱中的 ID。',
       unreachable:
-        '無法連線至 Enable Banking。請檢查網路連線，並確認已在 Wealthfolio 的 設定 → 擴充功能 中為此附加元件核准 api.enablebanking.com。',
+        '無法連線至 Enable Banking。請檢查網路連線。在網頁版中，還請確認已在 Wealthfolio 設定的 擴充功能 → Enable Banking Connect → 查看權限 中勾選 api.enablebanking.com。',
       keyUnusable: '無法使用此金鑰簽署請求。請重新選擇 .pem 檔案。',
       other: 'Enable Banking 拒絕了驗證（{{status}}）：{{detail}}',
     },

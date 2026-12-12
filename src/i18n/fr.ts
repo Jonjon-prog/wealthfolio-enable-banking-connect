@@ -53,6 +53,13 @@ export const fr = {
     notConfigured: 'Les identifiants Enable Banking ne sont pas configurés',
     forBank: '{{bank}} : {{error}}',
   },
+  hostApproval: {
+    request:
+      'Wealthfolio a bloqué cette requête, car {{host}} n’est pas approuvé pour cette extension. Dans les paramètres de Wealthfolio, ouvrez Extensions, choisissez Enable Banking Connect, puis Voir les permissions, cochez {{host}} et réessayez.',
+    page: 'Wealthfolio a bloqué cette page, car {{host}} n’est pas approuvé pour cette extension. Dans les paramètres de Wealthfolio, ouvrez Extensions, choisissez Enable Banking Connect, puis Voir les permissions, cochez {{host}} et rouvrez la page.',
+    sandboxPage:
+      'Wealthfolio a bloqué cette page, car {{host}} n’est pas approuvé pour cette extension. Cet hôte ne sert qu’à une application Sandbox. Dans les paramètres de Wealthfolio, ouvrez Extensions, choisissez Enable Banking Connect, puis Voir les permissions, cochez {{host}} et rouvrez la page.',
+  },
   overview: {
     title: 'Enable Banking Connect',
     banks_one: '{{count}} banque',
@@ -358,7 +365,7 @@ export const fr = {
       unknownApplication:
         'Enable Banking ne connaît pas cet identifiant d’application. Vérifiez qu’il a été copié en entier, sans caractère manquant ni en trop, ou utilisez l’identifiant qui figure dans le nom du fichier .pem.',
       unreachable:
-        'Impossible de joindre Enable Banking. Vérifiez votre connexion, et que api.enablebanking.com est approuvé pour cette extension dans Paramètres → Extensions de Wealthfolio.',
+        'Impossible de joindre Enable Banking. Vérifiez votre connexion. Sur le web, vérifiez aussi que api.enablebanking.com est coché dans les paramètres de Wealthfolio, sous Extensions, Enable Banking Connect, Voir les permissions.',
       keyUnusable: 'Cette clé n’a pas pu servir à signer la requête. Choisissez de nouveau le fichier .pem.',
       other: 'Enable Banking a refusé la vérification ({{status}}) : {{detail}}',
     },

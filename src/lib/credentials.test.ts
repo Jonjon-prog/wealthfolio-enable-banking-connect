@@ -139,7 +139,21 @@ describe('checkCredentials', () => {
     [
       'a network failure',
       async () => {
+        throw new Error('Failed to fetch');
+      },
+      msg('settings.checkError.unreachable'),
+    ],
+    [
+      'a host that is not approved',
+      async () => {
         throw new Error("Addon network host 'api.enablebanking.com' is not approved");
+      },
+      msg('hostApproval.request', { host: 'api.enablebanking.com' }),
+    ],
+    [
+      'a local-host refusal',
+      async () => {
+        throw new Error('Addon network host is not allowed');
       },
       msg('settings.checkError.unreachable'),
     ],

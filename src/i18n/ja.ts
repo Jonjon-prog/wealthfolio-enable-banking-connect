@@ -49,6 +49,13 @@ export const ja = {
     notConfigured: 'Enable Banking の認証情報が設定されていません',
     forBank: '{{bank}}: {{error}}',
   },
+  hostApproval: {
+    request:
+      '{{host}} がこのアドオンで承認されていないため、Wealthfolio がこのリクエストをブロックしました。Wealthfolio の設定でアドオンを開き、Enable Banking Connect を選んで「権限を表示」を開き、{{host}} にチェックを入れてからもう一度お試しください。',
+    page: '{{host}} がこのアドオンで承認されていないため、Wealthfolio がこのページをブロックしました。Wealthfolio の設定でアドオンを開き、Enable Banking Connect を選んで「権限を表示」を開き、{{host}} にチェックを入れてからページをもう一度開いてください。',
+    sandboxPage:
+      '{{host}} がこのアドオンで承認されていないため、Wealthfolio がこのページをブロックしました。このホストは Sandbox アプリケーションにのみ必要です。Wealthfolio の設定でアドオンを開き、Enable Banking Connect を選んで「権限を表示」を開き、{{host}} にチェックを入れてからページをもう一度開いてください。',
+  },
   overview: {
     title: 'Enable Banking Connect',
     banks_other: '{{count}} 行',
@@ -319,7 +326,7 @@ export const ja = {
       unknownApplication:
         'Enable Banking はこのアプリケーション ID を認識していません。文字の欠けや余分な文字がなく、すべてコピーされているか確認するか、.pem ファイル名にある ID を使ってください。',
       unreachable:
-        'Enable Banking に接続できませんでした。接続状況と、Wealthfolio の 設定 → 拡張機能 でこのアドオンに api.enablebanking.com が承認されているかを確認してください。',
+        'Enable Banking に接続できませんでした。接続状況を確認してください。Web 版では、Wealthfolio の設定の アドオン → Enable Banking Connect → 権限を表示 で api.enablebanking.com にチェックが入っているかも確認してください。',
       keyUnusable: 'この鍵ではリクエストに署名できませんでした。.pem ファイルを選び直してください。',
       other: 'Enable Banking が確認を拒否しました（{{status}}）：{{detail}}',
     },

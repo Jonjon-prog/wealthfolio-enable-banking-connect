@@ -54,6 +54,13 @@ export const pt = {
     notConfigured: 'As credenciais do Enable Banking não estão configuradas',
     forBank: '{{bank}}: {{error}}',
   },
+  hostApproval: {
+    request:
+      'O Wealthfolio bloqueou esta solicitação porque {{host}} não está aprovado para este complemento. Nas configurações do Wealthfolio, abra Extensões, escolha Enable Banking Connect, depois Ver permissões, marque {{host}} e tente novamente.',
+    page: 'O Wealthfolio bloqueou esta página porque {{host}} não está aprovado para este complemento. Nas configurações do Wealthfolio, abra Extensões, escolha Enable Banking Connect, depois Ver permissões, marque {{host}} e abra a página novamente.',
+    sandboxPage:
+      'O Wealthfolio bloqueou esta página porque {{host}} não está aprovado para este complemento. Este host serve apenas para um aplicativo Sandbox. Nas configurações do Wealthfolio, abra Extensões, escolha Enable Banking Connect, depois Ver permissões, marque {{host}} e abra a página novamente.',
+  },
   overview: {
     title: 'Enable Banking Connect',
     banks_one: '{{count}} banco',
@@ -355,7 +362,7 @@ export const pt = {
       unknownApplication:
         'O Enable Banking não conhece este ID de aplicativo. Verifique se ele foi copiado por inteiro, sem caracteres faltando ou sobrando, ou use o ID que está no nome do arquivo .pem.',
       unreachable:
-        'Não foi possível acessar o Enable Banking. Verifique sua conexão e se api.enablebanking.com está aprovado para este complemento em Configurações → Extensões do Wealthfolio.',
+        'Não foi possível acessar o Enable Banking. Verifique sua conexão. Na versão web, verifique também se api.enablebanking.com está marcado nas configurações do Wealthfolio, em Extensões, Enable Banking Connect, Ver permissões.',
       keyUnusable: 'Não foi possível assinar a solicitação com esta chave. Escolha o arquivo .pem novamente.',
       other: 'O Enable Banking recusou a verificação ({{status}}): {{detail}}',
     },
