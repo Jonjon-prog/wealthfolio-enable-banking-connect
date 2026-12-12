@@ -51,7 +51,7 @@ export const en = {
     forBank: '{{bank}}: {{error}}',
   },
   overview: {
-    title: 'Bank Sync',
+    title: 'Enable Banking Connect',
     banks_one: '{{count}} bank',
     banks_other: '{{count}} banks',
     subtitle: '{{banks}} · {{accounts}} · read-only access via Enable Banking',

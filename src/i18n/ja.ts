@@ -50,7 +50,7 @@ export const ja = {
     forBank: '{{bank}}: {{error}}',
   },
   overview: {
-    title: 'Bank Sync',
+    title: 'Enable Banking Connect',
     banks_other: '{{count}} 行',
     subtitle: '{{banks}} · {{accounts}} · Enable Banking 経由の読み取り専用アクセス',
     autoSyncOn_other: '自動同期オン · {{count}} 時間ごと',

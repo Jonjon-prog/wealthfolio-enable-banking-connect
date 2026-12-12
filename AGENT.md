@@ -63,4 +63,4 @@ demo/           harness that renders BankSyncApp against a mocked AddonContext
 
 ## Verifying a change in a real Wealthfolio
 
-`task bundle`, install `dist/*.zip` from Settings → Extensions, approve `api.enablebanking.com` and `tilisy.enablebanking.com`, open Bank Sync. The demo harness does not exercise the real host.
+`task bundle`, install `dist/*.zip` from Settings → Extensions, approve `api.enablebanking.com` and `tilisy.enablebanking.com`, open Enable Banking Connect. The demo harness does not exercise the real host.
