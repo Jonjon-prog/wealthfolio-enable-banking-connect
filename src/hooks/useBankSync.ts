@@ -4,6 +4,7 @@ import { useI18n } from '../i18n';
 import { buildAccountPayload } from '../lib/accounts';
 import { createClient, createSyncDeps } from '../lib/api-deps';
 import { parseCallback, searchFromPasted, type Callback } from '../lib/auth-callback';
+import { bankRefusal, type AuthNote } from '../lib/auth-refusal';
 import { defaultBankColor, removeConnection, renewConnection, setBankColor, updateAccount } from '../lib/bank';
 import type { Aspsp } from '../lib/client';
 import { consentValidUntil } from '../lib/consent';
@@ -22,7 +23,7 @@ import { signJwt } from '../lib/jwt';
 import { appendLog, loadLog, type LogEntry } from '../lib/log';
 import { summarizeRun } from '../lib/run-summary';
 import { mapTransactions } from '../lib/mapping';
-import { AddonError, distinctWordings, msg, wordingOf, type Message, type Wording } from '../lib/message';
+import { AddonError, distinctWordings, msg, wordingOf, type Wording } from '../lib/message';
 import { hostNavigation, openAuthPage, readHostRedirectUri, returnMode, type ReturnMode } from '../lib/navigation';
 import { consumePending, savePending } from '../lib/pending';
 import { DEFAULT_SETTINGS, loadSettings, saveSettings, type Settings } from '../lib/settings';
@@ -77,7 +78,7 @@ export function useBankSync(ctx: AddonContext, search: string) {
   /** How the latest sign-in's answer comes back, which decides whether pasting is offered. */
   const [authMode, setAuthMode] = useState<ReturnMode>();
   /** Why the latest sign-in fell back to pasting, kept on screen since a toast is gone when the user returns. */
-  const [authNote, setAuthNote] = useState<Message>();
+  const [authNote, setAuthNote] = useState<AuthNote>();
   const [now, setNow] = useState(() => Date.now());
   const connectionsRef = useRef<Connection[]>([]);
   const attemptRef = useRef(0);
@@ -167,9 +168,21 @@ export function useBankSync(ctx: AddonContext, search: string) {
     [api],
   );
 
+  // Read from storage, not from the state: the answer read on load arrives before the state is loaded.
+  const isSandbox = useCallback(async () => {
+    try {
+      const saved = await loadApplication(api.storage, await api.secrets.get(APP_ID_SECRET));
+      return saved?.environment === 'SANDBOX';
+    } catch {
+      return false;
+    }
+  }, [api]);
+
   const completeAuthorization = useCallback(
     async (callback: Callback) => {
-      if ('error' in callback) throw new AddonError(msg('auth.failed', { error: callback.error }));
+      if ('error' in callback) {
+        throw new AddonError(bankRefusal(callback, { sandbox: await isSandbox() }).message);
+      }
       const pending = await consumePending(api.storage, callback.state);
       if (!pending) throw new AddonError(msg('auth.unknownState'));
 
@@ -214,7 +227,7 @@ export function useBankSync(ctx: AddonContext, search: string) {
       setView('add');
       api.toast.success(text(msg('auth.connected', { bank: pending.name })));
     },
-    [api, persist, revokeSession, text],
+    [api, isSandbox, persist, revokeSession, text],
   );
 
   // The callbacks change with the language and formats; a rerun must not consume the same answer twice.
@@ -394,9 +407,9 @@ export function useBankSync(ctx: AddonContext, search: string) {
     // A newer sign-in shows its own link; this one was replaced.
     if (!onScreen()) return;
     setAuthStatus(outcome.kind);
-    if (outcome.kind === 'manual' && outcome.reason) {
-      setAuthNote(outcome.reason);
-      api.toast.info(text(outcome.reason));
+    if (outcome.kind === 'manual' && outcome.note) {
+      setAuthNote(outcome.note);
+      api.toast.info(text(outcome.note.message));
     }
   };
 

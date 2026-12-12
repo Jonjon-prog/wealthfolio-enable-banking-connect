@@ -166,7 +166,26 @@ export const ko = {
     stoppedRestart: '{{reason}}. 은행을 다시 열어 새 로그인을 시작하세요.',
     stateMismatch: '은행의 응답이 이 로그인과 일치하지 않습니다',
     noAnswer: '은행이 응답을 보내지 않았습니다',
-    failed: '은행 승인 실패: {{error}}',
+    timedOut:
+      '로그인이 10분 안에 완료되지 않아 Wealthfolio가 기다리기를 멈췄습니다. 은행이 리디렉션 페이지로 보냈다면 아래에 그 주소를 붙여넣고, 그렇지 않으면 은행을 다시 여세요.',
+    timedOutRestart:
+      '로그인이 10분 안에 완료되지 않아 Wealthfolio가 기다리기를 멈췄습니다. 은행을 다시 열어 새 로그인을 시작하세요.',
+    hostStopped: 'Wealthfolio가 은행의 응답을 가져오지 못했습니다. 은행이 돌려보낸 주소를 붙여넣을 수도 있습니다.',
+    hostStoppedRestart: 'Wealthfolio가 은행의 응답을 가져오지 못했습니다. 은행을 다시 열어 새 로그인을 시작하세요.',
+    browserFailed:
+      'Wealthfolio가 은행을 열지 못했습니다. 링크를 브라우저에 복사한 뒤, 은행이 돌려보내는 주소를 붙여넣으세요.',
+    refused: {
+      accessDenied: '은행에서 접근이 거부되어 연결된 계좌가 없습니다. 승인할 준비가 되면 은행을 다시 여세요.',
+      unavailable:
+        '은행 또는 Enable Banking이 로그인에 응답하지 않아 아무것도 연결되지 않았습니다. 나중에 다시 시도하세요.',
+      invalidRequest:
+        '은행이 로그인 요청을 거부하여 아무것도 연결되지 않았습니다. 은행을 다시 여세요. 다시 거부되면 나중에 시도하세요.',
+      invalidRequestSandbox:
+        'Sandbox 은행이 로그인 요청을 거부했습니다. Mock ASPSP는 테스트 계좌가 추가되지 않았을 때 이렇게 합니다. 승인하기 전에 테스트 계좌를 하나 추가한 뒤 은행을 다시 여세요.',
+      other:
+        'Enable Banking 또는 은행이 로그인을 중단하여 아무것도 연결되지 않았습니다. 은행을 다시 여세요. 다시 중단되면 나중에 시도하세요.',
+    },
+    details: '세부정보',
     unknownState: '알 수 없는 승인 상태입니다. 연결을 다시 시작하세요',
     noAnswerInAddress: '이 주소에는 은행의 응답이 없습니다. 돌아온 페이지의 전체 주소를 붙여넣으세요.',
     connected: '{{bank}} 연결됨. 아래에서 계좌를 연결하세요.',

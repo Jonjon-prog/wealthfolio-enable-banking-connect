@@ -48,16 +48,19 @@ describe('AuthHandoff when the web host keeps the return', () => {
     expect(screen.queryByRole('button', { name: 'Finish' })).toBeNull();
   });
 
-  it('only offers to start again once the sign-in stopped', () => {
+  it('only offers to start again once the sign-in stopped, with the host text folded apart', () => {
     const app = fakeApp('web-host', 'manual', {
-      authNote: msg('auth.stoppedRestart', { reason: 'The sign-in did not complete in time' }),
+      authNote: { message: msg('auth.timedOutRestart'), detail: 'The sign-in did not complete in time' },
     });
     render(<AuthHandoff app={app} />);
     expect(pasteField()).toBeNull();
     expect(link()).toBeNull();
     expect(screen.getByRole('status').textContent).toBe(
-      'The sign-in did not complete in time. Open your bank again to start a new sign-in.',
+      'The sign-in did not finish within 10 minutes, so Wealthfolio stopped waiting. Open your bank again to start a new sign-in.',
     );
+    const details = screen.getByText('Details').closest('details')!;
+    expect(details.open).toBe(false);
+    expect(details.textContent).toContain('The sign-in did not complete in time');
     expect(openAgain().className).toContain('ebs-btn-primary');
     openAgain().click();
     expect(app.reopenAuth).toHaveBeenCalled();

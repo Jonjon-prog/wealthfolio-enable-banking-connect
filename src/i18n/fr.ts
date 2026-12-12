@@ -192,7 +192,29 @@ export const fr = {
     stoppedRestart: '{{reason}}. Rouvrez votre banque pour lancer une nouvelle connexion.',
     stateMismatch: 'La réponse de la banque ne correspond pas à cette connexion',
     noAnswer: 'La banque n’a renvoyé aucune réponse',
-    failed: 'Échec de l’autorisation bancaire : {{error}}',
+    timedOut:
+      'La connexion n’a pas abouti dans les 10 minutes, Wealthfolio a donc cessé d’attendre. Si votre banque vous a envoyé vers votre page de redirection, collez son adresse ci-dessous ; sinon, rouvrez votre banque.',
+    timedOutRestart:
+      'La connexion n’a pas abouti dans les 10 minutes, Wealthfolio a donc cessé d’attendre. Rouvrez votre banque pour lancer une nouvelle connexion.',
+    hostStopped:
+      'Wealthfolio n’a pas pu récupérer la réponse de votre banque. Vous pouvez encore coller l’adresse vers laquelle votre banque vous a renvoyé.',
+    hostStoppedRestart:
+      'Wealthfolio n’a pas pu récupérer la réponse de votre banque. Rouvrez votre banque pour lancer une nouvelle connexion.',
+    browserFailed:
+      'Wealthfolio n’a pas pu ouvrir votre banque. Copiez le lien dans votre navigateur, puis collez l’adresse vers laquelle votre banque vous renvoie.',
+    refused: {
+      accessDenied:
+        'L’accès a été refusé auprès de votre banque, aucun compte n’a donc été connecté. Rouvrez votre banque lorsque vous souhaitez autoriser l’accès.',
+      unavailable:
+        'Votre banque ou Enable Banking n’a pas répondu à la connexion, rien n’a donc été connecté. Réessayez plus tard.',
+      invalidRequest:
+        'Votre banque a refusé la demande de connexion, rien n’a donc été connecté. Rouvrez votre banque ; si elle refuse encore, réessayez plus tard.',
+      invalidRequestSandbox:
+        'La banque Sandbox a refusé la demande de connexion. Mock ASPSP le fait quand aucun compte de test n’a été ajouté : ajoutez-en un avant d’autoriser l’accès, puis rouvrez votre banque.',
+      other:
+        'Enable Banking ou votre banque a interrompu la connexion, rien n’a donc été connecté. Rouvrez votre banque ; si elle s’interrompt encore, réessayez plus tard.',
+    },
+    details: 'Détails',
     unknownState: 'État d’autorisation inconnu ; relancez la connexion',
     noAnswerInAddress:
       'Cette adresse ne contient aucune réponse de la banque. Collez l’adresse complète de la page sur laquelle vous êtes revenu.',

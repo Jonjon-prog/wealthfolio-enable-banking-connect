@@ -175,9 +175,30 @@ export const en = {
     stopped: '{{reason}}. You can still paste the address your bank returned to.',
     declinedRestart: 'You chose not to open your bank. To connect anyway, open your bank again and confirm.',
     stoppedRestart: '{{reason}}. Open your bank again to start a new sign-in.',
+    timedOut:
+      'The sign-in did not finish within 10 minutes, so Wealthfolio stopped waiting. If your bank sent you to your redirect page, paste its address below; otherwise open your bank again.',
+    timedOutRestart:
+      'The sign-in did not finish within 10 minutes, so Wealthfolio stopped waiting. Open your bank again to start a new sign-in.',
+    hostStopped:
+      "Wealthfolio could not bring your bank's answer back. You can still paste the address your bank returned to.",
+    hostStoppedRestart:
+      "Wealthfolio could not bring your bank's answer back. Open your bank again to start a new sign-in.",
+    browserFailed:
+      'Wealthfolio could not open your bank. Copy the link into your browser, then paste the address your bank returns to.',
+    refused: {
+      accessDenied:
+        'Access was declined at your bank, so no account was connected. Open your bank again when you are ready to authorize.',
+      unavailable: 'Your bank or Enable Banking did not answer the sign-in, so nothing was connected. Try again later.',
+      invalidRequest:
+        'Your bank refused the sign-in request, so nothing was connected. Open your bank again; if it refuses again, try later.',
+      invalidRequestSandbox:
+        'The Sandbox bank refused the sign-in request. Mock ASPSP does this when no test account was added: add one before you authorize, then open your bank again.',
+      other:
+        'Enable Banking or your bank stopped the sign-in, so nothing was connected. Open your bank again; if it stops again, try later.',
+    },
+    details: 'Details',
     stateMismatch: 'The answer from the bank does not match this sign-in',
     noAnswer: 'The bank sent no answer back',
-    failed: 'Bank authorization failed: {{error}}',
     unknownState: 'Unknown authorization state; start the connection again',
     noAnswerInAddress: 'This address has no answer from the bank. Paste the full address of the page you came back to.',
     connected: 'Connected {{bank}}. Link its accounts below.',

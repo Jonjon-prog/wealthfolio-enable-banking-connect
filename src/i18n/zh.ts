@@ -163,7 +163,22 @@ export const zh = {
     stoppedRestart: '{{reason}}。请再次打开您的银行，开始新的登录。',
     stateMismatch: '银行的响应与本次登录不匹配',
     noAnswer: '银行没有返回任何响应',
-    failed: '银行授权失败：{{error}}',
+    timedOut:
+      '登录未在 10 分钟内完成，Wealthfolio 已停止等待。如果银行把您带到了您的重定向页面，请在下方粘贴该页面的地址；否则请再次打开您的银行。',
+    timedOutRestart: '登录未在 10 分钟内完成，Wealthfolio 已停止等待。请再次打开您的银行，开始新的登录。',
+    hostStopped: 'Wealthfolio 未能取回银行的响应。您仍可粘贴银行返回的地址。',
+    hostStoppedRestart: 'Wealthfolio 未能取回银行的响应。请再次打开您的银行，开始新的登录。',
+    browserFailed: 'Wealthfolio 无法打开您的银行。请将链接复制到浏览器，然后粘贴银行返回的地址。',
+    refused: {
+      accessDenied: '访问在您的银行被拒绝，因此没有连接任何账户。准备好授权时，请再次打开您的银行。',
+      unavailable: '您的银行或 Enable Banking 没有响应此次登录，因此没有连接任何内容。请稍后再试。',
+      invalidRequest: '您的银行拒绝了登录请求，因此没有连接任何内容。请再次打开您的银行；如果再次被拒绝，请稍后再试。',
+      invalidRequestSandbox:
+        'Sandbox 银行拒绝了登录请求。未添加测试账户时，Mock ASPSP 会这样做：请在授权前添加一个测试账户，然后再次打开您的银行。',
+      other:
+        'Enable Banking 或您的银行中止了登录，因此没有连接任何内容。请再次打开您的银行；如果再次中止，请稍后再试。',
+    },
+    details: '详情',
     unknownState: '授权状态未知；请重新开始连接',
     noAnswerInAddress: '此地址中没有银行的响应。请粘贴您返回到的页面的完整地址。',
     connected: '已连接 {{bank}}。请在下方关联其账户。',

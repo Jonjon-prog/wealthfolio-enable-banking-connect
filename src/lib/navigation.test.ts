@@ -28,10 +28,22 @@ const unknown = (method: string) => new Error(`Unknown addon host API method 'na
 
 const DECLINED_REASON =
   'You chose not to open your bank. To connect anyway, copy the link into your browser, then paste the address your bank returns to.';
+const TIMED_OUT =
+  'The sign-in did not finish within 10 minutes, so Wealthfolio stopped waiting. If your bank sent you to your redirect page, paste its address below; otherwise open your bank again.';
+const HOST_STOPPED =
+  "Wealthfolio could not bring your bank's answer back. You can still paste the address your bank returned to.";
+const BROWSER_FAILED =
+  'Wealthfolio could not open your bank. Copy the link into your browser, then paste the address your bank returns to.';
+const TIMEOUT = 'The sign-in did not complete in time';
 
-/** The outcome with its reason in English, as the user reads it today. */
-const english = (outcome: OpenOutcome) =>
-  outcome.kind === 'manual' && outcome.reason ? { ...outcome, reason: formatEnglish(outcome.reason) } : outcome;
+type Shown = Exclude<OpenOutcome, { kind: 'manual' }> | { kind: 'manual'; reason?: string; detail?: string };
+
+/** The outcome with its sentence in English, as the user reads it, and the host text apart. */
+const english = (outcome: OpenOutcome): Shown => {
+  if (outcome.kind !== 'manual' || !outcome.note) return outcome;
+  const { message, detail } = outcome.note;
+  return { kind: 'manual', reason: formatEnglish(message), ...(detail && { detail }) };
+};
 const openAuthPage = async (...args: Parameters<typeof open>) => english(await open(...args));
 
 function nav(overrides: Partial<HostNavigation> = {}): Partial<HostNavigation> {
@@ -64,7 +76,7 @@ describe('openAuthPage', () => {
     });
     await expect(openAuthPage(n, AUTH)).resolves.toEqual({
       kind: 'returned',
-      callback: { error: 'access_denied: User cancelled' },
+      callback: { error: 'access_denied', description: 'User cancelled', state: STATE },
     });
   });
 
@@ -72,7 +84,7 @@ describe('openAuthPage', () => {
     const n = nav({ startRedirectFlow: vi.fn().mockResolvedValue({ state: STATE, error: 'access_denied' }) });
     await expect(openAuthPage(n, AUTH)).resolves.toEqual({
       kind: 'returned',
-      callback: { error: 'access_denied' },
+      callback: { error: 'access_denied', state: STATE },
     });
   });
 
@@ -139,7 +151,7 @@ describe('openAuthPage', () => {
       startRedirectFlow: vi.fn().mockRejectedValue(new Error(message)),
       openExternal: vi.fn().mockResolvedValue(undefined),
     });
-    await expect(openAuthPage(n, AUTH)).resolves.toEqual({ kind: 'manual', reason: `${message}. ${PASTE}` });
+    await expect(openAuthPage(n, AUTH)).resolves.toEqual({ kind: 'manual', reason: HOST_STOPPED, detail: message });
     expect(n.openExternal).not.toHaveBeenCalled();
   });
 
@@ -175,14 +187,15 @@ describe('openAuthPage', () => {
     expect(n.openExternal).not.toHaveBeenCalled();
   });
 
-  it('passes on why the redirect flow ended', async () => {
-    for (const message of [
-      'The sign-in did not complete in time',
-      'Another sign-in replaced this one',
-      'The sign-in was cancelled',
-    ]) {
+  it('says the sign-in timed out, offers the paste, and keeps the host text apart', async () => {
+    const n = nav({ startRedirectFlow: vi.fn().mockRejectedValue(new Error(TIMEOUT)) });
+    await expect(openAuthPage(n, AUTH)).resolves.toEqual({ kind: 'manual', reason: TIMED_OUT, detail: TIMEOUT });
+  });
+
+  it('keeps why the redirect flow ended apart from the sentence', async () => {
+    for (const message of ['Another sign-in replaced this one', 'The sign-in was cancelled']) {
       const n = nav({ startRedirectFlow: vi.fn().mockRejectedValue(new Error(message)) });
-      await expect(openAuthPage(n, AUTH)).resolves.toEqual({ kind: 'manual', reason: `${message}. ${PASTE}` });
+      await expect(openAuthPage(n, AUTH)).resolves.toEqual({ kind: 'manual', reason: HOST_STOPPED, detail: message });
     }
   });
 
@@ -194,13 +207,14 @@ describe('openAuthPage', () => {
     });
   });
 
-  it('passes on why the browser did not open', async () => {
+  it('says the bank did not open, and keeps why apart', async () => {
     const n = nav({
       openExternal: vi.fn().mockRejectedValue(new Error('External URLs cannot be confirmed right now')),
     });
     await expect(openAuthPage(n, AUTH)).resolves.toEqual({
       kind: 'manual',
-      reason: `External URLs cannot be confirmed right now. ${PASTE}`,
+      reason: BROWSER_FAILED,
+      detail: 'External URLs cannot be confirmed right now',
     });
   });
 });
@@ -244,12 +258,14 @@ describe('openAuthPage when the host is not approved', () => {
     });
   });
 
-  it('keeps a local-host refusal as the host wrote it', async () => {
+  it('keeps a local-host refusal as the host wrote it, apart from the sentence', async () => {
     const n = nav({
       startRedirectFlow: vi.fn().mockRejectedValue(new Error('Addon external URL host is not allowed')),
     });
-    await expect(openAuthPage(n, AUTH)).resolves.toMatchObject({
-      reason: expect.stringContaining('Addon external URL host is not allowed'),
+    await expect(openAuthPage(n, AUTH)).resolves.toEqual({
+      kind: 'manual',
+      reason: HOST_STOPPED,
+      detail: 'Addon external URL host is not allowed',
     });
   });
 });
@@ -340,15 +356,27 @@ describe('openAuthPage by return mode', () => {
     expect(n.openExternal).not.toHaveBeenCalled();
   });
 
+  it('says the sign-in timed out and asks to start again, without pasting, on the web host', async () => {
+    const n = host({ startRedirectFlow: vi.fn().mockRejectedValue(new Error(TIMEOUT)) });
+    await expect(openAuthPage(n, WEB_HOST)).resolves.toEqual({
+      kind: 'manual',
+      reason: `The sign-in did not finish within 10 minutes, so Wealthfolio stopped waiting. ${RESTART}`,
+      detail: TIMEOUT,
+    });
+  });
+
   it('asks to start again, without pasting, whenever the web host stops waiting', async () => {
     for (const message of [
-      'The sign-in did not complete in time',
       'The sign-in was cancelled',
       'Another sign-in replaced this one',
       'Sign-in results cannot be received right now',
     ]) {
       const n = host({ startRedirectFlow: vi.fn().mockRejectedValue(new Error(message)) });
-      await expect(openAuthPage(n, WEB_HOST)).resolves.toEqual({ kind: 'manual', reason: `${message}. ${RESTART}` });
+      await expect(openAuthPage(n, WEB_HOST)).resolves.toEqual({
+        kind: 'manual',
+        reason: `Wealthfolio could not bring your bank's answer back. ${RESTART}`,
+        detail: message,
+      });
     }
     const mismatch = host({
       startRedirectFlow: vi.fn().mockResolvedValue({ code: 'c0de', state: 'other-state-0000' }),

@@ -190,7 +190,29 @@ export const pt = {
     stoppedRestart: '{{reason}}. Abra seu banco de novo para iniciar um novo login.',
     stateMismatch: 'A resposta do banco não corresponde a este login',
     noAnswer: 'O banco não enviou nenhuma resposta',
-    failed: 'A autorização do banco falhou: {{error}}',
+    timedOut:
+      'O login não foi concluído em 10 minutos, então o Wealthfolio parou de esperar. Se seu banco enviou você para sua página de redirecionamento, cole o endereço dela abaixo; caso contrário, abra seu banco de novo.',
+    timedOutRestart:
+      'O login não foi concluído em 10 minutos, então o Wealthfolio parou de esperar. Abra seu banco de novo para iniciar um novo login.',
+    hostStopped:
+      'O Wealthfolio não conseguiu trazer a resposta do seu banco. Você ainda pode colar o endereço para onde seu banco retornou.',
+    hostStoppedRestart:
+      'O Wealthfolio não conseguiu trazer a resposta do seu banco. Abra seu banco de novo para iniciar um novo login.',
+    browserFailed:
+      'O Wealthfolio não conseguiu abrir seu banco. Copie o link no navegador e depois cole o endereço para onde seu banco retorna.',
+    refused: {
+      accessDenied:
+        'O acesso foi recusado no seu banco, então nenhuma conta foi conectada. Abra seu banco de novo quando quiser autorizar.',
+      unavailable:
+        'Seu banco ou o Enable Banking não respondeu ao login, então nada foi conectado. Tente novamente mais tarde.',
+      invalidRequest:
+        'Seu banco recusou a solicitação de login, então nada foi conectado. Abra seu banco de novo; se ele recusar outra vez, tente mais tarde.',
+      invalidRequestSandbox:
+        'O banco do Sandbox recusou a solicitação de login. O Mock ASPSP faz isso quando nenhuma conta de teste foi adicionada: adicione uma antes de autorizar e depois abra seu banco de novo.',
+      other:
+        'O Enable Banking ou seu banco interrompeu o login, então nada foi conectado. Abra seu banco de novo; se ele interromper outra vez, tente mais tarde.',
+    },
+    details: 'Detalhes',
     unknownState: 'Estado de autorização desconhecido; inicie a conexão de novo',
     noAnswerInAddress:
       'Este endereço não contém resposta do banco. Cole o endereço completo da página para onde você voltou.',
