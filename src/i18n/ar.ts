@@ -60,7 +60,7 @@ export const ar = {
     forBank: '{{bank}}: {{error}}',
   },
   overview: {
-    title: 'Bank Sync',
+    title: 'Enable Banking Connect',
     banks_zero: 'لا بنوك',
     banks_one: 'بنك واحد',
     banks_two: 'بنكان',

@@ -28,6 +28,11 @@ describe('release consistency', () => {
     expect(read('docs/return-page.html')).toContain(`wealthfolio://addon/${ADDON_ID}/callback`);
   });
 
+  it('shows the same name in the extension list and in the sidebar', () => {
+    expect(manifest.name).toBe('Enable Banking Connect');
+    expect(manifest.contributes.links.sidebar[0].label).toBe(manifest.name);
+  });
+
   it('only ever talks to Enable Banking, each host spelled out, with no wildcard', () => {
     expect(manifest.network.allowedHosts).toEqual([
       'api.enablebanking.com',

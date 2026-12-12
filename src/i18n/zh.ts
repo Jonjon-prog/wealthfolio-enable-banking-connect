@@ -48,7 +48,7 @@ export const zh = {
     forBank: '{{bank}}：{{error}}',
   },
   overview: {
-    title: 'Bank Sync',
+    title: 'Enable Banking Connect',
     banks_other: '{{count}} 家银行',
     subtitle: '{{banks}} · {{accounts}} · 通过 Enable Banking 只读访问',
     autoSyncOn_other: '自动同步已开启 · 每 {{count}} 小时',

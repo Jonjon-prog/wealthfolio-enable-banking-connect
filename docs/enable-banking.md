@@ -76,7 +76,7 @@ The application stays in restricted mode until an agreement is signed with Enabl
 
 ## 4. Give the credentials to the addon
 
-Open **Bank Sync → Settings** in Wealthfolio. The credentials and the return address have a card each, saved with its own button, so you can change the address without entering the key again:
+Open **Enable Banking Connect → Settings** in Wealthfolio. The credentials and the return address have a card each, saved with its own button, so you can change the address without entering the key again:
 
 ![The settings screen with the credentials and return address cards](img/settings.png)
 
@@ -107,7 +107,7 @@ Two things it will refuse, with a message that says why: a **certificate** (`BEG
 
 ## 5. Connect a bank
 
-Open **Bank Sync → Add a bank**:
+Open **Enable Banking Connect → Add a bank**:
 
 ![Choosing a bank](img/add-bank.png)
 

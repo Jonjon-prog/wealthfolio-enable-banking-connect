@@ -1,6 +1,6 @@
 {
   "id": "enable-banking-connect",
-  "name": "Enable Banking Sync",
+  "name": "Enable Banking Connect",
   "version": "2.0.0",
   "description": "Sync bank transactions from any bank supported by Enable Banking into Wealthfolio cash accounts",
   "author": "Jonjon-prog",
@@ -19,7 +19,7 @@
         {
           "id": "enable-banking-connect",
           "route": "enable-banking-connect",
-          "label": "Bank Sync",
+          "label": "Enable Banking Connect",
           "icon": "bank",
           "order": 100
         }
