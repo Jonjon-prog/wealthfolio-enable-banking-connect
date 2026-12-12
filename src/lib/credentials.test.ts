@@ -344,6 +344,19 @@ describe('storeCredentials', () => {
     expect(secrets.get('eb-private-key')).toBe('');
   });
 
+  it('blanks a first id too when the token expiry cannot be dropped, so the failed save leaves no id behind', async () => {
+    const { d, secrets } = deps(async () => reply(200, APPLICATION));
+    secrets.delete('eb-app-id');
+    secrets.delete('eb-private-key');
+    d.storage.delete = async () => {
+      throw new Error('Storage is unavailable');
+    };
+
+    await expect(storeCredentials(d, { appId: NEW_ID, privateKey: 'NEW-PEM' }, CHECKED)).rejects.toThrow();
+    expect(secrets.get('eb-app-id')).toBe('');
+    expect(secrets.get('eb-private-key')).toBe('');
+  });
+
   it('keeps the saved credentials when only the summary cannot be written, as it is a display cache', async () => {
     const { d, secrets, storage } = deps(async () => reply(200, APPLICATION));
     d.storage.set = async () => {
