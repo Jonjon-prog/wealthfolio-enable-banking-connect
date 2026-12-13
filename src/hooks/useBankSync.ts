@@ -210,10 +210,12 @@ export function useBankSync(ctx: AddonContext, search: string) {
   /**
    * The raw text of a stop, from the bank or the host, goes to the log: the screen only folds it away.
    * A failed write is told on its own and never undoes the stop already on screen.
+   * Says whether the log holds the stop, or it had nothing to log.
    */
   const logStop = useCallback(
     async (note: AuthNote, bank: string | undefined) => {
-      if (!note.detail) return;
+      if (!note.detail) return true;
+      let logged = false;
       try {
         await appendLog(api.storage, {
           at: Date.now(),
@@ -222,10 +224,12 @@ export function useBankSync(ctx: AddonContext, search: string) {
           title: msg('log.signInFailed'),
           detail: bank ? msg('errors.forBank', { bank, error: note.detail }) : note.detail,
         });
+        logged = true;
         setLog(await loadLog(api.storage));
       } catch (e) {
         fail(e);
       }
+      return logged;
     },
     [api, fail],
   );
@@ -256,25 +260,26 @@ export function useBankSync(ctx: AddonContext, search: string) {
       const note = bankRefusal(refusal, { sandbox: await isSandbox() });
       // Only the bank to open again depends on it: the refusal shows without it.
       const bank = refusal.state ? await peekPending(api.storage, refusal.state).catch(() => null) : null;
+      // Says whether the log holds the refusal.
       const settle = async () => {
-        // A newer sign-in took the screen meanwhile: it speaks for itself.
-        if (shownRef.current !== shown) return;
+        // A newer sign-in took the screen meanwhile: it speaks for itself, and the refusal is only kept.
+        if (shownRef.current !== shown) return bank !== null && (await logStop(note, bank.name));
         const onScreen = shown !== undefined && refusal.state === shownStateRef.current;
         // Only a refusal for a sign-in started here is logged: anything else pasted or opened is told, not kept.
         const known = bank !== null || onScreen;
         if (shown !== undefined && !onScreen) {
           api.toast.warning(text(note.message));
-          if (known) await logStop(note, bank?.name);
-          return;
+          return known && (await logStop(note, bank?.name));
         }
         if (bank) authAspspRef.current = bank;
         if (onLoad) setView('add');
         refuseOnScreen(note);
-        if (known) await logStop(note, authAspspRef.current?.name);
+        return known && (await logStop(note, authAspspRef.current?.name));
       };
-      await settle();
-      // Whatever this screen shows now, another tab may still show the sign-in. A failed write leaves it waiting.
-      if (bank && refusal.state) {
+      const logged = await settle();
+      // Whatever this screen shows now, another tab may still show the sign-in: it reads the log entry once told.
+      // Without that entry, or when this write fails, that tab keeps waiting.
+      if (logged && bank && refusal.state) {
         await saveRefused(api.storage, { ...refusal, state: refusal.state }).catch(() => undefined);
       }
     },

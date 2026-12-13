@@ -1067,7 +1067,8 @@ describe('useBankSync: a refusal stays on screen', () => {
     expect(result.current.authStatus).toBe('waiting');
     expect(result.current.authUrl).toBeDefined();
     expect(api.toast.warning).not.toHaveBeenCalled();
-    // Another tab may still be waiting for it.
+    // Kept all the same, then recorded for another tab that may still be waiting for it.
+    expect(log(data).map((e) => e.detail)).toEqual(['Demo Bank: access_denied']);
     expect(JSON.parse(data.get('eb-refused')!)).toEqual([
       { state: startAuth.mock.calls[0][0].state, error: 'access_denied' },
     ]);
@@ -1586,7 +1587,7 @@ describe('useBankSync: a refusal and the sign-in on screen', () => {
   });
 
   it('keeps a pasted refusal on screen, and the field cleared, when the log cannot be written', async () => {
-    const { result, api, answers } = await twoSignIns();
+    const { result, api, answers, data } = await twoSignIns();
     void result.current.connect(BANK);
     await waitFor(() => expect(answers).toHaveLength(1));
     const set = api.storage.set.getMockImplementation()!;
@@ -1603,6 +1604,8 @@ describe('useBankSync: a refusal and the sign-in on screen', () => {
     expect(cleared).toBe(true);
     expect(result.current.authStatus).toBe('refused');
     expect(api.toast.error).toHaveBeenCalledWith('Storage is full');
+    // Another tab would end its sign-in on a refusal it cannot find in the log.
+    expect(data.has('eb-refused')).toBe(false);
   });
 
   it.each([
