@@ -10,7 +10,7 @@ import { savePending } from '../lib/pending';
 import { DEFAULT_SETTINGS } from '../lib/settings';
 import type { Connection } from '../lib/state';
 import { installTestI18n } from '../test-utils/i18n';
-import { useBankSync, type BankSync } from './useBankSync';
+import { useBankSync, type BankSync, type Dialog } from './useBankSync';
 
 const createSession = vi.fn();
 const deleteSession = vi.fn();
@@ -116,7 +116,10 @@ function makeCtx(options: { holdFirstConnectionsRead?: boolean; navigation?: obj
         return await network.reply();
       }),
     },
-    accounts: { getAll: vi.fn(async () => []) },
+    accounts: {
+      getAll: vi.fn(async (): Promise<object[]> => []),
+      create: vi.fn(async (payload: { name: string }) => ({ id: 'wf-new', name: payload.name })),
+    },
     spending: { getContext: vi.fn(async () => null) },
     activities: { getAll: vi.fn(async () => []) },
     toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() },
@@ -339,6 +342,7 @@ describe('useBankSync: every change applies to the stored bank list', () => {
     expect(stored(data)).toEqual([renewed]);
     expect(result.current.connections).toEqual([renewed]);
     expect(result.current.dialog).toEqual({ kind: 'bank', sessionId: 'sess-a2' });
+    expect(api.toast.warning).toHaveBeenCalledTimes(1);
     expect(api.toast.warning).toHaveBeenCalledWith(RENEWED_ELSEWHERE);
     expect(data.has('eb-sync-log')).toBe(false);
   });
@@ -362,6 +366,7 @@ describe('useBankSync: every change applies to the stored bank list', () => {
 
     expect(stored(data)).toEqual([renewed]);
     expect(result.current.dialog).toEqual({ kind: 'bank', sessionId: 'sess-a2' });
+    expect(api.toast.warning).toHaveBeenCalledTimes(1);
     expect(api.toast.warning).toHaveBeenCalledWith(RENEWED_ELSEWHERE);
     expect(data.has('eb-sync-log')).toBe(false);
   });
@@ -495,6 +500,259 @@ describe('useBankSync: every change applies to the stored bank list', () => {
     expect(stored(data)).toEqual(expected);
     expect(result.current.connections).toEqual(expected);
     expect(api.toast.error).not.toHaveBeenCalled();
+  });
+});
+
+describe('useBankSync: a change on a bank another tab renewed or removed', () => {
+  const RENEWED_TEXT =
+    'The consent for Bank A was renewed in another tab, so nothing was changed: check the new consent, then make your change again if you still want to.';
+  /** Bank A as another tab renewed it: a new session and new uids, the links carried over by IBAN or name. */
+  const RENEWED: Connection = {
+    ...BANK_A,
+    sessionId: 'sess-a2',
+    validUntil: '2027-06-01T00:00:00Z',
+    accounts: [
+      { uid: 'a2-2', name: 'Savings', currency: 'EUR' },
+      { uid: 'a2-1', name: 'Checking', currency: 'EUR', accountId: 'wf-1' },
+    ],
+  };
+
+  /** The hook on screen with Bank A loaded and `dialog` open. */
+  async function showing(dialog: Dialog) {
+    const made = makeCtx();
+    made.data.set('eb-connections', JSON.stringify([BANK_A]));
+    const hook = renderHook(() => useBankSync(made.ctx, ''));
+    await waitFor(() => expect(hook.result.current.connections).toHaveLength(1));
+    act(() => hook.result.current.setDialog(dialog));
+    return { ...made, ...hook };
+  }
+
+  const comeBack = (...events: Array<'focus' | 'visibilitychange'>) =>
+    act(async () => {
+      for (const event of events) {
+        if (event === 'focus') window.dispatchEvent(new Event('focus'));
+        else document.dispatchEvent(new Event('visibilitychange'));
+      }
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+
+  it.each<[string, string, Parameters<BankSync['saveAccount']>[2], string]>([
+    ['links', 'a-2', { accountId: 'wf-2' }, 'a2-2'],
+    ['unlinks', 'a-1', { accountId: undefined }, 'a2-1'],
+    ['pauses', 'a-1', { syncEnabled: false }, 'a2-1'],
+    ['sets the start date of', 'a-1', { importFrom: '2026-12-01' }, 'a2-1'],
+  ])(
+    '%s nothing on a consent renewed in another tab, and reopens the editor on the new one',
+    async (_label, uid, patch, next) => {
+      const { result, api, data } = await showing({ kind: 'account', sessionId: 'sess-a', uid });
+      data.set('eb-connections', JSON.stringify([RENEWED]));
+
+      let outcome: unknown;
+      await act(async () => {
+        outcome = await result.current.saveAccount('sess-a', uid, patch);
+      });
+
+      expect(outcome).toBe('gone');
+      expect(stored(data)).toEqual([RENEWED]);
+      expect(result.current.connections).toEqual([RENEWED]);
+      expect(result.current.dialog).toEqual({ kind: 'account', sessionId: 'sess-a2', uid: next });
+      expect(api.toast.warning).toHaveBeenCalledTimes(1);
+      expect(api.toast.warning).toHaveBeenCalledWith(RENEWED_TEXT);
+      expect(api.toast.error).not.toHaveBeenCalled();
+    },
+  );
+
+  it('changes nothing and closes the editor once another tab removed the bank', async () => {
+    const { result, api, data } = await showing({ kind: 'account', sessionId: 'sess-a', uid: 'a-1' });
+    data.set('eb-connections', JSON.stringify([BANK_B]));
+
+    let outcome: unknown;
+    await act(async () => {
+      outcome = await result.current.saveAccount('sess-a', 'a-1', { syncEnabled: false });
+    });
+
+    expect(outcome).toBe('gone');
+    expect(stored(data)).toEqual([BANK_B]);
+    expect(result.current.dialog).toBeNull();
+    expect(api.toast.warning).toHaveBeenCalledTimes(1);
+    expect(api.toast.warning).toHaveBeenCalledWith('Bank A was removed in another tab, so nothing was changed.');
+  });
+
+  it('changes nothing and closes the editor when the renewed consent left the account out', async () => {
+    const { result, api, data } = await showing({ kind: 'account', sessionId: 'sess-a', uid: 'a-2' });
+    const without = { ...RENEWED, accounts: [RENEWED.accounts[1]] };
+    data.set('eb-connections', JSON.stringify([without]));
+
+    await act(() => result.current.saveAccount('sess-a', 'a-2', { accountId: 'wf-2' }));
+
+    expect(stored(data)).toEqual([without]);
+    expect(result.current.dialog).toBeNull();
+    expect(api.toast.warning).toHaveBeenCalledTimes(1);
+    expect(api.toast.warning).toHaveBeenCalledWith(
+      'Savings is not part of the renewed consent for Bank A, so nothing was changed.',
+    );
+  });
+
+  it('creates a cash account and links it when the bank is unchanged', async () => {
+    const { result, api, data } = await showing({ kind: 'account', sessionId: 'sess-a', uid: 'a-2' });
+
+    let outcome: unknown;
+    await act(async () => {
+      outcome = await result.current.saveAccount('sess-a', 'a-2', { accountId: 'new' });
+    });
+
+    expect(outcome).toBe('saved');
+    expect(api.accounts.create).toHaveBeenCalledWith(expect.objectContaining({ name: 'Bank A Savings' }));
+    expect(stored(data)[0].accounts[1].accountId).toBe('wf-new');
+    expect(api.toast.warning).not.toHaveBeenCalled();
+  });
+
+  it('creates no account for a consent renewed in another tab before "create and link"', async () => {
+    const { result, api, data } = await showing({ kind: 'account', sessionId: 'sess-a', uid: 'a-2' });
+    data.set('eb-connections', JSON.stringify([RENEWED]));
+
+    let outcome: unknown;
+    await act(async () => {
+      outcome = await result.current.saveAccount('sess-a', 'a-2', { accountId: 'new' });
+    });
+
+    expect(outcome).toBe('gone');
+    expect(api.accounts.create).not.toHaveBeenCalled();
+    expect(stored(data)).toEqual([RENEWED]);
+    expect(result.current.dialog).toEqual({ kind: 'account', sessionId: 'sess-a2', uid: 'a2-2' });
+    expect(api.toast.warning).toHaveBeenCalledTimes(1);
+    expect(api.toast.warning).toHaveBeenCalledWith(RENEWED_TEXT);
+  });
+
+  it('names the account it created when the consent was renewed in another tab meanwhile', async () => {
+    const { result, api, data } = await showing({ kind: 'account', sessionId: 'sess-a', uid: 'a-2' });
+    let created = () => {};
+    api.accounts.create.mockImplementationOnce(
+      (payload) => new Promise((resolve) => (created = () => resolve({ id: 'wf-new', name: payload.name }))),
+    );
+    api.accounts.getAll.mockResolvedValue([{ id: 'wf-new', name: 'Bank A Savings', isActive: true }]);
+
+    let saving: Promise<unknown> = Promise.resolve();
+    act(() => {
+      saving = result.current.saveAccount('sess-a', 'a-2', { accountId: 'new' });
+    });
+    await waitFor(() => expect(api.accounts.create).toHaveBeenCalled());
+    data.set('eb-connections', JSON.stringify([RENEWED]));
+    let outcome: unknown;
+    await act(async () => {
+      created();
+      outcome = await saving;
+    });
+
+    expect(outcome).toBe('gone');
+    expect(stored(data)).toEqual([RENEWED]);
+    expect(result.current.accounts).toEqual([expect.objectContaining({ id: 'wf-new' })]);
+    expect(result.current.dialog).toEqual({ kind: 'account', sessionId: 'sess-a2', uid: 'a2-2' });
+    expect(api.toast.warning).toHaveBeenCalledTimes(1);
+    expect(api.toast.warning).toHaveBeenCalledWith(
+      'Bank A Savings was created in Wealthfolio but not linked, as Bank A changed in another tab.',
+    );
+  });
+
+  it('keeps the color of a consent renewed in another tab, and reopens the bank on the new one', async () => {
+    const { result, api, data } = await showing({ kind: 'bank', sessionId: 'sess-a' });
+    data.set('eb-connections', JSON.stringify([RENEWED]));
+
+    await act(() => result.current.setColor('sess-a', '#8a1c14'));
+
+    expect(stored(data)).toEqual([RENEWED]);
+    expect(result.current.dialog).toEqual({ kind: 'bank', sessionId: 'sess-a2' });
+    expect(api.toast.warning).toHaveBeenCalledTimes(1);
+    expect(api.toast.warning).toHaveBeenCalledWith(RENEWED_TEXT);
+  });
+
+  it('says it saved, and leaves the editor to close itself', async () => {
+    const { result, data } = await showing({ kind: 'account', sessionId: 'sess-a', uid: 'a-1' });
+
+    let outcome: unknown;
+    await act(async () => {
+      outcome = await result.current.saveAccount('sess-a', 'a-1', { syncEnabled: false });
+    });
+
+    expect(outcome).toBe('saved');
+    expect(stored(data)[0].accounts[0].syncEnabled).toBe(false);
+    expect(result.current.dialog).toEqual({ kind: 'account', sessionId: 'sess-a', uid: 'a-1' });
+  });
+
+  it('says it failed when the list cannot be written, and keeps the editor where it is', async () => {
+    const { result, api } = await showing({ kind: 'account', sessionId: 'sess-a', uid: 'a-1' });
+    api.storage.set.mockRejectedValueOnce(new Error('Storage is full'));
+
+    let outcome: unknown;
+    await act(async () => {
+      outcome = await result.current.saveAccount('sess-a', 'a-1', { syncEnabled: false });
+    });
+
+    expect(outcome).toBe('failed');
+    expect(api.toast.error).toHaveBeenCalledWith('Storage is full');
+    expect(result.current.dialog).toEqual({ kind: 'account', sessionId: 'sess-a', uid: 'a-1' });
+    expect(api.toast.warning).not.toHaveBeenCalled();
+  });
+
+  it('says nothing was linked from the add bank view, which then shows the new consent', async () => {
+    const { result, api, data } = await showing(null);
+    data.set('eb-connections', JSON.stringify([RENEWED]));
+
+    await act(() => result.current.saveAccount('sess-a', 'a-2', { accountId: 'wf-2' }));
+
+    expect(stored(data)).toEqual([RENEWED]);
+    expect(result.current.connections).toEqual([RENEWED]);
+    expect(result.current.dialog).toBeNull();
+    expect(api.toast.warning).toHaveBeenCalledTimes(1);
+    expect(api.toast.warning).toHaveBeenCalledWith(RENEWED_TEXT);
+  });
+
+  it.each(['focus', 'visibilitychange'] as const)(
+    'reads the list again when the user comes back (%s), and the open editor follows the new consent',
+    async (event) => {
+      const { result, api, data } = await showing({ kind: 'account', sessionId: 'sess-a', uid: 'a-1' });
+      data.set('eb-connections', JSON.stringify([RENEWED]));
+
+      await comeBack(event);
+
+      expect(result.current.connections).toEqual([RENEWED]);
+      expect(result.current.dialog).toEqual({ kind: 'account', sessionId: 'sess-a2', uid: 'a2-1' });
+      expect(api.toast.warning).toHaveBeenCalledTimes(1);
+      expect(api.toast.warning).toHaveBeenCalledWith(RENEWED_TEXT);
+    },
+  );
+
+  it('closes an open bank dialog with a word when the list read again no longer has the bank', async () => {
+    const { result, api, data, rerender } = await showing({ kind: 'bank', sessionId: 'sess-a' });
+    data.set('eb-connections', '[]');
+    // A language change reads the list again.
+    language = 'fr';
+    rerender();
+
+    await waitFor(() => expect(result.current.dialog).toBeNull());
+    expect(api.toast.warning).toHaveBeenCalledTimes(1);
+  });
+
+  it('reads the list once when the focus and the visibility change arrive together', async () => {
+    const { api, data } = await showing(null);
+    data.set('eb-connections', JSON.stringify([RENEWED]));
+    const reads = () => api.storage.get.mock.calls.filter(([key]) => key === 'eb-connections').length;
+    const before = reads();
+
+    await comeBack('visibilitychange', 'focus');
+
+    expect(reads() - before).toBe(1);
+  });
+
+  it('closes the bank dialog without a warning once its own renewal is saved', async () => {
+    const { result, api, data } = await showing({ kind: 'bank', sessionId: 'sess-a' });
+    await savePending(api.storage, 's', BANK_A.aspsp);
+
+    await act(() => result.current.submitReturnUrl('https://example.com/wf-callback?code=c&state=s'));
+
+    expect(stored(data).map((c) => c.sessionId)).toEqual(['sess-1']);
+    expect(result.current.dialog).toBeNull();
+    expect(api.toast.warning).not.toHaveBeenCalled();
   });
 });
 
@@ -1151,6 +1409,36 @@ describe('useBankSync: a sign-in finished in another tab', () => {
       expect(api.toast.success).toHaveBeenCalledWith('Connected Demo Bank. Link its accounts below.');
     },
   );
+
+  it('reads the bank list once when the focus and the visibility change arrive together', async () => {
+    const { api } = await openedInBrowser();
+    const reads = () => api.storage.get.mock.calls.filter(([key]) => key === 'eb-connections').length;
+    const before = reads();
+
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'));
+      window.dispatchEvent(new Event('focus'));
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+
+    expect(reads() - before).toBe(1);
+  });
+
+  it('closes the dialog of the bank it renewed there, without a warning', async () => {
+    const current = { sessionId: 'sess-demo', aspsp: DEMO, validUntil: '2027-01-01T00:00:00Z', accounts: [] };
+    const { result, api, data, state } = await openedInBrowser([current]);
+    act(() => result.current.setDialog({ kind: 'bank', sessionId: 'sess-demo' }));
+    // The other tab renewed the bank: its new session replaced this one.
+    data.set('eb-connections', '[]');
+    otherTab(data, state);
+
+    await comeBack('focus');
+
+    expect(result.current.connections.map((c) => c.sessionId)).toEqual(['sess-other']);
+    expect(result.current.dialog).toBeNull();
+    expect(api.toast.warning).not.toHaveBeenCalled();
+    expect(api.toast.success).toHaveBeenCalledTimes(1);
+  });
 
   it('closes the sign-in even when another one connected after it', async () => {
     const { result, data, state } = await openedInBrowser();

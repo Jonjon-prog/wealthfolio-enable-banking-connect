@@ -286,6 +286,15 @@ export const fr = {
     remove: 'Supprimer {{bank}}…',
     close: 'Fermer',
   },
+  changedElsewhere: {
+    renewed:
+      'Le consentement pour {{bank}} a été renouvelé dans un autre onglet, donc rien n’a été modifié : vérifiez le nouveau consentement, puis refaites votre modification si vous le souhaitez toujours.',
+    removed: 'La banque {{bank}} a été supprimée dans un autre onglet, donc rien n’a été modifié.',
+    accountGone:
+      'Le compte {{account}} ne fait pas partie du consentement renouvelé pour {{bank}}, donc rien n’a été modifié.',
+    createdUnlinked:
+      'Le compte {{account}} a été créé dans Wealthfolio mais pas lié, car la banque {{bank}} a changé dans un autre onglet.',
+  },
   rewrite: {
     title: 'Réécriture des descriptions',
     subtitle:

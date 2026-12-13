@@ -249,6 +249,14 @@ export const ja = {
     remove: '{{bank}} を削除…',
     close: '閉じる',
   },
+  changedElsewhere: {
+    renewed:
+      '{{bank}} の同意は別のタブで更新されたため、何も変更されませんでした。新しい同意を確認し、必要であればもう一度変更してください。',
+    removed: '{{bank}} は別のタブで削除されたため、何も変更されませんでした。',
+    accountGone: '{{account}} は {{bank}} の更新された同意に含まれていないため、何も変更されませんでした。',
+    createdUnlinked:
+      '{{bank}} が別のタブで変更されたため、{{account}} は Wealthfolio に作成されましたが連携されていません。',
+  },
   rewrite: {
     title: '説明の書き換え',
     subtitle: 'インポート前に、各取引のテキストを検索して置換します。ルールは上から順に適用されます。',

@@ -7,9 +7,11 @@ import {
   consentTone,
   daysLeft,
   defaultBankColor,
+  goneNotice,
   removeConnection,
   renewConnection,
   setBankColor,
+  successor,
   syncedLabel,
   syncLabel,
   timeAgo,
@@ -182,6 +184,88 @@ describe('renewConnection', () => {
     const f = fresh();
     f.accounts.forEach((a) => delete a.iban);
     expect(renewConnection([e], f)[0].accounts.find((a) => a.uid === 'n1')!.accountId).toBe('wf-1');
+  });
+});
+
+describe('successor', () => {
+  const gone: Connection = {
+    sessionId: 'old',
+    aspsp: { name: 'Bank', country: 'FR' },
+    validUntil: '2026-12-01T00:00:00Z',
+    accounts: [
+      { uid: 'o1', name: 'Courant', currency: 'EUR', iban: 'FR76A' },
+      { uid: 'o2', name: 'Livret', currency: 'EUR' },
+      { uid: 'o3', name: 'Closed', currency: 'EUR', iban: 'FR76C' },
+    ],
+  };
+  const renewed: Connection = {
+    sessionId: 'new',
+    aspsp: { name: 'Bank', country: 'FR' },
+    validUntil: '2027-03-01T00:00:00Z',
+    accounts: [
+      { uid: 'n2', name: 'Livret', currency: 'EUR' },
+      // Renamed by the bank: the IBAN still tells it is the same account.
+      { uid: 'n1', name: 'Compte courant', currency: 'EUR', iban: 'FR76A' },
+    ],
+  };
+  const elsewhere: Connection = { ...renewed, sessionId: 'be', aspsp: { name: 'Bank', country: 'BE' } };
+
+  it('finds the renewed session of the same bank, and the account with the same IBAN', () => {
+    expect(successor([elsewhere, renewed], gone, 'o1')).toEqual({ connection: renewed, account: renewed.accounts[1] });
+  });
+
+  it('finds an account the bank gives no IBAN for by its name', () => {
+    expect(successor([renewed], gone, 'o2')).toEqual({ connection: renewed, account: renewed.accounts[0] });
+  });
+
+  it('gives the session alone when no account is asked for', () => {
+    expect(successor([renewed], gone)).toEqual({ connection: renewed, account: undefined });
+  });
+
+  it('finds no account that the new consent left out', () => {
+    expect(successor([renewed], gone, 'o3')).toEqual({ connection: renewed, account: undefined });
+  });
+
+  it('finds nothing once the bank was removed, even when a bank of the same name is in another country', () => {
+    expect(successor([elsewhere], gone, 'o1')).toEqual({ connection: undefined, account: undefined });
+  });
+});
+
+describe('goneNotice', () => {
+  const gone: Connection = {
+    sessionId: 'old',
+    aspsp: { name: 'Bank', country: 'FR' },
+    validUntil: '2026-12-01T00:00:00Z',
+    accounts: [{ uid: 'o1', name: 'Courant', currency: 'EUR' }],
+  };
+  const renewed: Connection = { ...gone, sessionId: 'new', accounts: [{ ...gone.accounts[0], uid: 'n1' }] };
+
+  it('asks for the change again on the renewed consent', () => {
+    expect(formatEnglish(goneNotice(gone, successor([renewed], gone, 'o1')))).toBe(
+      'The consent for Bank was renewed in another tab, so nothing was changed: check the new consent, then make your change again if you still want to.',
+    );
+    expect(formatEnglish(goneNotice(gone, successor([renewed], gone)))).toContain('renewed in another tab');
+  });
+
+  it('says the bank was removed', () => {
+    expect(formatEnglish(goneNotice(gone, successor([], gone, 'o1'), { uid: 'o1' }))).toBe(
+      'Bank was removed in another tab, so nothing was changed.',
+    );
+  });
+
+  it('says the account is not part of the renewed consent', () => {
+    const without = { ...renewed, accounts: [] };
+    expect(formatEnglish(goneNotice(gone, successor([without], gone, 'o1'), { uid: 'o1' }))).toBe(
+      'Courant is not part of the renewed consent for Bank, so nothing was changed.',
+    );
+  });
+
+  it('names the Wealthfolio account created for nothing, whatever became of the bank', () => {
+    for (const list of [[renewed], []]) {
+      expect(formatEnglish(goneNotice(gone, successor(list, gone, 'o1'), { uid: 'o1', created: 'Bank Courant' }))).toBe(
+        'Bank Courant was created in Wealthfolio but not linked, as Bank changed in another tab.',
+      );
+    }
   });
 });
 

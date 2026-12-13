@@ -271,6 +271,14 @@ export const de = {
     remove: '{{bank}} entfernen…',
     close: 'Schließen',
   },
+  changedElsewhere: {
+    renewed:
+      'Die Einwilligung für {{bank}} wurde in einem anderen Tab erneuert, daher wurde nichts geändert: Prüfen Sie die neue Einwilligung und nehmen Sie die Änderung dann erneut vor, wenn Sie das weiterhin möchten.',
+    removed: '{{bank}} wurde in einem anderen Tab entfernt, daher wurde nichts geändert.',
+    accountGone: '{{account}} gehört nicht zur erneuerten Einwilligung für {{bank}}, daher wurde nichts geändert.',
+    createdUnlinked:
+      '{{account}} wurde in Wealthfolio angelegt, aber nicht verknüpft, da sich {{bank}} in einem anderen Tab geändert hat.',
+  },
   rewrite: {
     title: 'Beschreibungen umschreiben',
     subtitle: 'Suchen und Ersetzen im Text jeder Transaktion vor dem Import. Die Regeln laufen von oben nach unten.',

@@ -284,6 +284,13 @@ export const es = {
     remove: 'Eliminar {{bank}}…',
     close: 'Cerrar',
   },
+  changedElsewhere: {
+    renewed:
+      'El consentimiento de {{bank}} se renovó en otra pestaña, así que no se cambió nada: revisa el nuevo consentimiento y vuelve a hacer el cambio si todavía quieres hacerlo.',
+    removed: '{{bank}} se eliminó en otra pestaña, así que no se cambió nada.',
+    accountGone: '{{account}} no forma parte del consentimiento renovado de {{bank}}, así que no se cambió nada.',
+    createdUnlinked: '{{account}} se creó en Wealthfolio pero no se vinculó, porque {{bank}} cambió en otra pestaña.',
+  },
   rewrite: {
     title: 'Reescritura de descripciones',
     subtitle:

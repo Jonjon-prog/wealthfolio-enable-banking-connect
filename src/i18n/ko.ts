@@ -245,6 +245,14 @@ export const ko = {
     remove: '{{bank}} 제거…',
     close: '닫기',
   },
+  changedElsewhere: {
+    renewed:
+      '{{bank}}의 동의가 다른 탭에서 갱신되어 아무것도 변경되지 않았습니다. 새 동의를 확인한 뒤 필요하면 다시 변경하세요.',
+    removed: '{{bank}}이(가) 다른 탭에서 제거되어 아무것도 변경되지 않았습니다.',
+    accountGone: '{{account}}은(는) {{bank}}의 갱신된 동의에 포함되어 있지 않아 아무것도 변경되지 않았습니다.',
+    createdUnlinked:
+      '{{bank}}이(가) 다른 탭에서 변경되어 {{account}}은(는) Wealthfolio에 만들어졌지만 연결되지 않았습니다.',
+  },
   rewrite: {
     title: '설명 다시 쓰기',
     subtitle: '가져오기 전에 각 거래 텍스트에서 찾아 바꿉니다. 규칙은 위에서 아래로 적용됩니다.',
