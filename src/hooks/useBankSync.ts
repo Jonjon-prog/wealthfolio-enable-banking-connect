@@ -603,11 +603,17 @@ export function useBankSync(ctx: AddonContext, search: string) {
   const revokedRef = useRef(new Set<string>());
 
   /**
-   * Removes the bank the dialog shows, as storage holds it now: once another tab renewed it, the user confirms
-   * again on the new consent, and once another tab removed it, nothing is left to do.
+   * Removes the bank the dialog shows, as storage holds it before its consent is closed and when it is removed:
+   * once another tab renewed it, the user confirms again on the new consent, and once another tab removed it,
+   * nothing is left to do.
    */
   const removeBank = async (sessionId: string) => {
     const shown = connectionsRef.current.find((c) => c.sessionId === sessionId);
+    const confirmAgain = (list: Connection[], aspsp: Connection['aspsp'] | undefined) => {
+      const renewed = aspsp && list.find((c) => c.aspsp.name === aspsp.name && c.aspsp.country === aspsp.country);
+      if (renewed) api.toast.warning(text(msg('manageBank.renewedElsewhere', { bank: renewed.aspsp.name })));
+      setDialog(renewed ? { kind: 'bank', sessionId: renewed.sessionId } : null);
+    };
     let stored: Connection[];
     try {
       stored = (await refreshConnections(api.storage)) ?? connectionsRef.current;
@@ -616,13 +622,7 @@ export function useBankSync(ctx: AddonContext, search: string) {
       return;
     }
     const bank = stored.find((c) => c.sessionId === sessionId);
-    if (!bank) {
-      const renewed =
-        shown && stored.find((c) => c.aspsp.name === shown.aspsp.name && c.aspsp.country === shown.aspsp.country);
-      if (renewed) api.toast.warning(text(msg('manageBank.renewedElsewhere', { bank: renewed.aspsp.name })));
-      setDialog(renewed ? { kind: 'bank', sessionId: renewed.sessionId } : null);
-      return;
-    }
+    if (!bank) return confirmAgain(stored, shown?.aspsp);
     let revokeFailed: Wording | null = null;
     if (!revokedRef.current.has(sessionId)) {
       try {
@@ -633,23 +633,22 @@ export function useBankSync(ctx: AddonContext, search: string) {
         api.toast.error(text(msg('manageBank.revokeFailed', { bank: bank.aspsp.name })));
       }
     }
-    let removed: boolean;
+    let written: { previous: Connection[]; list: Connection[] };
     try {
-      const { previous } = await updateConnections(api.storage, (list) => removeConnection(list, sessionId));
-      removed = previous.some((c) => c.sessionId === sessionId);
+      written = await updateConnections(api.storage, (list) => removeConnection(list, sessionId));
     } catch (e) {
       fail(e);
       return;
     }
     revokedRef.current.delete(sessionId);
-    if (removed)
-      await appendLog(api.storage, {
-        at: Date.now(),
-        kind: 'bank',
-        ok: revokeFailed === null,
-        title: msg('log.bankRemoved'),
-        detail: revokeFailed ? msg('log.consentOpen', { bank: bank.aspsp.name, error: revokeFailed }) : bank.aspsp.name,
-      });
+    if (!written.previous.some((c) => c.sessionId === sessionId)) return confirmAgain(written.list, bank.aspsp);
+    await appendLog(api.storage, {
+      at: Date.now(),
+      kind: 'bank',
+      ok: revokeFailed === null,
+      title: msg('log.bankRemoved'),
+      detail: revokeFailed ? msg('log.consentOpen', { bank: bank.aspsp.name, error: revokeFailed }) : bank.aspsp.name,
+    });
     setLog(await loadLog(api.storage));
     setDialog(null);
   };

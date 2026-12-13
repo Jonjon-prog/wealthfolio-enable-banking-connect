@@ -315,6 +315,9 @@ describe('useBankSync: the bank answer read on load', () => {
 });
 
 describe('useBankSync: every change applies to the stored bank list', () => {
+  const RENEWED_ELSEWHERE =
+    'The consent for Bank A was renewed in another tab, so nothing was removed. Check the new consent, then remove the bank again if you still want to.';
+
   /** The hook on screen with Bank A loaded and its dialog open. */
   async function managing() {
     const made = makeCtx();
@@ -336,9 +339,30 @@ describe('useBankSync: every change applies to the stored bank list', () => {
     expect(stored(data)).toEqual([renewed]);
     expect(result.current.connections).toEqual([renewed]);
     expect(result.current.dialog).toEqual({ kind: 'bank', sessionId: 'sess-a2' });
-    expect(api.toast.warning).toHaveBeenCalledWith(
-      'The consent for Bank A was renewed in another tab, so nothing was removed. Check the new consent, then remove the bank again if you still want to.',
-    );
+    expect(api.toast.warning).toHaveBeenCalledWith(RENEWED_ELSEWHERE);
+    expect(data.has('eb-sync-log')).toBe(false);
+  });
+
+  it('asks again when another tab renews the bank while its consent is being closed', async () => {
+    const { result, api, data } = await managing();
+    let closed = () => {};
+    deleteSession.mockImplementationOnce(() => new Promise<void>((resolve) => (closed = resolve)));
+    const renewed = { ...BANK_A, sessionId: 'sess-a2' };
+
+    let removing: Promise<void> = Promise.resolve();
+    act(() => {
+      removing = result.current.removeBank('sess-a');
+    });
+    await waitFor(() => expect(deleteSession).toHaveBeenCalled());
+    data.set('eb-connections', JSON.stringify([renewed]));
+    await act(async () => {
+      closed();
+      await removing;
+    });
+
+    expect(stored(data)).toEqual([renewed]);
+    expect(result.current.dialog).toEqual({ kind: 'bank', sessionId: 'sess-a2' });
+    expect(api.toast.warning).toHaveBeenCalledWith(RENEWED_ELSEWHERE);
     expect(data.has('eb-sync-log')).toBe(false);
   });
 
