@@ -227,7 +227,7 @@ The commands use `~/wf-web-test` as the test folder and `<clone>` for the absolu
     caddy untrust --cert "$HOME/wf-web-test/caddy/caddy/pki/authorities/local/root.crt"
     ```
 
-    Run `brew uninstall caddy` if you installed Caddy only for this. Then delete `~/wf-web-test`: it holds the test database and the addon's secrets, including your Enable Banking private key. `<clone>/dist` is ignored by Git and can stay.
+    Run `brew uninstall caddy` if you installed Caddy only for this. Then delete `~/wf-web-test`: it holds the test database and the addon's secrets, including your Enable Banking private key. `<clone>/dist` is ignored by Git and can stay. If you no longer need them, remove the `localhost` return addresses from the Sandbox application at Enable Banking.
 
 ## Commits
 
