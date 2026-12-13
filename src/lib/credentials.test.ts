@@ -141,7 +141,7 @@ describe('checkCredentials', () => {
       async () => {
         throw new Error('Failed to fetch');
       },
-      msg('settings.checkError.unreachable'),
+      msg('errors.unreachable'),
     ],
     [
       'a host that is not approved',
@@ -155,7 +155,7 @@ describe('checkCredentials', () => {
       async () => {
         throw new Error('Addon network host is not allowed');
       },
-      msg('settings.checkError.unreachable'),
+      msg('errors.unreachable'),
     ],
   ])('words %s, deletes the check token and changes nothing saved', async (_, response, problem) => {
     const { d, secrets, storage } = deps(response);

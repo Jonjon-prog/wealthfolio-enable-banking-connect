@@ -110,8 +110,11 @@ export interface DemoWorld {
   host: Host;
   /** The host of the bank page `POST /auth` returns, which a refused page is named after. */
   authHost: string;
-  /** Wealthfolio refuses every API call, as when `api.enablebanking.com` is left unticked. */
-  apiUnapproved: boolean;
+  /**
+   * Wealthfolio refuses every API call, as when `api.enablebanking.com` is left unticked: with its generic text,
+   * as the web server and the desktop app hand it to the addon, or with the exact text naming the host.
+   */
+  apiUnapproved: false | 'generic' | 'exact';
   /** Answers a request with an error before the regular mock does. */
   fail?: (request: ApiRequest) => Failure | undefined;
   /** Sign-ins started before the addon opened, by state, as the pending store keeps them. */
@@ -544,11 +547,22 @@ export const SCENARIOS: Scenario[] = [
     id: 'api-host-unapproved',
     title: 'API host not approved',
     description:
-      'The user left api.enablebanking.com unticked: every API call is refused. In Settings, Check now keeps the host to tick in the card. Sync all now and Add a bank, List banks show it too.',
+      'The user left api.enablebanking.com unticked: every API call is refused with the generic text Wealthfolio hands to addons. Check now, Sync all now and Add a bank, List banks all say Enable Banking could not be reached and name the host to tick.',
     apply(world) {
       connected(world);
       world.checked = false;
-      world.apiUnapproved = true;
+      world.apiUnapproved = 'generic';
+    },
+  },
+  {
+    id: 'api-host-exact',
+    title: 'API host not approved, exact text',
+    description:
+      'The same refusal, should a host one day pass on its exact text: the sentence says Wealthfolio blocked the request because api.enablebanking.com is not approved.',
+    apply(world) {
+      connected(world);
+      world.checked = false;
+      world.apiUnapproved = 'exact';
     },
   },
   {

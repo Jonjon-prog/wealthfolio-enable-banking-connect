@@ -89,8 +89,11 @@ export function distinctWordings(wordings: readonly Wording[]): Wording[] {
 
 /** An error the addon words itself, shown translated; `message` holds the English text. */
 export class AddonError extends Error {
-  constructor(readonly wording: Message) {
-    super(formatEnglish(wording));
+  constructor(
+    readonly wording: Message,
+    options?: ErrorOptions,
+  ) {
+    super(formatEnglish(wording), options);
     this.name = 'AddonError';
   }
 }

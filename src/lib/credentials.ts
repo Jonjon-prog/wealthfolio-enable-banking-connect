@@ -47,6 +47,8 @@ export interface CredentialDeps {
     delete(k: string): Promise<void>;
   };
   network: NetworkLike;
+  /** Receives the host's own text when the check gets no answer. */
+  log?(message: string): void;
   sign(options: SignJwtOptions): Promise<string>;
   /** Seconds since the epoch. */
   now(): number;
@@ -68,8 +70,8 @@ const localDay = (date: Date) =>
 
 function problemOf(error: unknown): Wording {
   if (!(error instanceof ApiError)) {
-    // The only wording of ours that `getApplication` raises is a host the user has not approved.
-    return error instanceof AddonError ? error.wording : msg('settings.checkError.unreachable');
+    // `getApplication` words a call that got no answer itself.
+    return error instanceof AddonError ? error.wording : msg('errors.unreachable');
   }
   if (error.status === 401) return msg('settings.checkError.refused');
   if (error.status === 403 && UNKNOWN_APPLICATION.test(error.apiMessage)) {
@@ -106,7 +108,7 @@ export async function checkCredentials(deps: CredentialDeps, candidate: Candidat
     return { problem: wordingOf(e) };
   }
   try {
-    const found = await new EnableBankingClient(deps.network, CHECK_TOKEN_SECRET).getApplication();
+    const found = await new EnableBankingClient(deps.network, CHECK_TOKEN_SECRET, deps.log).getApplication();
     return {
       application: {
         kid: appId,

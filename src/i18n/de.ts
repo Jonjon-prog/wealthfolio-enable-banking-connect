@@ -50,6 +50,8 @@ export const de = {
     tooManyPages: 'Mehr als {{pages}} Seiten Transaktionen für Konto {{account}}',
     consentExpired: 'Die Bankeinwilligung für {{bank}} ist am {{date}} abgelaufen; verbinden Sie die Bank erneut',
     notConfigured: 'Die Enable-Banking-Zugangsdaten sind nicht eingerichtet',
+    unreachable:
+      'Enable Banking ist nicht erreichbar oder Wealthfolio hat die Anfrage abgelehnt. Prüfen Sie Ihre Verbindung und ob api.enablebanking.com angehakt ist: Öffnen Sie in den Wealthfolio-Einstellungen Erweiterungen, wählen Sie Enable Banking Connect, dann Berechtigungen anzeigen.',
     forBank: '{{bank}}: {{error}}',
   },
   hostApproval: {
@@ -373,8 +375,6 @@ export const de = {
         'Enable Banking hat diese Anwendungs-ID und diesen Schlüssel abgelehnt: Sie gehören nicht zusammen, etwa eine Produktions-ID mit einem Sandbox-Schlüssel oder umgekehrt, oder der Schlüssel wurde neu erzeugt. Verwenden Sie die .pem-Datei, die nach der Anwendungs-ID benannt ist.',
       unknownApplication:
         'Enable Banking kennt diese Anwendungs-ID nicht. Prüfen Sie, ob sie vollständig kopiert wurde, ohne fehlende oder überzählige Zeichen, oder verwenden Sie die ID aus dem Namen der .pem-Datei.',
-      unreachable:
-        'Enable Banking ist nicht erreichbar. Prüfen Sie Ihre Verbindung. Prüfen Sie im Web auch, ob api.enablebanking.com in den Wealthfolio-Einstellungen unter Erweiterungen, Enable Banking Connect, Berechtigungen anzeigen angehakt ist.',
       keyUnusable: 'Mit diesem Schlüssel ließ sich die Anfrage nicht signieren. Wählen Sie die .pem-Datei erneut aus.',
       other: 'Enable Banking hat die Prüfung abgelehnt ({{status}}): {{detail}}',
     },

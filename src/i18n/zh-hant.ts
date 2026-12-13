@@ -47,6 +47,8 @@ export const zhHant = {
     tooManyPages: '帳戶 {{account}} 的交易超過 {{pages}} 頁',
     consentExpired: '{{bank}} 的銀行授權已於 {{date}} 到期；請重新連線',
     notConfigured: '尚未設定 Enable Banking 憑證',
+    unreachable:
+      '無法連線至 Enable Banking，或 Wealthfolio 拒絕了此請求。請檢查網路連線，並確認已勾選 api.enablebanking.com：在 Wealthfolio 的設定中開啟「擴充功能」，選擇 Enable Banking Connect，點選「查看權限」。',
     forBank: '{{bank}}：{{error}}',
   },
   hostApproval: {
@@ -335,8 +337,6 @@ export const zhHant = {
         'Enable Banking 拒絕了此應用程式 ID 和金鑰：兩者不相符（例如正式環境的 ID 搭配 Sandbox 金鑰，或者相反），或金鑰已重新產生。請使用以應用程式 ID 命名的 .pem 檔案。',
       unknownApplication:
         'Enable Banking 不認得此應用程式 ID。請檢查是否完整複製，沒有缺少或多出字元，或使用 .pem 檔案名稱中的 ID。',
-      unreachable:
-        '無法連線至 Enable Banking。請檢查網路連線。在網頁版中，還請確認已在 Wealthfolio 設定的 擴充功能 → Enable Banking Connect → 查看權限 中勾選 api.enablebanking.com。',
       keyUnusable: '無法使用此金鑰簽署請求。請重新選擇 .pem 檔案。',
       other: 'Enable Banking 拒絕了驗證（{{status}}）：{{detail}}',
     },

@@ -14,7 +14,7 @@ export async function createClient(api: Api) {
     sign: signJwt,
     now: () => Math.floor(Date.now() / 1000),
   });
-  return new EnableBankingClient(api.network, secretKey);
+  return new EnableBankingClient(api.network, secretKey, (message) => api.logger.warn(message));
 }
 
 export async function createSyncDeps(api: Api): Promise<SyncDeps> {
