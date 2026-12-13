@@ -867,9 +867,11 @@ describe('useBankSync: a sign-in finished in another tab', () => {
     await waitFor(() => expect(hook.result.current.redirectUrl).toBe(RELAY));
     await act(() => hook.result.current.connect(BANK));
     expect(hook.result.current.authStatus).toBe('opened');
-    return { ...made, ...hook };
+    const { state } = startAuth.mock.calls[0][0] as { state: string };
+    return { ...made, ...hook, state };
   }
 
+  /** What the other tab leaves in storage once it connected a bank. */
   const otherTab = (data: Map<string, string>, connection: Partial<Connection>) =>
     data.set(
       'eb-connections',
@@ -895,8 +897,9 @@ describe('useBankSync: a sign-in finished in another tab', () => {
   it.each(['focus', 'visibilitychange'] as const)(
     'closes the sign-in here once the bank is connected there (%s)',
     async (event) => {
-      const { result, api, data } = await openedInBrowser();
+      const { result, api, data, state } = await openedInBrowser();
       otherTab(data, {});
+      data.delete(`eb-pending:${state}`);
 
       await comeBack(event);
 
@@ -908,14 +911,125 @@ describe('useBankSync: a sign-in finished in another tab', () => {
   );
 
   it('keeps the sign-in while nothing new is connected, or only another bank', async () => {
-    const { result, api, data } = await openedInBrowser();
+    const { result, api, data, state } = await openedInBrowser();
 
     await comeBack('focus');
     otherTab(data, { aspsp: { name: 'Other Bank', country: 'FR' } });
+    data.delete(`eb-pending:${state}`);
     await comeBack('focus');
 
     expect(result.current.authStatus).toBe('opened');
     expect(result.current.authUrl).toBeDefined();
     expect(api.toast.success).not.toHaveBeenCalled();
+  });
+
+  it('keeps the sign-in when the same bank was connected by another sign-in than this one', async () => {
+    const { result, api, data } = await openedInBrowser();
+    otherTab(data, {});
+
+    await comeBack('focus');
+
+    expect(result.current.authStatus).toBe('opened');
+    expect(api.toast.success).not.toHaveBeenCalled();
+  });
+});
+
+describe('useBankSync: a refusal and the sign-in on screen', () => {
+  /** A desktop host with a saved return page; each redirect flow waits until the test answers it. */
+  async function twoSignIns() {
+    const answers: Array<{ state: string; answer: (result: object) => void }> = [];
+    const startRedirectFlow = vi.fn(
+      ({ state }: { state: string }) => new Promise((resolve) => answers.push({ state, answer: resolve })),
+    );
+    const openExternal = vi.fn().mockResolvedValue(undefined);
+    const made = makeCtx({ navigation: { startRedirectFlow, openExternal } });
+    made.data.set('eb-redirect-url', RELAY);
+    startAuth.mockResolvedValue({ url: 'https://tilisy.enablebanking.com/ais/start?sessionid=abc' });
+    const hook = renderHook(() => useBankSync(made.ctx, ''));
+    await waitFor(() => expect(hook.result.current.redirectUrl).toBe(RELAY));
+    return { ...made, ...hook, answers, startRedirectFlow };
+  }
+
+  it('shows the refusal even when the bank of the sign-in cannot be read', async () => {
+    const { result, api, answers } = await twoSignIns();
+    void result.current.connect(BANK);
+    await waitFor(() => expect(answers).toHaveLength(1));
+    const get = api.storage.get.getMockImplementation()!;
+    api.storage.get.mockImplementation(async (key: string) => {
+      if (key.startsWith('eb-pending:')) throw new Error('Storage is unavailable');
+      return get(key);
+    });
+
+    await act(async () => answers[0].answer({ state: answers[0].state, error: 'access_denied' }));
+
+    await waitFor(() => expect(result.current.authStatus).toBe('refused'));
+    expect(result.current.canReopen).toBe(true);
+  });
+
+  it('keeps a pasted refusal on screen, and the field cleared, when the log cannot be written', async () => {
+    const { result, api, answers } = await twoSignIns();
+    void result.current.connect(BANK);
+    await waitFor(() => expect(answers).toHaveLength(1));
+    const set = api.storage.set.getMockImplementation()!;
+    api.storage.set.mockImplementation(async (key: string, value: string) => {
+      if (key === 'eb-sync-log') throw new Error('Storage is full');
+      return set(key, value);
+    });
+
+    let cleared = false;
+    await act(async () => {
+      cleared = await result.current.submitReturnUrl(`${RELAY}?error=access_denied&state=${answers[0].state}`);
+    });
+
+    expect(cleared).toBe(true);
+    expect(result.current.authStatus).toBe('refused');
+    expect(api.toast.error).toHaveBeenCalledWith('Storage is full');
+  });
+
+  it.each([
+    ['another sign-in', (older: string) => `${RELAY}?error=access_denied&state=${older}`],
+    ['no sign-in at all', () => `${RELAY}?error=access_denied`],
+  ])('tells a pasted refusal for %s, and leaves the sign-in on screen', async (_label, address) => {
+    const { result, api, answers, data } = await twoSignIns();
+    void result.current.connect(BANK);
+    await waitFor(() => expect(answers).toHaveLength(1));
+    void result.current.connect({ ...BANK, name: 'Bank B' });
+    await waitFor(() => expect(answers).toHaveLength(2));
+    await waitFor(() => expect(result.current.authStatus).toBe('waiting'));
+    const shownUrl = result.current.authUrl;
+
+    let cleared = false;
+    await act(async () => {
+      cleared = await result.current.submitReturnUrl(address(answers[0].state));
+    });
+
+    expect(cleared).toBe(true);
+    expect(result.current.authStatus).toBe('waiting');
+    expect(result.current.authUrl).toBe(shownUrl);
+    expect(api.toast.warning).toHaveBeenCalledWith(
+      'Access was declined at your bank, so no account was connected. Open your bank again when you are ready to authorize.',
+    );
+    expect(log(data)[0].detail).toMatch(/access_denied$/);
+    void result.current.reopenAuth();
+    await waitFor(() => expect(startAuth).toHaveBeenCalledTimes(3));
+    expect(startAuth.mock.calls[2][0].aspsp.name).toBe('Bank B');
+  });
+
+  it('lets a sign-in that was starting open the bank after the refusal of the one on screen', async () => {
+    const { result, answers } = await twoSignIns();
+    void result.current.connect(BANK);
+    await waitFor(() => expect(answers).toHaveLength(1));
+    let release = (_value: { url: string }) => {};
+    startAuth.mockImplementationOnce(() => new Promise((resolve) => (release = resolve)));
+    void result.current.connect({ ...BANK, name: 'Bank B' });
+    await waitFor(() => expect(startAuth).toHaveBeenCalledTimes(2));
+
+    await act(async () => answers[0].answer({ state: answers[0].state, error: 'access_denied' }));
+    await waitFor(() => expect(result.current.authStatus).toBe('refused'));
+    await act(async () => release({ url: 'https://tilisy.enablebanking.com/ais/start?sessionid=b' }));
+
+    await waitFor(() => expect(answers).toHaveLength(2));
+    expect(result.current.authStatus).toBe('waiting');
+    expect(result.current.authUrl).toBe('https://tilisy.enablebanking.com/ais/start?sessionid=b');
   });
 });

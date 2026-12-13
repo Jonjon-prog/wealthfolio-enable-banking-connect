@@ -91,6 +91,8 @@ export function useBankSync(ctx: AddonContext, search: string) {
   // The latest sign-in request, the only one allowed to open the bank, and the one whose link is on screen,
   // the only one allowed to change it. They differ while a replacement waits for Enable Banking.
   const shownRef = useRef<number>(undefined);
+  /** The state of the sign-in on screen, which tells whether an answer is for it. */
+  const shownStateRef = useRef<string>(undefined);
   // Kept once known: the host derives it from where Wealthfolio runs, which does not change while the addon is
   // open. Without an answer, from an older host or a passing failure, the next sign-in asks again.
   const hostRedirectUriRef = useRef<Promise<string | undefined>>(undefined);
@@ -194,36 +196,50 @@ export function useBankSync(ctx: AddonContext, search: string) {
     [api, text],
   );
 
-  /** The raw text of a stop, from the bank or the host, goes to the log: the screen only folds it away. */
+  /**
+   * The raw text of a stop, from the bank or the host, goes to the log: the screen only folds it away.
+   * A failed write is told on its own and never undoes the stop already on screen.
+   */
   const logStop = useCallback(
     async (note: AuthNote, bank: string | undefined) => {
       if (!note.detail) return;
-      await appendLog(api.storage, {
-        at: Date.now(),
-        kind: 'bank',
-        ok: false,
-        title: msg('log.signInFailed'),
-        detail: bank ? msg('errors.forBank', { bank, error: note.detail }) : note.detail,
-      });
-      setLog(await loadLog(api.storage));
+      try {
+        await appendLog(api.storage, {
+          at: Date.now(),
+          kind: 'bank',
+          ok: false,
+          title: msg('log.signInFailed'),
+          detail: bank ? msg('errors.forBank', { bank, error: note.detail }) : note.detail,
+        });
+        setLog(await loadLog(api.storage));
+      } catch (e) {
+        fail(e);
+      }
     },
-    [api],
+    [api, fail],
   );
 
   /**
    * The bank refused: the sign-in is over, whether its answer came from the host, the address on load or a
    * paste. It stays on screen with a new sign-in to the same bank, which the pending state names even when
    * this tab did not start it. `onLoad`: the addon opened on the answer, so the add bank view shows it.
-   * `current`: whether the sign-in it answers still owns the screen once storage has been read.
+   * A refusal for another sign-in than the one on screen is told, and leaves the screen alone.
    */
   const showRefusal = useCallback(
-    async (refusal: Refusal, { onLoad = false, current = () => true } = {}) => {
+    async (refusal: Refusal, { onLoad = false } = {}) => {
+      const shown = shownRef.current;
       const note = bankRefusal(refusal, { sandbox: await isSandbox() });
-      const bank = refusal.state ? await peekPending(api.storage, refusal.state) : null;
-      if (!current()) return;
+      // Only the bank to open again depends on it: the refusal shows without it.
+      const bank = refusal.state ? await peekPending(api.storage, refusal.state).catch(() => null) : null;
+      // A newer sign-in took the screen meanwhile: it speaks for itself.
+      if (shownRef.current !== shown) return;
+      if (shown !== undefined && refusal.state !== shownStateRef.current) {
+        api.toast.warning(text(note.message));
+        await logStop(note, bank?.name);
+        return;
+      }
       if (bank) authAspspRef.current = bank;
-      // Sign-ins still waiting no longer speak for the screen.
-      attemptRef.current++;
+      // Waiting sign-ins no longer speak for the screen. A sign-in still starting does, so the attempt stays.
       shownRef.current = undefined;
       setAuthUrl(undefined);
       setAuthStatus('refused');
@@ -232,7 +248,7 @@ export function useBankSync(ctx: AddonContext, search: string) {
       announce(note);
       await logStop(note, authAspspRef.current?.name);
     },
-    [api, announce, isSandbox, logStop],
+    [api, announce, isSandbox, logStop, text],
   );
 
   const completeAuthorization = useCallback(
@@ -443,6 +459,7 @@ export function useBankSync(ctx: AddonContext, search: string) {
     // A double click: the later sign-in opens the bank, this one stays valid for pasting.
     if (attempt !== attemptRef.current) return;
     shownRef.current = attempt;
+    shownStateRef.current = state;
     authAspspRef.current = aspsp;
     setAuthUrl(url);
     setAuthStatus('waiting');
@@ -462,7 +479,7 @@ export function useBankSync(ctx: AddonContext, search: string) {
       const { callback } = outcome;
       // A refusal ends only this sign-in: once replaced on screen, the user already moved on.
       if ('error' in callback) {
-        if (onScreen()) await showRefusal(callback, { current: onScreen });
+        if (onScreen()) await showRefusal(callback);
         return;
       }
       // An earlier sign-in that still comes back is valid: its state is in the pending store.
@@ -485,13 +502,15 @@ export function useBankSync(ctx: AddonContext, search: string) {
 
   /**
    * On the web the bank may come back to another tab, the addon route, which connects it there, while this one
-   * still shows the sign-in to paste. Once the user is back, the stored connections tell: a new session for the
-   * bank on screen closes the sign-in here too.
+   * still shows the sign-in to paste. Once the user is back, storage tells: the pending state of this sign-in
+   * consumed, and a new session for its bank, close the sign-in here too.
    */
   const closeIfConnectedElsewhere = useCallback(async () => {
     const shown = shownRef.current;
+    const state = shownStateRef.current;
     const bank = authAspspRef.current;
-    if (shown === undefined || !bank || (authStatus !== 'opened' && authStatus !== 'manual')) return;
+    if (shown === undefined || !state || !bank || (authStatus !== 'opened' && authStatus !== 'manual')) return;
+    if (await peekPending(api.storage, state)) return;
     const stored = await loadConnections(api.storage);
     const known = new Set(connectionsRef.current.map((c) => c.sessionId));
     const added = stored.find(
