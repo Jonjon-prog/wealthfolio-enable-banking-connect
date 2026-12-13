@@ -49,16 +49,29 @@ describe('pending authorizations', () => {
     expect(await peekPending(s, 'bad')).toBeNull();
   });
 
-  it('remembers which sign-in connected last, and only that one', async () => {
+  it('remembers the last sign-ins that connected, a later one not hiding an earlier one', async () => {
     const s = memory();
     expect(await wasConnected(s, 'st-1')).toBe(false);
 
     await saveConnected(s, 'st-1');
-    expect(await wasConnected(s, 'st-1')).toBe(true);
     await saveConnected(s, 'st-2');
+
+    expect(await wasConnected(s, 'st-1')).toBe(true);
+    expect(await wasConnected(s, 'st-2')).toBe(true);
+    expect(await wasConnected(s, 'st-3')).toBe(false);
+    expect(s.keys()).toEqual(['eb-connected']);
+  });
+
+  it('keeps only the last ten, and survives corrupt stored data', async () => {
+    const s = memory();
+    for (let i = 1; i <= 11; i++) await saveConnected(s, `st-${i}`);
 
     expect(await wasConnected(s, 'st-1')).toBe(false);
     expect(await wasConnected(s, 'st-2')).toBe(true);
-    expect(s.keys()).toEqual(['eb-connected']);
+    expect(await wasConnected(s, 'st-11')).toBe(true);
+    await s.set('eb-connected', '{oops');
+    expect(await wasConnected(s, 'st-11')).toBe(false);
+    await saveConnected(s, 'st-12');
+    expect(await wasConnected(s, 'st-12')).toBe(true);
   });
 });

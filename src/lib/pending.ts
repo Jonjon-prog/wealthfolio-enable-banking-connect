@@ -1,5 +1,6 @@
 const KEY_PREFIX = 'eb-pending:';
 const CONNECTED_KEY = 'eb-connected';
+const CONNECTED_KEPT = 10;
 
 /** The bank a sign-in was started with, kept under its state until the bank answers. */
 export interface PendingAspsp {
@@ -43,13 +44,26 @@ export async function consumePending(store: Store, state: string): Promise<Pendi
 }
 
 /**
- * The state of the last sign-in that connected a bank, written once the bank is saved: a tab still showing that
- * sign-in can close it, and not another to the same bank. One key, overwritten, so nothing piles up.
+ * The states of the last sign-ins that connected a bank, written once the bank is saved: a tab still showing one
+ * closes it, and not another to the same bank. Several are kept, so a later sign-in does not hide an earlier one,
+ * in one key, so nothing piles up.
  */
-export function saveConnected(store: Pick<Store, 'set'>, state: string) {
-  return store.set(CONNECTED_KEY, state);
+export async function saveConnected(store: Pick<Store, 'get' | 'set'>, state: string) {
+  const kept = (await readConnected(store)).filter((s) => s !== state);
+  await store.set(CONNECTED_KEY, JSON.stringify([state, ...kept].slice(0, CONNECTED_KEPT)));
 }
 
 export async function wasConnected(store: Pick<Store, 'get'>, state: string) {
-  return (await store.get(CONNECTED_KEY)) === state;
+  return (await readConnected(store)).includes(state);
+}
+
+async function readConnected(store: Pick<Store, 'get'>): Promise<string[]> {
+  const raw = await store.get(CONNECTED_KEY);
+  if (!raw) return [];
+  try {
+    const list: unknown = JSON.parse(raw);
+    return Array.isArray(list) ? list.filter((s): s is string => typeof s === 'string') : [];
+  } catch {
+    return [];
+  }
 }

@@ -147,7 +147,10 @@ describe('useBankSync: the bank answer read on load', () => {
     expect(data.has('eb-pending:s')).toBe(false);
     expect(stored(data).map((c) => c.sessionId)).toEqual(['sess-1']);
     expect(stored(data)[0].aspsp).toEqual(DEMO);
-    expect(data.get('eb-connected')).toBe('s');
+    expect(JSON.parse(data.get('eb-connected')!)).toEqual(['s']);
+    // A tab waiting for this sign-in reads the log once it sees the record: the entry is already there.
+    const written = api.storage.set.mock.calls.map(([key]) => key);
+    expect(written.indexOf('eb-sync-log')).toBeLessThan(written.indexOf('eb-connected'));
     await waitFor(() => expect(result.current.connections.map((c) => c.sessionId)).toEqual(['sess-1']));
     expect(result.current.view).toBe('add');
     expect(api.toast.error).not.toHaveBeenCalled();
@@ -746,7 +749,7 @@ describe('useBankSync: a refusal stays on screen', () => {
     expect(validUntil.getTime() - before).toBeLessThan(31 * 86_400_000);
   });
 
-  it('when read on load without a known sign-in: the explanation, without a new sign-in to offer', async () => {
+  it('when read on load without a known sign-in: the explanation, without a new sign-in or a log entry', async () => {
     const { ctx, api, data } = makeCtx();
 
     const { result } = renderHook(() => useBankSync(ctx, '?error=access_denied'));
@@ -754,7 +757,8 @@ describe('useBankSync: a refusal stays on screen', () => {
     await waitFor(() => expect(result.current.authStatus).toBe('refused'));
     expect(result.current.canReopen).toBe(false);
     expect(api.toast.warning).toHaveBeenCalledWith(ACCESS_DENIED);
-    await waitFor(() => expect(log(data)[0]?.detail).toBe('access_denied'));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+    expect(data.has('eb-sync-log')).toBe(false);
   });
 
   it('when pasted: the field is cleared and the explanation replaces it', async () => {
@@ -889,7 +893,8 @@ describe('useBankSync: a sign-in finished in another tab', () => {
       ]),
     );
     data.delete(`eb-pending:${state}`);
-    data.set('eb-connected', state);
+    const connected = JSON.parse(data.get('eb-connected') ?? '[]') as string[];
+    data.set('eb-connected', JSON.stringify([state, ...connected]));
   };
 
   const comeBack = (event: 'focus' | 'visibilitychange') =>
@@ -914,6 +919,28 @@ describe('useBankSync: a sign-in finished in another tab', () => {
       expect(api.toast.success).toHaveBeenCalledWith('Connected Demo Bank. Link its accounts below.');
     },
   );
+
+  it('closes the sign-in even when another one connected after it', async () => {
+    const { result, data, state } = await openedInBrowser();
+    otherTab(data, state);
+    otherTab(data, 'a-later-state', { sessionId: 'sess-later', aspsp: { name: 'Other Bank', country: 'FR' } });
+
+    await comeBack('focus');
+
+    expect(result.current.authStatus).toBeUndefined();
+  });
+
+  it('closes the sign-in without announcing a bank that was removed there meanwhile', async () => {
+    const { result, api, data, state } = await openedInBrowser();
+    otherTab(data, state);
+    data.set('eb-connections', '[]');
+
+    await comeBack('focus');
+
+    expect(result.current.authStatus).toBeUndefined();
+    expect(result.current.connections).toEqual([]);
+    expect(api.toast.success).not.toHaveBeenCalled();
+  });
 
   it('says it once when the focus and the visibility change arrive together', async () => {
     const { result, api, data, state } = await openedInBrowser();
@@ -1068,9 +1095,9 @@ describe('useBankSync: a refusal and the sign-in on screen', () => {
   });
 
   it.each([
-    ['another sign-in', (older: string) => `${RELAY}?error=access_denied&state=${older}`],
-    ['no sign-in at all', () => `${RELAY}?error=access_denied`],
-  ])('tells a pasted refusal for %s, and leaves the sign-in on screen', async (_label, address) => {
+    ['another sign-in', (older: string) => `${RELAY}?error=access_denied&state=${older}`, true],
+    ['no sign-in at all', () => `${RELAY}?error=access_denied`, false],
+  ])('tells a pasted refusal for %s, and leaves the sign-in on screen', async (_label, address, logged) => {
     const { result, api, answers, data } = await twoSignIns();
     void result.current.connect(BANK);
     await waitFor(() => expect(answers).toHaveLength(1));
@@ -1090,7 +1117,8 @@ describe('useBankSync: a refusal and the sign-in on screen', () => {
     expect(api.toast.warning).toHaveBeenCalledWith(
       'Access was declined at your bank, so no account was connected. Open your bank again when you are ready to authorize.',
     );
-    expect(log(data)[0].detail).toMatch(/access_denied$/);
+    // Only a refusal for a sign-in this addon started is kept.
+    expect(log(data).some((e) => e.detail.endsWith('access_denied'))).toBe(logged);
     void result.current.reopenAuth();
     await waitFor(() => expect(startAuth).toHaveBeenCalledTimes(3));
     expect(startAuth.mock.calls[2][0].aspsp.name).toBe('Bank B');
