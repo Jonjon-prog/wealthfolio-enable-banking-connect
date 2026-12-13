@@ -236,9 +236,12 @@ export function useBankSync(ctx: AddonContext, search: string) {
       const bank = refusal.state ? await peekPending(api.storage, refusal.state).catch(() => null) : null;
       // A newer sign-in took the screen meanwhile: it speaks for itself.
       if (shownRef.current !== shown) return;
-      if (shown !== undefined && refusal.state !== shownStateRef.current) {
+      const onScreen = shown !== undefined && refusal.state === shownStateRef.current;
+      // Only a refusal for a sign-in started here is logged: anything else pasted or opened is told, not kept.
+      const known = bank !== null || onScreen;
+      if (shown !== undefined && !onScreen) {
         api.toast.warning(text(note.message));
-        await logStop(note, bank?.name);
+        if (known) await logStop(note, bank?.name);
         return;
       }
       if (bank) authAspspRef.current = bank;
@@ -249,7 +252,7 @@ export function useBankSync(ctx: AddonContext, search: string) {
       setCanReopen(authAspspRef.current !== undefined);
       if (onLoad) setView('add');
       announce(note);
-      await logStop(note, authAspspRef.current?.name);
+      if (known) await logStop(note, authAspspRef.current?.name);
     },
     [api, announce, isSandbox, logStop, text],
   );
@@ -279,8 +282,6 @@ export function useBankSync(ctx: AddonContext, search: string) {
           c.aspsp.name === pending.name && c.aspsp.country === pending.country && c.sessionId !== session.session_id,
       );
       await persist(renewConnection(existing, connection));
-      // Only for a tab still showing this sign-in: a failed write leaves it waiting, the bank stays connected.
-      await saveConnected(api.storage, callback.state).catch(() => undefined);
       // A renewal opens a new session; close the old one rather than leave it open until it expires.
       const revokeFailed = replaced ? await revokeSession(replaced.sessionId).then(() => null, wordingOf) : null;
       await appendLog(api.storage, {
@@ -292,6 +293,9 @@ export function useBankSync(ctx: AddonContext, search: string) {
           ? msg('log.previousConsentOpen', { bank: pending.name, error: revokeFailed })
           : pending.name,
       });
+      // For a tab still showing this sign-in, once the log tells how the old consent ended. A failed write
+      // leaves that tab waiting; the bank stays connected.
+      await saveConnected(api.storage, callback.state).catch(() => undefined);
       setLog(await loadLog(api.storage));
       // Sign-ins still waiting, such as one answered by pasting instead, no longer speak for the screen.
       attemptRef.current++;
@@ -528,7 +532,10 @@ export function useBankSync(ctx: AddonContext, search: string) {
     setAuthMode(undefined);
     setAuthNote(undefined);
     setView('add');
-    api.toast.success(text(msg('auth.connected', { bank: bank.name })));
+    // Removed there meanwhile: the sign-in is over all the same, with nothing to announce.
+    if (stored.some((c) => c.aspsp.name === bank.name && c.aspsp.country === bank.country)) {
+      api.toast.success(text(msg('auth.connected', { bank: bank.name })));
+    }
     setLog(await loadLog(api.storage));
     await loadStats(stored);
     return false;
