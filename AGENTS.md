@@ -64,3 +64,5 @@ demo/           harness that renders BankSyncApp against a mocked AddonContext
 ## Verifying a change in a real Wealthfolio
 
 `task bundle`, install `dist/*.zip` from Settings → Extensions, approve `api.enablebanking.com`, `enablebanking.com`, `tilisy.enablebanking.com` and `tilisy-sandbox.enablebanking.com` (a zip install starts with every host unticked), open Enable Banking Connect. The demo harness does not exercise the real host.
+
+The `web-host` mode needs Wealthfolio web over HTTPS: follow [Testing on Wealthfolio web](docs/development.md#testing-on-wealthfolio-web).

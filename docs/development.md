@@ -136,6 +136,95 @@ To get the automatic return in a dev build, point the `wealthfolio://` scheme at
 
 Never run a test sign-in with a real bank already synced in your installed app: with the same Enable Banking application, the new connection may replace its consent. Prefer the Sandbox.
 
+## Testing on Wealthfolio web
+
+The `web-host` mode, where the bank returns to Wealthfolio web's own page, `/addon-callback/enable-banking-connect`, only runs on a real Wealthfolio web server. Enable Banking requires an HTTPS return address, so the server sits behind [Caddy](https://caddyserver.com) on `https://localhost:8443`.
+
+The official Docker images are only published for release tags, and none holds the web redirect flow yet, so build the server from your Wealthfolio clone. Once a release after 3.13.1 is out, the official `wealthfolio/wealthfolio` image replaces the build; the Caddy part stays the same.
+
+The commands use `~/wf-web-test` as the test folder and `<clone>` for the absolute path of your Wealthfolio clone.
+
+1. Install what Wealthfolio needs to build: the Rust toolchain (the clone's `rust-toolchain.toml` picks the version), Node 24 and pnpm. Install Caddy too, with `brew install caddy` on macOS.
+
+2. Create the test folder outside any repository and outside `/tmp`, which macOS empties at restart, then the server's secret key:
+
+   ```bash
+   mkdir -m 700 ~/wf-web-test
+   (umask 077; openssl rand -base64 32 > ~/wf-web-test/secret-key)
+   ```
+
+3. Build the web frontend, then the server, from the clone. The frontend takes about 15 seconds and lands in `<clone>/dist`. The server takes a few minutes and about 2 GB; `CARGO_TARGET_DIR` keeps it out of the clone's `target/`.
+
+   ```bash
+   cd <clone>
+   pnpm install --frozen-lockfile && pnpm build
+   CARGO_TARGET_DIR=$HOME/wf-web-test/target cargo build --locked --release -p wealthfolio-server
+   git status
+   ```
+
+   `pnpm build` already builds for the web. `git status` must show a clean clone: `dist/` is ignored.
+
+4. Start the server in its own terminal. Use `$HOME`, not `~`: the server refuses a `WF_DATA_DIR` that starts with `~`.
+
+   ```bash
+   WF_LISTEN_ADDR=127.0.0.1:8088 \
+   WF_DATA_DIR=$HOME/wf-web-test/data \
+   WF_SECRET_KEY_FILE=$HOME/wf-web-test/secret-key \
+   WF_STATIC_DIR=<clone>/dist \
+   WF_CORS_ALLOW_ORIGINS=https://localhost:8443 \
+   ~/wf-web-test/target/release/wealthfolio-server
+   ```
+
+   Without `WF_AUTH_PASSWORD_HASH`, this server asks for no password. That is acceptable only because it and Caddy listen on the loopback address alone. Never change `WF_LISTEN_ADDR` to `0.0.0.0` for this test.
+
+5. Save this as `~/wf-web-test/Caddyfile`, with your home folder in the `storage` line:
+
+   ```
+   {
+   	admin localhost:2019
+   	skip_install_trust
+   	auto_https disable_redirects
+   	storage file_system /Users/<you>/wf-web-test/caddy/caddy
+   }
+
+   localhost:8443 {
+   	bind 127.0.0.1 [::1]
+   	reverse_proxy 127.0.0.1:8088
+   }
+   ```
+
+   Then start Caddy in its own terminal:
+
+   ```bash
+   cd ~/wf-web-test && XDG_DATA_HOME=$HOME/wf-web-test/caddy XDG_CONFIG_HOME=$HOME/wf-web-test/caddy-config caddy run --config ~/wf-web-test/Caddyfile
+   ```
+
+   **Do not use `caddy reverse-proxy --from localhost:8443` instead.** It listens on every interface and on port 80, which exposes a Wealthfolio without a password to your local network.
+
+6. While Caddy runs, trust its local certificate. It asks for your macOS password and adds "Caddy Local Authority" to the System keychain:
+
+   ```bash
+   XDG_DATA_HOME=$HOME/wf-web-test/caddy caddy trust --address localhost:2019
+   ```
+
+   Firefox keeps its own certificate store: use Safari or Chrome.
+
+7. In your Sandbox application at Enable Banking, declare `https://localhost:8443/addon-callback/enable-banking-connect`. To test the older address too (the `web-elsewhere` mode), also declare `https://localhost:8443/addons/enable-banking-connect`. Enable Banking accepts `https://localhost`.
+
+8. Open `https://localhost:8443` and go through the first launch with made-up values. Run `task bundle` in this repository, install the zip from Settings → Add-ons and tick the four hosts, as in [Verifying a change in a real Wealthfolio](../AGENTS.md#verifying-a-change-in-a-real-wealthfolio). In the addon's Settings, click **Use this address**, then give the Sandbox credentials. Connect the Mock ASPSP bank, with a test account added before you authorize ([Sandbox](enable-banking.md#6-optional-try-the-sandbox)).
+
+9. On the web, the addon's `logger` lines go to the browser console, not to the server's output.
+
+10. To stop, press Ctrl+C in each terminal. Closing the window is not always enough: Caddy survived it once. `caddy stop` stops it through its admin address.
+
+11. Once you are done testing, remove the certificate from the System keychain. This works with Caddy stopped:
+
+    ```bash
+    caddy untrust --cert "$HOME/wf-web-test/caddy/caddy/pki/authorities/local/root.crt"
+    ```
+
+    Run `brew uninstall caddy` if you installed Caddy only for this. Then delete `~/wf-web-test`: it holds the test database and the addon's secrets, including your Enable Banking private key. `<clone>/dist` is ignored by Git and can stay.
+
 ## Commits
 
 Commits follow [Conventional Commits](https://www.conventionalcommits.org/), and that is enforced: a `commit-msg` hook runs [commitlint](https://commitlint.js.org) as soon as you install the dependencies, and CI lints every pushed commit and the title of every pull request.
