@@ -32,7 +32,7 @@ import { signJwt } from '../lib/jwt';
 import { appendLog, loadLog, type LogEntry } from '../lib/log';
 import { summarizeRun } from '../lib/run-summary';
 import { mapTransactions } from '../lib/mapping';
-import { AddonError, distinctWordings, msg, wordingOf, type Wording } from '../lib/message';
+import { AddonError, distinctWordings, msg, wordingOf, type Message, type Wording } from '../lib/message';
 import { hostNavigation, openAuthPage, readHostRedirectUri, returnMode, type ReturnMode } from '../lib/navigation';
 import {
   consumePending,
@@ -181,39 +181,60 @@ export function useBankSync(ctx: AddonContext, search: string) {
     await loadStats(connectionsRef.current);
   }, [api, loadStats]);
 
-  // Changes asked here and not over yet, by session: one whose bank another tab renewed or removed says so itself.
-  const changingRef = useRef(new Map<string, number>());
+  // Changes asked here and not over yet, by session, with the notice a move of their dialog left them. A change
+  // that finds its bank renewed or removed in another tab tells it itself; one that ends without telling it, saved
+  // or failed, gives that notice then.
+  const changingRef = useRef(new Map<string, { count: number; notice?: Message }>());
   const changing = async <T>(sessionId: string, change: () => Promise<T>): Promise<T> => {
-    const counts = changingRef.current;
-    counts.set(sessionId, (counts.get(sessionId) ?? 0) + 1);
+    const changes = changingRef.current;
+    const entry = changes.get(sessionId) ?? { count: 0 };
+    entry.count++;
+    changes.set(sessionId, entry);
     try {
       return await change();
     } finally {
-      const left = (counts.get(sessionId) ?? 1) - 1;
-      if (left) counts.set(sessionId, left);
-      else counts.delete(sessionId);
+      if (--entry.count === 0) {
+        changes.delete(sessionId);
+        if (entry.notice) api.toast.warning(text(entry.notice));
+      }
     }
   };
+  /** The change on `sessionId` told the user what became of its bank: the notice it was left goes. */
+  const told = (sessionId: string) => {
+    const entry = changingRef.current.get(sessionId);
+    if (entry) entry.notice = undefined;
+  };
+  // The bank of a sign-in another tab just finished: a dialog on the session it replaced closes without a word,
+  // as when the sign-in finishes here.
+  const finishedRef = useRef<{ name: string; country: string }>(undefined);
 
   /**
-   * Keeps the open dialog on a session the list holds. A session this module removed or replaced closes it: the
-   * change that did it has its own say. A session gone from storage before, renewed or removed in another tab,
-   * moves it to what took over, or closes it, and the user is told why, unless a change on that session is under
-   * way: that change tells.
+   * Keeps the open dialog on a session the list holds. A session this module removed or replaced, or the one a
+   * sign-in finished in another tab replaced, closes it: that change has its own say. A session gone from storage
+   * before, renewed or removed in another tab, moves it to what took over, or closes it, and the user is told why,
+   * by the change under way on that session if there is one.
    */
   const follow = useCallback(
     (shown: Connection[], list: Connection[], stored: Connection[]) => {
       const open = dialogRef.current;
       if (!open || list.some((c) => c.sessionId === open.sessionId)) return;
       const gone = shown.find((c) => c.sessionId === open.sessionId);
-      if (!gone || stored.some((c) => c.sessionId === open.sessionId)) {
+      const finished = finishedRef.current;
+      if (
+        !gone ||
+        stored.some((c) => c.sessionId === open.sessionId) ||
+        (finished && gone.aspsp.name === finished.name && gone.aspsp.country === finished.country)
+      ) {
         setDialog(null);
         return;
       }
       const uid = open.kind === 'account' ? open.uid : undefined;
       const next = successor(list, gone, uid);
       setDialog(dialogOn(open, next));
-      if (!changingRef.current.has(gone.sessionId)) api.toast.warning(text(goneNotice(gone, next, { uid })));
+      const notice = goneNotice(gone, next, { uid });
+      const change = changingRef.current.get(gone.sessionId);
+      if (change) change.notice = notice;
+      else api.toast.warning(text(notice));
     },
     [api, text, setDialog],
   );
@@ -624,11 +645,14 @@ export function useBankSync(ctx: AddonContext, search: string) {
       setLog(await loadLog(api.storage));
       return;
     }
-    // As when the sign-in finishes here, a dialog on its bank closes: the renewal replaced the session it shows.
-    const open = dialogRef.current;
     const onBank = (c: Connection) => c.aspsp.name === bank.name && c.aspsp.country === bank.country;
-    if (open && connectionsRef.current.some((c) => c.sessionId === open.sessionId && onBank(c))) setDialog(null);
-    const stored = (await refreshConnections(api.storage)) ?? connectionsRef.current;
+    let stored: Connection[];
+    finishedRef.current = bank;
+    try {
+      stored = (await refreshConnections(api.storage)) ?? connectionsRef.current;
+    } finally {
+      finishedRef.current = undefined;
+    }
     if (shownRef.current !== shown) return 'connected';
     // A sign-in still starting keeps its attempt: it opens the bank once ready.
     shownRef.current = undefined;
@@ -644,7 +668,7 @@ export function useBankSync(ctx: AddonContext, search: string) {
     setLog(await loadLog(api.storage));
     await loadStats(stored);
     return 'connected';
-  }, [api, authStatus, isSandbox, loadStats, refuseOnScreen, setDialog, text]);
+  }, [api, authStatus, isSandbox, loadStats, refuseOnScreen, text]);
 
   // The other tab may still be saving the bank or logging the refusal when the user comes back, so storage is
   // read again for a while. Each return reads the bank list once, unless closing the sign-in just did: another
@@ -692,13 +716,18 @@ export function useBankSync(ctx: AddonContext, search: string) {
 
   /** Tells why a change on `shown`, a bank another tab renewed or removed first, was not made. */
   const tellGone = (
+    sessionId: string,
     shown: Connection | undefined,
     list: Connection[],
     options: { uid?: string; created?: string } = {},
   ): ChangeOutcome => {
+    told(sessionId);
     if (shown) api.toast.warning(text(goneNotice(shown, successor(list, shown, options.uid), options)));
     return 'gone';
   };
+
+  // Wealthfolio accounts "create and link" made whose link was not saved yet: a new try links that one.
+  const createdRef = useRef(new Map<string, Account>());
 
   /**
    * Saves an account's settings on its session as storage holds it. Once another tab renewed or removed the bank,
@@ -712,6 +741,7 @@ export function useBankSync(ctx: AddonContext, search: string) {
   ): Promise<ChangeOutcome> =>
     changing(sessionId, async () => {
       const shown = connectionsRef.current.find((c) => c.sessionId === sessionId);
+      const key = `${sessionId}:${uid}`;
       try {
         let accountId = patch.accountId;
         let created: string | undefined;
@@ -719,8 +749,15 @@ export function useBankSync(ctx: AddonContext, search: string) {
           const stored = (await refreshConnections(api.storage)) ?? connectionsRef.current;
           const connection = stored.find((c) => c.sessionId === sessionId);
           const source = connection?.accounts.find((a) => a.uid === uid);
-          if (!connection || !source) return tellGone(shown, stored, { uid });
-          const account = await api.accounts.create(buildAccountPayload(connection.aspsp.name, source));
+          if (!connection || !source) {
+            const earlier = createdRef.current.get(key);
+            createdRef.current.delete(key);
+            return tellGone(sessionId, shown, stored, { uid, created: earlier?.name });
+          }
+          const account =
+            createdRef.current.get(key) ??
+            (await api.accounts.create(buildAccountPayload(connection.aspsp.name, source)));
+          createdRef.current.set(key, account);
           setAccounts(await api.accounts.getAll());
           accountId = account.id;
           created = account.name;
@@ -728,8 +765,9 @@ export function useBankSync(ctx: AddonContext, search: string) {
         const { previous, list } = await updateConnections(api.storage, (current) =>
           updateAccount(current, sessionId, uid, { ...patch, ...(accountId && { accountId }) }),
         );
+        createdRef.current.delete(key);
         if (!previous.some((c) => c.sessionId === sessionId && c.accounts.some((a) => a.uid === uid))) {
-          return tellGone(shown, list, { uid, created });
+          return tellGone(sessionId, shown, list, { uid, created });
         }
         setSpending(await api.spending.getContext().catch(() => null));
         return 'saved';
@@ -746,7 +784,7 @@ export function useBankSync(ctx: AddonContext, search: string) {
         const { previous, list } = await updateConnections(api.storage, (current) =>
           setBankColor(current, sessionId, color),
         );
-        return previous.some((c) => c.sessionId === sessionId) ? 'saved' : tellGone(shown, list);
+        return previous.some((c) => c.sessionId === sessionId) ? 'saved' : tellGone(sessionId, shown, list);
       } catch (e) {
         fail(e);
         return 'failed';
@@ -765,6 +803,7 @@ export function useBankSync(ctx: AddonContext, search: string) {
     changing(sessionId, async () => {
       const shown = connectionsRef.current.find((c) => c.sessionId === sessionId);
       const confirmAgain = (list: Connection[], aspsp: Connection['aspsp'] | undefined) => {
+        told(sessionId);
         const renewed = aspsp && list.find((c) => c.aspsp.name === aspsp.name && c.aspsp.country === aspsp.country);
         if (renewed) api.toast.warning(text(msg('manageBank.renewedElsewhere', { bank: renewed.aspsp.name })));
       };

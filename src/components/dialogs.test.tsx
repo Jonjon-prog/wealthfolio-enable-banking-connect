@@ -163,6 +163,24 @@ describe('Edit account dialog', () => {
     expect((screen.getByRole('combobox') as HTMLSelectElement).value).toBe('wf-2');
   });
 
+  it('leaves the editor it moved to open when the save made before the move ends', async () => {
+    let saved = (_outcome: string) => {};
+    const saveAccount = vi.fn(() => new Promise<string>((resolve) => (saved = resolve)));
+    const setDialog = vi.fn();
+    const first = fakeApp({ dialog: ACCOUNT, setDialog, saveAccount } as Partial<BankSync>);
+    const user = userEvent.setup();
+    const view = render(<OpenDialog app={first} />);
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    const renewed = { ...first.connections[0], sessionId: 'session-2' };
+    const moved = { kind: 'account', sessionId: 'session-2', uid: 'uid-1' } as const;
+    view.rerender(<OpenDialog app={{ ...first, connections: [renewed], dialog: moved } as BankSync} />);
+    await act(async () => saved('saved'));
+
+    expect(setDialog).not.toHaveBeenCalled();
+    expect(screen.getByRole('dialog')).toBeTruthy();
+  });
+
   it('starts from the saved values of the new consent once it moved there, not from the draft', async () => {
     const user = userEvent.setup();
     const first = fakeApp({ dialog: ACCOUNT, setDialog: vi.fn() } as Partial<BankSync>);

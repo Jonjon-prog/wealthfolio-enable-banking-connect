@@ -226,6 +226,37 @@ describe('successor', () => {
     expect(successor([renewed], gone, 'o3')).toEqual({ connection: renewed, account: undefined });
   });
 
+  it('prefers the account with the same IBAN to an earlier one with the same name', () => {
+    const fresh: Connection = {
+      ...renewed,
+      accounts: [
+        { uid: 'n9', name: 'Courant', currency: 'EUR' },
+        { uid: 'n1', name: 'Renamed', currency: 'EUR', iban: 'FR76A' },
+      ],
+    };
+    expect(successor([fresh], gone, 'o1').account?.uid).toBe('n1');
+  });
+
+  it('finds no account when the renewal carried the settings of another account with the same name', () => {
+    const twins: Connection = {
+      ...gone,
+      accounts: [
+        { uid: 'o1', name: 'Joint', currency: 'EUR', accountId: 'wf-1' },
+        { uid: 'o2', name: 'Joint', currency: 'EUR', accountId: 'wf-2' },
+      ],
+    };
+    const fresh: Connection = {
+      ...renewed,
+      accounts: [
+        { uid: 'n1', name: 'Joint', currency: 'EUR' },
+        { uid: 'n2', name: 'Joint', currency: 'EUR' },
+      ],
+    };
+    // The renewal gives both new accounts the first one's settings: none took over from the second.
+    expect(successor([fresh], twins, 'o1').account?.uid).toBe('n1');
+    expect(successor([fresh], twins, 'o2').account).toBeUndefined();
+  });
+
   it('finds nothing once the bank was removed, even when a bank of the same name is in another country', () => {
     expect(successor([elsewhere], gone, 'o1')).toEqual({ connection: undefined, account: undefined });
   });

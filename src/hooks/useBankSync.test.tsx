@@ -654,6 +654,48 @@ describe('useBankSync: a change on a bank another tab renewed or removed', () =>
     );
   });
 
+  it('tells why the editor moved when the change it waited for then fails', async () => {
+    const { result, api, data } = await showing({ kind: 'account', sessionId: 'sess-a', uid: 'a-2' });
+    let failed = () => {};
+    api.accounts.create.mockImplementationOnce(
+      () => new Promise((_resolve, reject) => (failed = () => reject(new Error('Account limit reached')))),
+    );
+
+    let saving: Promise<unknown> = Promise.resolve();
+    act(() => {
+      saving = result.current.saveAccount('sess-a', 'a-2', { accountId: 'new' });
+    });
+    await waitFor(() => expect(api.accounts.create).toHaveBeenCalled());
+    data.set('eb-connections', JSON.stringify([RENEWED]));
+    await comeBack('focus');
+    expect(result.current.dialog).toEqual({ kind: 'account', sessionId: 'sess-a2', uid: 'a2-2' });
+    let outcome: unknown;
+    await act(async () => {
+      failed();
+      outcome = await saving;
+    });
+
+    expect(outcome).toBe('failed');
+    expect(api.toast.error).toHaveBeenCalledWith('Account limit reached');
+    expect(api.toast.warning).toHaveBeenCalledTimes(1);
+    expect(api.toast.warning).toHaveBeenCalledWith(RENEWED_TEXT);
+  });
+
+  it('links the account it already created when a new try follows a failed save', async () => {
+    const { result, api, data } = await showing({ kind: 'account', sessionId: 'sess-a', uid: 'a-2' });
+    api.storage.set.mockRejectedValueOnce(new Error('Storage is full'));
+
+    await act(() => result.current.saveAccount('sess-a', 'a-2', { accountId: 'new' }));
+    let outcome: unknown;
+    await act(async () => {
+      outcome = await result.current.saveAccount('sess-a', 'a-2', { accountId: 'new' });
+    });
+
+    expect(outcome).toBe('saved');
+    expect(api.accounts.create).toHaveBeenCalledTimes(1);
+    expect(stored(data)[0].accounts[1].accountId).toBe('wf-new');
+  });
+
   it('keeps the color of a consent renewed in another tab, and reopens the bank on the new one', async () => {
     const { result, api, data } = await showing({ kind: 'bank', sessionId: 'sess-a' });
     data.set('eb-connections', JSON.stringify([RENEWED]));
@@ -1438,6 +1480,25 @@ describe('useBankSync: a sign-in finished in another tab', () => {
     expect(result.current.dialog).toBeNull();
     expect(api.toast.warning).not.toHaveBeenCalled();
     expect(api.toast.success).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps an editor that already follows the renewed consent when the sign-in is told finished later', async () => {
+    const current = { sessionId: 'sess-demo', aspsp: DEMO, validUntil: '2027-01-01T00:00:00Z', accounts: [] };
+    const { result, data, state } = await openedInBrowser([current]);
+    act(() => result.current.setDialog({ kind: 'bank', sessionId: 'sess-demo' }));
+    // The other tab saved the renewal but has not recorded the sign-in yet: this tab reads the list first.
+    data.set('eb-connections', '[]');
+    otherTab(data, state);
+    const receipt = data.get('eb-connected')!;
+    data.delete('eb-connected');
+    await comeBack('focus');
+    expect(result.current.dialog).toEqual({ kind: 'bank', sessionId: 'sess-other' });
+
+    data.set('eb-connected', receipt);
+    await comeBack('focus');
+
+    expect(result.current.authStatus).toBeUndefined();
+    expect(result.current.dialog).toEqual({ kind: 'bank', sessionId: 'sess-other' });
   });
 
   it('closes the sign-in even when another one connected after it', async () => {

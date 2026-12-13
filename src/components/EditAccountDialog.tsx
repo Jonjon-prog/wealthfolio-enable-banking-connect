@@ -1,5 +1,5 @@
 import { DialogDescription, DialogHeader, DialogTitle } from '@wealthfolio/ui';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { BankSync } from '../hooks/useBankSync';
 import { useI18n } from '../i18n';
 import { currencyLabel } from '../lib/accounts';
@@ -12,6 +12,14 @@ export function EditAccountDialog({ app, sessionId, uid }: { app: BankSync; sess
   const [target, setTarget] = useState(account?.accountId ?? '');
   const [syncEnabled, setSyncEnabled] = useState(account?.syncEnabled !== false);
   const [importFrom, setImportFrom] = useState(account?.importFrom ?? '');
+  // A save can end once this editor is gone, moved to a renewed consent: it must not close that one.
+  const shown = useRef(true);
+  useEffect(() => {
+    shown.current = true;
+    return () => {
+      shown.current = false;
+    };
+  }, []);
   if (!connection || !account) return null;
 
   const close = () => app.setDialog(null);
@@ -29,7 +37,7 @@ export function EditAccountDialog({ app, sessionId, uid }: { app: BankSync; sess
       importFrom: importFrom || undefined,
     });
     // Not saved: a failure keeps the draft; a bank changed in another tab already moved or closed the dialog.
-    if (outcome === 'saved') close();
+    if (outcome === 'saved' && shown.current) close();
   };
 
   return (
