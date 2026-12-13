@@ -74,20 +74,21 @@ export function timeAgo(timestamp: number | undefined, now: number): Wording {
 
 const CARRIED = ['accountId', 'syncEnabled', 'importFrom', 'lastSyncedOn', 'lastSyncedAt'] as const;
 
-export function renewConnection(connections: Connection[], fresh: Connection): Connection[] {
-  const index = connections.findIndex(
-    (c) => c.aspsp.name === fresh.aspsp.name && c.aspsp.country === fresh.aspsp.country,
-  );
-  if (index < 0) return [...connections, fresh];
+const sameBank = (a: Connection['aspsp'], b: Connection['aspsp']) => a.name === b.name && a.country === b.country;
 
-  const old = connections[index];
-  const findOld = (a: LinkedAccount) =>
-    old.accounts.find((o) => (a.iban && o.iban ? a.iban === o.iban : o.name === a.name));
+/** The account among `accounts` that stands for `account` across a renewal: the same IBAN when both have one, else the same name. */
+const matchAccount = (accounts: LinkedAccount[], account: LinkedAccount) =>
+  accounts.find((o) => (account.iban && o.iban ? account.iban === o.iban : o.name === account.name));
+
+export function renewConnection(connections: Connection[], fresh: Connection): Connection[] {
+  const old = connections.find((c) => sameBank(c.aspsp, fresh.aspsp));
+  if (!old) return [...connections, fresh];
+
   const merged: Connection = {
     ...fresh,
     color: old.color ?? fresh.color,
     accounts: fresh.accounts.map((a) => {
-      const previous = findOld(a);
+      const previous = matchAccount(old.accounts, a);
       if (!previous) return a;
       const carried: Partial<LinkedAccount> = {};
       CARRIED.forEach((key) => {
@@ -96,7 +97,40 @@ export function renewConnection(connections: Connection[], fresh: Connection): C
       return { ...a, ...carried };
     }),
   };
-  return connections.map((c, i) => (i === index ? merged : c));
+  return connections.map((c) => (c === old ? merged : c));
+}
+
+export interface Successor {
+  connection?: Connection;
+  account?: LinkedAccount;
+}
+
+/**
+ * What took over from `gone`, a bank whose session left the list, and from its account `uid`: the same bank
+ * renewed, and the account a renewal carries its link to. No connection once the bank was removed, no account
+ * once the new consent left it out.
+ */
+export function successor(connections: Connection[], gone: Connection, uid?: string): Successor {
+  const connection = connections.find((c) => sameBank(c.aspsp, gone.aspsp));
+  const account = gone.accounts.find((a) => a.uid === uid);
+  return { connection, account: connection && account && matchAccount(connection.accounts, account) };
+}
+
+/**
+ * Why a change on `gone` was not made, or why the dialog showing it moved: `created` names the Wealthfolio
+ * account a "create and link" made before the bank changed.
+ */
+export function goneNotice(
+  gone: Connection,
+  next: Successor,
+  { uid, created }: { uid?: string; created?: string } = {},
+) {
+  const bank = gone.aspsp.name;
+  if (created) return msg('changedElsewhere.createdUnlinked', { account: created, bank });
+  if (!next.connection) return msg('changedElsewhere.removed', { bank });
+  const account = gone.accounts.find((a) => a.uid === uid);
+  if (account && !next.account) return msg('changedElsewhere.accountGone', { account: account.name, bank });
+  return msg('changedElsewhere.renewed', { bank });
 }
 
 type Synced = Array<Pick<LinkedAccount, 'lastSyncedAt' | 'lastSyncedOn'>>;

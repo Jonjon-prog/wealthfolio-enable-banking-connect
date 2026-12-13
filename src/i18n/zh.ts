@@ -237,6 +237,12 @@ export const zh = {
     remove: '移除 {{bank}}…',
     close: '关闭',
   },
+  changedElsewhere: {
+    renewed: '{{bank}} 的授权已在另一个标签页中续期，因此未做任何更改：请检查新的授权，如仍需要，请重新进行更改。',
+    removed: '{{bank}} 已在另一个标签页中移除，因此未做任何更改。',
+    accountGone: '{{account}} 不在 {{bank}} 续期后的授权中，因此未做任何更改。',
+    createdUnlinked: '由于 {{bank}} 已在另一个标签页中更改，{{account}} 已在 Wealthfolio 中创建，但未关联。',
+  },
   rewrite: {
     title: '描述改写',
     subtitle: '在导入前对每笔交易的文本进行查找和替换。规则自上而下执行。',

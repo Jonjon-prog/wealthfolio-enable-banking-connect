@@ -53,7 +53,7 @@ const add = (connection: Connection) => (list: Connection[]) => [...list, connec
 const ids = (list: Connection[]) => list.map((c) => c.sessionId);
 
 const stops: Array<() => void> = [];
-const watch = (watcher: (list: Connection[]) => void) => stops.push(watchConnections(watcher));
+const watch = (watcher: (list: Connection[], stored: Connection[]) => void) => stops.push(watchConnections(watcher));
 afterEach(() => stops.splice(0).forEach((stop) => stop()));
 
 describe('connection state', () => {
@@ -108,8 +108,23 @@ describe('updateConnections', () => {
     stopFirst();
     await updateConnections(s, add(bank('b')));
 
-    expect(first.mock.calls).toEqual([[[bank('a')]]]);
-    expect(second.mock.calls).toEqual([[[bank('a')]], [[bank('a'), bank('b')]]]);
+    expect(first.mock.calls).toEqual([[[bank('a')], []]]);
+    expect(second.mock.calls).toEqual([
+      [[bank('a')], []],
+      [[bank('a'), bank('b')], [bank('a')]],
+    ]);
+  });
+
+  it('tells with the list what storage held before the change, so a watcher knows what the change removed', async () => {
+    const s = memory();
+    // Another tab renewed bank a: this module removes bank b.
+    await s.set('eb-connections', JSON.stringify([bank('a2'), bank('b')]));
+    const watcher = vi.fn();
+    watch(watcher);
+
+    await updateConnections(s, (list) => list.filter((c) => c.sessionId !== 'b'));
+
+    expect(watcher).toHaveBeenCalledWith([bank('a2')], [bank('a2'), bank('b')]);
   });
 
   it('tells nothing when the write fails, and still runs the next change', async () => {
@@ -123,7 +138,7 @@ describe('updateConnections', () => {
     expect(watcher).not.toHaveBeenCalled();
     await updateConnections(s, add(bank('b')));
 
-    expect(watcher.mock.calls).toEqual([[[bank('b')]]]);
+    expect(watcher.mock.calls).toEqual([[[bank('b')], []]]);
     expect(ids(await loadConnections(s))).toEqual(['b']);
   });
 
@@ -140,7 +155,7 @@ describe('updateConnections', () => {
     expect(await s.get('eb-connections')).toBeNull();
     await updateConnections(s, add(bank('b')));
 
-    expect(watcher.mock.calls).toEqual([[[bank('b')]]]);
+    expect(watcher.mock.calls).toEqual([[[bank('b')], []]]);
   });
 
   it('writes the list and runs the next change even when a watcher throws', async () => {
@@ -168,7 +183,7 @@ describe('refreshConnections', () => {
 
     await expect(refreshConnections(s)).resolves.toEqual([bank('a')]);
 
-    expect(watcher).toHaveBeenCalledWith([bank('a')]);
+    expect(watcher).toHaveBeenCalledWith([bank('a')], [bank('a')]);
   });
 
   it('drops a read that a change made here overtook, since the watchers already have the newer list', async () => {
@@ -183,7 +198,7 @@ describe('refreshConnections', () => {
     slow.release();
 
     await expect(read).resolves.toBeUndefined();
-    expect(watcher.mock.calls).toEqual([[[bank('a'), bank('b')]]]);
+    expect(watcher.mock.calls).toEqual([[[bank('a'), bank('b')], [bank('a')]]]);
   });
 
   it('drops a read that a later read overtook, so a bank removed elsewhere does not come back', async () => {
@@ -200,7 +215,7 @@ describe('refreshConnections', () => {
     slow.release();
 
     await expect(older).resolves.toBeUndefined();
-    expect(watcher.mock.calls).toEqual([[[]]]);
+    expect(watcher.mock.calls).toEqual([[[], []]]);
   });
 
   it('still tells a read when only an earlier read was told meanwhile', async () => {

@@ -263,6 +263,13 @@ export const en = {
     remove: 'Remove {{bank}}…',
     close: 'Close',
   },
+  changedElsewhere: {
+    renewed:
+      'The consent for {{bank}} was renewed in another tab, so nothing was changed: check the new consent, then make your change again if you still want to.',
+    removed: '{{bank}} was removed in another tab, so nothing was changed.',
+    accountGone: '{{account}} is not part of the renewed consent for {{bank}}, so nothing was changed.',
+    createdUnlinked: '{{account}} was created in Wealthfolio but not linked, as {{bank}} changed in another tab.',
+  },
   rewrite: {
     title: 'Description rewrite',
     subtitle: 'Find and replace in each transaction text before it is imported. Rules run top to bottom.',

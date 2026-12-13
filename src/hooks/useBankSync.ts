@@ -5,7 +5,16 @@ import { buildAccountPayload } from '../lib/accounts';
 import { createClient, createSyncDeps } from '../lib/api-deps';
 import { parseCallback, searchFromPasted, type Grant, type Refusal } from '../lib/auth-callback';
 import { bankRefusal, type AuthNote } from '../lib/auth-refusal';
-import { defaultBankColor, removeConnection, renewConnection, setBankColor, updateAccount } from '../lib/bank';
+import {
+  defaultBankColor,
+  goneNotice,
+  removeConnection,
+  renewConnection,
+  setBankColor,
+  successor,
+  updateAccount,
+  type Successor,
+} from '../lib/bank';
 import type { Aspsp } from '../lib/client';
 import { consentValidUntil } from '../lib/consent';
 import {
@@ -55,6 +64,8 @@ const RECHECKS = 15;
 export type AuthStatus = 'waiting' | 'opened' | 'manual' | 'refused';
 export type View = 'overview' | 'add' | 'entries' | 'settings';
 export type Dialog = { kind: 'account'; sessionId: string; uid: string } | { kind: 'bank'; sessionId: string } | null;
+/** What became of a change: made, not made since another tab renewed or removed the bank first, or failed. */
+export type ChangeOutcome = 'saved' | 'gone' | 'failed';
 export interface AccountStats {
   imported: number;
   recent: number;
@@ -66,11 +77,24 @@ export interface EntryItem extends EntryRow {
   activity?: ActivityDetails;
 }
 
+/** The same dialog on what took over from the session it showed, or none once nothing did. */
+function dialogOn(open: Exclude<Dialog, null>, next: Successor): Dialog {
+  if (!next.connection) return null;
+  if (open.kind === 'bank') return { kind: 'bank', sessionId: next.connection.sessionId };
+  return next.account ? { kind: 'account', sessionId: next.connection.sessionId, uid: next.account.uid } : null;
+}
+
 export function useBankSync(ctx: AddonContext, search: string) {
   const { api } = ctx;
   const { text } = useI18n();
   const [view, setView] = useState<View>('overview');
-  const [dialog, setDialog] = useState<Dialog>(null);
+  const [dialog, showDialog] = useState<Dialog>(null);
+  // Read by the bank list's watcher, which runs outside React's renders.
+  const dialogRef = useRef<Dialog>(null);
+  const setDialog = useCallback((next: Dialog) => {
+    dialogRef.current = next;
+    showDialog(next);
+  }, []);
   const [connections, setConnections] = useState<Connection[]>([]);
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
@@ -157,15 +181,54 @@ export function useBankSync(ctx: AddonContext, search: string) {
     await loadStats(connectionsRef.current);
   }, [api, loadStats]);
 
+  // Changes asked here and not over yet, by session: one whose bank another tab renewed or removed says so itself.
+  const changingRef = useRef(new Map<string, number>());
+  const changing = async <T>(sessionId: string, change: () => Promise<T>): Promise<T> => {
+    const counts = changingRef.current;
+    counts.set(sessionId, (counts.get(sessionId) ?? 0) + 1);
+    try {
+      return await change();
+    } finally {
+      const left = (counts.get(sessionId) ?? 1) - 1;
+      if (left) counts.set(sessionId, left);
+      else counts.delete(sessionId);
+    }
+  };
+
+  /**
+   * Keeps the open dialog on a session the list holds. A session this module removed or replaced closes it: the
+   * change that did it has its own say. A session gone from storage before, renewed or removed in another tab,
+   * moves it to what took over, or closes it, and the user is told why, unless a change on that session is under
+   * way: that change tells.
+   */
+  const follow = useCallback(
+    (shown: Connection[], list: Connection[], stored: Connection[]) => {
+      const open = dialogRef.current;
+      if (!open || list.some((c) => c.sessionId === open.sessionId)) return;
+      const gone = shown.find((c) => c.sessionId === open.sessionId);
+      if (!gone || stored.some((c) => c.sessionId === open.sessionId)) {
+        setDialog(null);
+        return;
+      }
+      const uid = open.kind === 'account' ? open.uid : undefined;
+      const next = successor(list, gone, uid);
+      setDialog(dialogOn(open, next));
+      if (!changingRef.current.has(gone.sessionId)) api.toast.warning(text(goneNotice(gone, next, { uid })));
+    },
+    [api, text, setDialog],
+  );
+
   // The screen shows only what the stored list became: every change written in this module, the auto sync's
-  // included, and every read that no change overtook.
+  // included, and every read that no change overtook. The open dialog follows it.
   useEffect(
     () =>
-      watchConnections((list) => {
+      watchConnections((list, stored) => {
+        const shown = connectionsRef.current;
         connectionsRef.current = list;
         setConnections(list);
+        follow(shown, list, stored);
       }),
-    [],
+    [follow],
   );
 
   useEffect(() => {
@@ -544,25 +607,29 @@ export function useBankSync(ctx: AddonContext, search: string) {
    * there, while this one still shows the sign-in to paste. That tab records the state once the bank is saved,
    * or once the refusal is logged: the sign-in shown here ends for its own state only, never for another sign-in
    * to the same bank. A refusal shows here as it did there, without a second log entry or a change of view.
-   * Says whether the sign-in shown here is still waiting.
+   * Says whether the sign-in shown here is still waiting, or whether it read the bank list to close it.
    */
-  const closeIfFinishedElsewhere = useCallback(async () => {
+  const closeIfFinishedElsewhere = useCallback(async (): Promise<'waiting' | 'connected' | undefined> => {
     const shown = shownRef.current;
     const state = shownStateRef.current;
     const bank = authAspspRef.current;
-    if (shown === undefined || !state || !bank || (authStatus !== 'opened' && authStatus !== 'manual')) return false;
+    if (shown === undefined || !state || !bank || (authStatus !== 'opened' && authStatus !== 'manual')) return;
     if (!(await wasConnected(api.storage, state))) {
       const refusal = await refusedFor(api.storage, state);
-      if (shownRef.current !== shown) return false;
-      if (!refusal) return true;
+      if (shownRef.current !== shown) return;
+      if (!refusal) return 'waiting';
       const note = bankRefusal(refusal, { sandbox: await isSandbox() });
-      if (shownRef.current !== shown) return false;
+      if (shownRef.current !== shown) return;
       refuseOnScreen(note);
       setLog(await loadLog(api.storage));
-      return false;
+      return;
     }
+    // As when the sign-in finishes here, a dialog on its bank closes: the renewal replaced the session it shows.
+    const open = dialogRef.current;
+    const onBank = (c: Connection) => c.aspsp.name === bank.name && c.aspsp.country === bank.country;
+    if (open && connectionsRef.current.some((c) => c.sessionId === open.sessionId && onBank(c))) setDialog(null);
     const stored = (await refreshConnections(api.storage)) ?? connectionsRef.current;
-    if (shownRef.current !== shown) return false;
+    if (shownRef.current !== shown) return 'connected';
     // A sign-in still starting keeps its attempt: it opens the bank once ready.
     shownRef.current = undefined;
     setAuthUrl(undefined);
@@ -571,29 +638,44 @@ export function useBankSync(ctx: AddonContext, search: string) {
     setAuthNote(undefined);
     setView('add');
     // Removed there meanwhile: the sign-in is over all the same, with nothing to announce.
-    if (stored.some((c) => c.aspsp.name === bank.name && c.aspsp.country === bank.country)) {
+    if (stored.some(onBank)) {
       api.toast.success(text(msg('auth.connected', { bank: bank.name })));
     }
     setLog(await loadLog(api.storage));
     await loadStats(stored);
-    return false;
-  }, [api, authStatus, isSandbox, loadStats, refuseOnScreen, text]);
+    return 'connected';
+  }, [api, authStatus, isSandbox, loadStats, refuseOnScreen, setDialog, text]);
 
   // The other tab may still be saving the bank or logging the refusal when the user comes back, so storage is
-  // read again for a while.
+  // read again for a while. Each return reads the bank list once, unless closing the sign-in just did: another
+  // tab may have renewed or removed a bank, and the open dialog follows it.
   useEffect(() => {
     let run = 0;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    // The focus and the visibility change often come together: one read serves both.
+    let reading = false;
+    const readList = async () => {
+      if (reading) return;
+      reading = true;
+      try {
+        await refreshConnections(api.storage);
+      } finally {
+        reading = false;
+      }
+    };
     const watch = (id: number, left: number) =>
-      void closeIfFinishedElsewhere()
-        .then((waiting) => {
-          if (waiting && left > 0 && id === run) timer = setTimeout(() => watch(id, left - 1), RECHECK_MS);
-        })
-        .catch(fail);
+      closeIfFinishedElsewhere().then((outcome) => {
+        if (outcome === 'waiting' && left > 0 && id === run) {
+          timer = setTimeout(() => void watch(id, left - 1).catch(fail), RECHECK_MS);
+        }
+        return outcome;
+      });
     const check = () => {
       if (document.visibilityState !== 'visible') return;
       clearTimeout(timer);
-      watch(++run, RECHECKS);
+      void watch(++run, RECHECKS)
+        .then((outcome) => (outcome === 'connected' ? undefined : readList()))
+        .catch(fail);
     };
     document.addEventListener('visibilitychange', check);
     window.addEventListener('focus', check);
@@ -603,95 +685,126 @@ export function useBankSync(ctx: AddonContext, search: string) {
       document.removeEventListener('visibilitychange', check);
       window.removeEventListener('focus', check);
     };
-  }, [closeIfFinishedElsewhere, fail]);
+  }, [api, closeIfFinishedElsewhere, fail]);
 
   /** A new sign-in, with a new state, since the provider ties each link to one state. */
   const reopenAuth = () => (authAspspRef.current ? connect(authAspspRef.current) : Promise.resolve());
 
-  const saveAccount = async (
+  /** Tells why a change on `shown`, a bank another tab renewed or removed first, was not made. */
+  const tellGone = (
+    shown: Connection | undefined,
+    list: Connection[],
+    options: { uid?: string; created?: string } = {},
+  ): ChangeOutcome => {
+    if (shown) api.toast.warning(text(goneNotice(shown, successor(list, shown, options.uid), options)));
+    return 'gone';
+  };
+
+  /**
+   * Saves an account's settings on its session as storage holds it. Once another tab renewed or removed the bank,
+   * nothing changes: the new consent is never edited unseen, the dialog follows the list (`follow`), and the user
+   * is told why. "Create and link" checks the account is still there before it creates the Wealthfolio account.
+   */
+  const saveAccount = (
     sessionId: string,
     uid: string,
     patch: { accountId?: string; syncEnabled?: boolean; importFrom?: string },
-  ) => {
-    try {
-      let accountId = patch.accountId;
-      if (accountId === 'new') {
-        const connection = connectionsRef.current.find((c) => c.sessionId === sessionId)!;
-        const source = connection.accounts.find((a) => a.uid === uid)!;
-        const created = await api.accounts.create(buildAccountPayload(connection.aspsp.name, source));
-        setAccounts(await api.accounts.getAll());
-        accountId = created.id;
+  ): Promise<ChangeOutcome> =>
+    changing(sessionId, async () => {
+      const shown = connectionsRef.current.find((c) => c.sessionId === sessionId);
+      try {
+        let accountId = patch.accountId;
+        let created: string | undefined;
+        if (accountId === 'new') {
+          const stored = (await refreshConnections(api.storage)) ?? connectionsRef.current;
+          const connection = stored.find((c) => c.sessionId === sessionId);
+          const source = connection?.accounts.find((a) => a.uid === uid);
+          if (!connection || !source) return tellGone(shown, stored, { uid });
+          const account = await api.accounts.create(buildAccountPayload(connection.aspsp.name, source));
+          setAccounts(await api.accounts.getAll());
+          accountId = account.id;
+          created = account.name;
+        }
+        const { previous, list } = await updateConnections(api.storage, (current) =>
+          updateAccount(current, sessionId, uid, { ...patch, ...(accountId && { accountId }) }),
+        );
+        if (!previous.some((c) => c.sessionId === sessionId && c.accounts.some((a) => a.uid === uid))) {
+          return tellGone(shown, list, { uid, created });
+        }
+        setSpending(await api.spending.getContext().catch(() => null));
+        return 'saved';
+      } catch (e) {
+        fail(e);
+        return 'failed';
       }
-      await updateConnections(api.storage, (list) =>
-        updateAccount(list, sessionId, uid, { ...patch, ...(accountId && { accountId }) }),
-      );
-      setSpending(await api.spending.getContext().catch(() => null));
-    } catch (e) {
-      fail(e);
-    }
-  };
+    });
 
-  const setColor = async (sessionId: string, color: string) => {
-    try {
-      await updateConnections(api.storage, (list) => setBankColor(list, sessionId, color));
-    } catch (e) {
-      fail(e);
-    }
-  };
+  const setColor = (sessionId: string, color: string): Promise<ChangeOutcome> =>
+    changing(sessionId, async () => {
+      const shown = connectionsRef.current.find((c) => c.sessionId === sessionId);
+      try {
+        const { previous, list } = await updateConnections(api.storage, (current) =>
+          setBankColor(current, sessionId, color),
+        );
+        return previous.some((c) => c.sessionId === sessionId) ? 'saved' : tellGone(shown, list);
+      } catch (e) {
+        fail(e);
+        return 'failed';
+      }
+    });
 
   // Consents closed at the bank whose removal here could not be saved yet: a new try does not close them again.
   const revokedRef = useRef(new Set<string>());
 
   /**
    * Removes the bank the dialog shows, as storage holds it before its consent is closed and when it is removed:
-   * once another tab renewed it, the user confirms again on the new consent, and once another tab removed it,
-   * nothing is left to do.
+   * once another tab renewed it, the user confirms again on the new consent, where the dialog moved (`follow`),
+   * and once another tab removed it, nothing is left to do.
    */
-  const removeBank = async (sessionId: string) => {
-    const shown = connectionsRef.current.find((c) => c.sessionId === sessionId);
-    const confirmAgain = (list: Connection[], aspsp: Connection['aspsp'] | undefined) => {
-      const renewed = aspsp && list.find((c) => c.aspsp.name === aspsp.name && c.aspsp.country === aspsp.country);
-      if (renewed) api.toast.warning(text(msg('manageBank.renewedElsewhere', { bank: renewed.aspsp.name })));
-      setDialog(renewed ? { kind: 'bank', sessionId: renewed.sessionId } : null);
-    };
-    let stored: Connection[];
-    try {
-      stored = (await refreshConnections(api.storage)) ?? connectionsRef.current;
-    } catch (e) {
-      fail(e);
-      return;
-    }
-    const bank = stored.find((c) => c.sessionId === sessionId);
-    if (!bank) return confirmAgain(stored, shown?.aspsp);
-    let revokeFailed: Wording | null = null;
-    if (!revokedRef.current.has(sessionId)) {
+  const removeBank = (sessionId: string) =>
+    changing(sessionId, async () => {
+      const shown = connectionsRef.current.find((c) => c.sessionId === sessionId);
+      const confirmAgain = (list: Connection[], aspsp: Connection['aspsp'] | undefined) => {
+        const renewed = aspsp && list.find((c) => c.aspsp.name === aspsp.name && c.aspsp.country === aspsp.country);
+        if (renewed) api.toast.warning(text(msg('manageBank.renewedElsewhere', { bank: renewed.aspsp.name })));
+      };
+      let stored: Connection[];
       try {
-        await revokeSession(sessionId);
-        revokedRef.current.add(sessionId);
+        stored = (await refreshConnections(api.storage)) ?? connectionsRef.current;
       } catch (e) {
-        revokeFailed = wordingOf(e);
-        api.toast.error(text(msg('manageBank.revokeFailed', { bank: bank.aspsp.name })));
+        fail(e);
+        return;
       }
-    }
-    let written: { previous: Connection[]; list: Connection[] };
-    try {
-      written = await updateConnections(api.storage, (list) => removeConnection(list, sessionId));
-    } catch (e) {
-      fail(e);
-      return;
-    }
-    revokedRef.current.delete(sessionId);
-    if (!written.previous.some((c) => c.sessionId === sessionId)) return confirmAgain(written.list, bank.aspsp);
-    await appendLog(api.storage, {
-      at: Date.now(),
-      kind: 'bank',
-      ok: revokeFailed === null,
-      title: msg('log.bankRemoved'),
-      detail: revokeFailed ? msg('log.consentOpen', { bank: bank.aspsp.name, error: revokeFailed }) : bank.aspsp.name,
+      const bank = stored.find((c) => c.sessionId === sessionId);
+      if (!bank) return confirmAgain(stored, shown?.aspsp);
+      let revokeFailed: Wording | null = null;
+      if (!revokedRef.current.has(sessionId)) {
+        try {
+          await revokeSession(sessionId);
+          revokedRef.current.add(sessionId);
+        } catch (e) {
+          revokeFailed = wordingOf(e);
+          api.toast.error(text(msg('manageBank.revokeFailed', { bank: bank.aspsp.name })));
+        }
+      }
+      let written: { previous: Connection[]; list: Connection[] };
+      try {
+        written = await updateConnections(api.storage, (list) => removeConnection(list, sessionId));
+      } catch (e) {
+        fail(e);
+        return;
+      }
+      revokedRef.current.delete(sessionId);
+      if (!written.previous.some((c) => c.sessionId === sessionId)) return confirmAgain(written.list, bank.aspsp);
+      await appendLog(api.storage, {
+        at: Date.now(),
+        kind: 'bank',
+        ok: revokeFailed === null,
+        title: msg('log.bankRemoved'),
+        detail: revokeFailed ? msg('log.consentOpen', { bank: bank.aspsp.name, error: revokeFailed }) : bank.aspsp.name,
+      });
+      setLog(await loadLog(api.storage));
     });
-    setLog(await loadLog(api.storage));
-    setDialog(null);
-  };
 
   const sync = async (scope: { sessionId?: string; uid?: string }, kind: LogEntry['kind']) => {
     setBusy(scope.uid ?? scope.sessionId ?? 'all');

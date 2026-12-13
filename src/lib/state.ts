@@ -47,13 +47,18 @@ let changesTail: Promise<unknown> = Promise.resolve();
 // since it started, so neither a change written meanwhile nor a later read goes back to an older list.
 let clock = 0;
 let toldAt = 0;
-const watchers = new Set<(connections: Connection[]) => void>();
+/**
+ * Told the list, and what storage held before: the list it was changed from when the change was made here, so
+ * a session missing from `list` but in `stored` is one this change removed; the list itself when it was read.
+ */
+type Watcher = (list: Connection[], stored: Connection[]) => void;
+const watchers = new Set<Watcher>();
 
-function tell(connections: Connection[], at: number) {
+function tell(list: Connection[], stored: Connection[], at: number) {
   toldAt = at;
   for (const watcher of watchers) {
     try {
-      watcher(connections);
+      watcher(list, stored);
     } catch {
       // A watcher's failure is its own: the list is written all the same.
     }
@@ -61,7 +66,7 @@ function tell(connections: Connection[], at: number) {
 }
 
 /** Calls `watcher` with every list written here, and every list read for display that nothing newer overtook. */
-export function watchConnections(watcher: (connections: Connection[]) => void): () => void {
+export function watchConnections(watcher: Watcher): () => void {
   watchers.add(watcher);
   return () => {
     watchers.delete(watcher);
@@ -77,7 +82,7 @@ export function updateConnections(store: KeyValueStore, change: (connections: Co
     const previous = await loadConnections(store);
     const list = change(previous);
     await saveConnections(store, list);
-    tell(list, ++clock);
+    tell(list, previous, ++clock);
     return { previous, list };
   });
   changesTail = run.catch(() => undefined);
@@ -92,7 +97,7 @@ export async function refreshConnections(store: KeyValueStore): Promise<Connecti
   const startedAt = ++clock;
   const list = await loadConnections(store);
   if (toldAt > startedAt) return undefined;
-  tell(list, startedAt);
+  tell(list, list, startedAt);
   return list;
 }
 

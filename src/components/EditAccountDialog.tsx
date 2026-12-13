@@ -23,12 +23,13 @@ export function EditAccountDialog({ app, sessionId, uid }: { app: BankSync; sess
     importFrom !== (account.importFrom ?? '');
 
   const save = async () => {
-    await app.saveAccount(sessionId, uid, {
+    const outcome = await app.saveAccount(sessionId, uid, {
       accountId: target || undefined,
       syncEnabled,
       importFrom: importFrom || undefined,
     });
-    close();
+    // Not saved: a failure keeps the draft; a bank changed in another tab already moved or closed the dialog.
+    if (outcome === 'saved') close();
   };
 
   return (

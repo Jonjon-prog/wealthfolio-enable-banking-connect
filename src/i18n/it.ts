@@ -286,6 +286,14 @@ export const it = {
     remove: 'Rimuovi {{bank}}…',
     close: 'Chiudi',
   },
+  changedElsewhere: {
+    renewed:
+      'Il consenso per {{bank}} è stato rinnovato in un’altra scheda, quindi non è stato modificato nulla: controlla il nuovo consenso, poi ripeti la modifica se lo desideri ancora.',
+    removed: '{{bank}} è stata rimossa in un’altra scheda, quindi non è stato modificato nulla.',
+    accountGone: '{{account}} non fa parte del consenso rinnovato per {{bank}}, quindi non è stato modificato nulla.',
+    createdUnlinked:
+      '{{account}} è stato creato in Wealthfolio ma non collegato, perché {{bank}} è cambiata in un’altra scheda.',
+  },
   rewrite: {
     title: 'Riscrittura delle descrizioni',
     subtitle:

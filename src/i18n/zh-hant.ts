@@ -238,6 +238,12 @@ export const zhHant = {
     remove: '移除 {{bank}}…',
     close: '關閉',
   },
+  changedElsewhere: {
+    renewed: '{{bank}} 的授權已在另一個分頁中續期，因此未做任何變更：請檢查新的授權，如仍需要，請重新進行變更。',
+    removed: '{{bank}} 已在另一個分頁中移除，因此未做任何變更。',
+    accountGone: '{{account}} 不在 {{bank}} 續期後的授權中，因此未做任何變更。',
+    createdUnlinked: '由於 {{bank}} 已在另一個分頁中變更，{{account}} 已在 Wealthfolio 中建立，但未連結。',
+  },
   rewrite: {
     title: '描述改寫',
     subtitle: '在匯入前對每筆交易的文字進行尋找與取代。規則由上而下執行。',

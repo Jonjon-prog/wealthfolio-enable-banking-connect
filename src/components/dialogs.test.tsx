@@ -5,8 +5,7 @@ import { useState } from 'react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { BankSync, Dialog } from '../hooks/useBankSync';
 import { installTestI18n } from '../test-utils/i18n';
-import { EditAccountDialog } from './EditAccountDialog';
-import { ManageBankDialog } from './ManageBankDialog';
+import { OpenDialog } from './OpenDialog';
 
 beforeAll(() => installTestI18n());
 
@@ -45,7 +44,7 @@ function fakeApp(overrides: Partial<BankSync> = {}): BankSync {
     authUrl: null,
     warningFor: () => null,
     wfAccountName: (id: string) => (id === 'wf-1' ? 'Checking' : undefined),
-    saveAccount: vi.fn(async () => {}),
+    saveAccount: vi.fn(async () => 'saved'),
     submitReturnUrl: vi.fn(async () => false),
     api: { toast: { success: vi.fn(), info: vi.fn() } },
     ...overrides,
@@ -55,13 +54,12 @@ function fakeApp(overrides: Partial<BankSync> = {}): BankSync {
 /** Opens the dialogs from a button and drops them on close, as BankSyncApp does. */
 function Harness({ app, first }: { app: BankSync; first: Exclude<Dialog, null> }) {
   const [dialog, setDialog] = useState<Dialog>(null);
-  const wired = { ...app, setDialog } as BankSync;
+  const wired = { ...app, dialog, setDialog } as BankSync;
   return (
     <>
       <button onClick={() => setDialog(first)}>Open</button>
       <input aria-label="Outside" />
-      {dialog?.kind === 'account' && <EditAccountDialog app={wired} sessionId={dialog.sessionId} uid={dialog.uid} />}
-      {dialog?.kind === 'bank' && <ManageBankDialog app={wired} sessionId={dialog.sessionId} />}
+      <OpenDialog app={wired} />
     </>
   );
 }
@@ -155,6 +153,36 @@ describe('Edit account dialog', () => {
     });
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     await waitFor(() => expect(document.activeElement).toBe(opener));
+  });
+
+  it.each(['failed', 'gone'])('stays open with its draft when the change was not saved (%s)', async (outcome) => {
+    const { user } = await open(ACCOUNT, fakeApp({ saveAccount: vi.fn(async () => outcome) } as Partial<BankSync>));
+    await user.selectOptions(screen.getByRole('combobox'), 'wf-2');
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    expect(screen.getByRole('dialog')).toBeTruthy();
+    expect((screen.getByRole('combobox') as HTMLSelectElement).value).toBe('wf-2');
+  });
+
+  it('starts from the saved values of the new consent once it moved there, not from the draft', async () => {
+    const user = userEvent.setup();
+    const first = fakeApp({ dialog: ACCOUNT, setDialog: vi.fn() } as Partial<BankSync>);
+    const view = render(<OpenDialog app={first} />);
+    await user.selectOptions(screen.getByRole('combobox'), 'wf-2');
+    await user.click(screen.getByRole('switch'));
+
+    // Another tab renewed the consent: the hook moved the editor to the account that took over.
+    const renewed = {
+      sessionId: 'session-2',
+      aspsp: { name: 'Demo Bank', country: 'FR' },
+      validUntil: '2027-06-01T00:00:00Z',
+      accounts: [{ uid: 'uid-2', name: 'JANE DOE', currency: 'EUR', accountId: 'wf-1', importFrom: '2026-12-01' }],
+    };
+    const moved = { kind: 'account', sessionId: 'session-2', uid: 'uid-2' } as const;
+    view.rerender(<OpenDialog app={{ ...first, connections: [renewed], dialog: moved } as BankSync} />);
+
+    expect((screen.getByRole('combobox') as HTMLSelectElement).value).toBe('wf-1');
+    expect(screen.getByRole('switch').getAttribute('aria-checked')).toBe('true');
+    expect((screen.getByLabelText('Import entries booked from') as HTMLInputElement).value).toBe('2026-12-01');
   });
 });
 
