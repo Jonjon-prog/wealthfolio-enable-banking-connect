@@ -29,6 +29,18 @@ const slow = () => {
   };
 };
 
+/** Reads of `s` that wait until `release()`, answering with what it held when they started, as a slow host does. */
+const holding = (s: ReturnType<typeof memory>) => {
+  let release = () => {};
+  const gate = new Promise<void>((resolve) => (release = resolve));
+  const get = async (k: string) => {
+    const value = await s.get(k);
+    await gate;
+    return value;
+  };
+  return { store: { ...s, get }, release };
+};
+
 const conn: Connection = {
   sessionId: 's',
   aspsp: { name: 'B', country: 'FR' },
@@ -162,25 +174,50 @@ describe('refreshConnections', () => {
   it('drops a read that a change made here overtook, since the watchers already have the newer list', async () => {
     const s = memory();
     await s.set('eb-connections', JSON.stringify([bank('a')]));
-    // A slow read answers with what storage held when it started.
-    let release = () => {};
-    const gate = new Promise<void>((resolve) => (release = resolve));
-    const held = {
-      ...s,
-      get: async (k: string) => {
-        const value = await s.get(k);
-        await gate;
-        return value;
-      },
-    };
+    const slow = holding(s);
     const watcher = vi.fn();
     watch(watcher);
 
-    const read = refreshConnections(held);
+    const read = refreshConnections(slow.store);
     await updateConnections(s, add(bank('b')));
-    release();
+    slow.release();
 
     await expect(read).resolves.toBeUndefined();
     expect(watcher.mock.calls).toEqual([[[bank('a'), bank('b')]]]);
+  });
+
+  it('drops a read that a later read overtook, so a bank removed elsewhere does not come back', async () => {
+    const s = memory();
+    await s.set('eb-connections', JSON.stringify([bank('a')]));
+    const slow = holding(s);
+    const watcher = vi.fn();
+    watch(watcher);
+
+    const older = refreshConnections(slow.store);
+    // Another tab removed the bank, and a later read saw it.
+    await s.set('eb-connections', '[]');
+    await expect(refreshConnections(s)).resolves.toEqual([]);
+    slow.release();
+
+    await expect(older).resolves.toBeUndefined();
+    expect(watcher.mock.calls).toEqual([[[]]]);
+  });
+
+  it('still tells a read when only an earlier read was told meanwhile', async () => {
+    const s = memory();
+    await s.set('eb-connections', JSON.stringify([bank('a')]));
+    const first = holding(s);
+    const second = holding(s);
+    const watcher = vi.fn();
+    watch(watcher);
+
+    const earlier = refreshConnections(first.store);
+    const later = refreshConnections(second.store);
+    first.release();
+    await expect(earlier).resolves.toEqual([bank('a')]);
+    second.release();
+
+    await expect(later).resolves.toEqual([bank('a')]);
+    expect(watcher).toHaveBeenCalledTimes(2);
   });
 });
