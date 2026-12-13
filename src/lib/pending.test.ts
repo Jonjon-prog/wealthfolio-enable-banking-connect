@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { consumePending, peekPending, saveConnected, savePending, wasConnected } from './pending';
+import {
+  consumePending,
+  peekPending,
+  refusedFor,
+  saveConnected,
+  savePending,
+  saveRefused,
+  wasConnected,
+} from './pending';
 
 const memory = () => {
   const m = new Map<string, string>();
@@ -73,5 +81,63 @@ describe('pending authorizations', () => {
     expect(await wasConnected(s, 'st-11')).toBe(false);
     await saveConnected(s, 'st-12');
     expect(await wasConnected(s, 'st-12')).toBe(true);
+  });
+
+  it('remembers the last refusals by state, with the bank text, a later one not hiding an earlier one', async () => {
+    const s = memory();
+    expect(await refusedFor(s, 'st-1')).toBeNull();
+
+    await saveRefused(s, { state: 'st-1', error: 'access_denied', description: 'User canceled' });
+    await saveRefused(s, { state: 'st-2', error: 'invalid_request' });
+
+    expect(await refusedFor(s, 'st-1')).toEqual({
+      state: 'st-1',
+      error: 'access_denied',
+      description: 'User canceled',
+    });
+    expect(await refusedFor(s, 'st-2')).toEqual({ state: 'st-2', error: 'invalid_request' });
+    expect(await refusedFor(s, 'st-3')).toBeNull();
+    expect(s.keys()).toEqual(['eb-refused']);
+  });
+
+  it('keeps only the last ten refusals, the latest first, one per state', async () => {
+    const s = memory();
+    for (let i = 1; i <= 11; i++) await saveRefused(s, { state: `st-${i}`, error: 'access_denied' });
+    await saveRefused(s, { state: 'st-5', error: 'server_error' });
+
+    const list = JSON.parse((await s.get('eb-refused'))!) as Array<{ state: string; error: string }>;
+    expect(list).toHaveLength(10);
+    expect(list[0]).toEqual({ state: 'st-5', error: 'server_error' });
+    expect(list.filter((r) => r.state === 'st-5')).toHaveLength(1);
+    expect(list.map((r) => r.state)).not.toContain('st-1');
+    expect(await refusedFor(s, 'st-1')).toBeNull();
+    expect(await refusedFor(s, 'st-2')).toEqual({ state: 'st-2', error: 'access_denied' });
+    expect(await refusedFor(s, 'st-11')).toEqual({ state: 'st-11', error: 'access_denied' });
+  });
+
+  it('reads refusals tolerantly: corrupt data and malformed entries are skipped', async () => {
+    const s = memory();
+    await s.set('eb-refused', '{oops');
+    expect(await refusedFor(s, 'st-1')).toBeNull();
+    await s.set('eb-refused', JSON.stringify({ state: 'st-1', error: 'access_denied' }));
+    expect(await refusedFor(s, 'st-1')).toBeNull();
+    await s.set(
+      'eb-refused',
+      JSON.stringify([
+        null,
+        'st-1',
+        { state: 'st-1' },
+        { state: 2, error: 'access_denied' },
+        { state: 'st-2', error: 'access_denied', description: 42 },
+      ]),
+    );
+    expect(await refusedFor(s, 'st-1')).toBeNull();
+    expect(await refusedFor(s, 'st-2')).toEqual({ state: 'st-2', error: 'access_denied' });
+
+    await saveRefused(s, { state: 'st-3', error: 'access_denied' });
+    expect(JSON.parse((await s.get('eb-refused'))!)).toEqual([
+      { state: 'st-3', error: 'access_denied' },
+      { state: 'st-2', error: 'access_denied' },
+    ]);
   });
 });

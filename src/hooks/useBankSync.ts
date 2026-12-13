@@ -25,7 +25,15 @@ import { summarizeRun } from '../lib/run-summary';
 import { mapTransactions } from '../lib/mapping';
 import { AddonError, distinctWordings, msg, wordingOf, type Wording } from '../lib/message';
 import { hostNavigation, openAuthPage, readHostRedirectUri, returnMode, type ReturnMode } from '../lib/navigation';
-import { consumePending, peekPending, saveConnected, savePending, wasConnected } from '../lib/pending';
+import {
+  consumePending,
+  peekPending,
+  refusedFor,
+  saveConnected,
+  savePending,
+  saveRefused,
+  wasConnected,
+} from '../lib/pending';
 import { DEFAULT_SETTINGS, loadSettings, saveSettings, type Settings } from '../lib/settings';
 import { spendingWarning, type SpendingContextLike } from '../lib/spending-check';
 import { refreshConnections, updateConnections, watchConnections, type Connection } from '../lib/state';
@@ -222,11 +230,25 @@ export function useBankSync(ctx: AddonContext, search: string) {
     [api, fail],
   );
 
+  /** Ends the sign-in on screen with the bank's refusal, a new sign-in to the same bank offered when it is known. */
+  const refuseOnScreen = useCallback(
+    (note: AuthNote) => {
+      // Waiting sign-ins no longer speak for the screen. A sign-in still starting does, so the attempt stays.
+      shownRef.current = undefined;
+      setAuthUrl(undefined);
+      setAuthStatus('refused');
+      setCanReopen(authAspspRef.current !== undefined);
+      announce(note);
+    },
+    [announce],
+  );
+
   /**
    * The bank refused: the sign-in is over, whether its answer came from the host, the address on load or a
    * paste. It stays on screen with a new sign-in to the same bank, which the pending state names even when
    * this tab did not start it. `onLoad`: the addon opened on the answer, so the add bank view shows it.
    * A refusal for another sign-in than the one on screen is told, and leaves the screen alone.
+   * A refusal for a sign-in started here is recorded once logged, for a tab still showing that sign-in.
    */
   const showRefusal = useCallback(
     async (refusal: Refusal, { onLoad = false } = {}) => {
@@ -234,27 +256,29 @@ export function useBankSync(ctx: AddonContext, search: string) {
       const note = bankRefusal(refusal, { sandbox: await isSandbox() });
       // Only the bank to open again depends on it: the refusal shows without it.
       const bank = refusal.state ? await peekPending(api.storage, refusal.state).catch(() => null) : null;
-      // A newer sign-in took the screen meanwhile: it speaks for itself.
-      if (shownRef.current !== shown) return;
-      const onScreen = shown !== undefined && refusal.state === shownStateRef.current;
-      // Only a refusal for a sign-in started here is logged: anything else pasted or opened is told, not kept.
-      const known = bank !== null || onScreen;
-      if (shown !== undefined && !onScreen) {
-        api.toast.warning(text(note.message));
-        if (known) await logStop(note, bank?.name);
-        return;
+      const settle = async () => {
+        // A newer sign-in took the screen meanwhile: it speaks for itself.
+        if (shownRef.current !== shown) return;
+        const onScreen = shown !== undefined && refusal.state === shownStateRef.current;
+        // Only a refusal for a sign-in started here is logged: anything else pasted or opened is told, not kept.
+        const known = bank !== null || onScreen;
+        if (shown !== undefined && !onScreen) {
+          api.toast.warning(text(note.message));
+          if (known) await logStop(note, bank?.name);
+          return;
+        }
+        if (bank) authAspspRef.current = bank;
+        if (onLoad) setView('add');
+        refuseOnScreen(note);
+        if (known) await logStop(note, authAspspRef.current?.name);
+      };
+      await settle();
+      // Whatever this screen shows now, another tab may still show the sign-in. A failed write leaves it waiting.
+      if (bank && refusal.state) {
+        await saveRefused(api.storage, { ...refusal, state: refusal.state }).catch(() => undefined);
       }
-      if (bank) authAspspRef.current = bank;
-      // Waiting sign-ins no longer speak for the screen. A sign-in still starting does, so the attempt stays.
-      shownRef.current = undefined;
-      setAuthUrl(undefined);
-      setAuthStatus('refused');
-      setCanReopen(authAspspRef.current !== undefined);
-      if (onLoad) setView('add');
-      announce(note);
-      if (known) await logStop(note, authAspspRef.current?.name);
     },
-    [api, announce, isSandbox, logStop, text],
+    [api, isSandbox, logStop, refuseOnScreen, text],
   );
 
   const completeAuthorization = useCallback(
@@ -511,17 +535,27 @@ export function useBankSync(ctx: AddonContext, search: string) {
   };
 
   /**
-   * On the web the bank may come back to another tab, the addon route, which connects it there, while this one
-   * still shows the sign-in to paste. That tab records the state it connected once the bank is saved: the
-   * sign-in shown here closes for its own state only, never for another sign-in to the same bank.
+   * On the web the bank may come back to another tab, the addon route, which connects it or shows its refusal
+   * there, while this one still shows the sign-in to paste. That tab records the state once the bank is saved,
+   * or once the refusal is logged: the sign-in shown here ends for its own state only, never for another sign-in
+   * to the same bank. A refusal shows here as it did there, without a second log entry or a change of view.
    * Says whether the sign-in shown here is still waiting.
    */
-  const closeIfConnectedElsewhere = useCallback(async () => {
+  const closeIfFinishedElsewhere = useCallback(async () => {
     const shown = shownRef.current;
     const state = shownStateRef.current;
     const bank = authAspspRef.current;
     if (shown === undefined || !state || !bank || (authStatus !== 'opened' && authStatus !== 'manual')) return false;
-    if (!(await wasConnected(api.storage, state))) return shownRef.current === shown;
+    if (!(await wasConnected(api.storage, state))) {
+      const refusal = await refusedFor(api.storage, state);
+      if (shownRef.current !== shown) return false;
+      if (!refusal) return true;
+      const note = bankRefusal(refusal, { sandbox: await isSandbox() });
+      if (shownRef.current !== shown) return false;
+      refuseOnScreen(note);
+      setLog(await loadLog(api.storage));
+      return false;
+    }
     const stored = (await refreshConnections(api.storage)) ?? connectionsRef.current;
     if (shownRef.current !== shown) return false;
     // A sign-in still starting keeps its attempt: it opens the bank once ready.
@@ -538,14 +572,15 @@ export function useBankSync(ctx: AddonContext, search: string) {
     setLog(await loadLog(api.storage));
     await loadStats(stored);
     return false;
-  }, [api, authStatus, loadStats, text]);
+  }, [api, authStatus, isSandbox, loadStats, refuseOnScreen, text]);
 
-  // The other tab may still be saving the bank when the user comes back, so storage is read again for a while.
+  // The other tab may still be saving the bank or logging the refusal when the user comes back, so storage is
+  // read again for a while.
   useEffect(() => {
     let run = 0;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const watch = (id: number, left: number) =>
-      void closeIfConnectedElsewhere()
+      void closeIfFinishedElsewhere()
         .then((waiting) => {
           if (waiting && left > 0 && id === run) timer = setTimeout(() => watch(id, left - 1), RECHECK_MS);
         })
@@ -563,7 +598,7 @@ export function useBankSync(ctx: AddonContext, search: string) {
       document.removeEventListener('visibilitychange', check);
       window.removeEventListener('focus', check);
     };
-  }, [closeIfConnectedElsewhere, fail]);
+  }, [closeIfFinishedElsewhere, fail]);
 
   /** A new sign-in, with a new state, since the provider ties each link to one state. */
   const reopenAuth = () => (authAspspRef.current ? connect(authAspspRef.current) : Promise.resolve());
