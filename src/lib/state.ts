@@ -43,11 +43,14 @@ function saveConnections(store: KeyValueStore, connections: Connection[]) {
 // The hook and the auto sync run in the same addon module, so one chain keeps their changes from overwriting
 // each other. Another tab runs its own module: nothing here orders its writes.
 let changesTail: Promise<unknown> = Promise.resolve();
-/** How many lists were written here, so a read can tell whether a write overtook it. */
-let written = 0;
+// A write takes the next tick when it ends, a read when it starts. A read tells its list only if nothing was told
+// since it started, so neither a change written meanwhile nor a later read goes back to an older list.
+let clock = 0;
+let toldAt = 0;
 const watchers = new Set<(connections: Connection[]) => void>();
 
-function tell(connections: Connection[]) {
+function tell(connections: Connection[], at: number) {
+  toldAt = at;
   for (const watcher of watchers) {
     try {
       watcher(connections);
@@ -57,7 +60,7 @@ function tell(connections: Connection[]) {
   }
 }
 
-/** Calls `watcher` with every list written here, and every list read for display that no write overtook. */
+/** Calls `watcher` with every list written here, and every list read for display that nothing newer overtook. */
 export function watchConnections(watcher: (connections: Connection[]) => void): () => void {
   watchers.add(watcher);
   return () => {
@@ -74,8 +77,7 @@ export function updateConnections(store: KeyValueStore, change: (connections: Co
     const previous = await loadConnections(store);
     const list = change(previous);
     await saveConnections(store, list);
-    written++;
-    tell(list);
+    tell(list, ++clock);
     return { previous, list };
   });
   changesTail = run.catch(() => undefined);
@@ -83,14 +85,14 @@ export function updateConnections(store: KeyValueStore, change: (connections: Co
 }
 
 /**
- * Reads the list for display and tells the watchers, unless a change written here meanwhile overtook the read:
- * the watchers already have that newer list. Returns the list it told, if any.
+ * Reads the list for display and tells the watchers, unless a change written here or a read started later was
+ * told meanwhile: the watchers already have that newer list. Returns the list it told, if any.
  */
 export async function refreshConnections(store: KeyValueStore): Promise<Connection[] | undefined> {
-  const before = written;
+  const startedAt = ++clock;
   const list = await loadConnections(store);
-  if (written !== before) return undefined;
-  tell(list);
+  if (toldAt > startedAt) return undefined;
+  tell(list, startedAt);
   return list;
 }
 

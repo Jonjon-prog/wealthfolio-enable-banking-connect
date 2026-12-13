@@ -1096,6 +1096,25 @@ describe('useBankSync: a sign-in finished in another tab', () => {
     expect(result.current.connections).toEqual(stored(data));
   });
 
+  it('keeps a bank removed there off the screen when two checks overlap', async () => {
+    const { result, api, data, state, holdConnectionsRead } = await openedInBrowser();
+    otherTab(data, state);
+    const release = holdConnectionsRead();
+
+    await comeBack('focus');
+    // The other tab removes the bank while the first check still reads; a second check sees it gone.
+    data.set('eb-connections', '[]');
+    await comeBack('visibilitychange');
+    expect(result.current.authStatus).toBeUndefined();
+    await act(async () => {
+      release();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+
+    expect(result.current.connections).toEqual([]);
+    expect(api.toast.success).not.toHaveBeenCalled();
+  });
+
   it('says it once when the focus and the visibility change arrive together', async () => {
     const { result, api, data, state } = await openedInBrowser();
     otherTab(data, state);
