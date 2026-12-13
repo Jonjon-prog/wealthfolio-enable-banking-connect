@@ -157,7 +157,7 @@ The commands use `~/wf-web-test` as the test folder and `<clone>` for the absolu
 3. Build the web frontend, then the server, from the clone. The frontend takes about 15 seconds and lands in `<clone>/dist`. The server takes a few minutes and about 2 GB; `CARGO_TARGET_DIR` keeps it out of the clone's `target/`.
 
    ```bash
-   cd <clone>
+   cd "<clone>"
    pnpm install --frozen-lockfile && pnpm build
    CARGO_TARGET_DIR=$HOME/wf-web-test/target cargo build --locked --release -p wealthfolio-server
    git status
@@ -172,7 +172,7 @@ The commands use `~/wf-web-test` as the test folder and `<clone>` for the absolu
    WF_LISTEN_ADDR=127.0.0.1:8088 \
    WF_DATA_DIR=$HOME/wf-web-test/data \
    WF_SECRET_KEY_FILE=$HOME/wf-web-test/secret-key \
-   WF_STATIC_DIR=<clone>/dist \
+   WF_STATIC_DIR="<clone>/dist" \
    WF_CORS_ALLOW_ORIGINS=https://localhost:8443 \
    ~/wf-web-test/target/release/wealthfolio-server
    ```
@@ -227,7 +227,7 @@ The commands use `~/wf-web-test` as the test folder and `<clone>` for the absolu
     caddy untrust --cert "$HOME/wf-web-test/caddy/caddy/pki/authorities/local/root.crt"
     ```
 
-    Run `brew uninstall caddy` if you installed Caddy only for this. Then delete `~/wf-web-test`: it holds the test database and the addon's secrets, including your Enable Banking private key. `<clone>/dist` is ignored by Git and can stay. If you no longer need them, remove the `localhost` return addresses from the Sandbox application at Enable Banking.
+    Run `brew uninstall caddy` if you installed Caddy only for this. Once `caddy untrust` has succeeded, and not before, since it needs the certificate in that folder, delete `~/wf-web-test`: it holds the test database and the addon's secrets, including your Enable Banking private key. `<clone>/dist` is ignored by Git and can stay. If you no longer need them, remove the `localhost` return addresses from the Sandbox application at Enable Banking.
 
 ## Commits
 
