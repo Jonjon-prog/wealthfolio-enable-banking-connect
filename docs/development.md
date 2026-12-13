@@ -149,9 +149,10 @@ The commands use `~/wf-web-test` as the test folder and `<clone>` for the absolu
 2. Create the test folder outside any repository and outside `/tmp`, which macOS empties at restart, then the server's secret key:
 
    ```bash
-   mkdir -m 700 ~/wf-web-test
-   (umask 077; openssl rand -base64 32 > ~/wf-web-test/secret-key)
+   mkdir -m 700 ~/wf-web-test && (umask 077; openssl rand -base64 32 > ~/wf-web-test/secret-key)
    ```
+
+   If the folder already exists, keep its `secret-key`: it encrypts the addon's secrets in the test database, and a new key cannot read them.
 
 3. Build the web frontend, then the server, from the clone. The frontend takes about 15 seconds and lands in `<clone>/dist`. The server takes a few minutes and about 2 GB; `CARGO_TARGET_DIR` keeps it out of the clone's `target/`.
 
@@ -164,9 +165,10 @@ The commands use `~/wf-web-test` as the test folder and `<clone>` for the absolu
 
    `pnpm build` already builds for the web. `git status` must show a clean clone: `dist/` is ignored.
 
-4. Start the server in its own terminal. Use `$HOME`, not `~`: the server refuses a `WF_DATA_DIR` that starts with `~`.
+4. Start the server in its own terminal, from the test folder. Use `$HOME`, not `~`: the server refuses a `WF_DATA_DIR` that starts with `~`.
 
    ```bash
+   cd ~/wf-web-test && \
    WF_LISTEN_ADDR=127.0.0.1:8088 \
    WF_DATA_DIR=$HOME/wf-web-test/data \
    WF_SECRET_KEY_FILE=$HOME/wf-web-test/secret-key \
@@ -174,6 +176,8 @@ The commands use `~/wf-web-test` as the test folder and `<clone>` for the absolu
    WF_CORS_ALLOW_ORIGINS=https://localhost:8443 \
    ~/wf-web-test/target/release/wealthfolio-server
    ```
+
+   The server also reads a `.env` file from the folder it starts in and from its parents, and refuses to start when both `WF_SECRET_KEY` and `WF_SECRET_KEY_FILE` are set. Starting from the test folder keeps a `.env` from the clone out; also check that `WF_SECRET_KEY` is not set in your shell.
 
    Without `WF_AUTH_PASSWORD_HASH`, this server asks for no password. That is acceptable only because it and Caddy listen on the loopback address alone. Never change `WF_LISTEN_ADDR` to `0.0.0.0` for this test.
 
@@ -184,7 +188,7 @@ The commands use `~/wf-web-test` as the test folder and `<clone>` for the absolu
    	admin localhost:2019
    	skip_install_trust
    	auto_https disable_redirects
-   	storage file_system /Users/<you>/wf-web-test/caddy/caddy
+   	storage file_system "/Users/<you>/wf-web-test/caddy/caddy"
    }
 
    localhost:8443 {
