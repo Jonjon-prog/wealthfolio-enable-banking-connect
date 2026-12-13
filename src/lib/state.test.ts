@@ -1,9 +1,32 @@
-import { describe, expect, it } from 'vitest';
-import { loadConnections, saveConnections, linkAccount, type Connection } from './state';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import {
+  linkAccount,
+  loadConnections,
+  refreshConnections,
+  updateConnections,
+  watchConnections,
+  type Connection,
+} from './state';
 
 const memory = () => {
   const m = new Map<string, string>();
   return { get: async (k: string) => m.get(k) ?? null, set: async (k: string, v: string) => void m.set(k, v) };
+};
+
+/** A store that answers after a turn of the event loop, as the host does, so two changes can interleave. */
+const slow = () => {
+  const m = new Map<string, string>();
+  const later = () => new Promise((resolve) => setTimeout(resolve, 0));
+  return {
+    get: async (k: string) => {
+      await later();
+      return m.get(k) ?? null;
+    },
+    set: async (k: string, v: string) => {
+      await later();
+      m.set(k, v);
+    },
+  };
 };
 
 const conn: Connection = {
@@ -13,11 +36,19 @@ const conn: Connection = {
   accounts: [{ uid: 'u1', name: 'A', currency: 'EUR' }],
 };
 
+const bank = (sessionId: string): Connection => ({ ...conn, sessionId, aspsp: { name: sessionId, country: 'FR' } });
+const add = (connection: Connection) => (list: Connection[]) => [...list, connection];
+const ids = (list: Connection[]) => list.map((c) => c.sessionId);
+
+const stops: Array<() => void> = [];
+const watch = (watcher: (list: Connection[]) => void) => stops.push(watchConnections(watcher));
+afterEach(() => stops.splice(0).forEach((stop) => stop()));
+
 describe('connection state', () => {
   it('round-trips connections and defaults to empty', async () => {
     const s = memory();
     expect(await loadConnections(s)).toEqual([]);
-    await saveConnections(s, [conn]);
+    await updateConnections(s, () => [conn]);
     expect(await loadConnections(s)).toEqual([conn]);
   });
 
@@ -31,5 +62,125 @@ describe('connection state', () => {
     const next = linkAccount(conn, 'u1', 'wf-9');
     expect(next.accounts[0].accountId).toBe('wf-9');
     expect(conn.accounts[0].accountId).toBeUndefined();
+  });
+});
+
+describe('updateConnections', () => {
+  it('applies the change to what storage holds, and says what it found and wrote', async () => {
+    const s = memory();
+    // Another tab connected a bank since this one last read the list.
+    await s.set('eb-connections', JSON.stringify([bank('a')]));
+
+    const result = await updateConnections(s, add(bank('b')));
+
+    expect(result).toEqual({ previous: [bank('a')], list: [bank('a'), bank('b')] });
+    expect(await loadConnections(s)).toEqual([bank('a'), bank('b')]);
+  });
+
+  it('runs changes one at a time, so two made at once both land', async () => {
+    const s = slow();
+
+    await Promise.all([updateConnections(s, add(bank('a'))), updateConnections(s, add(bank('b')))]);
+
+    expect(ids(await loadConnections(s))).toEqual(['a', 'b']);
+  });
+
+  it('tells each watcher what was written, until it stops watching', async () => {
+    const s = memory();
+    const first = vi.fn();
+    const second = vi.fn();
+    const stopFirst = watchConnections(first);
+    watch(second);
+
+    await updateConnections(s, add(bank('a')));
+    stopFirst();
+    await updateConnections(s, add(bank('b')));
+
+    expect(first.mock.calls).toEqual([[[bank('a')]]]);
+    expect(second.mock.calls).toEqual([[[bank('a')]], [[bank('a'), bank('b')]]]);
+  });
+
+  it('tells nothing when the write fails, and still runs the next change', async () => {
+    const s = memory();
+    const set = s.set;
+    s.set = vi.fn().mockRejectedValueOnce(new Error('Storage is full')).mockImplementation(set);
+    const watcher = vi.fn();
+    watch(watcher);
+
+    await expect(updateConnections(s, add(bank('a')))).rejects.toThrow('Storage is full');
+    expect(watcher).not.toHaveBeenCalled();
+    await updateConnections(s, add(bank('b')));
+
+    expect(watcher.mock.calls).toEqual([[[bank('b')]]]);
+    expect(ids(await loadConnections(s))).toEqual(['b']);
+  });
+
+  it('writes nothing when the change throws, and still runs the next change', async () => {
+    const s = memory();
+    const watcher = vi.fn();
+    watch(watcher);
+
+    await expect(
+      updateConnections(s, () => {
+        throw new Error('Broken change');
+      }),
+    ).rejects.toThrow('Broken change');
+    expect(await s.get('eb-connections')).toBeNull();
+    await updateConnections(s, add(bank('b')));
+
+    expect(watcher.mock.calls).toEqual([[[bank('b')]]]);
+  });
+
+  it('writes the list and runs the next change even when a watcher throws', async () => {
+    const s = memory();
+    const after = vi.fn();
+    watch(() => {
+      throw new Error('Watcher failed');
+    });
+    watch(after);
+
+    await expect(updateConnections(s, add(bank('a')))).resolves.toEqual({ previous: [], list: [bank('a')] });
+    await updateConnections(s, add(bank('b')));
+
+    expect(ids(await loadConnections(s))).toEqual(['a', 'b']);
+    expect(after).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('refreshConnections', () => {
+  it('tells the watchers what storage holds', async () => {
+    const s = memory();
+    await s.set('eb-connections', JSON.stringify([bank('a')]));
+    const watcher = vi.fn();
+    watch(watcher);
+
+    await expect(refreshConnections(s)).resolves.toEqual([bank('a')]);
+
+    expect(watcher).toHaveBeenCalledWith([bank('a')]);
+  });
+
+  it('drops a read that a change made here overtook, since the watchers already have the newer list', async () => {
+    const s = memory();
+    await s.set('eb-connections', JSON.stringify([bank('a')]));
+    // A slow read answers with what storage held when it started.
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const held = {
+      ...s,
+      get: async (k: string) => {
+        const value = await s.get(k);
+        await gate;
+        return value;
+      },
+    };
+    const watcher = vi.fn();
+    watch(watcher);
+
+    const read = refreshConnections(held);
+    await updateConnections(s, add(bank('b')));
+    release();
+
+    await expect(read).resolves.toBeUndefined();
+    expect(watcher.mock.calls).toEqual([[[bank('a'), bank('b')]]]);
   });
 });

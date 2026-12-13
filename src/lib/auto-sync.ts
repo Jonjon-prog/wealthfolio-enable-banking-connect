@@ -1,8 +1,8 @@
 import { appendLog } from './log';
 import { distinctWordings, formatEnglish, msg, wordingOf, type Wording } from './message';
 import { isSyncDue, loadSettings } from './settings';
-import { loadConnections, saveConnections } from './state';
-import { syncConnection, type SyncDeps } from './sync';
+import { loadConnections, updateConnections } from './state';
+import { recordSyncs, syncConnection, type SyncDeps, type SyncedAccount } from './sync';
 
 const LAST_RUN_KEY = 'eb-last-auto-sync';
 
@@ -27,7 +27,7 @@ export async function autoSyncIfDue({ storage, createSyncDeps, now, log }: AutoS
 
     const syncDeps = await createSyncDeps();
     const connections = await loadConnections(storage);
-    const updated = [];
+    const synced: SyncedAccount[] = [];
     const totals = { imported: 0, duplicates: 0, errors: [] as Wording[] };
     // One cause that stops several banks, such as Wealthfolio refusing every call, is told once with their names.
     const byCause = new Map<string, { error: Wording; banks: string[] }>();
@@ -46,18 +46,18 @@ export async function autoSyncIfDue({ storage, createSyncDeps, now, log }: AutoS
             log(`Auto sync failed for ${connection.aspsp.name}: ${formatEnglish(r.error)}`);
           }
         });
-        updated.push(result.updated);
+        synced.push(...result.synced);
       } catch (error) {
         const reason = wordingOf(error);
         totals.errors.push(reason);
         log(`Auto sync skipped ${connection.aspsp.name}: ${formatEnglish(reason)}`);
-        updated.push(connection);
       }
     }
 
     for (const { error, banks } of byCause.values()) totals.errors.push(msg('errors.forBank', { bank: banks, error }));
 
-    await saveConnections(storage, updated);
+    // Not on the list read above: a change made while the banks answered stays.
+    await updateConnections(storage, (list) => recordSyncs(list, synced));
     await storage.set(LAST_RUN_KEY, String(now()));
     await appendLog(storage, {
       at: now(),

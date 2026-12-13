@@ -4,20 +4,40 @@ import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resources } from '../i18n';
 import { translate } from '../i18n/format';
+import { autoSyncIfDue } from '../lib/auto-sync';
 import { msg } from '../lib/message';
 import { savePending } from '../lib/pending';
+import { DEFAULT_SETTINGS } from '../lib/settings';
 import type { Connection } from '../lib/state';
 import { installTestI18n } from '../test-utils/i18n';
-import { useBankSync } from './useBankSync';
+import { useBankSync, type BankSync } from './useBankSync';
 
 const createSession = vi.fn();
 const deleteSession = vi.fn();
 const startAuth = vi.fn();
+let syncDeps: object = {};
 
 vi.mock('../lib/api-deps', () => ({
   createClient: async () => ({ createSession, deleteSession, startAuth }),
-  createSyncDeps: async () => ({}),
+  createSyncDeps: async () => syncDeps,
 }));
+
+// The watchers of the bank list still subscribed, so a test sees the hook stop watching.
+const watching = new Set<unknown>();
+vi.mock('../lib/state', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../lib/state')>();
+  return {
+    ...actual,
+    watchConnections: (watcher: Parameters<typeof actual.watchConnections>[0]) => {
+      watching.add(watcher);
+      const stop = actual.watchConnections(watcher);
+      return () => {
+        watching.delete(watcher);
+        stop();
+      };
+    },
+  };
+});
 
 // The check signs with the key it is given; the token names both, so a test sees which key was used.
 vi.mock('../lib/jwt', () => ({
@@ -35,6 +55,7 @@ beforeEach(() => {
   createSession.mockReset();
   deleteSession.mockReset();
   startAuth.mockReset();
+  syncDeps = {};
   createSession.mockResolvedValue({
     session_id: 'sess-1',
     access: { valid_until: '2027-03-01T00:00:00Z' },
@@ -46,20 +67,26 @@ afterEach(cleanup);
 
 /**
  * A minimal host context: in-memory storage and secrets, empty accounts and spending.
- * `holdFirstConnectionsRead` keeps the first read of the stored connections pending until `release()`,
- * as a slow host would, so the mount load and the bank answer can overlap.
+ * `holdConnectionsRead()` keeps the next read of the stored connections pending until the function it returns
+ * is called, as a slow host would, so a read and a write can overlap. `holdFirstConnectionsRead` does it for
+ * the first read, the mount load's, released by `release()`.
  */
 function makeCtx(options: { holdFirstConnectionsRead?: boolean; navigation?: object } = {}) {
   const data = new Map<string, string>();
-  let release = () => {};
-  let held = options.holdFirstConnectionsRead ?? false;
-  const gate = new Promise<void>((resolve) => (release = resolve));
+  let hold: Promise<void> | undefined;
+  const holdConnectionsRead = () => {
+    let release = () => {};
+    hold = new Promise<void>((resolve) => (release = resolve));
+    return release;
+  };
+  const release = options.holdFirstConnectionsRead ? holdConnectionsRead() : () => {};
   const storage = {
     get: vi.fn(async (key: string) => {
       // A slow read answers with what the store held when it started.
       const value = data.get(key) ?? null;
-      if (held && key === 'eb-connections') {
-        held = false;
+      if (hold && key === 'eb-connections') {
+        const gate = hold;
+        hold = undefined;
         await gate;
       }
       return value;
@@ -95,7 +122,7 @@ function makeCtx(options: { holdFirstConnectionsRead?: boolean; navigation?: obj
     toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() },
     navigation: options.navigation,
   };
-  return { ctx: { api } as unknown as AddonContext, api, data, release, secrets, sent, network };
+  return { ctx: { api } as unknown as AddonContext, api, data, release, holdConnectionsRead, secrets, sent, network };
 }
 
 type Reply = { status: number; headers: Record<string, string>; body: string };
@@ -108,6 +135,33 @@ const APPLICATION = {
   active: true,
 };
 const stored = (data: Map<string, string>) => JSON.parse(data.get('eb-connections') ?? '[]') as Connection[];
+/** A bank connected earlier: its first account linked, the second not. */
+const BANK_A: Connection = {
+  sessionId: 'sess-a',
+  aspsp: { name: 'Bank A', country: 'FR' },
+  validUntil: '2027-03-01T00:00:00Z',
+  color: '#35500a',
+  accounts: [
+    { uid: 'a-1', name: 'Checking', currency: 'EUR', accountId: 'wf-1' },
+    { uid: 'a-2', name: 'Savings', currency: 'EUR' },
+  ],
+};
+const BANK_B: Connection = { ...BANK_A, sessionId: 'sess-b', aspsp: { name: 'Bank B', country: 'FR' }, accounts: [] };
+const SYNCED_AT = Date.parse('2026-12-13T08:00:00Z');
+
+/** Sync deps whose bank answers wait until `release()`. */
+function heldSync() {
+  const waiting: Array<() => void> = [];
+  const deps = {
+    getTransactions: vi.fn(() => new Promise<never[]>((resolve) => waiting.push(() => resolve([])))),
+    getActivities: vi.fn(async () => []),
+    checkImport: vi.fn(async (rows: unknown[]) => rows),
+    importActivities: vi.fn(async () => ({ summary: { imported: 0, duplicates: 0, skipped: 0 } })),
+    today: () => '2026-12-13',
+    now: () => SYNCED_AT,
+  };
+  return { deps, release: () => waiting.splice(0).forEach((answer) => answer()) };
+}
 /** What a check of a Sandbox application leaves in storage. */
 const SANDBOX_CHECK = {
   kid: 'new-id',
@@ -141,10 +195,9 @@ describe('useBankSync: the bank answer read on load', () => {
     expect(api.toast.error).not.toHaveBeenCalled();
   });
 
-  // Known defect, kept visible: `reload` (useBankSync.ts:101-113) reads the stored connections, then sets
-  // them (:103-104) after the await. When that read resolves after the answer was saved (`persist`, :154),
-  // it overwrites the new connection in the hook state and in `connectionsRef`, while storage keeps it.
-  it.fails('keeps the new connection in the hook state when the mount load reads storage late', async () => {
+  // The mount load reads the stored list before the bank answer is saved, and gets it back after: that older
+  // read must not replace the new connection on screen, nor in the copy the next change would start from.
+  it('keeps the new connection in the hook state when the mount load reads storage late', async () => {
     const { ctx, api, data, release } = makeCtx({ holdFirstConnectionsRead: true });
     await savePending(api.storage, 's', DEMO);
 
@@ -261,6 +314,99 @@ describe('useBankSync: the bank answer read on load', () => {
   });
 });
 
+describe('useBankSync: every change applies to the stored bank list', () => {
+  it('stops watching the bank list once unmounted', async () => {
+    const { ctx } = makeCtx();
+    const { result, unmount } = renderHook(() => useBankSync(ctx, ''));
+    await waitFor(() => expect(result.current.configured).toBe(true));
+    expect(watching.size).toBe(1);
+
+    unmount();
+
+    expect(watching.size).toBe(0);
+  });
+
+  it('keeps a bank connected while an auto sync runs, and the sync it recorded', async () => {
+    const { ctx, api, data } = makeCtx();
+    data.set('eb-connections', JSON.stringify([BANK_A]));
+    data.set('eb-settings', JSON.stringify({ ...DEFAULT_SETTINGS, autoSync: true }));
+    await savePending(api.storage, 's', DEMO);
+    const { deps, release } = heldSync();
+    // On the web, the bank comes back to a new tab, whose load starts the auto sync when it is due.
+    const autoSync = autoSyncIfDue({
+      storage: api.storage,
+      createSyncDeps: async () => deps as never,
+      now: () => SYNCED_AT,
+      log: vi.fn(),
+    });
+    await waitFor(() => expect(deps.getTransactions).toHaveBeenCalled());
+
+    const { result } = renderHook(() => useBankSync(ctx, '?code=c&state=s'));
+    await waitFor(() => expect(api.toast.success).toHaveBeenCalledTimes(1));
+    await act(async () => {
+      release();
+      await autoSync;
+    });
+
+    expect(stored(data).map((c) => c.sessionId)).toEqual(['sess-a', 'sess-1']);
+    expect(stored(data)[0].accounts[0]).toMatchObject({ lastSyncedOn: '2026-12-13', lastSyncedAt: SYNCED_AT });
+    expect(result.current.connections).toEqual(stored(data));
+  });
+
+  it('keeps a link made while a manual sync runs, and the sync it recorded', async () => {
+    const { ctx, data } = makeCtx();
+    data.set('eb-connections', JSON.stringify([BANK_A]));
+    const { deps, release } = heldSync();
+    syncDeps = deps;
+    const { result } = renderHook(() => useBankSync(ctx, ''));
+    await waitFor(() => expect(result.current.connections).toHaveLength(1));
+
+    let syncing: Promise<void> = Promise.resolve();
+    act(() => {
+      syncing = result.current.sync({}, 'manual');
+    });
+    await waitFor(() => expect(deps.getTransactions).toHaveBeenCalled());
+    await act(() => result.current.saveAccount('sess-a', 'a-2', { accountId: 'wf-2' }));
+    await act(async () => {
+      release();
+      await syncing;
+    });
+
+    const [bank] = stored(data);
+    expect(bank.accounts[0]).toMatchObject({ accountId: 'wf-1', lastSyncedOn: '2026-12-13', lastSyncedAt: SYNCED_AT });
+    expect(bank.accounts[1]).toEqual({ ...BANK_A.accounts[1], accountId: 'wf-2' });
+    expect(result.current.connections).toEqual(stored(data));
+  });
+
+  it.each<[string, (app: BankSync) => Promise<unknown>, Connection[]]>([
+    [
+      'links an account',
+      (app) => app.saveAccount('sess-a', 'a-2', { accountId: 'wf-2' }),
+      [{ ...BANK_A, accounts: [BANK_A.accounts[0], { ...BANK_A.accounts[1], accountId: 'wf-2' }] }, BANK_B],
+    ],
+    [
+      'pauses an account',
+      (app) => app.saveAccount('sess-a', 'a-1', { syncEnabled: false }),
+      [{ ...BANK_A, accounts: [{ ...BANK_A.accounts[0], syncEnabled: false }, BANK_A.accounts[1]] }, BANK_B],
+    ],
+    ['changes a color', (app) => app.setColor('sess-a', '#8a1c14'), [{ ...BANK_A, color: '#8a1c14' }, BANK_B]],
+    ['removes a bank', (app) => app.removeBank('sess-a'), [BANK_B]],
+  ])('keeps the bank another tab connected when this one %s', async (_label, change, expected) => {
+    const { ctx, api, data } = makeCtx();
+    data.set('eb-connections', JSON.stringify([BANK_A]));
+    const { result } = renderHook(() => useBankSync(ctx, ''));
+    await waitFor(() => expect(result.current.connections).toHaveLength(1));
+    // Another tab connected a bank: this one still shows the list it loaded.
+    data.set('eb-connections', JSON.stringify([BANK_A, BANK_B]));
+
+    await act(() => change(result.current));
+
+    expect(stored(data)).toEqual(expected);
+    expect(result.current.connections).toEqual(expected);
+    expect(api.toast.error).not.toHaveBeenCalled();
+  });
+});
+
 const WEB_RETURN = 'https://wealthfolio.example.com/addon-callback/enable-banking-connect';
 /** What a web-host sign-in shows once the host gave up waiting. */
 const TIMED_OUT_NOTE = {
@@ -357,7 +503,7 @@ describe('useBankSync: the return address', () => {
     expect(getRedirectUri).toHaveBeenCalledTimes(1);
   });
 
-  it('hands the screen back to the waiting sign-in when the one that replaces it fails', async () => {
+  it('keeps the waiting sign-in on screen, with its stop, when its replacement fails to start', async () => {
     let stop = (_error: Error) => {};
     const getRedirectUri = vi.fn().mockResolvedValue(WEB_RETURN);
     const startRedirectFlow = vi.fn(() => new Promise((_resolve, reject) => (stop = reject)));
@@ -849,10 +995,11 @@ describe('useBankSync: a refusal stays on screen', () => {
 
 describe('useBankSync: a sign-in finished in another tab', () => {
   /** A web host with the addon route saved: the bank opens in a new tab and returns to yet another. */
-  async function openedInBrowser() {
+  async function openedInBrowser(connections: Connection[] = []) {
     const openExternal = vi.fn().mockResolvedValue(undefined);
     const made = makeCtx({ navigation: { openExternal } });
     made.data.set('eb-redirect-url', RELAY);
+    if (connections.length) made.data.set('eb-connections', JSON.stringify(connections));
     startAuth.mockResolvedValue({ url: 'https://tilisy.enablebanking.com/ais/start?sessionid=abc' });
     const hook = renderHook(() => useBankSync(made.ctx, ''));
     await waitFor(() => expect(hook.result.current.redirectUrl).toBe(RELAY));
@@ -867,6 +1014,7 @@ describe('useBankSync: a sign-in finished in another tab', () => {
     data.set(
       'eb-connections',
       JSON.stringify([
+        ...stored(data),
         {
           sessionId: 'sess-other',
           aspsp: DEMO,
@@ -925,6 +1073,27 @@ describe('useBankSync: a sign-in finished in another tab', () => {
     expect(result.current.authStatus).toBeUndefined();
     expect(result.current.connections).toEqual([]);
     expect(api.toast.success).not.toHaveBeenCalled();
+  });
+
+  it('keeps a change made here while it reads what the other tab saved', async () => {
+    const { result, api, data, state, holdConnectionsRead } = await openedInBrowser([BANK_A]);
+    otherTab(data, state);
+    const release = holdConnectionsRead();
+
+    await comeBack('focus');
+    await act(() => result.current.setColor('sess-a', '#8a1c14'));
+    await act(async () => {
+      release();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+
+    expect(result.current.authStatus).toBeUndefined();
+    expect(api.toast.success).toHaveBeenCalledWith('Connected Demo Bank. Link its accounts below.');
+    expect(stored(data).map((c) => [c.sessionId, c.color])).toEqual([
+      ['sess-a', '#8a1c14'],
+      ['sess-other', '#234e78'],
+    ]);
+    expect(result.current.connections).toEqual(stored(data));
   });
 
   it('says it once when the focus and the visibility change arrive together', async () => {

@@ -36,8 +36,62 @@ export async function loadConnections(store: KeyValueStore): Promise<Connection[
   }
 }
 
-export function saveConnections(store: KeyValueStore, connections: Connection[]) {
+function saveConnections(store: KeyValueStore, connections: Connection[]) {
   return store.set(CONNECTIONS_KEY, JSON.stringify(connections));
+}
+
+// The hook and the auto sync run in the same addon module, so one chain keeps their changes from overwriting
+// each other. Another tab runs its own module: nothing here orders its writes.
+let changesTail: Promise<unknown> = Promise.resolve();
+/** How many lists were written here, so a read can tell whether a write overtook it. */
+let written = 0;
+const watchers = new Set<(connections: Connection[]) => void>();
+
+function tell(connections: Connection[]) {
+  for (const watcher of watchers) {
+    try {
+      watcher(connections);
+    } catch {
+      // A watcher's failure is its own: the list is written all the same.
+    }
+  }
+}
+
+/** Calls `watcher` with every list written here, and every list read for display that no write overtook. */
+export function watchConnections(watcher: (connections: Connection[]) => void): () => void {
+  watchers.add(watcher);
+  return () => {
+    watchers.delete(watcher);
+  };
+}
+
+/**
+ * Applies `change` to the list storage holds, never to a copy kept elsewhere, once the changes asked before
+ * have ended, then tells the watchers. `change` stays pure: a call to the host belongs before, out of the lock.
+ */
+export function updateConnections(store: KeyValueStore, change: (connections: Connection[]) => Connection[]) {
+  const run = changesTail.then(async () => {
+    const previous = await loadConnections(store);
+    const list = change(previous);
+    await saveConnections(store, list);
+    written++;
+    tell(list);
+    return { previous, list };
+  });
+  changesTail = run.catch(() => undefined);
+  return run;
+}
+
+/**
+ * Reads the list for display and tells the watchers, unless a change written here meanwhile overtook the read:
+ * the watchers already have that newer list. Returns the list it told, if any.
+ */
+export async function refreshConnections(store: KeyValueStore): Promise<Connection[] | undefined> {
+  const before = written;
+  const list = await loadConnections(store);
+  if (written !== before) return undefined;
+  tell(list);
+  return list;
 }
 
 export function linkAccount(connection: Connection, uid: string, accountId: string): Connection {
