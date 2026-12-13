@@ -243,6 +243,8 @@ export const ja = {
     removeLater: 'あとで銀行を再接続できます。',
     confirmRemove: 'はい、{{bank}} を削除します',
     revokeFailed: '{{bank}} での同意を終了できませんでした。銀行側で取り消してください。',
+    renewedElsewhere:
+      '{{bank}} の同意は別のタブで更新されたため、何も削除されませんでした。新しい同意を確認し、それでも削除する場合はもう一度銀行を削除してください。',
     keep: '残す',
     remove: '{{bank}} を削除…',
     close: '閉じる',

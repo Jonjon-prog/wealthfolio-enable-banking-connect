@@ -280,6 +280,8 @@ export const fr = {
     removeLater: 'Vous pourrez reconnecter la banque plus tard.',
     confirmRemove: 'Oui, supprimer {{bank}}',
     revokeFailed: 'Le consentement auprès de {{bank}} n’a pas pu être clôturé. Révoquez-le depuis votre banque.',
+    renewedElsewhere:
+      'Le consentement pour {{bank}} a été renouvelé dans un autre onglet, donc rien n’a été supprimé. Vérifiez le nouveau consentement, puis supprimez de nouveau la banque si vous le souhaitez toujours.',
     keep: 'La garder',
     remove: 'Supprimer {{bank}}…',
     close: 'Fermer',

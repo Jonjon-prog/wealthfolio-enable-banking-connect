@@ -231,6 +231,8 @@ export const zh = {
     removeLater: '您以后可以重新连接此银行。',
     confirmRemove: '是，移除 {{bank}}',
     revokeFailed: '无法关闭在 {{bank}} 的授权。请在您的银行撤销。',
+    renewedElsewhere:
+      '{{bank}} 的授权已在另一个标签页中续期，因此未移除任何内容。请检查新的授权，如仍需移除，请再次移除此银行。',
     keep: '保留',
     remove: '移除 {{bank}}…',
     close: '关闭',

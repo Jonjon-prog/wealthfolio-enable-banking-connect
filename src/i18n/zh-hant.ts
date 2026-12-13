@@ -232,6 +232,8 @@ export const zhHant = {
     removeLater: '您之後可以重新連線此銀行。',
     confirmRemove: '是，移除 {{bank}}',
     revokeFailed: '無法關閉在 {{bank}} 的授權。請在您的銀行撤銷。',
+    renewedElsewhere:
+      '{{bank}} 的授權已在另一個分頁中續期，因此未移除任何內容。請檢查新的授權，如仍需移除，請再次移除此銀行。',
     keep: '保留',
     remove: '移除 {{bank}}…',
     close: '關閉',
