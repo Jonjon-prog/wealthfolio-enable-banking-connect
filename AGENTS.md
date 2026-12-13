@@ -31,6 +31,7 @@ src/pages/      one view per screen (overview, add bank, entries, settings)
 src/components/ dialogs and UI primitives
 src/i18n/       en.ts, the source bundle of every displayed string; one bundle per Wealthfolio language (fr.ts…); format.ts, the shared interpolation
 src/styles.ts   one scoped stylesheet for layout, injected by BankSyncApp; colors come from the host theme
+src/test-utils/ setup shared by the jsdom tests, such as the host's translation runtime (installTestI18n)
 demo/           harness that renders BankSyncApp against a mocked AddonContext
 ```
 

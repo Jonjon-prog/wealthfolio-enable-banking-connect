@@ -2,12 +2,12 @@
 import type { AddonContext } from '@wealthfolio/addon-sdk';
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { installHostUiI18n } from '../../demo/host-ui-i18n';
 import { resources } from '../i18n';
 import { translate } from '../i18n/format';
 import { msg } from '../lib/message';
 import { savePending } from '../lib/pending';
 import type { Connection } from '../lib/state';
+import { installTestI18n } from '../test-utils/i18n';
 import { useBankSync } from './useBankSync';
 
 const createSession = vi.fn();
@@ -27,23 +27,8 @@ vi.mock('../lib/jwt', () => ({
 
 // The language the host runtime answers in; changing it gives the hook new callbacks.
 let language = 'en';
-const translators = new Map<string, (key: string, options?: Record<string, unknown>) => string>();
-function translatorFor(lang: string) {
-  let t = translators.get(lang);
-  if (!t) {
-    t = (key, options) => translate(resources, lang, key, options);
-    translators.set(lang, t);
-  }
-  return t;
-}
 
-beforeAll(() => {
-  globalThis.__wealthfolioAddonI18n = {
-    registerTranslations: () => {},
-    useAddonTranslation: () => ({ t: translatorFor(language), language }),
-  };
-  installHostUiI18n('en');
-});
+beforeAll(() => installTestI18n(() => language));
 
 beforeEach(() => {
   language = 'en';

@@ -2,19 +2,11 @@
 import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { installHostUiI18n } from '../../demo/host-ui-i18n';
 import type { BankSync } from '../hooks/useBankSync';
-import { resources } from '../i18n';
-import { translate } from '../i18n/format';
+import { installTestI18n } from '../test-utils/i18n';
 import { AddBankView } from './AddBankView';
 
-beforeAll(() => {
-  globalThis.__wealthfolioAddonI18n = {
-    registerTranslations: () => {},
-    useAddonTranslation: () => ({ t: (key, options) => translate(resources, 'en', key, options), language: 'en' }),
-  };
-  installHostUiI18n('en');
-});
+beforeAll(() => installTestI18n());
 
 afterEach(cleanup);
 
