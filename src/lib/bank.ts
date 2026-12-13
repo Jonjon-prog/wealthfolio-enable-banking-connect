@@ -107,13 +107,15 @@ export interface Successor {
 
 /**
  * What took over from `gone`, a bank whose session left the list, and from its account `uid`: the same bank
- * renewed, and the account a renewal carries its link to. No connection once the bank was removed, no account
- * once the new consent left it out.
+ * renewed, and an account the renewal carried that account's settings to, as `renewConnection` matches them,
+ * the one with the same IBAN first. No connection once the bank was removed, no account once none took over.
  */
 export function successor(connections: Connection[], gone: Connection, uid?: string): Successor {
   const connection = connections.find((c) => sameBank(c.aspsp, gone.aspsp));
   const account = gone.accounts.find((a) => a.uid === uid);
-  return { connection, account: connection && account && matchAccount(connection.accounts, account) };
+  if (!connection || !account) return { connection, account: undefined };
+  const heirs = connection.accounts.filter((a) => matchAccount(gone.accounts, a) === account);
+  return { connection, account: heirs.find((a) => a.iban !== undefined && a.iban === account.iban) ?? heirs[0] };
 }
 
 /**
