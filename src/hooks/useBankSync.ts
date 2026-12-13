@@ -25,7 +25,7 @@ import { summarizeRun } from '../lib/run-summary';
 import { mapTransactions } from '../lib/mapping';
 import { AddonError, distinctWordings, msg, wordingOf, type Wording } from '../lib/message';
 import { hostNavigation, openAuthPage, readHostRedirectUri, returnMode, type ReturnMode } from '../lib/navigation';
-import { consumePending, peekPending, savePending } from '../lib/pending';
+import { consumePending, peekPending, saveConnected, savePending, wasConnected } from '../lib/pending';
 import { DEFAULT_SETTINGS, loadSettings, saveSettings, type Settings } from '../lib/settings';
 import { spendingWarning, type SpendingContextLike } from '../lib/spending-check';
 import { loadConnections, saveConnections, type Connection } from '../lib/state';
@@ -36,6 +36,9 @@ const REDIRECT_KEY = 'eb-redirect-url';
 const LAST_AUTO_KEY = 'eb-last-auto-sync';
 const RECENT_DAYS = 30;
 const DAY_MS = 86_400_000;
+// Once the user is back, how long a tab still showing a sign-in watches for another tab to finish it.
+const RECHECK_MS = 2_000;
+const RECHECKS = 15;
 
 /**
  * Where the bank sign-in stands: waiting on the host, opened in the browser, left to copy and paste,
@@ -276,6 +279,8 @@ export function useBankSync(ctx: AddonContext, search: string) {
           c.aspsp.name === pending.name && c.aspsp.country === pending.country && c.sessionId !== session.session_id,
       );
       await persist(renewConnection(existing, connection));
+      // Only for a tab still showing this sign-in: a failed write leaves it waiting, the bank stays connected.
+      await saveConnected(api.storage, callback.state).catch(() => undefined);
       // A renewal opens a new session; close the old one rather than leave it open until it expires.
       const revokeFailed = replaced ? await revokeSession(replaced.sessionId).then(() => null, wordingOf) : null;
       await appendLog(api.storage, {
@@ -502,42 +507,53 @@ export function useBankSync(ctx: AddonContext, search: string) {
 
   /**
    * On the web the bank may come back to another tab, the addon route, which connects it there, while this one
-   * still shows the sign-in to paste. Once the user is back, storage tells: the pending state of this sign-in
-   * consumed, and a new session for its bank, close the sign-in here too.
+   * still shows the sign-in to paste. That tab records the state it connected once the bank is saved: the
+   * sign-in shown here closes for its own state only, never for another sign-in to the same bank.
+   * Says whether the sign-in shown here is still waiting.
    */
   const closeIfConnectedElsewhere = useCallback(async () => {
     const shown = shownRef.current;
     const state = shownStateRef.current;
     const bank = authAspspRef.current;
-    if (shown === undefined || !state || !bank || (authStatus !== 'opened' && authStatus !== 'manual')) return;
-    if (await peekPending(api.storage, state)) return;
+    if (shown === undefined || !state || !bank || (authStatus !== 'opened' && authStatus !== 'manual')) return false;
+    if (!(await wasConnected(api.storage, state))) return shownRef.current === shown;
     const stored = await loadConnections(api.storage);
-    const known = new Set(connectionsRef.current.map((c) => c.sessionId));
-    const added = stored.find(
-      (c) => !known.has(c.sessionId) && c.aspsp.name === bank.name && c.aspsp.country === bank.country,
-    );
-    if (!added || shownRef.current !== shown) return;
+    if (shownRef.current !== shown) return false;
     connectionsRef.current = stored;
     setConnections(stored);
-    attemptRef.current++;
+    // A sign-in still starting keeps its attempt: it opens the bank once ready.
     shownRef.current = undefined;
     setAuthUrl(undefined);
     setAuthStatus(undefined);
     setAuthMode(undefined);
     setAuthNote(undefined);
     setView('add');
-    api.toast.success(text(msg('auth.connected', { bank: added.aspsp.name })));
+    api.toast.success(text(msg('auth.connected', { bank: bank.name })));
     setLog(await loadLog(api.storage));
     await loadStats(stored);
+    return false;
   }, [api, authStatus, loadStats, text]);
 
+  // The other tab may still be saving the bank when the user comes back, so storage is read again for a while.
   useEffect(() => {
+    let run = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const watch = (id: number, left: number) =>
+      void closeIfConnectedElsewhere()
+        .then((waiting) => {
+          if (waiting && left > 0 && id === run) timer = setTimeout(() => watch(id, left - 1), RECHECK_MS);
+        })
+        .catch(fail);
     const check = () => {
-      if (document.visibilityState === 'visible') closeIfConnectedElsewhere().catch(fail);
+      if (document.visibilityState !== 'visible') return;
+      clearTimeout(timer);
+      watch(++run, RECHECKS);
     };
     document.addEventListener('visibilitychange', check);
     window.addEventListener('focus', check);
     return () => {
+      run++;
+      clearTimeout(timer);
       document.removeEventListener('visibilitychange', check);
       window.removeEventListener('focus', check);
     };

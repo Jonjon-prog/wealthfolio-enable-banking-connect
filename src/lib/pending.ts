@@ -1,4 +1,5 @@
 const KEY_PREFIX = 'eb-pending:';
+const CONNECTED_KEY = 'eb-connected';
 
 /** The bank a sign-in was started with, kept under its state until the bank answers. */
 export interface PendingAspsp {
@@ -39,4 +40,16 @@ export async function consumePending(store: Store, state: string): Promise<Pendi
   } catch {
     return null;
   }
+}
+
+/**
+ * The state of the last sign-in that connected a bank, written once the bank is saved: a tab still showing that
+ * sign-in can close it, and not another to the same bank. One key, overwritten, so nothing piles up.
+ */
+export function saveConnected(store: Pick<Store, 'set'>, state: string) {
+  return store.set(CONNECTED_KEY, state);
+}
+
+export async function wasConnected(store: Pick<Store, 'get'>, state: string) {
+  return (await store.get(CONNECTED_KEY)) === state;
 }

@@ -28,6 +28,33 @@ describe('sync log', () => {
     expect(log[0].at).toBe(25);
     expect(log[19].at).toBe(6);
   });
+
+  it('keeps every entry when two are appended at once', async () => {
+    const m = new Map<string, string>();
+    // A host store answers later than the next call starts, so both appends would read the same log.
+    const slow = {
+      get: async (k: string) => {
+        const value = m.get(k) ?? null;
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        return value;
+      },
+      set: async (k: string, v: string) => void m.set(k, v),
+    };
+
+    await Promise.all([appendLog(slow, entry(1)), appendLog(slow, entry(2))]);
+
+    expect((await loadLog(slow)).map((e) => e.at)).toEqual([2, 1]);
+  });
+
+  it('still appends after an append failed', async () => {
+    const s = memory();
+    const broken = { ...s, set: async () => Promise.reject(new Error('Storage is full')) };
+
+    await expect(appendLog(broken, entry(1))).rejects.toThrow('Storage is full');
+    await appendLog(s, entry(2));
+
+    expect((await loadLog(s)).map((e) => e.at)).toEqual([2]);
+  });
 });
 
 describe('sync log wording', () => {

@@ -30,11 +30,21 @@ function StopNote({ note }: { note: AuthNote }) {
   );
 }
 
-/** What the user typed and whether it is being sent, which `AuthHandoff` holds or takes from its parent. */
+/**
+ * What the user typed, for the sign-in link it answers, and whether it is being sent, which `AuthHandoff` holds
+ * or takes from its parent. A new sign-in, or none, shows an empty field.
+ */
 export function useHandoffEntry() {
-  const [draft, setDraft] = useState('');
+  const [typed, setTyped] = useState<{ link?: string; text: string }>({ text: '' });
   const [busy, setBusy] = useState(false);
-  return { draft, setDraft, busy, setBusy };
+  return {
+    draft: (link: string | undefined) => (link !== undefined && typed.link === link ? typed.text : ''),
+    edit: (link: string | undefined, text: string) => setTyped({ link, text }),
+    /** The field may have changed while the address was sent: only the address sent is cleared. */
+    clear: (sent: string) => setTyped((now) => (now.text === sent ? { text: '' } : now)),
+    busy,
+    setBusy,
+  };
 }
 
 export type HandoffEntry = ReturnType<typeof useHandoffEntry>;
@@ -59,7 +69,8 @@ export function AuthHandoff({
 }) {
   const { t } = useI18n();
   const ownEntry = useHandoffEntry();
-  const { draft: returned, setDraft: edit, busy, setBusy } = entry ?? ownEntry;
+  const { draft, edit, clear, busy, setBusy } = entry ?? ownEntry;
+  const returned = draft(app.authUrl);
   const status = app.authStatus ?? 'manual';
   // A failure or a refusal turns the whole area to a warning; the user's own choice keeps it neutral.
   const tone = app.authNote?.tone === 'alert' ? 'warn' : 'info';
@@ -123,8 +134,9 @@ export function AuthHandoff({
   }
 
   const finish = async () => {
+    const sent = returned;
     setBusy(true);
-    if (await app.submitReturnUrl(returned)) edit('');
+    if (await app.submitReturnUrl(sent)) clear(sent);
     setBusy(false);
   };
 
@@ -147,7 +159,7 @@ export function AuthHandoff({
             dir="ltr"
             placeholder="https://…?code=…&state=…"
             value={returned}
-            onChange={(e) => edit(e.target.value)}
+            onChange={(e) => edit(app.authUrl, e.target.value)}
             spellCheck={false}
           />
           <button className="ebs-btn ebs-btn-primary" disabled={!returned.trim() || busy} onClick={finish}>
