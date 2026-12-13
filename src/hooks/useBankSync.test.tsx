@@ -315,6 +315,73 @@ describe('useBankSync: the bank answer read on load', () => {
 });
 
 describe('useBankSync: every change applies to the stored bank list', () => {
+  /** The hook on screen with Bank A loaded and its dialog open. */
+  async function managing() {
+    const made = makeCtx();
+    made.data.set('eb-connections', JSON.stringify([BANK_A]));
+    const hook = renderHook(() => useBankSync(made.ctx, ''));
+    await waitFor(() => expect(hook.result.current.connections).toHaveLength(1));
+    act(() => hook.result.current.setDialog({ kind: 'bank', sessionId: 'sess-a' }));
+    return { ...made, ...hook };
+  }
+
+  it('removes nothing when another tab renewed the bank, and asks again on its new consent', async () => {
+    const { result, api, data } = await managing();
+    const renewed = { ...BANK_A, sessionId: 'sess-a2', validUntil: '2027-06-01T00:00:00Z' };
+    data.set('eb-connections', JSON.stringify([renewed]));
+
+    await act(() => result.current.removeBank('sess-a'));
+
+    expect(deleteSession).not.toHaveBeenCalled();
+    expect(stored(data)).toEqual([renewed]);
+    expect(result.current.connections).toEqual([renewed]);
+    expect(result.current.dialog).toEqual({ kind: 'bank', sessionId: 'sess-a2' });
+    expect(api.toast.warning).toHaveBeenCalledWith(
+      'The consent for Bank A was renewed in another tab, so nothing was removed. Check the new consent, then remove the bank again if you still want to.',
+    );
+    expect(data.has('eb-sync-log')).toBe(false);
+  });
+
+  it('closes the dialog without a log entry when another tab already removed the bank', async () => {
+    const { result, api, data } = await managing();
+    data.set('eb-connections', '[]');
+
+    await act(() => result.current.removeBank('sess-a'));
+
+    expect(deleteSession).not.toHaveBeenCalled();
+    expect(result.current.connections).toEqual([]);
+    expect(result.current.dialog).toBeNull();
+    expect(data.has('eb-sync-log')).toBe(false);
+    expect(api.toast.error).not.toHaveBeenCalled();
+  });
+
+  it('logs no removal it could not save, and a new try saves it without closing the consent twice', async () => {
+    const { result, api, data } = await managing();
+    const set = api.storage.set.getMockImplementation()!;
+    let full = true;
+    api.storage.set.mockImplementation(async (key: string, value: string) => {
+      if (key === 'eb-connections' && full) {
+        full = false;
+        throw new Error('Storage is full');
+      }
+      return set(key, value);
+    });
+
+    await act(() => result.current.removeBank('sess-a'));
+
+    expect(api.toast.error).toHaveBeenCalledWith('Storage is full');
+    expect(stored(data)).toEqual([BANK_A]);
+    expect(result.current.dialog).toEqual({ kind: 'bank', sessionId: 'sess-a' });
+    expect(data.has('eb-sync-log')).toBe(false);
+
+    await act(() => result.current.removeBank('sess-a'));
+
+    expect(deleteSession).toHaveBeenCalledTimes(1);
+    expect(stored(data)).toEqual([]);
+    expect(result.current.dialog).toBeNull();
+    expect(log(data)).toEqual([expect.objectContaining({ ok: true, title: 'Bank removed', detail: 'Bank A' })]);
+  });
+
   it('stops watching the bank list once unmounted', async () => {
     const { ctx } = makeCtx();
     const { result, unmount } = renderHook(() => useBankSync(ctx, ''));

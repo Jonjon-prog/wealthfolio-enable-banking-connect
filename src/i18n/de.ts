@@ -265,6 +265,8 @@ export const de = {
     removeLater: 'Sie können die Bank später erneut verbinden.',
     confirmRemove: 'Ja, {{bank}} entfernen',
     revokeFailed: 'Die Einwilligung bei {{bank}} konnte nicht beendet werden. Widerrufen Sie sie über Ihre Bank.',
+    renewedElsewhere:
+      'Die Einwilligung für {{bank}} wurde in einem anderen Tab erneuert, daher wurde nichts entfernt. Prüfen Sie die neue Einwilligung und entfernen Sie die Bank dann erneut, wenn Sie das weiterhin möchten.',
     keep: 'Behalten',
     remove: '{{bank}} entfernen…',
     close: 'Schließen',

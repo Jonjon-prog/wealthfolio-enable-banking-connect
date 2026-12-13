@@ -599,19 +599,50 @@ export function useBankSync(ctx: AddonContext, search: string) {
     }
   };
 
+  // Consents closed at the bank whose removal here could not be saved yet: a new try does not close them again.
+  const revokedRef = useRef(new Set<string>());
+
+  /**
+   * Removes the bank the dialog shows, as storage holds it now: once another tab renewed it, the user confirms
+   * again on the new consent, and once another tab removed it, nothing is left to do.
+   */
   const removeBank = async (sessionId: string) => {
-    const bank = connectionsRef.current.find((c) => c.sessionId === sessionId);
+    const shown = connectionsRef.current.find((c) => c.sessionId === sessionId);
+    let stored: Connection[];
+    try {
+      stored = (await refreshConnections(api.storage)) ?? connectionsRef.current;
+    } catch (e) {
+      fail(e);
+      return;
+    }
+    const bank = stored.find((c) => c.sessionId === sessionId);
+    if (!bank) {
+      const renewed =
+        shown && stored.find((c) => c.aspsp.name === shown.aspsp.name && c.aspsp.country === shown.aspsp.country);
+      if (renewed) api.toast.warning(text(msg('manageBank.renewedElsewhere', { bank: renewed.aspsp.name })));
+      setDialog(renewed ? { kind: 'bank', sessionId: renewed.sessionId } : null);
+      return;
+    }
     let revokeFailed: Wording | null = null;
-    if (bank) {
+    if (!revokedRef.current.has(sessionId)) {
       try {
         await revokeSession(sessionId);
+        revokedRef.current.add(sessionId);
       } catch (e) {
         revokeFailed = wordingOf(e);
         api.toast.error(text(msg('manageBank.revokeFailed', { bank: bank.aspsp.name })));
       }
     }
-    await updateConnections(api.storage, (list) => removeConnection(list, sessionId)).catch(fail);
-    if (bank)
+    let removed: boolean;
+    try {
+      const { previous } = await updateConnections(api.storage, (list) => removeConnection(list, sessionId));
+      removed = previous.some((c) => c.sessionId === sessionId);
+    } catch (e) {
+      fail(e);
+      return;
+    }
+    revokedRef.current.delete(sessionId);
+    if (removed)
       await appendLog(api.storage, {
         at: Date.now(),
         kind: 'bank',

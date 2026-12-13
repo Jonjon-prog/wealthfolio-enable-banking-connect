@@ -280,6 +280,8 @@ export const it = {
     removeLater: 'Potrai ricollegare la banca più tardi.',
     confirmRemove: 'Sì, rimuovi {{bank}}',
     revokeFailed: 'Non è stato possibile chiudere il consenso presso {{bank}}. Revocalo dalla tua banca.',
+    renewedElsewhere:
+      'Il consenso per {{bank}} è stato rinnovato in un’altra scheda, quindi non è stato rimosso nulla. Controlla il nuovo consenso, poi rimuovi di nuovo la banca se lo desideri ancora.',
     keep: 'Mantienila',
     remove: 'Rimuovi {{bank}}…',
     close: 'Chiudi',

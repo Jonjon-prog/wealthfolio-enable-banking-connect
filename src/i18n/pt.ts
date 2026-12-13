@@ -278,6 +278,8 @@ export const pt = {
     removeLater: 'Você pode reconectar o banco depois.',
     confirmRemove: 'Sim, remover {{bank}}',
     revokeFailed: 'Não foi possível encerrar o consentimento em {{bank}}. Revogue-o pelo seu banco.',
+    renewedElsewhere:
+      'O consentimento de {{bank}} foi renovado em outra aba, então nada foi removido. Confira o novo consentimento e remova o banco de novo se ainda quiser.',
     keep: 'Manter',
     remove: 'Remover {{bank}}…',
     close: 'Fechar',

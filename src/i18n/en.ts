@@ -257,6 +257,8 @@ export const en = {
     removeLater: 'You can reconnect the bank later.',
     confirmRemove: 'Yes, remove {{bank}}',
     revokeFailed: 'The consent at {{bank}} could not be closed. Revoke it from your bank.',
+    renewedElsewhere:
+      'The consent for {{bank}} was renewed in another tab, so nothing was removed. Check the new consent, then remove the bank again if you still want to.',
     keep: 'Keep it',
     remove: 'Remove {{bank}}…',
     close: 'Close',
