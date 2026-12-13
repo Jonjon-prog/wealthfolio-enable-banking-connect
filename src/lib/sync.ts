@@ -30,8 +30,18 @@ export interface AccountReport {
   error?: Wording;
 }
 
+/** An account a sync went through, to record on the list once the sync ends. */
+export interface SyncedAccount {
+  sessionId: string;
+  uid: string;
+  /** The Wealthfolio account it imported into. */
+  accountId: string;
+  lastSyncedOn: string;
+  lastSyncedAt: number;
+}
+
 export interface SyncResult {
-  updated: Connection;
+  synced: SyncedAccount[];
   reports: AccountReport[];
 }
 
@@ -53,13 +63,10 @@ export async function syncConnection(connection: Connection, deps: SyncDeps): Pr
   }
 
   const reports: AccountReport[] = [];
-  const accounts = [];
+  const synced: SyncedAccount[] = [];
 
   for (const account of connection.accounts) {
-    if (!account.accountId || account.syncEnabled === false) {
-      accounts.push(account);
-      continue;
-    }
+    if (!account.accountId || account.syncEnabled === false) continue;
     try {
       const { transactions, limited } = await fetchLongestHistory(deps, account.uid);
       const mapped = mapTransactions(account.accountId, transactions, deps.rewrites);
@@ -78,12 +85,32 @@ export async function syncConnection(connection: Connection, deps: SyncDeps): Pr
         ...(limited && { limited }),
         ...(rows.length < mapped.length && { beforeStart: mapped.length - rows.length }),
       });
-      accounts.push({ ...account, lastSyncedOn: today, lastSyncedAt: (deps.now ?? Date.now)() });
+      synced.push({
+        sessionId: connection.sessionId,
+        uid: account.uid,
+        accountId: account.accountId,
+        lastSyncedOn: today,
+        lastSyncedAt: (deps.now ?? Date.now)(),
+      });
     } catch (error) {
       reports.push({ uid: account.uid, error: wordingOf(error) });
-      accounts.push(account);
     }
   }
 
-  return { updated: { ...connection, accounts }, reports };
+  return { synced, reports };
+}
+
+/**
+ * Records finished syncs on the list as it is when they end: a bank removed meanwhile stays removed, one added
+ * stays, and an account linked elsewhere meanwhile does not show as synced, since its new Wealthfolio account
+ * was not.
+ */
+export function recordSyncs(connections: Connection[], synced: SyncedAccount[]): Connection[] {
+  return connections.map((c) => ({
+    ...c,
+    accounts: c.accounts.map((a) => {
+      const done = synced.find((s) => s.sessionId === c.sessionId && s.uid === a.uid && s.accountId === a.accountId);
+      return done ? { ...a, lastSyncedOn: done.lastSyncedOn, lastSyncedAt: done.lastSyncedAt } : a;
+    }),
+  }));
 }

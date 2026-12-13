@@ -45,6 +45,6 @@ describe('per-account sync options', () => {
       connection([{ uid: 'u', name: 'A', currency: 'EUR', accountId: 'wf' }]),
       deps(),
     );
-    expect(result.updated.accounts[0].lastSyncedAt).toBe(1_700_000_000_000);
+    expect(result.synced[0].lastSyncedAt).toBe(1_700_000_000_000);
   });
 });

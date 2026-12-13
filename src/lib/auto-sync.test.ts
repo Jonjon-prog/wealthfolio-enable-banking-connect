@@ -68,6 +68,24 @@ describe('autoSyncIfDue', () => {
     expect(deps.log).toHaveBeenCalledWith(expect.stringMatching(/expired/i));
   });
 
+  it('records its syncs on the list as it is when it ends', async () => {
+    const { deps, store, syncDeps } = setup({ connections: [conn('a'), conn('b')] });
+    let release = () => {};
+    syncDeps.getTransactions.mockImplementationOnce(() => new Promise((resolve) => (release = () => resolve([]))));
+    const run = autoSyncIfDue(deps);
+    await vi.waitFor(() => expect(syncDeps.getTransactions).toHaveBeenCalled());
+
+    // Meanwhile, b was removed and c connected, in this tab or another.
+    store.set('eb-connections', JSON.stringify([conn('a'), conn('c')]));
+    release();
+    await run;
+
+    const saved = JSON.parse(store.get('eb-connections')!) as Connection[];
+    expect(saved.map((c) => c.sessionId)).toEqual(['a', 'c']);
+    expect(saved[0].accounts[0].lastSyncedOn).toBe('2026-11-27');
+    expect(saved[1]).toEqual(conn('c'));
+  });
+
   it('does not run concurrently with itself', async () => {
     const { deps, syncDeps } = setup();
     await Promise.all([autoSyncIfDue(deps), autoSyncIfDue(deps)]);

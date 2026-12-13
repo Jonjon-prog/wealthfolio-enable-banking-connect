@@ -28,8 +28,8 @@ import { hostNavigation, openAuthPage, readHostRedirectUri, returnMode, type Ret
 import { consumePending, peekPending, saveConnected, savePending, wasConnected } from '../lib/pending';
 import { DEFAULT_SETTINGS, loadSettings, saveSettings, type Settings } from '../lib/settings';
 import { spendingWarning, type SpendingContextLike } from '../lib/spending-check';
-import { loadConnections, saveConnections, type Connection } from '../lib/state';
-import { syncConnection } from '../lib/sync';
+import { refreshConnections, updateConnections, watchConnections, type Connection } from '../lib/state';
+import { recordSyncs, syncConnection, type SyncedAccount } from '../lib/sync';
 import { APP_ID_SECRET, PRIVATE_KEY_SECRET } from '../lib/token';
 
 const REDIRECT_KEY = 'eb-redirect-url';
@@ -112,15 +112,6 @@ export function useBankSync(ctx: AddonContext, search: string) {
   // Our own errors show translated; anything else, such as a host or network error, shows its raw message.
   const fail = useCallback((e: unknown) => api.toast.error(text(wordingOf(e))), [api, text]);
 
-  const persist = useCallback(
-    async (next: Connection[]) => {
-      connectionsRef.current = next;
-      setConnections(next);
-      await saveConnections(api.storage, next);
-    },
-    [api],
-  );
-
   const loadStats = useCallback(
     async (list: Connection[]) => {
       const since = Date.now() - RECENT_DAYS * DAY_MS;
@@ -143,9 +134,7 @@ export function useBankSync(ctx: AddonContext, search: string) {
   );
 
   const reload = useCallback(async () => {
-    const list = await loadConnections(api.storage);
-    setConnections(list);
-    connectionsRef.current = list;
+    await refreshConnections(api.storage);
     setAccounts(await api.accounts.getAll());
     setSettings(await loadSettings(api.storage));
     setLog(await loadLog(api.storage));
@@ -157,8 +146,19 @@ export function useBankSync(ctx: AddonContext, search: string) {
     setConfigured(Boolean(appId) && Boolean(await api.secrets.get(PRIVATE_KEY_SECRET)));
     setApplication(await loadApplication(api.storage, appId));
     setSpending(await api.spending.getContext().catch(() => null));
-    await loadStats(list);
+    await loadStats(connectionsRef.current);
   }, [api, loadStats]);
+
+  // The screen shows only what the stored list became: every change written in this module, the auto sync's
+  // included, and every read that no change overtook.
+  useEffect(
+    () =>
+      watchConnections((list) => {
+        connectionsRef.current = list;
+        setConnections(list);
+      }),
+    [],
+  );
 
   useEffect(() => {
     void hostRedirectUriOnce();
@@ -263,13 +263,11 @@ export function useBankSync(ctx: AddonContext, search: string) {
       if (!pending) throw new AddonError(msg('auth.unknownState'));
 
       const session = await (await createClient(api)).createSession(callback.code);
-      const existing = await loadConnections(api.storage);
       const connection: Connection = {
         sessionId: session.session_id,
         // The consent length only served the sign-in.
         aspsp: { name: pending.name, country: pending.country },
         validUntil: session.access.valid_until,
-        color: defaultBankColor(existing.length),
         accounts: session.accounts.map((a) => ({
           uid: a.uid,
           name: a.name ?? a.details ?? a.account_id?.iban ?? a.uid,
@@ -277,11 +275,13 @@ export function useBankSync(ctx: AddonContext, search: string) {
           currency: a.currency ?? 'EUR',
         })),
       };
-      const replaced = existing.find(
+      const { previous } = await updateConnections(api.storage, (existing) =>
+        renewConnection(existing, { ...connection, color: defaultBankColor(existing.length) }),
+      );
+      const replaced = previous.find(
         (c) =>
           c.aspsp.name === pending.name && c.aspsp.country === pending.country && c.sessionId !== session.session_id,
       );
-      await persist(renewConnection(existing, connection));
       // A renewal opens a new session; close the old one rather than leave it open until it expires.
       const revokeFailed = replaced ? await revokeSession(replaced.sessionId).then(() => null, wordingOf) : null;
       await appendLog(api.storage, {
@@ -307,7 +307,7 @@ export function useBankSync(ctx: AddonContext, search: string) {
       setView('add');
       api.toast.success(text(msg('auth.connected', { bank: pending.name })));
     },
-    [api, persist, revokeSession, text],
+    [api, revokeSession, text],
   );
 
   // The callbacks change with the language and formats; a rerun must not consume the same answer twice.
@@ -522,10 +522,8 @@ export function useBankSync(ctx: AddonContext, search: string) {
     const bank = authAspspRef.current;
     if (shown === undefined || !state || !bank || (authStatus !== 'opened' && authStatus !== 'manual')) return false;
     if (!(await wasConnected(api.storage, state))) return shownRef.current === shown;
-    const stored = await loadConnections(api.storage);
+    const stored = (await refreshConnections(api.storage)) ?? connectionsRef.current;
     if (shownRef.current !== shown) return false;
-    connectionsRef.current = stored;
-    setConnections(stored);
     // A sign-in still starting keeps its attempt: it opens the bank once ready.
     shownRef.current = undefined;
     setAuthUrl(undefined);
@@ -584,8 +582,8 @@ export function useBankSync(ctx: AddonContext, search: string) {
         setAccounts(await api.accounts.getAll());
         accountId = created.id;
       }
-      await persist(
-        updateAccount(connectionsRef.current, sessionId, uid, { ...patch, ...(accountId && { accountId }) }),
+      await updateConnections(api.storage, (list) =>
+        updateAccount(list, sessionId, uid, { ...patch, ...(accountId && { accountId }) }),
       );
       setSpending(await api.spending.getContext().catch(() => null));
     } catch (e) {
@@ -593,8 +591,13 @@ export function useBankSync(ctx: AddonContext, search: string) {
     }
   };
 
-  const setColor = (sessionId: string, color: string) =>
-    persist(setBankColor(connectionsRef.current, sessionId, color)).catch(fail);
+  const setColor = async (sessionId: string, color: string) => {
+    try {
+      await updateConnections(api.storage, (list) => setBankColor(list, sessionId, color));
+    } catch (e) {
+      fail(e);
+    }
+  };
 
   const removeBank = async (sessionId: string) => {
     const bank = connectionsRef.current.find((c) => c.sessionId === sessionId);
@@ -607,7 +610,7 @@ export function useBankSync(ctx: AddonContext, search: string) {
         api.toast.error(text(msg('manageBank.revokeFailed', { bank: bank.aspsp.name })));
       }
     }
-    await persist(removeConnection(connectionsRef.current, sessionId)).catch(fail);
+    await updateConnections(api.storage, (list) => removeConnection(list, sessionId)).catch(fail);
     if (bank)
       await appendLog(api.storage, {
         at: Date.now(),
@@ -620,29 +623,21 @@ export function useBankSync(ctx: AddonContext, search: string) {
     setDialog(null);
   };
 
-  const sync = async (
-    scope: { sessionId?: string; uid?: string },
-    kind: LogEntry['kind'],
-    base = connectionsRef.current,
-  ) => {
+  const sync = async (scope: { sessionId?: string; uid?: string }, kind: LogEntry['kind']) => {
     setBusy(scope.uid ?? scope.sessionId ?? 'all');
     try {
       const deps = await createSyncDeps(api);
-      let next = base;
+      const synced: SyncedAccount[] = [];
       let imported = 0;
       let duplicates = 0;
       let limited = false;
       const errors: Wording[] = [];
 
-      for (const c of base.filter((x) => !scope.sessionId || x.sessionId === scope.sessionId)) {
+      for (const c of connectionsRef.current.filter((x) => !scope.sessionId || x.sessionId === scope.sessionId)) {
         const subset = scope.uid ? { ...c, accounts: c.accounts.filter((a) => a.uid === scope.uid) } : c;
         try {
           const result = await syncConnection(subset, deps);
-          next = next.map((x) =>
-            x.sessionId === c.sessionId
-              ? { ...x, accounts: x.accounts.map((a) => result.updated.accounts.find((u) => u.uid === a.uid) ?? a) }
-              : x,
-          );
+          synced.push(...result.synced);
           result.reports.forEach((r) => {
             imported += r.imported ?? 0;
             duplicates += r.duplicates ?? 0;
@@ -654,14 +649,15 @@ export function useBankSync(ctx: AddonContext, search: string) {
         }
       }
 
-      await persist(next);
+      // Not on the list it started from: a change made while the banks answered stays.
+      const { list } = await updateConnections(api.storage, (current) => recordSyncs(current, synced));
       const shown = distinctWordings(errors);
       const summary = summarizeRun(kind, { imported, duplicates, limited, errors: shown });
       await appendLog(api.storage, { at: Date.now(), kind, ...summary });
       setLog(await loadLog(api.storage));
       if (shown.length) api.toast.error(text(msg('sync.errors', { errors: shown })));
       else api.toast.success(text(limited ? summary.detail : msg('sync.imported', { count: imported })));
-      await loadStats(next);
+      await loadStats(list);
     } catch (e) {
       fail(e);
     } finally {
