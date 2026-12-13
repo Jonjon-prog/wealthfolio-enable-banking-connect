@@ -1,4 +1,3 @@
-import { isHostWide } from './client';
 import { appendLog } from './log';
 import { distinctWordings, formatEnglish, msg, wordingOf, type Wording } from './message';
 import { isSyncDue, loadSettings } from './settings';
@@ -30,6 +29,8 @@ export async function autoSyncIfDue({ storage, createSyncDeps, now, log }: AutoS
     const connections = await loadConnections(storage);
     const updated = [];
     const totals = { imported: 0, duplicates: 0, errors: [] as Wording[] };
+    // One cause that stops several banks, such as Wealthfolio refusing every call, is told once with their names.
+    const byCause = new Map<string, { error: Wording; banks: string[] }>();
 
     for (const connection of connections) {
       try {
@@ -38,9 +39,10 @@ export async function autoSyncIfDue({ storage, createSyncDeps, now, log }: AutoS
           totals.imported += r.imported ?? 0;
           totals.duplicates += r.duplicates ?? 0;
           if (r.error) {
-            totals.errors.push(
-              isHostWide(r.error) ? r.error : msg('errors.forBank', { bank: connection.aspsp.name, error: r.error }),
-            );
+            const cause = JSON.stringify(r.error);
+            let group = byCause.get(cause);
+            if (!group) byCause.set(cause, (group = { error: r.error, banks: [] }));
+            if (!group.banks.includes(connection.aspsp.name)) group.banks.push(connection.aspsp.name);
             log(`Auto sync failed for ${connection.aspsp.name}: ${formatEnglish(r.error)}`);
           }
         });
@@ -52,6 +54,8 @@ export async function autoSyncIfDue({ storage, createSyncDeps, now, log }: AutoS
         updated.push(connection);
       }
     }
+
+    for (const { error, banks } of byCause.values()) totals.errors.push(msg('errors.forBank', { bank: banks, error }));
 
     await saveConnections(storage, updated);
     await storage.set(LAST_RUN_KEY, String(now()));
