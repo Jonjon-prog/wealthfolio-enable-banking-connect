@@ -147,6 +147,7 @@ describe('useBankSync: the bank answer read on load', () => {
     expect(data.has('eb-pending:s')).toBe(false);
     expect(stored(data).map((c) => c.sessionId)).toEqual(['sess-1']);
     expect(stored(data)[0].aspsp).toEqual(DEMO);
+    expect(data.get('eb-connected')).toBe('s');
     await waitFor(() => expect(result.current.connections.map((c) => c.sessionId)).toEqual(['sess-1']));
     expect(result.current.view).toBe('add');
     expect(api.toast.error).not.toHaveBeenCalled();
@@ -266,6 +267,7 @@ describe('useBankSync: the bank answer read on load', () => {
     expect(createSession).toHaveBeenCalledTimes(1);
     expect(api.toast.success).not.toHaveBeenCalled();
     expect(stored(data)).toEqual([]);
+    expect(data.has('eb-connected')).toBe(false);
     // Current behavior (P4.5 will change it): the state is consumed before the call, so a retry is impossible.
     expect(data.has('eb-pending:s')).toBe(false);
   });
@@ -868,11 +870,11 @@ describe('useBankSync: a sign-in finished in another tab', () => {
     await act(() => hook.result.current.connect(BANK));
     expect(hook.result.current.authStatus).toBe('opened');
     const { state } = startAuth.mock.calls[0][0] as { state: string };
-    return { ...made, ...hook, state };
+    return { ...made, ...hook, state, openExternal };
   }
 
-  /** What the other tab leaves in storage once it connected a bank. */
-  const otherTab = (data: Map<string, string>, connection: Partial<Connection>) =>
+  /** What the other tab leaves in storage once a sign-in connected a bank: the connection and its state. */
+  const otherTab = (data: Map<string, string>, state: string, connection: Partial<Connection> = {}) => {
     data.set(
       'eb-connections',
       JSON.stringify([
@@ -886,6 +888,9 @@ describe('useBankSync: a sign-in finished in another tab', () => {
         },
       ]),
     );
+    data.delete(`eb-pending:${state}`);
+    data.set('eb-connected', state);
+  };
 
   const comeBack = (event: 'focus' | 'visibilitychange') =>
     act(async () => {
@@ -895,26 +900,41 @@ describe('useBankSync: a sign-in finished in another tab', () => {
     });
 
   it.each(['focus', 'visibilitychange'] as const)(
-    'closes the sign-in here once the bank is connected there (%s)',
+    'closes the sign-in here once it connected the bank there (%s)',
     async (event) => {
       const { result, api, data, state } = await openedInBrowser();
-      otherTab(data, {});
-      data.delete(`eb-pending:${state}`);
+      otherTab(data, state);
 
       await comeBack(event);
 
       expect(result.current.authUrl).toBeUndefined();
       expect(result.current.authStatus).toBeUndefined();
       expect(result.current.connections.map((c) => c.sessionId)).toEqual(['sess-other']);
+      expect(api.toast.success).toHaveBeenCalledTimes(1);
       expect(api.toast.success).toHaveBeenCalledWith('Connected Demo Bank. Link its accounts below.');
     },
   );
 
-  it('keeps the sign-in while nothing new is connected, or only another bank', async () => {
+  it('says it once when the focus and the visibility change arrive together', async () => {
+    const { result, api, data, state } = await openedInBrowser();
+    otherTab(data, state);
+
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'));
+      window.dispatchEvent(new Event('focus'));
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+
+    expect(result.current.authStatus).toBeUndefined();
+    expect(api.toast.success).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the sign-in while nothing is connected, or when another sign-in connected the same bank', async () => {
     const { result, api, data, state } = await openedInBrowser();
 
     await comeBack('focus');
-    otherTab(data, { aspsp: { name: 'Other Bank', country: 'FR' } });
+    // Its answer was taken there, and failed, while another sign-in connected the same bank.
+    otherTab(data, 'another-state');
     data.delete(`eb-pending:${state}`);
     await comeBack('focus');
 
@@ -923,14 +943,75 @@ describe('useBankSync: a sign-in finished in another tab', () => {
     expect(api.toast.success).not.toHaveBeenCalled();
   });
 
-  it('keeps the sign-in when the same bank was connected by another sign-in than this one', async () => {
-    const { result, api, data } = await openedInBrowser();
-    otherTab(data, {});
+  it('closes the sign-in even when the bank list was reloaded before the user came back', async () => {
+    const { result, api, data, state, rerender } = await openedInBrowser();
+    otherTab(data, state);
+    // A language change reloads what storage holds, the new bank included.
+    language = 'fr';
+    rerender();
+    await waitFor(() => expect(result.current.connections.map((c) => c.sessionId)).toEqual(['sess-other']));
 
+    await comeBack('visibilitychange');
+
+    expect(result.current.authStatus).toBeUndefined();
+    expect(api.toast.success).toHaveBeenCalledTimes(1);
+  });
+
+  it('closes the sign-in once the other tab finishes saving the bank after the user came back', async () => {
+    const { result, data, state } = await openedInBrowser();
+    vi.useFakeTimers();
+    try {
+      // The other tab took the answer and is still saving the bank.
+      data.delete(`eb-pending:${state}`);
+      await act(async () => {
+        document.dispatchEvent(new Event('visibilitychange'));
+        await vi.advanceTimersByTimeAsync(10);
+      });
+      expect(result.current.authStatus).toBe('opened');
+
+      otherTab(data, state);
+      await act(() => vi.advanceTimersByTimeAsync(2_000));
+
+      expect(result.current.authStatus).toBeUndefined();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('stops reading storage a while after the user came back', async () => {
+    const { result, api, data, state } = await openedInBrowser();
+    vi.useFakeTimers();
+    try {
+      await act(async () => {
+        document.dispatchEvent(new Event('visibilitychange'));
+        await vi.advanceTimersByTimeAsync(60_000);
+      });
+      const reads = api.storage.get.mock.calls.length;
+      otherTab(data, state);
+      await act(() => vi.advanceTimersByTimeAsync(60_000));
+
+      expect(api.storage.get.mock.calls.length).toBe(reads);
+      expect(result.current.authStatus).toBe('opened');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('lets a sign-in that was starting open the bank once the one on screen closed', async () => {
+    const { result, data, state, openExternal } = await openedInBrowser();
+    let release = (_value: { url: string }) => {};
+    startAuth.mockImplementationOnce(() => new Promise((resolve) => (release = resolve)));
+    void result.current.connect({ ...BANK, name: 'Bank B' });
+    await waitFor(() => expect(startAuth).toHaveBeenCalledTimes(2));
+
+    otherTab(data, state);
     await comeBack('focus');
+    expect(result.current.authUrl).toBeUndefined();
+    await act(async () => release({ url: 'https://tilisy.enablebanking.com/ais/start?sessionid=b' }));
 
-    expect(result.current.authStatus).toBe('opened');
-    expect(api.toast.success).not.toHaveBeenCalled();
+    await waitFor(() => expect(result.current.authStatus).toBe('opened'));
+    expect(result.current.authUrl).toBe('https://tilisy.enablebanking.com/ais/start?sessionid=b');
+    expect(openExternal).toHaveBeenCalledTimes(2);
   });
 });
 

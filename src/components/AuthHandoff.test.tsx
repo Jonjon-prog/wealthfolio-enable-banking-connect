@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { installHostUiI18n } from '../../demo/host-ui-i18n';
 import type { AuthStatus, BankSync } from '../hooks/useBankSync';
@@ -163,5 +163,44 @@ describe('AuthHandoff once the bank refused', () => {
     );
     expect(screen.getByRole('status')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Open my bank again' })).toBeNull();
+  });
+});
+
+describe('AuthHandoff and the address being typed', () => {
+  const field = () => pasteField() as HTMLInputElement;
+  const type = (value: string) => fireEvent.change(field(), { target: { value } });
+
+  it('starts each sign-in with an empty field, even after one the bank refused', () => {
+    const { rerender } = render(<AuthHandoff app={fakeApp('flow', 'manual')} />);
+    type('https://return.example/cb?code=old');
+    rerender(<AuthHandoff app={fakeApp('flow', 'refused', { authUrl: undefined })} />);
+    rerender(<AuthHandoff app={fakeApp('flow', 'waiting', { authUrl: `${LINK}-next` })} />);
+
+    expect(field().value).toBe('');
+  });
+
+  it('keeps what was typed while the same sign-in stays on screen', () => {
+    const { rerender } = render(<AuthHandoff app={fakeApp('flow', 'manual')} />);
+    type('https://return.example/cb');
+    rerender(<AuthHandoff app={fakeApp('flow', 'opened')} />);
+
+    expect(field().value).toBe('https://return.example/cb');
+  });
+
+  it('empties the field only if it still holds the address that was sent', async () => {
+    const settles: Array<(done: boolean) => void> = [];
+    const submitReturnUrl = vi.fn(() => new Promise<boolean>((resolve) => settles.push(resolve)));
+    render(<AuthHandoff app={fakeApp('flow', 'manual', { submitReturnUrl })} />);
+    const finish = () => fireEvent.click(screen.getByRole('button', { name: 'Finish' }));
+
+    type('https://return.example/cb?error=access_denied');
+    finish();
+    type('https://return.example/cb?code=newer');
+    await act(async () => settles[0](true));
+    expect(field().value).toBe('https://return.example/cb?code=newer');
+
+    finish();
+    await act(async () => settles[1](true));
+    expect(field().value).toBe('');
   });
 });

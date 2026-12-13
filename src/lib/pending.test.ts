@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { consumePending, peekPending, savePending } from './pending';
+import { consumePending, peekPending, saveConnected, savePending, wasConnected } from './pending';
 
 const memory = () => {
   const m = new Map<string, string>();
@@ -47,5 +47,18 @@ describe('pending authorizations', () => {
     expect(await peekPending(s, 'nope')).toBeNull();
     await s.set('eb-pending:bad', '{oops');
     expect(await peekPending(s, 'bad')).toBeNull();
+  });
+
+  it('remembers which sign-in connected last, and only that one', async () => {
+    const s = memory();
+    expect(await wasConnected(s, 'st-1')).toBe(false);
+
+    await saveConnected(s, 'st-1');
+    expect(await wasConnected(s, 'st-1')).toBe(true);
+    await saveConnected(s, 'st-2');
+
+    expect(await wasConnected(s, 'st-1')).toBe(false);
+    expect(await wasConnected(s, 'st-2')).toBe(true);
+    expect(s.keys()).toEqual(['eb-connected']);
   });
 });

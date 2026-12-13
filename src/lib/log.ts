@@ -35,7 +35,16 @@ export async function loadLog(store: Store): Promise<LogEntry[]> {
   }
 }
 
-export async function appendLog(store: Store, { title, detail, ...rest }: NewLogEntry) {
+// Each append reads the whole log and writes it back: one at a time, or a concurrent one is lost.
+let appending: Promise<unknown> = Promise.resolve();
+
+export function appendLog(store: Store, entry: NewLogEntry): Promise<void> {
+  const run = appending.then(() => writeEntry(store, entry));
+  appending = run.catch(() => undefined);
+  return run;
+}
+
+async function writeEntry(store: Store, { title, detail, ...rest }: NewLogEntry) {
   const log = await loadLog(store);
   // Only messages that can be read back: a relative time is never stored, it would go stale.
   const wording = {

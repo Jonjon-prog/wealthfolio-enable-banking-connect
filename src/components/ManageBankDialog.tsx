@@ -23,7 +23,7 @@ export function ManageBankDialog({ app, sessionId }: { app: BankSync; sessionId:
   const imported = connection.accounts.reduce((n, a) => n + (app.stats[a.uid]?.imported ?? 0), 0);
 
   return (
-    <HostDialog keep={!!app.authUrl && handoff.draft.trim() !== ''} onClose={close}>
+    <HostDialog keep={handoff.draft(app.authUrl).trim() !== ''} onClose={close}>
       <DialogTitle className="sr-only">{t('manageBank.label')}</DialogTitle>
       <div className="ebs-row ebs-between" style={{ flexWrap: 'nowrap' }}>
         <div className="ebs-row" style={{ flexWrap: 'nowrap', gap: 12 }}>
