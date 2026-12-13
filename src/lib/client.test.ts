@@ -165,12 +165,43 @@ describe('EnableBankingClient', () => {
     const error = await new EnableBankingClient({ request }, 's').getApplication().catch((e) => e);
     expect(error).toBeInstanceOf(AddonError);
     expect(error.wording).toEqual(msg('hostApproval.request', { host: 'api.enablebanking.com' }));
+    expect(error.cause).toBeInstanceOf(Error);
   });
 
-  it('lets any other network failure through as it came', async () => {
-    const failure = new Error('Addon network host is not allowed');
+  it('logs the exact refusal too, without the sentence', async () => {
+    const log = vi.fn();
+    const request = vi.fn().mockRejectedValue(new Error("Addon network host 'api.enablebanking.com' is not approved"));
+    await new EnableBankingClient({ request }, 's', log).getApplication().catch(() => {});
+    expect(log).toHaveBeenCalledWith(
+      "Enable Banking GET /application got no answer: Addon network host 'api.enablebanking.com' is not approved",
+    );
+  });
+
+  // Wealthfolio keeps its own text from the addon: the web server answers `invalid_input`, the desktop app a code.
+  it.each([
+    ['the generic text of the web server', new Error('Check your input and try again.')],
+    ['a network failure', new Error('Failed to fetch')],
+    ['a local-host refusal', new Error('Addon network host is not allowed')],
+    ['a bare string', 'invalid_input'],
+  ])('words a call refused without an answer, for %s, naming the host to tick', async (_, failure) => {
     const request = vi.fn().mockRejectedValue(failure);
-    await expect(new EnableBankingClient({ request }, 's').getApplication()).rejects.toBe(failure);
+    const error = await new EnableBankingClient({ request }, 's').listAspsps('FR').catch((e) => e);
+    expect(error).toBeInstanceOf(AddonError);
+    expect(error).not.toBeInstanceOf(ApiError);
+    expect(error.wording).toEqual(msg('errors.unreachable'));
+    expect(error.message).toContain('api.enablebanking.com');
+    expect(error.message).not.toContain(String(failure));
+    expect(error.cause).toBe(failure);
+  });
+
+  it('logs the host text of a refused call, with the method and path, and keeps it out of the sentence', async () => {
+    const log = vi.fn();
+    const request = vi.fn().mockRejectedValue(new Error('Check your input and try again.'));
+    const error = await new EnableBankingClient({ request }, 's', log).listAspsps('FR').catch((e) => e);
+    expect(log).toHaveBeenCalledWith(
+      'Enable Banking GET /aspsps?country=FR got no answer: Check your input and try again.',
+    );
+    expect(error.message).not.toContain('Check your input');
   });
 
   it('stops after a maximum number of pages to avoid endless loops', async () => {

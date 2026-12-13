@@ -53,6 +53,8 @@ export const pt = {
     tooManyPages: 'As transações excederam {{pages}} páginas para a conta {{account}}',
     consentExpired: 'O consentimento bancário de {{bank}} expirou em {{date}}; reconecte o banco',
     notConfigured: 'As credenciais do Enable Banking não estão configuradas',
+    unreachable:
+      'Não foi possível acessar o Enable Banking, ou o Wealthfolio recusou a solicitação. Verifique sua conexão e se api.enablebanking.com está marcado: nas configurações do Wealthfolio, abra Extensões, escolha Enable Banking Connect, depois Ver permissões.',
     forBank: '{{bank}}: {{error}}',
   },
   hostApproval: {
@@ -387,8 +389,6 @@ export const pt = {
         'O Enable Banking recusou este ID de aplicativo e esta chave: eles não combinam, por exemplo um ID de produção com uma chave de Sandbox ou o contrário, ou a chave foi gerada novamente. Use o arquivo .pem com o nome do ID do aplicativo.',
       unknownApplication:
         'O Enable Banking não conhece este ID de aplicativo. Verifique se ele foi copiado por inteiro, sem caracteres faltando ou sobrando, ou use o ID que está no nome do arquivo .pem.',
-      unreachable:
-        'Não foi possível acessar o Enable Banking. Verifique sua conexão. Na versão web, verifique também se api.enablebanking.com está marcado nas configurações do Wealthfolio, em Extensões, Enable Banking Connect, Ver permissões.',
       keyUnusable: 'Não foi possível assinar a solicitação com esta chave. Escolha o arquivo .pem novamente.',
       other: 'O Enable Banking recusou a verificação ({{status}}): {{detail}}',
     },

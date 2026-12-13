@@ -1,6 +1,6 @@
 import type { BankTransaction as Transaction } from './mapping';
 import { unapprovedMessage } from './host-approval';
-import { AddonError, msg } from './message';
+import { AddonError, msg, type Wording } from './message';
 
 const BASE_URL = 'https://api.enablebanking.com';
 const MAX_PAGES = 50;
@@ -97,6 +97,8 @@ export class EnableBankingClient {
   constructor(
     private readonly network: NetworkLike,
     private readonly tokenSecretKey: string,
+    /** Receives the host's own text when a call gets no answer, for `logger.warn`. */
+    private readonly log?: (message: string) => void,
   ) {}
 
   getApplication() {
@@ -159,8 +161,10 @@ export class EnableBankingClient {
         timeoutSecs: 60,
       })
       .catch((e: unknown) => {
-        const unapproved = unapprovedMessage(e);
-        throw unapproved ? new AddonError(unapproved) : e;
+        this.log?.(`Enable Banking ${method} ${path} got no answer: ${e instanceof Error ? e.message : String(e)}`);
+        // Wealthfolio's web server answers a generic `invalid_input` and its desktop app a bare code, so the
+        // host's text only reaches the addon when it names an unapproved host.
+        throw new AddonError(unapprovedMessage(e) ?? msg('errors.unreachable'), { cause: e });
       });
 
     if (response.status < 200 || response.status >= 300) {
@@ -171,6 +175,15 @@ export class EnableBankingClient {
     }
     return (response.body ? JSON.parse(response.body) : undefined) as R;
   }
+}
+
+/** A cause that stops every call, whatever the bank: told once, not once per bank. */
+export function isHostWide(wording: Wording): boolean {
+  return (
+    typeof wording === 'object' &&
+    'key' in wording &&
+    (wording.key === 'errors.unreachable' || wording.key === 'hostApproval.request')
+  );
 }
 
 function errorMessage(body: string): string {

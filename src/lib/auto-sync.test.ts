@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { autoSyncIfDue, type AutoSyncDeps } from './auto-sync';
 import type { LogEntry } from './log';
+import { AddonError, msg } from './message';
 import { DEFAULT_SETTINGS } from './settings';
 import type { Connection } from './state';
 
@@ -112,5 +113,18 @@ describe('autoSyncIfDue', () => {
 
     const [entry] = JSON.parse(store.get('eb-sync-log')!) as LogEntry[];
     expect(entry.detail.match(/not allowed/g)).toHaveLength(1);
+  });
+
+  it.each([
+    ['a call Wealthfolio refused without an answer', msg('errors.unreachable')],
+    ['a host the user has not approved', msg('hostApproval.request', { host: 'api.enablebanking.com' })],
+  ])('tells %s once, without a bank name, when it stops every bank', async (_, wording) => {
+    const { deps, syncDeps, store } = setup({ connections: [conn('a'), conn('b')] });
+    syncDeps.getTransactions.mockRejectedValue(new AddonError(wording));
+
+    await autoSyncIfDue(deps);
+
+    const [entry] = JSON.parse(store.get('eb-sync-log')!) as LogEntry[];
+    expect(entry.wording?.detail).toEqual(msg('log.autoFailed', { errors: [wording], imported: 0 }));
   });
 });

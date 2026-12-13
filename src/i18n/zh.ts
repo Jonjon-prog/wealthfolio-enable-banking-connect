@@ -46,6 +46,8 @@ export const zh = {
     tooManyPages: '账户 {{account}} 的交易超过 {{pages}} 页',
     consentExpired: '{{bank}} 的银行授权已于 {{date}} 过期；请重新连接',
     notConfigured: '尚未配置 Enable Banking 凭据',
+    unreachable:
+      '无法连接 Enable Banking，或 Wealthfolio 拒绝了此请求。请检查网络连接，并确认已勾选 api.enablebanking.com：在 Wealthfolio 的设置中打开“插件”，选择 Enable Banking Connect，点击“查看权限”。',
     forBank: '{{bank}}：{{error}}',
   },
   hostApproval: {
@@ -334,8 +336,6 @@ export const zh = {
         'Enable Banking 拒绝了此应用 ID 和密钥：二者不匹配（例如生产环境的 ID 配上 Sandbox 密钥，或者相反），或密钥已重新生成。请使用以应用 ID 命名的 .pem 文件。',
       unknownApplication:
         'Enable Banking 不认识此应用 ID。请检查是否完整复制，没有缺少或多出字符，或使用 .pem 文件名中的 ID。',
-      unreachable:
-        '无法连接 Enable Banking。请检查网络连接。在网页版中，还请确认已在 Wealthfolio 设置的 插件 → Enable Banking Connect → 查看权限 中勾选 api.enablebanking.com。',
       keyUnusable: '无法使用此密钥签署请求。请重新选择 .pem 文件。',
       other: 'Enable Banking 拒绝了验证（{{status}}）：{{detail}}',
     },

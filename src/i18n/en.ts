@@ -49,6 +49,8 @@ export const en = {
     tooManyPages: 'Transactions exceeded {{pages}} pages for account {{account}}',
     consentExpired: 'Bank consent for {{bank}} expired on {{date}}; reconnect it',
     notConfigured: 'Enable Banking credentials are not configured',
+    unreachable:
+      "Enable Banking could not be reached, or Wealthfolio refused the request. Check your connection, and check that api.enablebanking.com is ticked: in Wealthfolio's Settings, open Add-ons, choose Enable Banking Connect, then View permissions.",
     forBank: '{{bank}}: {{error}}',
   },
   hostApproval: {
@@ -364,8 +366,6 @@ export const en = {
         'Enable Banking refused this application ID and key: they do not belong together, for example a production ID with a Sandbox key or the reverse, or the key was regenerated. Use the .pem file named after the application ID.',
       unknownApplication:
         'Enable Banking does not know this application ID. Check that it was copied whole, without missing or extra characters, or use the ID in the name of the .pem file.',
-      unreachable:
-        "Enable Banking could not be reached. Check your connection. On the web, also check that api.enablebanking.com is ticked in Wealthfolio's Settings, under Add-ons, Enable Banking Connect, View permissions.",
       keyUnusable: 'This key could not be used to sign the request. Choose the .pem file again.',
       other: 'Enable Banking refused the check ({{status}}): {{detail}}',
     },

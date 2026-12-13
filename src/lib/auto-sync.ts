@@ -1,3 +1,4 @@
+import { isHostWide } from './client';
 import { appendLog } from './log';
 import { distinctWordings, formatEnglish, msg, wordingOf, type Wording } from './message';
 import { isSyncDue, loadSettings } from './settings';
@@ -37,7 +38,9 @@ export async function autoSyncIfDue({ storage, createSyncDeps, now, log }: AutoS
           totals.imported += r.imported ?? 0;
           totals.duplicates += r.duplicates ?? 0;
           if (r.error) {
-            totals.errors.push(msg('errors.forBank', { bank: connection.aspsp.name, error: r.error }));
+            totals.errors.push(
+              isHostWide(r.error) ? r.error : msg('errors.forBank', { bank: connection.aspsp.name, error: r.error }),
+            );
             log(`Auto sync failed for ${connection.aspsp.name}: ${formatEnglish(r.error)}`);
           }
         });

@@ -228,8 +228,10 @@ export async function createDemoContext(scenario: Scenario): Promise<AddonContex
     auth?: { secretKey: string };
   }) => {
     const { pathname: path, searchParams: params } = new URL(url);
-    // Wealthfolio's wording for a host left unticked (crates/core/src/addons/network.rs).
-    if (world.apiUnapproved) throw new Error("Addon network host 'api.enablebanking.com' is not approved");
+    // The web server answers `invalid_input` (apps/server/src/error.rs), whose text Wealthfolio translates;
+    // the exact wording (crates/core/src/addons/network.rs) never reaches an addon today.
+    if (world.apiUnapproved === 'generic') throw new Error('Check your input and try again.');
+    if (world.apiUnapproved === 'exact') throw new Error("Addon network host 'api.enablebanking.com' is not approved");
     const failure = world.fail?.({ method, path, params });
     if (failure) return reply(failure.status, failure.body);
 

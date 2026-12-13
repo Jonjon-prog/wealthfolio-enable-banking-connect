@@ -48,6 +48,8 @@ export const ja = {
     tooManyPages: '口座 {{account}} の取引が {{pages}} ページを超えました',
     consentExpired: '{{bank}} の銀行同意は {{date}} に期限切れになりました。再接続してください',
     notConfigured: 'Enable Banking の認証情報が設定されていません',
+    unreachable:
+      'Enable Banking に接続できなかったか、Wealthfolio がリクエストを拒否しました。接続状況と、api.enablebanking.com にチェックが入っているかを確認してください。Wealthfolio の設定でアドオンを開き、Enable Banking Connect を選んで「権限を表示」を開きます。',
     forBank: '{{bank}}: {{error}}',
   },
   hostApproval: {
@@ -349,8 +351,6 @@ export const ja = {
         'Enable Banking はこのアプリケーション ID と鍵を拒否しました。組み合わせが違う（本番の ID と Sandbox の鍵、またはその逆など）か、鍵が再生成されています。アプリケーション ID の名前が付いた .pem ファイルを使ってください。',
       unknownApplication:
         'Enable Banking はこのアプリケーション ID を認識していません。文字の欠けや余分な文字がなく、すべてコピーされているか確認するか、.pem ファイル名にある ID を使ってください。',
-      unreachable:
-        'Enable Banking に接続できませんでした。接続状況を確認してください。Web 版では、Wealthfolio の設定の アドオン → Enable Banking Connect → 権限を表示 で api.enablebanking.com にチェックが入っているかも確認してください。',
       keyUnusable: 'この鍵ではリクエストに署名できませんでした。.pem ファイルを選び直してください。',
       other: 'Enable Banking が確認を拒否しました（{{status}}）：{{detail}}',
     },
