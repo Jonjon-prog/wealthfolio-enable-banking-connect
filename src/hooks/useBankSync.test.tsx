@@ -1040,7 +1040,10 @@ describe('useBankSync: a refusal stays on screen', () => {
   it('keeps a sign-in started while the refusal of the previous one was being read', async () => {
     let releaseRead = () => {};
     let held = false;
-    const { result, api, startRedirectFlow } = await signedInWith(async (state) => ({ state, error: 'access_denied' }));
+    const { result, api, data, startRedirectFlow } = await signedInWith(async (state) => ({
+      state,
+      error: 'access_denied',
+    }));
     startRedirectFlow.mockImplementationOnce(async ({ state }: { state: string }) => {
       // The refusal is read once the vault answers: hold it until a second sign-in is on screen.
       const get = api.secrets.get;
@@ -1064,6 +1067,10 @@ describe('useBankSync: a refusal stays on screen', () => {
     expect(result.current.authStatus).toBe('waiting');
     expect(result.current.authUrl).toBeDefined();
     expect(api.toast.warning).not.toHaveBeenCalled();
+    // Another tab may still be waiting for it.
+    expect(JSON.parse(data.get('eb-refused')!)).toEqual([
+      { state: startAuth.mock.calls[0][0].state, error: 'access_denied' },
+    ]);
   });
 
   it('ignores a refusal for a sign-in no longer on screen', async () => {
@@ -1306,6 +1313,246 @@ describe('useBankSync: a sign-in finished in another tab', () => {
   });
 });
 
+describe('useBankSync: a sign-in refused in another tab', () => {
+  const ACCESS_DENIED =
+    'Access was declined at your bank, so no account was connected. Open your bank again when you are ready to authorize.';
+
+  /** A web host with the addon route saved: the bank opens in a new tab and returns to yet another. */
+  async function openedInBrowser() {
+    const openExternal = vi.fn().mockResolvedValue(undefined);
+    const made = makeCtx({ navigation: { openExternal } });
+    made.data.set('eb-redirect-url', RELAY);
+    startAuth.mockResolvedValue({ url: 'https://tilisy.enablebanking.com/ais/start?sessionid=abc' });
+    const hook = renderHook(() => useBankSync(made.ctx, ''));
+    await waitFor(() => expect(hook.result.current.redirectUrl).toBe(RELAY));
+    await act(() => hook.result.current.connect(BANK));
+    expect(hook.result.current.authStatus).toBe('opened');
+    const { state } = startAuth.mock.calls[0][0] as { state: string };
+    return { ...made, ...hook, state, openExternal };
+  }
+
+  /** What the other tab leaves in storage once the bank refused a sign-in: its log entry, then the refusal. */
+  const otherTab = (
+    data: Map<string, string>,
+    state: string,
+    refusal: { error: string; description?: string } = { error: 'access_denied', description: 'User canceled' },
+  ) => {
+    const detail = `Demo Bank: ${refusal.description ? `${refusal.error}: ${refusal.description}` : refusal.error}`;
+    data.set(
+      'eb-sync-log',
+      JSON.stringify([{ at: Date.now(), kind: 'bank', ok: false, title: 'Bank sign-in failed', detail }, ...log(data)]),
+    );
+    const refused = JSON.parse(data.get('eb-refused') ?? '[]') as object[];
+    data.set('eb-refused', JSON.stringify([{ state, ...refusal }, ...refused]));
+  };
+
+  const comeBack = (event: 'focus' | 'visibilitychange') =>
+    act(async () => {
+      if (event === 'focus') window.dispatchEvent(new Event('focus'));
+      else document.dispatchEvent(new Event('visibilitychange'));
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+
+  it.each(['focus', 'visibilitychange'] as const)(
+    'shows the refusal here once the bank refused the sign-in there (%s)',
+    async (event) => {
+      const { result, api, data, state } = await openedInBrowser();
+      otherTab(data, state);
+
+      await comeBack(event);
+
+      expect(result.current.authStatus).toBe('refused');
+      expect(result.current.authUrl).toBeUndefined();
+      expect(result.current.authNote).toEqual({
+        message: msg('auth.refused.accessDenied'),
+        detail: 'access_denied: User canceled',
+        tone: 'alert',
+      });
+      expect(result.current.canReopen).toBe(true);
+      expect(api.toast.warning).toHaveBeenCalledTimes(1);
+      expect(api.toast.warning).toHaveBeenCalledWith(ACCESS_DENIED);
+      // The other tab logged it: nothing is logged twice, and the screen shows that entry.
+      expect(api.storage.set).not.toHaveBeenCalledWith('eb-sync-log', expect.anything());
+      expect(log(data)).toHaveLength(1);
+      expect(result.current.log.map((e) => e.detail)).toEqual(['Demo Bank: access_denied: User canceled']);
+      expect(result.current.view).toBe('overview');
+
+      await act(() => result.current.reopenAuth());
+      expect(startAuth).toHaveBeenCalledTimes(2);
+      expect(startAuth.mock.calls[1][0].aspsp).toEqual(BANK);
+    },
+  );
+
+  it('gives the Sandbox cause of invalid_request when the saved application is a Sandbox one', async () => {
+    const { result, api, data, state } = await openedInBrowser();
+    data.set('eb-application', JSON.stringify({ ...SANDBOX_CHECK, kid: 'app-id' }));
+    otherTab(data, state, { error: 'invalid_request' });
+
+    await comeBack('focus');
+
+    expect(result.current.authNote).toEqual({
+      message: msg('auth.refused.invalidRequestSandbox'),
+      detail: 'invalid_request',
+      tone: 'alert',
+    });
+    expect(api.toast.warning).toHaveBeenCalledWith(
+      'The Sandbox bank refused the sign-in request. Mock ASPSP does this when no test account was added: add one before you authorize, then open your bank again.',
+    );
+  });
+
+  it('keeps the sign-in while the refusal is for another one', async () => {
+    const { result, api, data } = await openedInBrowser();
+    otherTab(data, 'another-state');
+
+    await comeBack('focus');
+
+    expect(result.current.authStatus).toBe('opened');
+    expect(result.current.authUrl).toBeDefined();
+    expect(api.toast.warning).not.toHaveBeenCalled();
+  });
+
+  it('says it once when the focus and the visibility change arrive together', async () => {
+    const { result, api, data, state } = await openedInBrowser();
+    otherTab(data, state);
+
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'));
+      window.dispatchEvent(new Event('focus'));
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+
+    expect(result.current.authStatus).toBe('refused');
+    expect(api.toast.warning).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows the refusal once the other tab writes it after the user came back', async () => {
+    const { result, data, state } = await openedInBrowser();
+    vi.useFakeTimers();
+    try {
+      await act(async () => {
+        document.dispatchEvent(new Event('visibilitychange'));
+        await vi.advanceTimersByTimeAsync(10);
+      });
+      expect(result.current.authStatus).toBe('opened');
+
+      otherTab(data, state);
+      await act(() => vi.advanceTimersByTimeAsync(2_000));
+
+      expect(result.current.authStatus).toBe('refused');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('leaves a newer sign-in started here alone when the bank refused the older one there', async () => {
+    const { result, api, data, state } = await openedInBrowser();
+    await act(() => result.current.connect({ ...BANK, name: 'Bank B' }));
+    otherTab(data, state);
+
+    await comeBack('focus');
+
+    expect(result.current.authStatus).toBe('opened');
+    expect(result.current.authUrl).toBeDefined();
+    expect(api.toast.warning).not.toHaveBeenCalled();
+  });
+
+  it('closes the sign-in as connected when both a connection and a refusal name it', async () => {
+    const { result, api, data, state } = await openedInBrowser();
+    otherTab(data, state);
+    data.set(
+      'eb-connections',
+      JSON.stringify([{ sessionId: 'sess-other', aspsp: DEMO, validUntil: '2027-03-01T00:00:00Z', accounts: [] }]),
+    );
+    data.set('eb-connected', JSON.stringify([state]));
+
+    await comeBack('focus');
+
+    expect(result.current.authStatus).toBeUndefined();
+    expect(api.toast.success).toHaveBeenCalledTimes(1);
+    expect(api.toast.warning).not.toHaveBeenCalled();
+  });
+});
+
+describe('useBankSync: a refusal told to the tab waiting for it', () => {
+  const refused = (data: Map<string, string>) => JSON.parse(data.get('eb-refused') ?? '[]') as object[];
+  const writes = (api: ReturnType<typeof makeCtx>['api']) => api.storage.set.mock.calls.map(([key]) => key);
+
+  it('records a refusal read on load, once it is logged', async () => {
+    const { ctx, api, data } = makeCtx();
+    await savePending(api.storage, 's', DEMO);
+
+    renderHook(() => useBankSync(ctx, '?error=access_denied&error_description=User%20canceled&state=s'));
+
+    await waitFor(() =>
+      expect(refused(data)).toEqual([{ state: 's', error: 'access_denied', description: 'User canceled' }]),
+    );
+    expect(writes(api).indexOf('eb-sync-log')).toBeLessThan(writes(api).indexOf('eb-refused'));
+  });
+
+  it('records a pasted refusal', async () => {
+    const openExternal = vi.fn().mockResolvedValue(undefined);
+    const { ctx, data } = makeCtx({ navigation: { openExternal } });
+    data.set('eb-redirect-url', RELAY);
+    startAuth.mockResolvedValue({ url: 'https://tilisy.enablebanking.com/ais/start?sessionid=abc' });
+    const { result } = renderHook(() => useBankSync(ctx, ''));
+    await waitFor(() => expect(result.current.redirectUrl).toBe(RELAY));
+    await act(() => result.current.connect(BANK));
+    const { state } = startAuth.mock.calls[0][0] as { state: string };
+
+    await act(() => result.current.submitReturnUrl(`${RELAY}?error=invalid_request&state=${state}`));
+
+    expect(refused(data)).toEqual([{ state, error: 'invalid_request' }]);
+  });
+
+  it('records a refusal the redirect flow brings back', async () => {
+    const startRedirectFlow = vi.fn(async ({ state }: { state: string }) => ({ state, error: 'access_denied' }));
+    const { ctx, data } = makeCtx({ navigation: { startRedirectFlow } });
+    data.set('eb-redirect-url', RELAY);
+    startAuth.mockResolvedValue({ url: 'https://tilisy.enablebanking.com/ais/start?sessionid=abc' });
+    const { result } = renderHook(() => useBankSync(ctx, ''));
+    await waitFor(() => expect(result.current.redirectUrl).toBe(RELAY));
+
+    await act(() => result.current.connect(BANK));
+
+    const { state } = startAuth.mock.calls[0][0] as { state: string };
+    expect(result.current.authStatus).toBe('refused');
+    expect(refused(data)).toEqual([{ state, error: 'access_denied' }]);
+  });
+
+  it.each([
+    ['an unknown state', '?error=access_denied&state=unknown'],
+    ['no state', '?error=access_denied'],
+  ])('records nothing for a refusal with %s', async (_label, search) => {
+    const { ctx, api } = makeCtx();
+
+    const { result } = renderHook(() => useBankSync(ctx, search));
+
+    await waitFor(() => expect(result.current.authStatus).toBe('refused'));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+    expect(writes(api)).not.toContain('eb-refused');
+  });
+
+  it('keeps the refusal on screen and logged when it cannot be recorded', async () => {
+    const { ctx, api, data } = makeCtx();
+    await savePending(api.storage, 's', DEMO);
+    const set = api.storage.set.getMockImplementation()!;
+    api.storage.set.mockImplementation(async (key: string, value: string) => {
+      if (key === 'eb-refused') throw new Error('Storage is full');
+      return set(key, value);
+    });
+
+    const { result } = renderHook(() => useBankSync(ctx, '?error=access_denied&state=s'));
+
+    await waitFor(() => expect(writes(api)).toContain('eb-refused'));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+    expect(result.current.authStatus).toBe('refused');
+    expect(result.current.log.map((e) => e.detail)).toEqual(['Demo Bank: access_denied']);
+    expect(log(data)).toHaveLength(1);
+    expect(api.toast.warning).toHaveBeenCalledTimes(1);
+    expect(api.toast.error).not.toHaveBeenCalled();
+  });
+});
+
 describe('useBankSync: a refusal and the sign-in on screen', () => {
   /** A desktop host with a saved return page; each redirect flow waits until the test answers it. */
   async function twoSignIns() {
@@ -1383,6 +1630,7 @@ describe('useBankSync: a refusal and the sign-in on screen', () => {
     );
     // Only a refusal for a sign-in this addon started is kept.
     expect(log(data).some((e) => e.detail.endsWith('access_denied'))).toBe(logged);
+    expect(data.has('eb-refused')).toBe(logged);
     void result.current.reopenAuth();
     await waitFor(() => expect(startAuth).toHaveBeenCalledTimes(3));
     expect(startAuth.mock.calls[2][0].aspsp.name).toBe('Bank B');
