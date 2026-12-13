@@ -194,14 +194,34 @@ describe('EnableBankingClient', () => {
     expect(error.cause).toBe(failure);
   });
 
-  it('logs the host text of a refused call, with the method and path, and keeps it out of the sentence', async () => {
+  it('logs the host text of a refused call, with the method and route, and keeps it out of the sentence', async () => {
     const log = vi.fn();
     const request = vi.fn().mockRejectedValue(new Error('Check your input and try again.'));
     const error = await new EnableBankingClient({ request }, 's', log).listAspsps('FR').catch((e) => e);
-    expect(log).toHaveBeenCalledWith(
-      'Enable Banking GET /aspsps?country=FR got no answer: Check your input and try again.',
-    );
+    expect(log).toHaveBeenCalledWith('Enable Banking GET /aspsps got no answer: Check your input and try again.');
     expect(error.message).not.toContain('Check your input');
+  });
+
+  it.each([
+    [
+      'an account',
+      (c: EnableBankingClient) => c.getTransactions('acc-secret-uid', { dateFrom: '2026-01-01' }),
+      'GET /accounts',
+    ],
+    ['a session', (c: EnableBankingClient) => c.deleteSession('sess-secret-id'), 'DELETE /sessions'],
+  ])('logs a refused call on %s without its id or query', async (_, run, route) => {
+    const log = vi.fn();
+    const request = vi.fn().mockRejectedValue(new Error('invalid_input'));
+    await run(new EnableBankingClient({ request }, 's', log)).catch(() => {});
+    const [line] = log.mock.calls[0];
+    expect(line).toBe(`Enable Banking ${route} got no answer: invalid_input`);
+  });
+
+  it('bounds the host text it logs', async () => {
+    const log = vi.fn();
+    const request = vi.fn().mockRejectedValue(new Error('x'.repeat(5000)));
+    await new EnableBankingClient({ request }, 's', log).getApplication().catch(() => {});
+    expect(log.mock.calls[0][0].length).toBeLessThan(400);
   });
 
   it('stops after a maximum number of pages to avoid endless loops', async () => {

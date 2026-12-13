@@ -21,7 +21,7 @@ function setup(
   if (opts.lastRun !== undefined) store.set('eb-last-auto-sync', String(opts.lastRun));
 
   const syncDeps = {
-    getTransactions: vi.fn(async () => []),
+    getTransactions: vi.fn(async (_uid: string) => [] as never[]),
     getActivities: vi.fn(async () => []),
     checkImport: vi.fn(async (r: never[]) => r),
     importActivities: vi.fn(async () => ({ summary: { imported: 0, duplicates: 0, skipped: 0 } })),
@@ -115,16 +115,32 @@ describe('autoSyncIfDue', () => {
     expect(entry.detail.match(/not allowed/g)).toHaveLength(1);
   });
 
-  it.each([
-    ['a call Wealthfolio refused without an answer', msg('errors.unreachable')],
-    ['a host the user has not approved', msg('hostApproval.request', { host: 'api.enablebanking.com' })],
-  ])('tells %s once, without a bank name, when it stops every bank', async (_, wording) => {
+  it('tells one cause once and names every bank it stopped', async () => {
+    const wording = msg('errors.unreachable');
     const { deps, syncDeps, store } = setup({ connections: [conn('a'), conn('b')] });
     syncDeps.getTransactions.mockRejectedValue(new AddonError(wording));
 
     await autoSyncIfDue(deps);
 
     const [entry] = JSON.parse(store.get('eb-sync-log')!) as LogEntry[];
-    expect(entry.wording?.detail).toEqual(msg('log.autoFailed', { errors: [wording], imported: 0 }));
+    expect(entry.wording?.detail).toEqual(
+      msg('log.autoFailed', { errors: [msg('errors.forBank', { bank: ['a', 'b'], error: wording })], imported: 0 }),
+    );
+  });
+
+  it('keeps the bank name when only one bank got no answer', async () => {
+    const wording = msg('errors.unreachable');
+    const { deps, syncDeps, store } = setup({ connections: [conn('a'), conn('b')] });
+    syncDeps.getTransactions.mockImplementation(async (uid: string) => {
+      if (uid === 'a-u') throw new AddonError(wording);
+      return [];
+    });
+
+    await autoSyncIfDue(deps);
+
+    const [entry] = JSON.parse(store.get('eb-sync-log')!) as LogEntry[];
+    expect(entry.wording?.detail).toEqual(
+      msg('log.autoFailed', { errors: [msg('errors.forBank', { bank: ['a'], error: wording })], imported: 0 }),
+    );
   });
 });
