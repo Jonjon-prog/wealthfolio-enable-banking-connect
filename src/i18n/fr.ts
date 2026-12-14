@@ -294,6 +294,8 @@ export const fr = {
       'Le compte {{account}} ne fait pas partie du consentement renouvelé pour {{bank}}, donc rien n’a été modifié.',
     createdUnlinked:
       'Le compte {{account}} a été créé dans Wealthfolio mais pas lié, car la banque {{bank}} a changé dans un autre onglet.',
+    afterSave:
+      'La banque {{bank}} a changé dans un autre onglet juste après l’enregistrement de votre modification : vérifiez qu’elle s’applique toujours.',
   },
   rewrite: {
     title: 'Réécriture des descriptions',

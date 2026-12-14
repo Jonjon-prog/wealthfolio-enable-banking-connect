@@ -681,6 +681,36 @@ describe('useBankSync: a change on a bank another tab renewed or removed', () =>
     expect(api.toast.warning).toHaveBeenCalledWith(RENEWED_TEXT);
   });
 
+  it('does not deny a save that landed just before another tab renewed the consent', async () => {
+    const { result, api, data } = await showing({ kind: 'account', sessionId: 'sess-a', uid: 'a-1' });
+    let answered = () => {};
+    api.spending.getContext.mockImplementationOnce(() => new Promise((resolve) => (answered = () => resolve(null))));
+
+    let saving: Promise<unknown> = Promise.resolve();
+    act(() => {
+      saving = result.current.saveAccount('sess-a', 'a-1', { syncEnabled: false });
+    });
+    await waitFor(() => expect(stored(data)[0].accounts[0].syncEnabled).toBe(false));
+    // The renewal there read the saved pause and carried it.
+    data.set(
+      'eb-connections',
+      JSON.stringify([{ ...RENEWED, accounts: [RENEWED.accounts[0], { ...RENEWED.accounts[1], syncEnabled: false }] }]),
+    );
+    await comeBack('focus');
+    let outcome: unknown;
+    await act(async () => {
+      answered();
+      outcome = await saving;
+    });
+
+    expect(outcome).toBe('saved');
+    expect(result.current.dialog).toEqual({ kind: 'account', sessionId: 'sess-a2', uid: 'a2-1' });
+    expect(api.toast.warning).toHaveBeenCalledTimes(1);
+    expect(api.toast.warning).toHaveBeenCalledWith(
+      'Bank A changed in another tab just after your change was saved: check that it still applies.',
+    );
+  });
+
   it('links the account it already created when a new try follows a failed save', async () => {
     const { result, api, data } = await showing({ kind: 'account', sessionId: 'sess-a', uid: 'a-2' });
     api.storage.set.mockRejectedValueOnce(new Error('Storage is full'));

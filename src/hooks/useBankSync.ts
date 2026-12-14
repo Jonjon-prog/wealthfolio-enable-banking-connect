@@ -182,9 +182,11 @@ export function useBankSync(ctx: AddonContext, search: string) {
   }, [api, loadStats]);
 
   // Changes asked here and not over yet, by session, with the notice a move of their dialog left them. A change
-  // that finds its bank renewed or removed in another tab tells it itself; one that ends without telling it, saved
-  // or failed, gives that notice then.
-  const changingRef = useRef(new Map<string, { count: number; notice?: Message }>());
+  // that finds its bank renewed or removed in another tab tells it itself; one that ends without telling it gives
+  // that notice then, or, once its change was written, says the bank changed just after.
+  const changingRef = useRef(
+    new Map<string, { count: number; notice?: { message: Message; bank: string }; written?: boolean }>(),
+  );
   const changing = async <T>(sessionId: string, change: () => Promise<T>): Promise<T> => {
     const changes = changingRef.current;
     const entry = changes.get(sessionId) ?? { count: 0 };
@@ -195,7 +197,10 @@ export function useBankSync(ctx: AddonContext, search: string) {
     } finally {
       if (--entry.count === 0) {
         changes.delete(sessionId);
-        if (entry.notice) api.toast.warning(text(entry.notice));
+        const { notice, written } = entry;
+        if (notice) {
+          api.toast.warning(text(written ? msg('changedElsewhere.afterSave', { bank: notice.bank }) : notice.message));
+        }
       }
     }
   };
@@ -203,6 +208,11 @@ export function useBankSync(ctx: AddonContext, search: string) {
   const told = (sessionId: string) => {
     const entry = changingRef.current.get(sessionId);
     if (entry) entry.notice = undefined;
+  };
+  /** The change on `sessionId` is in storage: a renewal read from now on may have carried it. */
+  const markWritten = (sessionId: string) => {
+    const entry = changingRef.current.get(sessionId);
+    if (entry) entry.written = true;
   };
   // The bank of a sign-in another tab just finished: a dialog on the session it replaced closes without a word,
   // as when the sign-in finishes here.
@@ -233,7 +243,7 @@ export function useBankSync(ctx: AddonContext, search: string) {
       setDialog(dialogOn(open, next));
       const notice = goneNotice(gone, next, { uid });
       const change = changingRef.current.get(gone.sessionId);
-      if (change) change.notice = notice;
+      if (change) change.notice = { message: notice, bank: gone.aspsp.name };
       else api.toast.warning(text(notice));
     },
     [api, text, setDialog],
@@ -769,6 +779,7 @@ export function useBankSync(ctx: AddonContext, search: string) {
         if (!previous.some((c) => c.sessionId === sessionId && c.accounts.some((a) => a.uid === uid))) {
           return tellGone(sessionId, shown, list, { uid, created });
         }
+        markWritten(sessionId);
         setSpending(await api.spending.getContext().catch(() => null));
         return 'saved';
       } catch (e) {
@@ -784,7 +795,9 @@ export function useBankSync(ctx: AddonContext, search: string) {
         const { previous, list } = await updateConnections(api.storage, (current) =>
           setBankColor(current, sessionId, color),
         );
-        return previous.some((c) => c.sessionId === sessionId) ? 'saved' : tellGone(sessionId, shown, list);
+        if (!previous.some((c) => c.sessionId === sessionId)) return tellGone(sessionId, shown, list);
+        markWritten(sessionId);
+        return 'saved';
       } catch (e) {
         fail(e);
         return 'failed';

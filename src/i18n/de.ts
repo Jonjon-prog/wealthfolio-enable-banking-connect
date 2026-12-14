@@ -278,6 +278,8 @@ export const de = {
     accountGone: '{{account}} gehört nicht zur erneuerten Einwilligung für {{bank}}, daher wurde nichts geändert.',
     createdUnlinked:
       '{{account}} wurde in Wealthfolio angelegt, aber nicht verknüpft, da sich {{bank}} in einem anderen Tab geändert hat.',
+    afterSave:
+      '{{bank}} hat sich direkt nach dem Speichern Ihrer Änderung in einem anderen Tab geändert: Prüfen Sie, ob sie noch gilt.',
   },
   rewrite: {
     title: 'Beschreibungen umschreiben',

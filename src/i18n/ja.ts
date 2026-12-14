@@ -256,6 +256,8 @@ export const ja = {
     accountGone: '{{account}} は {{bank}} の更新された同意に含まれていないため、何も変更されませんでした。',
     createdUnlinked:
       '{{bank}} が別のタブで変更されたため、{{account}} は Wealthfolio に作成されましたが連携されていません。',
+    afterSave:
+      '変更を保存した直後に {{bank}} が別のタブで変更されました。変更が引き続き反映されているか確認してください。',
   },
   rewrite: {
     title: '説明の書き換え',
