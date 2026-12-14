@@ -126,15 +126,21 @@ export function dropPending(store: Store, state: string): Promise<void> {
 
 /**
  * Ends a sign-in whose bank was removed: its state is recorded first, so an answer for it never connects the bank,
- * whichever tab reads it and even once the addon is reloaded, then its pending sign-in is dropped. Rejects when
- * that drop fails; the record stays.
+ * whichever tab reads it and even once the addon is reloaded, then its pending sign-in is dropped. Either one
+ * keeps an answer from connecting the bank, so each is tried when the other fails; rejects when one failed.
  */
 export function cancelPending(store: Store, state: string): Promise<void> {
   return queued(async () => {
-    const kept = (await readStates(store, CANCELED_KEY)).filter((s) => s !== state);
-    await store.set(CANCELED_KEY, JSON.stringify([state, ...kept].slice(0, KEPT)));
+    let failed: { error: unknown } | undefined;
+    try {
+      const kept = (await readStates(store, CANCELED_KEY)).filter((s) => s !== state);
+      await store.set(CANCELED_KEY, JSON.stringify([state, ...kept].slice(0, KEPT)));
+    } catch (error) {
+      failed = { error };
+    }
     await store.delete(KEY_PREFIX + state);
     await unindex(store, state).catch(() => undefined);
+    if (failed) throw failed.error;
   });
 }
 
