@@ -2065,3 +2065,158 @@ describe('useBankSync: a refusal and the sign-in on screen', () => {
     expect(result.current.authUrl).toBe('https://tilisy.enablebanking.com/ais/start?sessionid=b');
   });
 });
+
+describe('useBankSync: a removal ends the sign-in to the same bank', () => {
+  const RENEWING = { name: 'Bank A', country: 'FR' };
+
+  /** Banks stored, a desktop host whose redirect flow waits until `answer(state)` is called. */
+  async function renewing(banks: Connection[]) {
+    const answers = new Map<string, (result: object) => void>();
+    const startRedirectFlow = vi.fn(
+      ({ state }: { state: string }) => new Promise<object>((resolve) => answers.set(state, resolve)),
+    );
+    const made = makeCtx({ navigation: { startRedirectFlow } });
+    made.data.set('eb-redirect-url', RELAY);
+    made.data.set('eb-connections', JSON.stringify(banks));
+    startAuth.mockResolvedValue({ url: 'https://tilisy.enablebanking.com/ais/start?sessionid=abc' });
+    const hook = renderHook(() => useBankSync(made.ctx, ''));
+    await waitFor(() => expect(hook.result.current.connections).toHaveLength(banks.length));
+    await waitFor(() => expect(hook.result.current.redirectUrl).toBe(RELAY));
+    const stateOf = (call: number) => startRedirectFlow.mock.calls[call][0].state;
+    const answer = async (state: string) => {
+      answers.get(state)!({ code: 'c', state });
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    };
+    return { ...made, ...hook, startRedirectFlow, stateOf, answer };
+  }
+
+  it('keeps the bank removed when its renewal is answered after the removal, and drops the sign-in', async () => {
+    const { result, api, data, startRedirectFlow, stateOf, answer } = await renewing([BANK_A]);
+    let connecting: Promise<void> = Promise.resolve();
+    act(() => {
+      connecting = result.current.connect(RENEWING);
+    });
+    await waitFor(() => expect(startRedirectFlow).toHaveBeenCalledTimes(1));
+    const state = stateOf(0);
+    expect(data.has(`eb-pending:${state}`)).toBe(true);
+
+    await act(() => result.current.removeBank('sess-a'));
+
+    expect(stored(data)).toEqual([]);
+    expect(data.has(`eb-pending:${state}`)).toBe(false);
+    expect(result.current.authUrl).toBeUndefined();
+    expect(result.current.authStatus).toBeUndefined();
+
+    await act(async () => {
+      await answer(state);
+      await connecting;
+    });
+
+    expect(createSession).not.toHaveBeenCalled();
+    expect(stored(data)).toEqual([]);
+    expect(result.current.connections).toEqual([]);
+    expect(api.toast.error).not.toHaveBeenCalled();
+    expect(api.toast.success).not.toHaveBeenCalled();
+  });
+
+  it('lets a sign-in to another bank go on', async () => {
+    const { result, data, startRedirectFlow, stateOf, answer } = await renewing([BANK_A, BANK_B]);
+    let connecting: Promise<void> = Promise.resolve();
+    act(() => {
+      connecting = result.current.connect(RENEWING);
+    });
+    await waitFor(() => expect(startRedirectFlow).toHaveBeenCalledTimes(1));
+
+    await act(() => result.current.removeBank('sess-b'));
+
+    expect(result.current.authStatus).toBe('waiting');
+    await act(async () => {
+      await answer(stateOf(0));
+      await connecting;
+    });
+
+    expect(createSession).toHaveBeenCalledTimes(1);
+    expect(stored(data).map((c) => [c.aspsp.name, c.sessionId])).toEqual([['Bank A', 'sess-1']]);
+    expect(data.has(`eb-pending:${stateOf(0)}`)).toBe(false);
+  });
+
+  it('drops a sign-in to the bank that was still starting', async () => {
+    const { result, data, api, startRedirectFlow } = await renewing([BANK_A]);
+    let started = () => {};
+    startAuth.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => (started = () => resolve({ url: 'https://tilisy.enablebanking.com/ais/start?x=1' }))),
+    );
+    let connecting: Promise<void> = Promise.resolve();
+    act(() => {
+      connecting = result.current.connect(RENEWING);
+    });
+    await waitFor(() => expect(startAuth).toHaveBeenCalledTimes(1));
+
+    await act(() => result.current.removeBank('sess-a'));
+    await act(async () => {
+      started();
+      await connecting;
+    });
+
+    expect(startRedirectFlow).not.toHaveBeenCalled();
+    expect(result.current.authUrl).toBeUndefined();
+    expect([...data.keys()].filter((k) => k.startsWith('eb-pending'))).toEqual([]);
+    expect(api.toast.error).not.toHaveBeenCalled();
+  });
+
+  it('closes the session a renewal opened while the bank was being removed', async () => {
+    const { result, data, startRedirectFlow, stateOf, answer } = await renewing([BANK_A]);
+    let opened = () => {};
+    createSession.mockImplementationOnce(
+      () =>
+        new Promise(
+          (resolve) =>
+            (opened = () =>
+              resolve({
+                session_id: 'sess-1',
+                access: { valid_until: '2027-03-01T00:00:00Z' },
+                accounts: [{ uid: 'uid-1', name: 'JANE DOE', currency: 'EUR' }],
+              })),
+        ),
+    );
+    let connecting: Promise<void> = Promise.resolve();
+    act(() => {
+      connecting = result.current.connect(RENEWING);
+    });
+    await waitFor(() => expect(startRedirectFlow).toHaveBeenCalledTimes(1));
+    await act(() => answer(stateOf(0)));
+    await waitFor(() => expect(createSession).toHaveBeenCalledTimes(1));
+
+    await act(() => result.current.removeBank('sess-a'));
+    await act(async () => {
+      opened();
+      await connecting;
+    });
+
+    expect(stored(data)).toEqual([]);
+    expect(deleteSession).toHaveBeenCalledWith('sess-1');
+    expect(data.has(`eb-pending:${stateOf(0)}`)).toBe(false);
+  });
+
+  it('keeps the key of a refused sign-in, so a new sign-in to the same bank is still offered', async () => {
+    const { result, data, startRedirectFlow, stateOf } = await renewing([BANK_B]);
+    startRedirectFlow.mockImplementationOnce(async ({ state }: { state: string }) => ({
+      state,
+      error: 'access_denied',
+    }));
+
+    await act(() => result.current.connect(BANK));
+    const refused = stateOf(0);
+    expect(result.current.authStatus).toBe('refused');
+    expect(result.current.canReopen).toBe(true);
+
+    // A removal of another bank and a new sign-in, which tidies the pending ones, leave it in place.
+    await act(() => result.current.removeBank('sess-b'));
+    act(() => void result.current.reopenAuth());
+    await waitFor(() => expect(startRedirectFlow).toHaveBeenCalledTimes(2));
+
+    expect(JSON.parse(data.get(`eb-pending:${refused}`)!)).toEqual(BANK);
+    expect(startAuth.mock.calls[1][0].aspsp).toEqual(BANK);
+  });
+});

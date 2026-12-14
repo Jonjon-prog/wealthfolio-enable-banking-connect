@@ -36,6 +36,7 @@ import { AddonError, distinctWordings, msg, wordingOf, type Message, type Wordin
 import { hostNavigation, openAuthPage, readHostRedirectUri, returnMode, type ReturnMode } from '../lib/navigation';
 import {
   consumePending,
+  dropPending,
   peekPending,
   refusedFor,
   saveConnected,
@@ -123,6 +124,8 @@ export function useBankSync(ctx: AddonContext, search: string) {
   const connectionsRef = useRef<Connection[]>([]);
   const attemptRef = useRef(0);
   const authAspspRef = useRef<Pick<Aspsp, 'name' | 'country' | 'maximum_consent_validity'>>(undefined);
+  // Sign-ins started here that may still be answered, by state: removing their bank ends them.
+  const startedRef = useRef(new Map<string, { bank: { name: string; country: string }; attempt: number }>());
   // The latest sign-in request, the only one allowed to open the bank, and the one whose link is on screen,
   // the only one allowed to change it. They differ while a replacement waits for Enable Banking.
   const shownRef = useRef<number>(undefined);
@@ -382,10 +385,22 @@ export function useBankSync(ctx: AddonContext, search: string) {
 
   const completeAuthorization = useCallback(
     async (callback: Grant) => {
-      const pending = await consumePending(api.storage, callback.state);
+      const { state } = callback;
+      // Consumed first, so a second answer to it, from a paste or another tab, cannot open a second session.
+      const pending = await consumePending(api.storage, state);
       if (!pending) throw new AddonError(msg('auth.unknownState'));
+      const started = startedRef.current;
+      // A sign-in started here whose bank was removed meanwhile is no longer in the list.
+      const ours = started.has(state);
+      const ended = () => ours && !started.has(state);
 
       const session = await (await createClient(api)).createSession(callback.code);
+      if (ended()) {
+        // The bank was removed while its new consent opened: close it rather than leave it open unseen.
+        await revokeSession(session.session_id).catch(() => undefined);
+        return;
+      }
+      started.delete(state);
       const connection: Connection = {
         sessionId: session.session_id,
         // The consent length only served the sign-in.
@@ -418,7 +433,7 @@ export function useBankSync(ctx: AddonContext, search: string) {
       });
       // For a tab still showing this sign-in, once the log tells how the old consent ended. A failed write
       // leaves that tab waiting; the bank stays connected.
-      await saveConnected(api.storage, callback.state).catch(() => undefined);
+      await saveConnected(api.storage, state).catch(() => undefined);
       setLog(await loadLog(api.storage));
       // Sign-ins still waiting, such as one answered by pasting instead, no longer speak for the screen.
       attemptRef.current++;
@@ -440,7 +455,6 @@ export function useBankSync(ctx: AddonContext, search: string) {
     handledSearchRef.current = search;
     const callback = parseCallback(search);
     if (!callback) return;
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- finishes the bank redirect on mount, setState runs after awaiting the API
     ('error' in callback ? showRefusal(callback, { onLoad: true }) : completeAuthorization(callback)).catch(fail);
   }, [search, completeAuthorization, showRefusal, fail]);
 
@@ -567,6 +581,8 @@ export function useBankSync(ctx: AddonContext, search: string) {
     const mode = returnMode(await hostRedirectUriOnce(), redirectUrl);
     const attempt = ++attemptRef.current;
     const state = crypto.randomUUID();
+    const started = startedRef.current;
+    started.set(state, { bank: { name: aspsp.name, country: aspsp.country }, attempt });
     let url: string;
     try {
       ({ url } = await (
@@ -585,8 +601,14 @@ export function useBankSync(ctx: AddonContext, search: string) {
         }),
       });
     } catch (e) {
+      started.delete(state);
       // The sign-in on screen, if any, keeps it, and still shows its own stop.
       fail(e);
+      return;
+    }
+    // Its bank was removed while it started: nothing must finish it.
+    if (!started.has(state)) {
+      await dropPending(api.storage, state).catch(() => undefined);
       return;
     }
     // A double click: the later sign-in opens the bank, this one stays valid for pasting.
@@ -812,6 +834,27 @@ export function useBankSync(ctx: AddonContext, search: string) {
       }
     });
 
+  /**
+   * Ends the sign-ins started here to `bank`, and only those: a renewal answered after the removal would add the
+   * bank back. Its answer then finds no sign-in, wherever it comes back. One still starting stops once started.
+   */
+  const endSignIns = async (bank: Connection['aspsp']) => {
+    for (const [state, signIn] of startedRef.current) {
+      if (signIn.bank.name !== bank.name || signIn.bank.country !== bank.country) continue;
+      startedRef.current.delete(state);
+      // A sign-in still starting would otherwise open the bank once ready.
+      if (signIn.attempt === attemptRef.current) attemptRef.current++;
+      if (state === shownStateRef.current && shownRef.current !== undefined) {
+        shownRef.current = undefined;
+        setAuthUrl(undefined);
+        setAuthStatus(undefined);
+        setAuthMode(undefined);
+        setAuthNote(undefined);
+      }
+      await dropPending(api.storage, state).catch(() => undefined);
+    }
+  };
+
   // Consents closed at the bank whose removal here could not be saved yet: a new try does not close them again.
   const revokedRef = useRef(new Set<string>());
 
@@ -837,6 +880,7 @@ export function useBankSync(ctx: AddonContext, search: string) {
       }
       const bank = stored.find((c) => c.sessionId === sessionId);
       if (!bank) return confirmAgain(stored, shown?.aspsp);
+      await endSignIns(bank.aspsp);
       let revokeFailed: Wording | null = null;
       if (!revokedRef.current.has(sessionId)) {
         try {
