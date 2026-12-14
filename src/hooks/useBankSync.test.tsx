@@ -2655,6 +2655,59 @@ describe('useBankSync: the consent length of a bank the addon was not told about
     void first;
   });
 
+  it('opens a renewal that was reading the list when an older sign-in finished', async () => {
+    const answers = new Map<string, (result: object) => void>();
+    const startRedirectFlow = vi.fn(
+      ({ state }: { state: string }) => new Promise<object>((resolve) => answers.set(state, resolve)),
+    );
+    const made = makeCtx({ navigation: { startRedirectFlow } });
+    made.data.set('eb-redirect-url', RELAY);
+    made.data.set('eb-connections', JSON.stringify([BANK_A]));
+    startAuth.mockImplementation(async ({ state }: { state: string }) => ({
+      url: `https://tilisy.enablebanking.com/ais/start?state=${state}`,
+    }));
+    let answerList = (_banks: object[]) => {};
+    listAspsps.mockImplementation(() => new Promise((resolve) => (answerList = resolve)));
+    const { result } = renderHook(() => useBankSync(made.ctx, ''));
+    await waitFor(() => expect(result.current.redirectUrl).toBe(RELAY));
+    // An older sign-in to another bank, which comes back while the renewal still reads the list.
+    act(() => void result.current.connect({ name: 'Bank B', country: 'FR', maximum_consent_validity: 90 * DAY_S }));
+    await waitFor(() => expect(startRedirectFlow).toHaveBeenCalledTimes(1));
+    act(() => void result.current.connect(RENEWING));
+    await waitFor(() => expect(listAspsps).toHaveBeenCalledTimes(1));
+
+    const older = startRedirectFlow.mock.calls[0][0].state;
+    await act(async () => answers.get(older)!({ code: 'c', state: older }));
+    await waitFor(() => expect(result.current.connections.map((c) => c.aspsp.name)).toContain('Bank B'));
+    await act(async () => answerList([listed(30)]));
+
+    await waitFor(() => expect(startRedirectFlow).toHaveBeenCalledTimes(2));
+    expect(result.current.authStatus).toBe('waiting');
+    expect(result.current.authUrl).toContain(`state=${startRedirectFlow.mock.calls[1][0].state}`);
+  });
+
+  it('keeps a finished sign-in from opening the browser once the host cannot run the flow', async () => {
+    let unsupported = (_e: Error) => {};
+    const startRedirectFlow = vi.fn(() => new Promise((_resolve, reject) => (unsupported = reject)));
+    const openExternal = vi.fn().mockResolvedValue(undefined);
+    const made = makeCtx({ navigation: { startRedirectFlow, openExternal } });
+    made.data.set('eb-redirect-url', RELAY);
+    startAuth.mockImplementation(async ({ state }: { state: string }) => ({
+      url: `https://tilisy.enablebanking.com/ais/start?state=${state}`,
+    }));
+    const { result } = renderHook(() => useBankSync(made.ctx, ''));
+    await waitFor(() => expect(result.current.redirectUrl).toBe(RELAY));
+    await signIn(() => result.current.connect({ name: 'Bank B', country: 'FR', maximum_consent_validity: 90 * DAY_S }));
+    const { state } = asked();
+
+    await act(() => result.current.submitReturnUrl(`${RELAY}?code=c&state=${state}`));
+    await waitFor(() => expect(result.current.connections.map((c) => c.aspsp.name)).toContain('Bank B'));
+    await act(async () => unsupported(new Error("Unknown addon host API method 'navigation.startRedirectFlow'")));
+
+    expect(openExternal).not.toHaveBeenCalled();
+    expect(result.current.authUrl).toBeUndefined();
+  });
+
   it('logs no text from Enable Banking when the list read is refused', async () => {
     listAspsps.mockRejectedValue(
       new ApiError({ status: 500, method: 'GET', path: '/aspsps?country=FR', apiMessage: 'secret provider detail' }),

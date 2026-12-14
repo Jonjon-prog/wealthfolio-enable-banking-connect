@@ -471,8 +471,9 @@ export function useBankSync(ctx: AddonContext, search: string) {
       // leaves that tab waiting; the bank stays connected.
       await saveConnected(api.storage, state).catch(() => undefined);
       setLog(await loadLog(api.storage));
-      // Sign-ins still waiting, such as one answered by pasting instead, no longer speak for the screen.
-      attemptRef.current++;
+      // Sign-ins still waiting, such as one answered by pasting instead, no longer speak for the screen. A newer one
+      // still starting is not on screen yet and keeps its attempt: it opens the bank once ready.
+      if (shownRef.current === attemptRef.current) attemptRef.current++;
       shownRef.current = undefined;
       setAuthUrl(undefined);
       setAuthStatus(undefined);
