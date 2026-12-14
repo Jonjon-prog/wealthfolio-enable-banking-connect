@@ -221,6 +221,8 @@ export const it = {
     },
     details: 'Dettagli',
     unknownState: 'Stato di autorizzazione sconosciuto; avvia di nuovo la connessione',
+    answerRejected:
+      'Enable Banking non ha accettato la risposta di {{bank}}: è già stata usata o è scaduta. Riapri la banca per avviare un nuovo accesso.',
     noAnswerInAddress:
       'Questo indirizzo non contiene alcuna risposta della banca. Incolla l’indirizzo completo della pagina a cui sei tornato.',
     connected: '{{bank}} collegata. Collega i suoi conti qui sotto.',

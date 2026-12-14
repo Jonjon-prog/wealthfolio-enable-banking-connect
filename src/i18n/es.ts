@@ -220,6 +220,8 @@ export const es = {
     },
     details: 'Detalles',
     unknownState: 'Estado de autorización desconocido; vuelve a iniciar la conexión',
+    answerRejected:
+      'Enable Banking no aceptó la respuesta de {{bank}}: ya se usó o ha caducado. Abre el banco de nuevo para iniciar sesión otra vez.',
     noAnswerInAddress:
       'Esta dirección no contiene ninguna respuesta del banco. Pega la dirección completa de la página a la que volviste.',
     connected: '{{bank}} conectado. Vincula sus cuentas abajo.',

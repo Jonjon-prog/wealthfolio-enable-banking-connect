@@ -186,6 +186,7 @@ export const zhHant = {
     },
     details: '詳細資料',
     unknownState: '授權狀態不明；請重新開始連線',
+    answerRejected: 'Enable Banking 未接受來自 {{bank}} 的回應：它已被使用或已過期。請再次開啟該銀行，開始新的登入。',
     noAnswerInAddress: '此網址中沒有銀行的回應。請貼上您返回的頁面的完整網址。',
     connected: '已連線 {{bank}}。請在下方連結其帳戶。',
   },
