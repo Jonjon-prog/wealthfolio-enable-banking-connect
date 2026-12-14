@@ -401,6 +401,23 @@ describe('sign-ins a removal ended', () => {
     expect(await peekPending(s, 'st-1')).toEqual(BANK);
   });
 
+  it('still drops the sign-in when the record cannot be written, and says so', async () => {
+    const s = memory();
+    await savePending(s, 'st-1', BANK, NOW);
+    const full = {
+      ...s,
+      set: async (k: string, v: string) => {
+        if (k === 'eb-canceled') throw new Error('quota');
+        return s.set(k, v);
+      },
+    };
+
+    await expect(cancelPending(full, 'st-1')).rejects.toThrow('quota');
+
+    expect(await peekPending(s, 'st-1')).toBeNull();
+    expect(await index(s)).toEqual([]);
+  });
+
   it('keeps only the last ten, once each, and survives corrupt stored data', async () => {
     const s = memory();
     for (let i = 1; i <= 11; i++) await cancelPending(s, `st-${i}`);
