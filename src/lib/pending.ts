@@ -1,10 +1,18 @@
 import type { Refusal } from './auth-callback';
 
 const KEY_PREFIX = 'eb-pending:';
+// Storage cannot list its keys: the pending sign-ins are found again through this list of `{ state, at }`.
+const INDEX_KEY = 'eb-pending-index';
 const CONNECTED_KEY = 'eb-connected';
 const REFUSED_KEY = 'eb-refused';
 // Several are kept, so a later sign-in does not hide an earlier one, in one key, so nothing piles up.
 const KEPT = 10;
+const DAY_MS = 86_400_000;
+// Enable Banking gives no lifetime for a sign-in link or its code, and a bank sign-in takes minutes: a week is
+// far past any answer still to come.
+const MAX_AGE_MS = 7 * DAY_MS;
+// Another tab may still wait for a sign-in this young: it is never dropped to keep the count.
+const RECENT_MS = DAY_MS;
 
 /** The bank a sign-in was started with, kept under its state until the bank answers. */
 export interface PendingAspsp {
@@ -20,8 +28,63 @@ interface Store {
   delete(key: string): Promise<void>;
 }
 
-export function savePending(store: Store, state: string, aspsp: PendingAspsp) {
-  return store.set(KEY_PREFIX + state, JSON.stringify(aspsp));
+interface IndexEntry {
+  state: string;
+  at: number;
+}
+
+// Every write of these keys reads a list and writes it back: one at a time in this module, or one is lost.
+// Other tabs cannot be locked out: their iframe has an opaque origin.
+let tail: Promise<unknown> = Promise.resolve();
+
+function queued<T>(work: () => Promise<T>): Promise<T> {
+  const run = tail.then(work);
+  tail = run.catch(() => undefined);
+  return run;
+}
+
+/**
+ * Keeps the bank of a sign-in under its state until the bank answers, and drops the sign-ins nothing will answer
+ * any more: those older than a week, and past the last ten, those older than a day.
+ */
+export function savePending(store: Store, state: string, aspsp: PendingAspsp, now = Date.now()) {
+  return queued(async () => {
+    await store.set(KEY_PREFIX + state, JSON.stringify(aspsp));
+    // The sign-in is saved: a failure to keep the index tidy only leaves keys behind.
+    await tidyIndex(store, { state, at: now }, now).catch(() => undefined);
+  });
+}
+
+async function tidyIndex(store: Store, added: IndexEntry, now: number) {
+  const others = (await readIndex(store)).filter((e) => e.state !== added.state).sort((a, b) => b.at - a.at);
+  const kept: IndexEntry[] = [added];
+  const stuck: IndexEntry[] = [];
+  for (const entry of others) {
+    const age = now - entry.at;
+    if (age <= MAX_AGE_MS && (kept.length < KEPT || age <= RECENT_MS)) {
+      kept.push(entry);
+      continue;
+    }
+    // One left in place is tried again at the next sign-in.
+    await store.delete(KEY_PREFIX + entry.state).catch(() => stuck.push(entry));
+  }
+  await store.set(INDEX_KEY, JSON.stringify([...kept, ...stuck]));
+}
+
+async function unindex(store: Store, state: string) {
+  const index = await readIndex(store);
+  const rest = index.filter((e) => e.state !== state);
+  if (rest.length === index.length) return;
+  if (rest.length === 0) await store.delete(INDEX_KEY);
+  else await store.set(INDEX_KEY, JSON.stringify(rest));
+}
+
+async function readIndex(store: Pick<Store, 'get'>): Promise<IndexEntry[]> {
+  return (await readList(store, INDEX_KEY)).flatMap((entry): IndexEntry[] => {
+    if (typeof entry !== 'object' || entry === null) return [];
+    const { state, at } = entry as Record<string, unknown>;
+    return typeof state === 'string' && typeof at === 'number' ? [{ state, at }] : [];
+  });
 }
 
 /** The bank of a sign-in, left in place: a refused sign-in still tells which bank to open again. */
@@ -35,25 +98,39 @@ export async function peekPending(store: Pick<Store, 'get'>, state: string): Pro
   }
 }
 
-export async function consumePending(store: Store, state: string): Promise<PendingAspsp | null> {
-  const key = KEY_PREFIX + state;
-  const raw = await store.get(key);
-  if (!raw) return null;
-  await store.delete(key);
-  try {
-    return JSON.parse(raw) as PendingAspsp;
-  } catch {
-    return null;
-  }
+/** Takes a sign-in out of storage, so only one answer for it is ever handled in this module. */
+export function consumePending(store: Store, state: string): Promise<PendingAspsp | null> {
+  return queued(async () => {
+    const key = KEY_PREFIX + state;
+    const raw = await store.get(key);
+    if (!raw) return null;
+    await store.delete(key);
+    await unindex(store, state).catch(() => undefined);
+    try {
+      return JSON.parse(raw) as PendingAspsp;
+    } catch {
+      return null;
+    }
+  });
+}
+
+/** Forgets a sign-in nothing should finish any more: an answer that comes back for it is unknown. */
+export function dropPending(store: Store, state: string): Promise<void> {
+  return queued(async () => {
+    await store.delete(KEY_PREFIX + state);
+    await unindex(store, state).catch(() => undefined);
+  });
 }
 
 /**
  * The states of the last sign-ins that connected a bank, written once the bank is saved: a tab still showing one
  * closes it, and not another to the same bank.
  */
-export async function saveConnected(store: Pick<Store, 'get' | 'set'>, state: string) {
-  const kept = (await readConnected(store)).filter((s) => s !== state);
-  await store.set(CONNECTED_KEY, JSON.stringify([state, ...kept].slice(0, KEPT)));
+export function saveConnected(store: Pick<Store, 'get' | 'set'>, state: string) {
+  return queued(async () => {
+    const kept = (await readConnected(store)).filter((s) => s !== state);
+    await store.set(CONNECTED_KEY, JSON.stringify([state, ...kept].slice(0, KEPT)));
+  });
 }
 
 export async function wasConnected(store: Pick<Store, 'get'>, state: string) {
@@ -71,9 +148,11 @@ export type StateRefusal = Refusal & { state: string };
  * The last refusals of sign-ins started here, written once logged: a tab still showing one of them shows the
  * refusal too. Only the state and the bank's text, nothing secret.
  */
-export async function saveRefused(store: Pick<Store, 'get' | 'set'>, refusal: StateRefusal) {
-  const kept = (await readRefused(store)).filter((r) => r.state !== refusal.state);
-  await store.set(REFUSED_KEY, JSON.stringify([refusal, ...kept].slice(0, KEPT)));
+export function saveRefused(store: Pick<Store, 'get' | 'set'>, refusal: StateRefusal) {
+  return queued(async () => {
+    const kept = (await readRefused(store)).filter((r) => r.state !== refusal.state);
+    await store.set(REFUSED_KEY, JSON.stringify([refusal, ...kept].slice(0, KEPT)));
+  });
 }
 
 export async function refusedFor(store: Pick<Store, 'get'>, state: string): Promise<StateRefusal | null> {
