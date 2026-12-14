@@ -21,6 +21,8 @@ export interface Aspsp {
   name: string;
   country: string;
   logo?: string;
+  /** The sign-in types the bank supports, `personal` and `business`. */
+  psu_types?: string[];
   maximum_consent_validity?: number;
 }
 
