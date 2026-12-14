@@ -16,7 +16,7 @@ import {
   type Successor,
 } from '../lib/bank';
 import type { Aspsp, Session } from '../lib/client';
-import { consentValidUntil } from '../lib/consent';
+import { bankConsentMaximum, consentValidUntil } from '../lib/consent';
 import {
   checkCredentials,
   loadApplication,
@@ -607,6 +607,21 @@ export function useBankSync(ctx: AddonContext, search: string) {
     }
   };
 
+  /**
+   * The bank's maximum consent length, as the sign-in came with it or else as Enable Banking lists it: a renewal or
+   * a new try after a refusal knows only the name and the country. Without an answer the sign-in asks the default
+   * length, as it always did, and says nothing: the bank may then refuse a length it does not allow.
+   */
+  const consentMaximum = async (bank: Pick<Aspsp, 'name' | 'country' | 'maximum_consent_validity'>) => {
+    if (bank.maximum_consent_validity !== undefined) return bank.maximum_consent_validity;
+    try {
+      return bankConsentMaximum(await (await createClient(api)).listAspsps(bank.country), bank);
+    } catch (e) {
+      api.logger.warn(`Could not read the consent length of a bank: ${e instanceof Error ? e.message : String(e)}`);
+      return undefined;
+    }
+  };
+
   const connect = async (aspsp: Pick<Aspsp, 'name' | 'country' | 'maximum_consent_validity'>) => {
     // Enable Banking refuses a sign-in without a redirect URL, in words that do not say which one.
     if (!redirectUrl) {
@@ -621,6 +636,9 @@ export function useBankSync(ctx: AddonContext, search: string) {
     // Before the attempt is counted, so a newer sign-in started meanwhile still wins below.
     const mode = returnMode(await hostRedirectUriOnce(), redirectUrl);
     if (!started.has(state)) return;
+    const maximum = await consentMaximum(aspsp);
+    if (!started.has(state)) return;
+    const target = maximum === undefined ? aspsp : { ...aspsp, maximum_consent_validity: maximum };
     const attempt = ++attemptRef.current;
     started.set(state, { bank, attempt });
     let url: string;
@@ -628,17 +646,15 @@ export function useBankSync(ctx: AddonContext, search: string) {
       ({ url } = await (
         await createClient(api)
       ).startAuth({
-        aspsp,
+        aspsp: target,
         redirectUrl,
         state,
-        validUntil: consentValidUntil(aspsp.maximum_consent_validity, Date.now()),
+        validUntil: consentValidUntil(maximum, Date.now()),
       }));
       await savePending(api.storage, state, {
-        name: aspsp.name,
-        country: aspsp.country,
-        ...(aspsp.maximum_consent_validity !== undefined && {
-          maximum_consent_validity: aspsp.maximum_consent_validity,
-        }),
+        name: target.name,
+        country: target.country,
+        ...(maximum !== undefined && { maximum_consent_validity: maximum }),
       });
     } catch (e) {
       started.delete(state);
@@ -655,7 +671,7 @@ export function useBankSync(ctx: AddonContext, search: string) {
     if (attempt !== attemptRef.current) return;
     shownRef.current = attempt;
     shownStateRef.current = state;
-    authAspspRef.current = aspsp;
+    authAspspRef.current = target;
     setAuthUrl(url);
     setAuthStatus('waiting');
     setAuthMode(mode);

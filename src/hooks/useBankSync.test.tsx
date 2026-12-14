@@ -16,10 +16,11 @@ import { useBankSync, type BankSync, type Dialog } from './useBankSync';
 const createSession = vi.fn();
 const deleteSession = vi.fn();
 const startAuth = vi.fn();
+const listAspsps = vi.fn();
 let syncDeps: object = {};
 
 vi.mock('../lib/api-deps', () => ({
-  createClient: async () => ({ createSession, deleteSession, startAuth }),
+  createClient: async () => ({ createSession, deleteSession, startAuth, listAspsps }),
   createSyncDeps: async () => syncDeps,
 }));
 
@@ -56,6 +57,8 @@ beforeEach(() => {
   createSession.mockReset();
   deleteSession.mockReset();
   startAuth.mockReset();
+  listAspsps.mockReset();
+  listAspsps.mockResolvedValue([]);
   syncDeps = {};
   createSession.mockResolvedValue({
     session_id: 'sess-1',
@@ -2510,5 +2513,136 @@ describe('useBankSync: a removal ends the sign-in to the same bank', () => {
     await waitFor(() => expect(deleteSession).toHaveBeenCalledWith('sess-1'));
     expect(stored(data)).toEqual([]);
     expect(api.toast.success).not.toHaveBeenCalled();
+  });
+});
+
+describe('useBankSync: the consent length of a bank the addon was not told about', () => {
+  const RENEWING = { name: 'Bank A', country: 'FR' };
+  const DAY_MS = 86_400_000;
+  const DAY_S = 86_400;
+  const listed = (days: number | undefined) => ({
+    name: 'Bank A',
+    country: 'FR',
+    ...(days !== undefined && { maximum_consent_validity: days * DAY_S }),
+  });
+
+  async function renewing() {
+    const made = makeCtx({ navigation: { startRedirectFlow: vi.fn(() => new Promise(() => {})) } });
+    made.data.set('eb-redirect-url', RELAY);
+    made.data.set('eb-connections', JSON.stringify([BANK_A]));
+    startAuth.mockResolvedValue({ url: 'https://tilisy.enablebanking.com/ais/start?sessionid=abc' });
+    const hook = renderHook(() => useBankSync(made.ctx, ''));
+    await waitFor(() => expect(hook.result.current.connections).toHaveLength(1));
+    await waitFor(() => expect(hook.result.current.redirectUrl).toBe(RELAY));
+    return { ...made, ...hook };
+  }
+  /** The redirect flow waits for the bank, so a sign-in is only waited for until it asks Enable Banking. */
+  const signIn = async (start: () => Promise<void>) => {
+    const before = startAuth.mock.calls.length;
+    act(() => void start());
+    await waitFor(() => expect(startAuth.mock.calls.length).toBe(before + 1));
+    await waitFor(() => expect(startAuth.mock.results.at(-1)?.type).toBe('return'));
+    await act(async () => {});
+  };
+  const asked = (call = 0) => {
+    const { validUntil, state } = startAuth.mock.calls[call][0] as { validUntil: Date; state: string };
+    return { days: (validUntil.getTime() - Date.now()) / DAY_MS, state };
+  };
+  const pending = (data: Map<string, string>, state: string) => JSON.parse(data.get(`eb-pending:${state}`) ?? 'null');
+
+  it('asks for the length the list gives, when a renewal knows none', async () => {
+    listAspsps.mockResolvedValue([{ name: 'Other', country: 'FR' }, listed(30)]);
+    const { result } = await renewing();
+
+    await signIn(() => result.current.connect(RENEWING));
+
+    expect(listAspsps).toHaveBeenCalledWith('FR');
+    expect(asked().days).toBeCloseTo(30, 1);
+  });
+
+  it('keeps the length it found with the pending sign-in, so a new try after a refusal reads nothing', async () => {
+    listAspsps.mockResolvedValue([listed(30)]);
+    const { result, data } = await renewing();
+
+    await signIn(() => result.current.connect(RENEWING));
+
+    expect(pending(data, asked().state)).toEqual({ ...RENEWING, maximum_consent_validity: 30 * DAY_S });
+    await signIn(() => result.current.reopenAuth());
+    expect(listAspsps).toHaveBeenCalledTimes(1);
+    expect(asked(1).days).toBeCloseTo(30, 1);
+  });
+
+  it('goes on with 90 days, without a message, when the list cannot be read', async () => {
+    listAspsps.mockRejectedValue(new Error('Enable Banking is down'));
+    const { result, api, data } = await renewing();
+
+    await signIn(() => result.current.connect(RENEWING));
+
+    expect(asked().days).toBeCloseTo(90, 1);
+    expect(api.toast.error).not.toHaveBeenCalled();
+    expect(api.toast.warning).not.toHaveBeenCalled();
+    expect(api.logger.warn).toHaveBeenCalledTimes(1);
+    expect(pending(data, asked().state)).toEqual(RENEWING);
+    expect(result.current.authStatus).toBe('waiting');
+  });
+
+  it('goes on with 90 days when the list does not hold the bank or states no length', async () => {
+    const { result } = await renewing();
+    await signIn(() => result.current.connect(RENEWING));
+    expect(asked(0).days).toBeCloseTo(90, 1);
+
+    listAspsps.mockResolvedValue([listed(undefined)]);
+    await signIn(() => result.current.connect(RENEWING));
+    expect(asked(1).days).toBeCloseTo(90, 1);
+  });
+
+  it('does not read the list for a bank that comes with its length', async () => {
+    const { result } = await renewing();
+
+    await signIn(() => result.current.connect({ ...RENEWING, maximum_consent_validity: 45 * DAY_S }));
+
+    expect(listAspsps).not.toHaveBeenCalled();
+    expect(asked().days).toBeCloseTo(45, 1);
+  });
+
+  it('starts no sign-in to a bank removed while the list was being read', async () => {
+    let answer = (_banks: object[]) => {};
+    listAspsps.mockImplementation(() => new Promise((resolve) => (answer = resolve)));
+    const { result, api, data } = await renewing();
+    let connecting: Promise<void> = Promise.resolve();
+    act(() => {
+      connecting = result.current.connect(RENEWING);
+    });
+    await waitFor(() => expect(listAspsps).toHaveBeenCalledTimes(1));
+
+    await act(() => result.current.removeBank('sess-a'));
+    await act(async () => {
+      answer([listed(30)]);
+      await connecting;
+    });
+
+    expect(startAuth).not.toHaveBeenCalled();
+    expect(result.current.authUrl).toBeUndefined();
+    expect([...data.keys()].filter((k) => k.startsWith('eb-pending'))).toEqual([]);
+    expect(api.toast.error).not.toHaveBeenCalled();
+  });
+
+  it('starts no sign-in to a bank removed while the list read failed', async () => {
+    let fail = (_e: Error) => {};
+    listAspsps.mockImplementation(() => new Promise((_resolve, reject) => (fail = reject)));
+    const { result } = await renewing();
+    let connecting: Promise<void> = Promise.resolve();
+    act(() => {
+      connecting = result.current.connect(RENEWING);
+    });
+    await waitFor(() => expect(listAspsps).toHaveBeenCalledTimes(1));
+
+    await act(() => result.current.removeBank('sess-a'));
+    await act(async () => {
+      fail(new Error('Enable Banking is down'));
+      await connecting;
+    });
+
+    expect(startAuth).not.toHaveBeenCalled();
   });
 });
