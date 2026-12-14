@@ -2,7 +2,18 @@ import { useState, type CSSProperties } from 'react';
 import { codeFor, demoPrivateKey, signIns, type DemoSignIn } from './mock-context';
 import { SCENARIOS, WEB_RETURN } from './scenarios';
 import { useStore } from './store';
-import { applyTheme, GAIN_COLORS, THEMES, themeFrom, withTheme, type DemoTheme } from './theme';
+import {
+  applyTheme,
+  FONTS,
+  GAIN_COLORS,
+  MODES,
+  TEXT_SIZES,
+  THEMES,
+  themeFrom,
+  withTheme,
+  withThemeId,
+  type DemoTheme,
+} from './theme';
 
 const panel: CSSProperties = {
   maxWidth: 1280,
@@ -87,7 +98,6 @@ function FictionalBank({ signIn }: { signIn: DemoSignIn }) {
   );
 }
 
-/** Stands in for Wealthfolio's Settings → Appearance: the theme and the gain and loss colors. */
 /**
  * A key file for Settings, named after a made-up application id as Enable Banking names its own. Generated here
  * at each click; it opens nothing, the demo never checks signatures.
@@ -112,8 +122,21 @@ function DemoKey() {
   );
 }
 
+const TEXT_SIZE_LABELS: Record<DemoTheme['text'], string> = {
+  small: 'small 87.5%',
+  default: 'default 100%',
+  large: 'large 115%',
+  'extra-large': 'extra large 130%',
+};
+
+/** Stands in for Wealthfolio's Settings → Appearance: theme, mode, gain and loss colors, font and text size. */
 function HostTheme({ value, onChange }: { value: DemoTheme; onChange: (next: DemoTheme) => void }) {
-  const choice = <K extends keyof DemoTheme>(key: K, label: string, options: readonly DemoTheme[K][]) => (
+  const choice = <K extends keyof DemoTheme>(
+    key: K,
+    label: string,
+    options: readonly DemoTheme[K][],
+    labelOf: (option: DemoTheme[K]) => string = (option) => option,
+  ) => (
     <div role="group" aria-label={label} style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
       <span style={{ minWidth: 150 }}>{label}</span>
       {options.map((option) => (
@@ -121,9 +144,11 @@ function HostTheme({ value, onChange }: { value: DemoTheme; onChange: (next: Dem
           key={option}
           aria-pressed={value[key] === option}
           style={{ ...button, fontWeight: value[key] === option ? 700 : 400 }}
-          onClick={() => onChange({ ...value, [key]: option })}
+          onClick={() =>
+            onChange(key === 'theme' ? withThemeId(value, option as DemoTheme['theme']) : { ...value, [key]: option })
+          }
         >
-          {option}
+          {labelOf(option)}
         </button>
       ))}
     </div>
@@ -133,7 +158,10 @@ function HostTheme({ value, onChange }: { value: DemoTheme; onChange: (next: Dem
     <section style={box} aria-label="Host theme">
       <strong>Host theme</strong>
       {choice('theme', 'Theme', THEMES)}
+      {choice('mode', 'Mode', MODES)}
       {choice('gain', 'Gain and loss colors', GAIN_COLORS)}
+      {choice('font', 'Font', FONTS)}
+      {choice('text', 'Text size', TEXT_SIZES, (size) => TEXT_SIZE_LABELS[size])}
     </section>
   );
 }

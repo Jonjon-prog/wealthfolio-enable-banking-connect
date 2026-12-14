@@ -10,6 +10,8 @@ import { createDemoContext } from './mock-context';
 import { SCENARIOS, scenarioIdFrom } from './scenarios';
 import { applyTheme, themeFrom } from './theme';
 import { Toasts } from './toasts';
+import './host-components.css';
+import './host-theme.css';
 
 const params = new URLSearchParams(window.location.search);
 // The demo renders BankSyncApp without enable(), so it registers the bundles itself.
