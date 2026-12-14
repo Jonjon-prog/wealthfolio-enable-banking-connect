@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   consumePending,
+  dropPending,
   peekPending,
   refusedFor,
   saveConnected,
@@ -16,6 +17,29 @@ const memory = () => {
     set: async (k: string, v: string) => void m.set(k, v),
     delete: async (k: string) => void m.delete(k),
     keys: () => [...m.keys()],
+  };
+};
+
+const DAY = 86_400_000;
+const NOW = Date.parse('2026-12-14T12:00:00Z');
+const BANK = { name: 'Bank A', country: 'FR' };
+const index = async (s: { get(k: string): Promise<string | null> }) =>
+  JSON.parse((await s.get('eb-pending-index')) ?? '[]') as Array<{ state: string; at: number }>;
+const pendingKeys = (s: { keys(): string[] }) =>
+  s
+    .keys()
+    .filter((k) => k.startsWith('eb-pending:'))
+    .sort();
+
+/** A store whose `get` answers only when told, so two calls overlap as they would on a slow host. */
+const slow = () => {
+  const s = memory();
+  return {
+    ...s,
+    get: async (k: string) => {
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      return s.get(k);
+    },
   };
 };
 
@@ -139,5 +163,194 @@ describe('pending authorizations', () => {
       { state: 'st-3', error: 'access_denied' },
       { state: 'st-2', error: 'access_denied' },
     ]);
+  });
+});
+
+describe('one write at a time', () => {
+  it('keeps both states when two sign-ins connect at once', async () => {
+    const s = slow();
+    await Promise.all([saveConnected(s, 'st-1'), saveConnected(s, 'st-2')]);
+
+    expect(await wasConnected(s, 'st-1')).toBe(true);
+    expect(await wasConnected(s, 'st-2')).toBe(true);
+  });
+
+  it('keeps both refusals when two are recorded at once', async () => {
+    const s = slow();
+    await Promise.all([
+      saveRefused(s, { state: 'st-1', error: 'access_denied' }),
+      saveRefused(s, { state: 'st-2', error: 'access_denied' }),
+    ]);
+
+    expect(await refusedFor(s, 'st-1')).not.toBeNull();
+    expect(await refusedFor(s, 'st-2')).not.toBeNull();
+  });
+
+  it('shares the queue between both lists and the pending sign-ins', async () => {
+    const s = slow();
+    await Promise.all([
+      savePending(s, 'st-1', BANK, NOW),
+      saveConnected(s, 'st-1'),
+      saveRefused(s, { state: 'st-2', error: 'access_denied' }),
+      savePending(s, 'st-2', BANK, NOW),
+    ]);
+
+    expect((await index(s)).map((e) => e.state).sort()).toEqual(['st-1', 'st-2']);
+    expect(await wasConnected(s, 'st-1')).toBe(true);
+    expect(await refusedFor(s, 'st-2')).not.toBeNull();
+  });
+
+  it('goes on after a failed write', async () => {
+    const s = memory();
+    let fail = true;
+    const flaky = {
+      ...s,
+      set: async (k: string, v: string) => {
+        if (fail) {
+          fail = false;
+          throw new Error('disk full');
+        }
+        return s.set(k, v);
+      },
+    };
+
+    const first = saveConnected(flaky, 'st-1');
+    const second = saveConnected(flaky, 'st-2');
+
+    await expect(first).rejects.toThrow('disk full');
+    await second;
+    expect(await wasConnected(s, 'st-2')).toBe(true);
+  });
+});
+
+describe('the index of pending sign-ins', () => {
+  it('lists each sign-in with when it started, the latest first, and drops it once consumed', async () => {
+    const s = memory();
+    await savePending(s, 'st-1', BANK, NOW - 2000);
+    await savePending(s, 'st-2', BANK, NOW - 1000);
+
+    expect(await index(s)).toEqual([
+      { state: 'st-2', at: NOW - 1000 },
+      { state: 'st-1', at: NOW - 2000 },
+    ]);
+
+    await consumePending(s, 'st-2');
+    expect(await index(s)).toEqual([{ state: 'st-1', at: NOW - 2000 }]);
+    await consumePending(s, 'st-1');
+    expect(s.keys()).toEqual([]);
+  });
+
+  it('keeps one entry per state, the latest start winning', async () => {
+    const s = memory();
+    await savePending(s, 'st-1', BANK, NOW - 1000);
+    await savePending(s, 'st-1', BANK, NOW);
+
+    expect(await index(s)).toEqual([{ state: 'st-1', at: NOW }]);
+  });
+
+  it('keeps the last ten sign-ins older than a day, and deletes the others with their keys', async () => {
+    const s = memory();
+    for (let i = 1; i <= 11; i++) await savePending(s, `st-${i}`, BANK, NOW - 3 * DAY + i);
+    await savePending(s, 'st-12', BANK, NOW);
+
+    const states = (await index(s)).map((e) => e.state);
+    expect(states).toHaveLength(10);
+    expect(states).not.toContain('st-1');
+    expect(states).not.toContain('st-2');
+    expect(pendingKeys(s)).toHaveLength(10);
+    expect(await peekPending(s, 'st-1')).toBeNull();
+    expect(await peekPending(s, 'st-12')).toEqual(BANK);
+  });
+
+  it('never drops a sign-in started within a day to keep the count: another tab may still wait for it', async () => {
+    const s = memory();
+    for (let i = 1; i <= 11; i++) await savePending(s, `st-${i}`, BANK, NOW - DAY + 60_000 + i);
+    await savePending(s, 'st-12', BANK, NOW);
+
+    expect(await index(s)).toHaveLength(12);
+    expect(await peekPending(s, 'st-1')).toEqual(BANK);
+  });
+
+  it('drops a sign-in older than seven days, however few are kept', async () => {
+    const s = memory();
+    await savePending(s, 'old', BANK, NOW - 7 * DAY - 1);
+    await savePending(s, 'week', BANK, NOW - 7 * DAY + 1000);
+    await savePending(s, 'new', BANK, NOW);
+
+    expect((await index(s)).map((e) => e.state)).toEqual(['new', 'week']);
+    expect(await peekPending(s, 'old')).toBeNull();
+    expect(await peekPending(s, 'week')).toEqual(BANK);
+  });
+
+  it('keeps in the index a key it could not delete, to try again next time', async () => {
+    const s = memory();
+    await savePending(s, 'old', BANK, NOW - 8 * DAY);
+    const stuck = { ...s, delete: async () => Promise.reject(new Error('locked')) };
+
+    await savePending(stuck, 'new', BANK, NOW);
+    expect((await index(s)).map((e) => e.state)).toEqual(['new', 'old']);
+
+    await savePending(s, 'newer', BANK, NOW + 1);
+    expect((await index(s)).map((e) => e.state)).toEqual(['newer', 'new']);
+    expect(await peekPending(s, 'old')).toBeNull();
+  });
+
+  it('saves the sign-in even when the index cannot be written', async () => {
+    const s = memory();
+    const noIndex = {
+      ...s,
+      set: async (k: string, v: string) => {
+        if (k === 'eb-pending-index') throw new Error('quota');
+        return s.set(k, v);
+      },
+    };
+
+    await savePending(noIndex, 'st-1', BANK, NOW);
+    expect(await peekPending(s, 'st-1')).toEqual(BANK);
+  });
+
+  it('reads a corrupt or malformed index as empty, and skips bad entries', async () => {
+    const s = memory();
+    await s.set('eb-pending-index', '{oops');
+    await savePending(s, 'st-1', BANK, NOW);
+    expect(await index(s)).toEqual([{ state: 'st-1', at: NOW }]);
+
+    await s.set('eb-pending-index', JSON.stringify([null, 'st-2', { state: 3, at: NOW }, { state: 'st-1', at: NOW }]));
+    await savePending(s, 'st-3', BANK, NOW);
+    expect(await index(s)).toEqual([
+      { state: 'st-3', at: NOW },
+      { state: 'st-1', at: NOW },
+    ]);
+    await s.set('eb-pending-index', JSON.stringify({ state: 'st-1' }));
+    expect(await consumePending(s, 'st-1')).toEqual(BANK);
+  });
+
+  it('consumes a state the index does not hold, such as one saved before the index', async () => {
+    const s = memory();
+    await s.set('eb-pending:legacy', JSON.stringify(BANK));
+
+    expect(await consumePending(s, 'legacy')).toEqual(BANK);
+    expect(s.keys()).toEqual([]);
+  });
+
+  it('drops a sign-in and its entry, and does nothing for an unknown one', async () => {
+    const s = memory();
+    await savePending(s, 'st-1', BANK, NOW);
+    await savePending(s, 'st-2', BANK, NOW);
+
+    await dropPending(s, 'st-1');
+    await dropPending(s, 'nope');
+
+    expect(await peekPending(s, 'st-1')).toBeNull();
+    expect(await index(s)).toEqual([{ state: 'st-2', at: NOW }]);
+  });
+
+  it('consumes a state once when two answers for it arrive together', async () => {
+    const s = slow();
+    await savePending(s, 'st-1', BANK, NOW);
+
+    const answers = await Promise.all([consumePending(s, 'st-1'), consumePending(s, 'st-1')]);
+
+    expect(answers.filter(Boolean)).toEqual([BANK]);
   });
 });
