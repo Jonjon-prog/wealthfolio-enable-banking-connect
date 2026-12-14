@@ -125,8 +125,12 @@ export function useBankSync(ctx: AddonContext, search: string) {
   const connectionsRef = useRef<Connection[]>([]);
   const attemptRef = useRef(0);
   const authAspspRef = useRef<Pick<Aspsp, 'name' | 'country' | 'maximum_consent_validity'>>(undefined);
-  // Sign-ins started here that may still be answered, by state: removing their bank ends them.
-  const startedRef = useRef(new Map<string, { bank: { name: string; country: string }; attempt: number }>());
+  // Sign-ins started here that may still be answered, by state: removing their bank ends them. The attempt is
+  // counted once the return address is known.
+  const startedRef = useRef(new Map<string, { bank: { name: string; country: string }; attempt?: number }>());
+  // Sign-ins a removal ended, for as long as the addon is open: an answer for one, read before the removal or
+  // pasted after it with its key still in storage, never connects the bank.
+  const canceledRef = useRef(new Set<string>());
   // The latest sign-in request, the only one allowed to open the bank, and the one whose link is on screen,
   // the only one allowed to change it. They differ while a replacement waits for Enable Banking.
   const shownRef = useRef<number>(undefined);
@@ -388,12 +392,10 @@ export function useBankSync(ctx: AddonContext, search: string) {
     async (callback: Grant) => {
       const { state } = callback;
       // Consumed first, so a second answer to it, from a paste or another tab, cannot open a second session.
+      const ended = () => canceledRef.current.has(state);
       const pending = await consumePending(api.storage, state);
-      if (!pending) throw new AddonError(msg('auth.unknownState'));
+      if (!pending || ended()) throw new AddonError(msg('auth.unknownState'));
       const started = startedRef.current;
-      // A sign-in started here whose bank was removed meanwhile is no longer in the list.
-      const ours = started.has(state);
-      const ended = () => ours && !started.has(state);
 
       let session: Session;
       try {
@@ -411,7 +413,18 @@ export function useBankSync(ctx: AddonContext, search: string) {
       }
       if (ended()) {
         // The bank was removed while its new consent opened: close it rather than leave it open unseen.
-        await revokeSession(session.session_id).catch(() => undefined);
+        const revokeFailed = await revokeSession(session.session_id).then(() => null, wordingOf);
+        if (revokeFailed) {
+          api.toast.error(text(msg('manageBank.revokeFailed', { bank: pending.name })));
+          await appendLog(api.storage, {
+            at: Date.now(),
+            kind: 'bank',
+            ok: false,
+            title: msg('log.signInFailed'),
+            detail: msg('log.consentOpen', { bank: pending.name, error: revokeFailed }),
+          });
+          setLog(await loadLog(api.storage));
+        }
         return;
       }
       started.delete(state);
@@ -469,6 +482,7 @@ export function useBankSync(ctx: AddonContext, search: string) {
     handledSearchRef.current = search;
     const callback = parseCallback(search);
     if (!callback) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- finishes the bank redirect on mount, setState runs after awaiting the API
     ('error' in callback ? showRefusal(callback, { onLoad: true }) : completeAuthorization(callback)).catch(fail);
   }, [search, completeAuthorization, showRefusal, fail]);
 
@@ -591,12 +605,16 @@ export function useBankSync(ctx: AddonContext, search: string) {
       api.toast.error(text(msg('addBank.missingReturnAddress')));
       return;
     }
-    // Before the attempt is counted, so a newer sign-in started meanwhile still wins below.
-    const mode = returnMode(await hostRedirectUriOnce(), redirectUrl);
-    const attempt = ++attemptRef.current;
     const state = crypto.randomUUID();
     const started = startedRef.current;
-    started.set(state, { bank: { name: aspsp.name, country: aspsp.country }, attempt });
+    const bank = { name: aspsp.name, country: aspsp.country };
+    // Listed before the wait, so a removal meanwhile ends it.
+    started.set(state, { bank });
+    // Before the attempt is counted, so a newer sign-in started meanwhile still wins below.
+    const mode = returnMode(await hostRedirectUriOnce(), redirectUrl);
+    if (!started.has(state)) return;
+    const attempt = ++attemptRef.current;
+    started.set(state, { bank, attempt });
     let url: string;
     try {
       ({ url } = await (
@@ -856,6 +874,7 @@ export function useBankSync(ctx: AddonContext, search: string) {
     for (const [state, signIn] of startedRef.current) {
       if (signIn.bank.name !== bank.name || signIn.bank.country !== bank.country) continue;
       startedRef.current.delete(state);
+      canceledRef.current.add(state);
       // A sign-in still starting would otherwise open the bank once ready.
       if (signIn.attempt === attemptRef.current) attemptRef.current++;
       if (state === shownStateRef.current && shownRef.current !== undefined) {
