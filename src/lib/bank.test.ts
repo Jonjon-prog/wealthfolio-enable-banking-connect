@@ -237,7 +237,7 @@ describe('successor', () => {
     expect(successor([fresh], gone, 'o1').account?.uid).toBe('n1');
   });
 
-  it('finds no account when the renewal carried the settings of another account with the same name', () => {
+  it('finds no account when two renewed accounts could stand for it', () => {
     const twins: Connection = {
       ...gone,
       accounts: [
@@ -252,10 +252,64 @@ describe('successor', () => {
         { uid: 'n2', name: 'Joint', currency: 'EUR' },
       ],
     };
-    // The renewal gives both new accounts the first one's settings: none took over from the second.
+    // The renewal gives both new accounts the first one's settings: nothing tells which one it was.
     const list = renewConnection([twins], fresh);
-    expect(successor(list, twins, 'o1').account?.uid).toBe('n1');
+    expect(successor(list, twins, 'o1').account).toBeUndefined();
     expect(successor(list, twins, 'o2').account).toBeUndefined();
+  });
+
+  it('tells apart two accounts without an IBAN that feed the same Wealthfolio account', () => {
+    const shared: Connection = {
+      ...gone,
+      accounts: [
+        { uid: 'o1', name: 'Checking', currency: 'EUR', accountId: 'wf-1' },
+        { uid: 'o2', name: 'Savings', currency: 'EUR', accountId: 'wf-1' },
+      ],
+    };
+    const list = renewConnection([shared], {
+      ...renewed,
+      accounts: [
+        { uid: 'n1', name: 'Checking', currency: 'EUR' },
+        { uid: 'n2', name: 'Savings', currency: 'EUR' },
+      ],
+    });
+    expect(successor(list, shared, 'o2').account?.uid).toBe('n2');
+  });
+
+  it('follows an account by its IBAN after another tab changed its link and renewed', () => {
+    const shown: Connection = {
+      ...gone,
+      accounts: [
+        { uid: 'o1', name: 'A', currency: 'EUR', iban: 'FR76A', accountId: 'wf-x' },
+        { uid: 'o2', name: 'B', currency: 'EUR', iban: 'FR76B' },
+      ],
+    };
+    // Another tab links A to wf-y and B to wf-x, then renews.
+    const relinked: Connection = {
+      ...shown,
+      accounts: [
+        { ...shown.accounts[0], accountId: 'wf-y' },
+        { ...shown.accounts[1], accountId: 'wf-x' },
+      ],
+    };
+    const list = renewConnection([relinked], {
+      ...renewed,
+      accounts: [
+        { uid: 'n2', name: 'B', currency: 'EUR', iban: 'FR76B' },
+        { uid: 'n1', name: 'A', currency: 'EUR', iban: 'FR76A' },
+      ],
+    });
+    expect(successor(list, shown, 'o1').account?.uid).toBe('n1');
+    expect(successor(list, shown, 'o2').account?.uid).toBe('n2');
+  });
+
+  it('finds no account without an IBAN whose link another tab changed before renewing', () => {
+    const shown: Connection = { ...gone, accounts: [{ uid: 'o1', name: 'A', currency: 'EUR', accountId: 'wf-1' }] };
+    const list = renewConnection([{ ...shown, accounts: [{ ...shown.accounts[0], accountId: 'wf-2' }] }], {
+      ...renewed,
+      accounts: [{ uid: 'n1', name: 'A', currency: 'EUR' }],
+    });
+    expect(successor(list, shown, 'o1').account).toBeUndefined();
   });
 
   it('follows the account that feeds the same Wealthfolio account across renewals this tab did not see', () => {
@@ -312,6 +366,13 @@ describe('goneNotice', () => {
     const without = { ...renewed, accounts: [] };
     expect(formatEnglish(goneNotice(gone, successor([without], gone, 'o1'), { uid: 'o1' }))).toBe(
       'Courant is not part of the renewed consent for Bank, so nothing was changed.',
+    );
+  });
+
+  it('asks to check the renewed consent when an account there may still be the one, without certainty', () => {
+    const twins = { ...renewed, accounts: [renewed.accounts[0], { ...renewed.accounts[0], uid: 'n2' }] };
+    expect(formatEnglish(goneNotice(gone, successor([twins], gone, 'o1'), { uid: 'o1' }))).toContain(
+      'renewed in another tab',
     );
   });
 

@@ -107,18 +107,21 @@ export interface Successor {
 
 /**
  * What took over from `gone`, a bank whose session left the list, and from its account `uid`: the same bank
- * renewed, and an account its settings were carried to, the one with the same IBAN first. A linked account is
- * followed by its link, which every renewal carries, however many this tab did not see; another by the match
- * `renewConnection` makes. No connection once the bank was removed, no account once none took over.
+ * renewed, and the one account that is the same bank account. The IBAN says so when both have one, whatever
+ * link another tab set; without one, the name and the link must both match, as a link can change and be
+ * shared. No connection once the bank was removed, no account when none or several match.
  */
 export function successor(connections: Connection[], gone: Connection, uid?: string): Successor {
   const connection = connections.find((c) => sameBank(c.aspsp, gone.aspsp));
   const account = gone.accounts.find((a) => a.uid === uid);
   if (!connection || !account) return { connection, account: undefined };
-  const heirs = connection.accounts.filter((a) =>
-    account.accountId ? a.accountId === account.accountId : matchAccount(gone.accounts, a) === account,
-  );
-  return { connection, account: heirs.find((a) => a.iban !== undefined && a.iban === account.iban) ?? heirs[0] };
+  const byIban = connection.accounts.filter((a) => account.iban && a.iban === account.iban);
+  const heirs = byIban.length
+    ? byIban
+    : connection.accounts.filter(
+        (a) => !(a.iban && account.iban) && a.name === account.name && a.accountId === account.accountId,
+      );
+  return { connection, account: heirs.length === 1 ? heirs[0] : undefined };
 }
 
 /**
@@ -134,7 +137,9 @@ export function goneNotice(
   if (created) return msg('changedElsewhere.createdUnlinked', { account: created, bank });
   if (!next.connection) return msg('changedElsewhere.removed', { bank });
   const account = gone.accounts.find((a) => a.uid === uid);
-  if (account && !next.account) return msg('changedElsewhere.accountGone', { account: account.name, bank });
+  // `successor` finds none when several could be it or its link changed: it is gone only if nothing matches it.
+  if (account && !next.account && !matchAccount(next.connection.accounts, account))
+    return msg('changedElsewhere.accountGone', { account: account.name, bank });
   return msg('changedElsewhere.renewed', { bank });
 }
 
