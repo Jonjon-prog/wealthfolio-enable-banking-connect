@@ -252,6 +252,8 @@ export const ko = {
     accountGone: '{{account}}은(는) {{bank}}의 갱신된 동의에 포함되어 있지 않아 아무것도 변경되지 않았습니다.',
     createdUnlinked:
       '{{bank}}이(가) 다른 탭에서 변경되어 {{account}}은(는) Wealthfolio에 만들어졌지만 연결되지 않았습니다.',
+    afterSave:
+      '변경 사항을 저장한 직후 {{bank}}이(가) 다른 탭에서 변경되었습니다. 변경 사항이 그대로 적용되어 있는지 확인하세요.',
   },
   rewrite: {
     title: '설명 다시 쓰기',

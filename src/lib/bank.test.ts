@@ -253,8 +253,32 @@ describe('successor', () => {
       ],
     };
     // The renewal gives both new accounts the first one's settings: none took over from the second.
-    expect(successor([fresh], twins, 'o1').account?.uid).toBe('n1');
-    expect(successor([fresh], twins, 'o2').account).toBeUndefined();
+    const list = renewConnection([twins], fresh);
+    expect(successor(list, twins, 'o1').account?.uid).toBe('n1');
+    expect(successor(list, twins, 'o2').account).toBeUndefined();
+  });
+
+  it('follows the account that feeds the same Wealthfolio account across renewals this tab did not see', () => {
+    const shown: Connection = {
+      ...gone,
+      accounts: [
+        { uid: 'o2', name: 'A', currency: 'EUR', accountId: 'wf-2' },
+        { uid: 'o1', name: 'A', currency: 'EUR', iban: 'X', accountId: 'wf-1' },
+      ],
+    };
+    const first = renewConnection([shown], {
+      ...renewed,
+      sessionId: 's1',
+      accounts: [{ uid: 'n1', name: 'C', currency: 'EUR', iban: 'X' }],
+    });
+    const second = renewConnection(first, {
+      ...renewed,
+      sessionId: 's2',
+      accounts: [{ uid: 'p1', name: 'A', currency: 'EUR', iban: 'X' }],
+    });
+
+    expect(successor(second, shown, 'o1').account?.uid).toBe('p1');
+    expect(successor(second, shown, 'o2').account).toBeUndefined();
   });
 
   it('finds nothing once the bank was removed, even when a bank of the same name is in another country', () => {

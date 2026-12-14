@@ -243,6 +243,7 @@ export const zhHant = {
     removed: '{{bank}} 已在另一個分頁中移除，因此未做任何變更。',
     accountGone: '{{account}} 不在 {{bank}} 續期後的授權中，因此未做任何變更。',
     createdUnlinked: '由於 {{bank}} 已在另一個分頁中變更，{{account}} 已在 Wealthfolio 中建立，但未連結。',
+    afterSave: '儲存變更後，{{bank}} 隨即在另一個分頁中發生了變化：請檢查變更是否仍然有效。',
   },
   rewrite: {
     title: '描述改寫',

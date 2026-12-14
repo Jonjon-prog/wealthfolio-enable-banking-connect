@@ -293,6 +293,8 @@ export const it = {
     accountGone: '{{account}} non fa parte del consenso rinnovato per {{bank}}, quindi non è stato modificato nulla.',
     createdUnlinked:
       '{{account}} è stato creato in Wealthfolio ma non collegato, perché {{bank}} è cambiata in un’altra scheda.',
+    afterSave:
+      '{{bank}} è cambiata in un’altra scheda subito dopo il salvataggio della modifica: verifica che sia ancora applicata.',
   },
   rewrite: {
     title: 'Riscrittura delle descrizioni',

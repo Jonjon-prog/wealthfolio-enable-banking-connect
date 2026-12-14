@@ -242,6 +242,7 @@ export const zh = {
     removed: '{{bank}} 已在另一个标签页中移除，因此未做任何更改。',
     accountGone: '{{account}} 不在 {{bank}} 续期后的授权中，因此未做任何更改。',
     createdUnlinked: '由于 {{bank}} 已在另一个标签页中更改，{{account}} 已在 Wealthfolio 中创建，但未关联。',
+    afterSave: '保存更改后，{{bank}} 随即在另一个标签页中发生了变化：请检查更改是否仍然有效。',
   },
   rewrite: {
     title: '描述改写',

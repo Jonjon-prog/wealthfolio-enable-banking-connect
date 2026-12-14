@@ -290,6 +290,7 @@ export const es = {
     removed: '{{bank}} se eliminó en otra pestaña, así que no se cambió nada.',
     accountGone: '{{account}} no forma parte del consentimiento renovado de {{bank}}, así que no se cambió nada.',
     createdUnlinked: '{{account}} se creó en Wealthfolio pero no se vinculó, porque {{bank}} cambió en otra pestaña.',
+    afterSave: '{{bank}} cambió en otra pestaña justo después de guardar tu cambio: comprueba que sigue aplicado.',
   },
   rewrite: {
     title: 'Reescritura de descripciones',

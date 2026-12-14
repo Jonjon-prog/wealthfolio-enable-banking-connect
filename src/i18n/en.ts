@@ -269,6 +269,7 @@ export const en = {
     removed: '{{bank}} was removed in another tab, so nothing was changed.',
     accountGone: '{{account}} is not part of the renewed consent for {{bank}}, so nothing was changed.',
     createdUnlinked: '{{account}} was created in Wealthfolio but not linked, as {{bank}} changed in another tab.',
+    afterSave: '{{bank}} changed in another tab just after your change was saved: check that it still applies.',
   },
   rewrite: {
     title: 'Description rewrite',
