@@ -6,6 +6,7 @@ const KEY_PREFIX = 'eb-pending:';
 const INDEX_KEY = 'eb-pending-index';
 const CONNECTED_KEY = 'eb-connected';
 const REFUSED_KEY = 'eb-refused';
+const CANCELED_KEY = 'eb-canceled';
 // Several are kept, so a later sign-in does not hide an earlier one, in one key, so nothing piles up.
 const KEPT = 10;
 const DAY_MS = 86_400_000;
@@ -124,6 +125,24 @@ export function dropPending(store: Store, state: string): Promise<void> {
 }
 
 /**
+ * Ends a sign-in whose bank was removed: its state is recorded first, so an answer for it never connects the bank,
+ * whichever tab reads it and even once the addon is reloaded, then its pending sign-in is dropped. Rejects when
+ * that drop fails; the record stays.
+ */
+export function cancelPending(store: Store, state: string): Promise<void> {
+  return queued(async () => {
+    const kept = (await readStates(store, CANCELED_KEY)).filter((s) => s !== state);
+    await store.set(CANCELED_KEY, JSON.stringify([state, ...kept].slice(0, KEPT)));
+    await store.delete(KEY_PREFIX + state);
+    await unindex(store, state).catch(() => undefined);
+  });
+}
+
+export async function wasCanceled(store: Pick<Store, 'get'>, state: string) {
+  return (await readStates(store, CANCELED_KEY)).includes(state);
+}
+
+/**
  * Whether Enable Banking refused the bank's answer itself, as it does for a code already used, expired or wrong:
  * the same answer would fail again. Credentials, a rate limit, a server error or no answer at all may pass.
  */
@@ -151,8 +170,12 @@ export async function wasConnected(store: Pick<Store, 'get'>, state: string) {
   return (await readConnected(store)).includes(state);
 }
 
-async function readConnected(store: Pick<Store, 'get'>): Promise<string[]> {
-  return (await readList(store, CONNECTED_KEY)).filter((s): s is string => typeof s === 'string');
+function readConnected(store: Pick<Store, 'get'>): Promise<string[]> {
+  return readStates(store, CONNECTED_KEY);
+}
+
+async function readStates(store: Pick<Store, 'get'>, key: string): Promise<string[]> {
+  return (await readList(store, key)).filter((s): s is string => typeof s === 'string');
 }
 
 /** A refused sign-in: the bank's answer, under the state it answers. */
