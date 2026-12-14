@@ -2627,6 +2627,47 @@ describe('useBankSync: the consent length of a bank the addon was not told about
     expect(api.toast.error).not.toHaveBeenCalled();
   });
 
+  it('keeps a bank chosen later on screen when an earlier choice is still reading the list', async () => {
+    let answer = (_banks: object[]) => {};
+    listAspsps.mockImplementation(() => new Promise((resolve) => (answer = resolve)));
+    const { result, data } = await renewing();
+    startAuth.mockImplementation(async ({ state }: { state: string }) => ({
+      url: `https://tilisy.enablebanking.com/ais/start?state=${state}`,
+    }));
+    let first: Promise<void> = Promise.resolve();
+    act(() => {
+      first = result.current.connect(RENEWING);
+    });
+    await waitFor(() => expect(listAspsps).toHaveBeenCalledTimes(1));
+
+    await signIn(() => result.current.connect({ name: 'Bank B', country: 'FR', maximum_consent_validity: 90 * DAY_S }));
+    const chosen = result.current.authUrl;
+    expect(chosen).toContain('state=');
+    await act(async () => {
+      answer([listed(30)]);
+      await waitFor(() => expect(startAuth).toHaveBeenCalledTimes(2));
+    });
+
+    expect(result.current.authUrl).toBe(chosen);
+    expect(asked(1).days).toBeCloseTo(30, 1);
+    // Still valid for an answer pasted later.
+    expect(data.has(`eb-pending:${asked(1).state}`)).toBe(true);
+    void first;
+  });
+
+  it('logs no text from Enable Banking when the list read is refused', async () => {
+    listAspsps.mockRejectedValue(
+      new ApiError({ status: 500, method: 'GET', path: '/aspsps?country=FR', apiMessage: 'secret provider detail' }),
+    );
+    const { result, api } = await renewing();
+
+    await signIn(() => result.current.connect(RENEWING));
+
+    expect(api.logger.warn).toHaveBeenCalledTimes(1);
+    expect(api.logger.warn).toHaveBeenCalledWith(expect.stringContaining('GET /aspsps?country=FR'));
+    expect(api.logger.warn).toHaveBeenCalledWith(expect.not.stringContaining('secret provider detail'));
+  });
+
   it('starts no sign-in to a bank removed while the list read failed', async () => {
     let fail = (_e: Error) => {};
     listAspsps.mockImplementation(() => new Promise((_resolve, reject) => (fail = reject)));

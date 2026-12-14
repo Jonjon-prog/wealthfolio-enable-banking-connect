@@ -15,7 +15,7 @@ import {
   updateAccount,
   type Successor,
 } from '../lib/bank';
-import type { Aspsp, Session } from '../lib/client';
+import { ApiError, type Aspsp, type Session } from '../lib/client';
 import { bankConsentMaximum, consentValidUntil } from '../lib/consent';
 import {
   checkCredentials,
@@ -617,7 +617,12 @@ export function useBankSync(ctx: AddonContext, search: string) {
     try {
       return bankConsentMaximum(await (await createClient(api)).listAspsps(bank.country), bank);
     } catch (e) {
-      api.logger.warn(`Could not read the consent length of a bank: ${e instanceof Error ? e.message : String(e)}`);
+      // The status alone, as for a refused answer: the API's text is not logged.
+      api.logger.warn(
+        e instanceof ApiError
+          ? `Enable Banking ${e.method} ${e.path} refused the bank list (${e.status}), so the default consent length applies`
+          : 'Could not read the bank list, so the default consent length applies',
+      );
       return undefined;
     }
   };
@@ -636,11 +641,13 @@ export function useBankSync(ctx: AddonContext, search: string) {
     // Before the attempt is counted, so a newer sign-in started meanwhile still wins below.
     const mode = returnMode(await hostRedirectUriOnce(), redirectUrl);
     if (!started.has(state)) return;
+    const attempt = ++attemptRef.current;
+    started.set(state, { bank, attempt });
+    // After the attempt is counted, like the request to Enable Banking: a later choice made meanwhile keeps the
+    // screen, and a removal meanwhile ends this one.
     const maximum = await consentMaximum(aspsp);
     if (!started.has(state)) return;
     const target = maximum === undefined ? aspsp : { ...aspsp, maximum_consent_validity: maximum };
-    const attempt = ++attemptRef.current;
-    started.set(state, { bank, attempt });
     let url: string;
     try {
       ({ url } = await (
