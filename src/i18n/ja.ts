@@ -195,6 +195,8 @@ export const ja = {
     },
     details: '詳細',
     unknownState: '承認の状態が不明です。接続をやり直してください',
+    answerRejected:
+      'Enable Banking は {{bank}} からの応答を受け付けませんでした。すでに使用されたか、期限が切れています。銀行をもう一度開いて、サインインをやり直してください。',
     noAnswerInAddress:
       'このアドレスには銀行からの応答が含まれていません。戻ってきたページのアドレス全体を貼り付けてください。',
     connected: '{{bank}} を接続しました。下で口座を連携してください。',

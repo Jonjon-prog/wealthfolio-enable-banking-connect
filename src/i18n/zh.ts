@@ -185,6 +185,7 @@ export const zh = {
     },
     details: '详情',
     unknownState: '授权状态未知；请重新开始连接',
+    answerRejected: 'Enable Banking 未接受来自 {{bank}} 的响应：它已被使用或已过期。请再次打开该银行，开始新的登录。',
     noAnswerInAddress: '此地址中没有银行的响应。请粘贴您返回到的页面的完整地址。',
     connected: '已连接 {{bank}}。请在下方关联其账户。',
   },

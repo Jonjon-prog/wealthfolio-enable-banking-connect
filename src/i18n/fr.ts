@@ -222,6 +222,8 @@ export const fr = {
     },
     details: 'Détails',
     unknownState: 'État d’autorisation inconnu ; relancez la connexion',
+    answerRejected:
+      'Enable Banking n’a pas accepté la réponse de {{bank}} : elle a déjà servi ou a expiré. Rouvrez la banque pour relancer la connexion.',
     noAnswerInAddress:
       'Cette adresse ne contient aucune réponse de la banque. Collez l’adresse complète de la page sur laquelle vous êtes revenu.',
     connected: '{{bank}} est connectée. Liez ses comptes ci-dessous.',

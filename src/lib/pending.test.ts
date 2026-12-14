@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { ApiError } from './client';
 import {
+  answerSpent,
   consumePending,
   dropPending,
   peekPending,
@@ -352,5 +354,21 @@ describe('the index of pending sign-ins', () => {
     const answers = await Promise.all([consumePending(s, 'st-1'), consumePending(s, 'st-1')]);
 
     expect(answers.filter(Boolean)).toEqual([BANK]);
+  });
+});
+
+describe('an answer Enable Banking itself refused', () => {
+  const failure = (status: number) => new ApiError({ status, method: 'POST', path: '/sessions', apiMessage: 'x' });
+
+  it.each([400, 404, 409, 410, 422])('is spent on %i: trying it again fails the same way', (status) => {
+    expect(answerSpent(failure(status))).toBe(true);
+  });
+
+  it.each([401, 403, 408, 429, 500, 503])('may work again after %i', (status) => {
+    expect(answerSpent(failure(status))).toBe(false);
+  });
+
+  it('may work again when Enable Banking was not reached', () => {
+    expect(answerSpent(new Error('offline'))).toBe(false);
   });
 });

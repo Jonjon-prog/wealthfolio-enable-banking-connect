@@ -1,4 +1,5 @@
 import type { Refusal } from './auth-callback';
+import { ApiError } from './client';
 
 const KEY_PREFIX = 'eb-pending:';
 // Storage cannot list its keys: the pending sign-ins are found again through this list of `{ state, at }`.
@@ -120,6 +121,19 @@ export function dropPending(store: Store, state: string): Promise<void> {
     await store.delete(KEY_PREFIX + state);
     await unindex(store, state).catch(() => undefined);
   });
+}
+
+/**
+ * Whether Enable Banking refused the bank's answer itself, as it does for a code already used, expired or wrong:
+ * the same answer would fail again. Credentials, a rate limit, a server error or no answer at all may pass.
+ */
+export function answerSpent(error: unknown): error is ApiError {
+  return (
+    error instanceof ApiError &&
+    error.status >= 400 &&
+    error.status < 500 &&
+    ![401, 403, 408, 429].includes(error.status)
+  );
 }
 
 /**

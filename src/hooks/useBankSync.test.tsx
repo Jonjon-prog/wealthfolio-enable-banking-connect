@@ -5,6 +5,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { resources } from '../i18n';
 import { translate } from '../i18n/format';
 import { autoSyncIfDue } from '../lib/auto-sync';
+import { ApiError } from '../lib/client';
 import { msg } from '../lib/message';
 import { savePending } from '../lib/pending';
 import { DEFAULT_SETTINGS } from '../lib/settings';
@@ -123,6 +124,7 @@ function makeCtx(options: { holdFirstConnectionsRead?: boolean; navigation?: obj
     spending: { getContext: vi.fn(async () => null) },
     activities: { getAll: vi.fn(async () => []) },
     toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() },
+    logger: { warn: vi.fn() },
     navigation: options.navigation,
   };
   return { ctx: { api } as unknown as AddonContext, api, data, release, holdConnectionsRead, secrets, sent, network };
@@ -299,21 +301,48 @@ describe('useBankSync: the bank answer read on load', () => {
     expect(stored(data)[0].aspsp).toEqual(DEMO);
   });
 
-  it('shows the API failure and records what happens to the pending state', async () => {
+  it('shows the failure to reach Enable Banking and keeps the answer, so pasting it again connects the bank', async () => {
     const { ctx, api, data } = makeCtx();
     await savePending(api.storage, 's', DEMO);
-    createSession.mockRejectedValue(new Error('Session refused'));
+    createSession.mockRejectedValueOnce(new Error('Session refused'));
+
+    const { result } = renderHook(() => useBankSync(ctx, '?code=c&state=s'));
+
+    await waitFor(() => expect(api.toast.error).toHaveBeenCalledTimes(1));
+    expect(api.toast.error).toHaveBeenCalledWith('Session refused');
+    expect(api.toast.success).not.toHaveBeenCalled();
+    expect(stored(data)).toEqual([]);
+    expect(data.has('eb-connected')).toBe(false);
+    // Consumed before the call, so a second answer cannot be handled meanwhile, then put back.
+    await waitFor(() => expect(data.has('eb-pending:s')).toBe(true));
+    expect(JSON.parse(data.get('eb-pending:s')!)).toEqual(DEMO);
+
+    await act(async () => {
+      await expect(result.current.submitReturnUrl(`${RELAY}?code=c&state=s`)).resolves.toBe(true);
+    });
+
+    expect(createSession).toHaveBeenCalledTimes(2);
+    expect(stored(data).map((c) => c.sessionId)).toEqual(['sess-1']);
+    expect(data.has('eb-pending:s')).toBe(false);
+    expect(api.toast.success).toHaveBeenCalledWith('Connected Demo Bank. Link its accounts below.');
+  });
+
+  it('says an answer Enable Banking refused cannot be used again, and drops it', async () => {
+    const { ctx, api, data } = makeCtx();
+    await savePending(api.storage, 's', DEMO);
+    createSession.mockRejectedValue(
+      new ApiError({ status: 422, method: 'POST', path: '/sessions', apiMessage: 'Wrong authorization code' }),
+    );
 
     renderHook(() => useBankSync(ctx, '?code=c&state=s'));
 
     await waitFor(() => expect(api.toast.error).toHaveBeenCalledTimes(1));
-    expect(api.toast.error).toHaveBeenCalledWith('Session refused');
-    expect(createSession).toHaveBeenCalledTimes(1);
-    expect(api.toast.success).not.toHaveBeenCalled();
-    expect(stored(data)).toEqual([]);
-    expect(data.has('eb-connected')).toBe(false);
-    // Current behavior (P4.5 will change it): the state is consumed before the call, so a retry is impossible.
+    expect(api.toast.error).toHaveBeenCalledWith(
+      'Enable Banking did not accept the answer from Demo Bank: it was already used or has expired. Open the bank again to start a new sign-in.',
+    );
+    expect(api.logger.warn).toHaveBeenCalledWith("Enable Banking POST /sessions refused the bank's answer (422)");
     expect(data.has('eb-pending:s')).toBe(false);
+    expect(stored(data)).toEqual([]);
   });
 });
 

@@ -15,7 +15,7 @@ import {
   updateAccount,
   type Successor,
 } from '../lib/bank';
-import type { Aspsp } from '../lib/client';
+import type { Aspsp, Session } from '../lib/client';
 import { consentValidUntil } from '../lib/consent';
 import {
   checkCredentials,
@@ -35,6 +35,7 @@ import { mapTransactions } from '../lib/mapping';
 import { AddonError, distinctWordings, msg, wordingOf, type Message, type Wording } from '../lib/message';
 import { hostNavigation, openAuthPage, readHostRedirectUri, returnMode, type ReturnMode } from '../lib/navigation';
 import {
+  answerSpent,
   consumePending,
   dropPending,
   peekPending,
@@ -394,7 +395,20 @@ export function useBankSync(ctx: AddonContext, search: string) {
       const ours = started.has(state);
       const ended = () => ours && !started.has(state);
 
-      const session = await (await createClient(api)).createSession(callback.code);
+      let session: Session;
+      try {
+        session = await (await createClient(api)).createSession(callback.code);
+      } catch (e) {
+        if (answerSpent(e)) {
+          started.delete(state);
+          // The status alone: the API text may echo the code, which is never logged.
+          api.logger.warn(`Enable Banking ${e.method} ${e.path} refused the bank's answer (${e.status})`);
+          throw new AddonError(msg('auth.answerRejected', { bank: pending.name }), { cause: e });
+        }
+        // Enable Banking was not reached or may answer later: the same answer can be tried again.
+        if (!ended()) await savePending(api.storage, state, pending).catch(() => undefined);
+        throw e;
+      }
       if (ended()) {
         // The bank was removed while its new consent opened: close it rather than leave it open unseen.
         await revokeSession(session.session_id).catch(() => undefined);
