@@ -135,7 +135,7 @@ With Mock ASPSP, add at least one fictional account with **Add** before you conf
 
 ## Renewing a consent
 
-Open banking consents expire. When you add a bank, the addon asks for 90 days, or less if the bank allows less. Enable Banking says the maximum is set by each bank. A renewal does not know the bank's maximum yet and asks for 90 days, so for a bank that allows less, check the date the overview shows. The overview shows a countdown for every bank. Before it ends, open **Manage bank → Renew consent** and authorize again. The new session replaces the old one and **keeps** your account links, import dates and bank color. A consent that ends does not delete anything already imported.
+Open banking consents expire. When you add a bank, the addon asks for 90 days, or less if the bank allows less. Enable Banking says the maximum is set by each bank, and that a requested date cannot go past it. A renewal reads the bank's maximum from Enable Banking's bank list first, so it asks for the same length as a new bank does. If that list cannot be read, or does not give a maximum for the bank, the addon asks for 90 days as before, so for a bank that allows less, check the date the overview shows. The overview shows a countdown for every bank. Before it ends, open **Manage bank → Renew consent** and authorize again. The new session replaces the old one and **keeps** your account links, import dates and bank color. A consent that ends does not delete anything already imported.
 
 ## Troubleshooting
 
