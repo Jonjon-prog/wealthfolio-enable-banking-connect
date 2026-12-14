@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ApiError } from './client';
 import {
   answerSpent,
+  cancelPending,
   consumePending,
   dropPending,
   peekPending,
@@ -9,6 +10,7 @@ import {
   saveConnected,
   savePending,
   saveRefused,
+  wasCanceled,
   wasConnected,
 } from './pending';
 
@@ -370,5 +372,58 @@ describe('an answer Enable Banking itself refused', () => {
 
   it('may work again when Enable Banking was not reached', () => {
     expect(answerSpent(new Error('offline'))).toBe(false);
+  });
+});
+
+describe('sign-ins a removal ended', () => {
+  it('records the state and drops its sign-in, and knows it from any module that reads storage', async () => {
+    const s = memory();
+    await savePending(s, 'st-1', BANK, NOW);
+    await savePending(s, 'st-2', BANK, NOW);
+    expect(await wasCanceled(s, 'st-1')).toBe(false);
+
+    await cancelPending(s, 'st-1');
+
+    expect(await wasCanceled(s, 'st-1')).toBe(true);
+    expect(await wasCanceled(s, 'st-2')).toBe(false);
+    expect(await peekPending(s, 'st-1')).toBeNull();
+    expect(await index(s)).toEqual([{ state: 'st-2', at: NOW }]);
+  });
+
+  it('keeps the record when the sign-in cannot be deleted, and says so', async () => {
+    const s = memory();
+    await savePending(s, 'st-1', BANK, NOW);
+    const stuck = { ...s, delete: async () => Promise.reject(new Error('locked')) };
+
+    await expect(cancelPending(stuck, 'st-1')).rejects.toThrow('locked');
+
+    expect(await wasCanceled(s, 'st-1')).toBe(true);
+    expect(await peekPending(s, 'st-1')).toEqual(BANK);
+  });
+
+  it('keeps only the last ten, once each, and survives corrupt stored data', async () => {
+    const s = memory();
+    for (let i = 1; i <= 11; i++) await cancelPending(s, `st-${i}`);
+    await cancelPending(s, 'st-5');
+
+    const list = JSON.parse((await s.get('eb-canceled'))!) as string[];
+    expect(list).toHaveLength(10);
+    expect(list[0]).toBe('st-5');
+    expect(list.filter((x) => x === 'st-5')).toHaveLength(1);
+    expect(await wasCanceled(s, 'st-1')).toBe(false);
+    expect(await wasCanceled(s, 'st-2')).toBe(true);
+
+    await s.set('eb-canceled', JSON.stringify(['st-3', 4, null]));
+    expect(await wasCanceled(s, 'st-3')).toBe(true);
+    await s.set('eb-canceled', '{oops');
+    expect(await wasCanceled(s, 'st-3')).toBe(false);
+  });
+
+  it('records cancellations made at once in the same module', async () => {
+    const s = slow();
+    await Promise.all([cancelPending(s, 'st-1'), cancelPending(s, 'st-2')]);
+
+    expect(await wasCanceled(s, 'st-1')).toBe(true);
+    expect(await wasCanceled(s, 'st-2')).toBe(true);
   });
 });

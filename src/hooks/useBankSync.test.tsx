@@ -7,7 +7,7 @@ import { translate } from '../i18n/format';
 import { autoSyncIfDue } from '../lib/auto-sync';
 import { ApiError } from '../lib/client';
 import { msg } from '../lib/message';
-import { savePending } from '../lib/pending';
+import { cancelPending, savePending } from '../lib/pending';
 import { DEFAULT_SETTINGS } from '../lib/settings';
 import type { Connection } from '../lib/state';
 import { installTestI18n } from '../test-utils/i18n';
@@ -2369,5 +2369,146 @@ describe('useBankSync: a removal ends the sign-in to the same bank', () => {
     expect(startAuth).not.toHaveBeenCalled();
     expect(startRedirectFlow).not.toHaveBeenCalled();
     expect(result.current.authUrl).toBeUndefined();
+  });
+
+  it('ends every sign-in to the bank before waiting on storage', async () => {
+    const { result, api, data, startRedirectFlow, stateOf, answer } = await renewing([BANK_A]);
+    act(() => void result.current.connect(RENEWING));
+    await waitFor(() => expect(startRedirectFlow).toHaveBeenCalledTimes(1));
+    act(() => void result.current.connect(RENEWING));
+    await waitFor(() => expect(startRedirectFlow).toHaveBeenCalledTimes(2));
+    const [first, second] = [stateOf(0), stateOf(1)];
+    let opened = () => {};
+    createSession.mockImplementationOnce(
+      () =>
+        new Promise(
+          (resolve) =>
+            (opened = () =>
+              resolve({
+                session_id: 'sess-1',
+                access: { valid_until: '2027-03-01T00:00:00Z' },
+                accounts: [{ uid: 'uid-1', name: 'JANE DOE', currency: 'EUR' }],
+              })),
+        ),
+    );
+    await act(() => answer(second));
+    await waitFor(() => expect(createSession).toHaveBeenCalledTimes(1));
+    // Ending the first sign-in waits on storage while the second one's session opens.
+    const del = api.storage.delete.getMockImplementation()!;
+    let freed = () => {};
+    const busy = new Promise<void>((resolve) => (freed = resolve));
+    api.storage.delete.mockImplementation(async (key: string) => {
+      if (key === `eb-pending:${first}`) await busy;
+      return del(key);
+    });
+
+    let removing: Promise<void> = Promise.resolve();
+    act(() => {
+      removing = result.current.removeBank('sess-a');
+    });
+    await waitFor(() => expect(result.current.authStatus).toBeUndefined());
+    await act(async () => {
+      opened();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      freed();
+      await removing;
+    });
+
+    expect(stored(data)).toEqual([]);
+    expect(deleteSession).toHaveBeenCalledWith('sess-1');
+    expect(api.toast.warning).not.toHaveBeenCalled();
+  });
+
+  it('ends a renewal whose bank is removed while its connection is being written', async () => {
+    const { result, api, data, holdConnectionsRead, startRedirectFlow, stateOf, answer } = await renewing([BANK_A]);
+    let connecting: Promise<void> = Promise.resolve();
+    act(() => {
+      connecting = result.current.connect(RENEWING);
+    });
+    await waitFor(() => expect(startRedirectFlow).toHaveBeenCalledTimes(1));
+    // The renewal's write reads the stored list, slowly.
+    const release = holdConnectionsRead();
+    await act(() => answer(stateOf(0)));
+    expect(createSession).toHaveBeenCalledTimes(1);
+
+    let removing: Promise<void> = Promise.resolve();
+    act(() => {
+      removing = result.current.removeBank('sess-a');
+    });
+    await waitFor(() => expect(deleteSession).toHaveBeenCalledWith('sess-a'));
+    await act(async () => {
+      release();
+      await removing;
+      await connecting;
+    });
+
+    expect(stored(data)).toEqual([]);
+    expect(deleteSession).toHaveBeenCalledWith('sess-1');
+    expect(api.toast.warning).not.toHaveBeenCalled();
+    expect(api.toast.success).not.toHaveBeenCalled();
+  });
+
+  it('refuses the answer of a removed bank pasted after a reload, its key left in storage', async () => {
+    const first = await renewing([BANK_A]);
+    act(() => void first.result.current.connect(RENEWING));
+    await waitFor(() => expect(first.startRedirectFlow).toHaveBeenCalledTimes(1));
+    const state = first.stateOf(0);
+    first.api.storage.delete.mockRejectedValueOnce(new Error('Storage is busy'));
+    await act(() => first.result.current.removeBank('sess-a'));
+    expect(first.data.has(`eb-pending:${state}`)).toBe(true);
+    first.unmount();
+
+    const reloaded = renderHook(() => useBankSync(first.ctx, ''));
+    await waitFor(() => expect(reloaded.result.current.configured).toBe(true));
+    await act(async () => {
+      await expect(reloaded.result.current.submitReturnUrl(`${RELAY}?code=c&state=${state}`)).resolves.toBe(false);
+    });
+
+    expect(createSession).not.toHaveBeenCalled();
+    expect(stored(first.data)).toEqual([]);
+    expect(first.data.has(`eb-pending:${state}`)).toBe(false);
+  });
+
+  it('does not put back an answer another tab ended while Enable Banking failed to open its session', async () => {
+    const { ctx, api, data } = makeCtx();
+    await savePending(api.storage, 's', DEMO);
+    let refuse = (_error: Error) => {};
+    createSession.mockImplementationOnce(() => new Promise((_resolve, reject) => (refuse = reject)));
+
+    renderHook(() => useBankSync(ctx, '?code=c&state=s'));
+    await waitFor(() => expect(createSession).toHaveBeenCalledTimes(1));
+    // The tab that started the sign-in removes its bank meanwhile.
+    await cancelPending(api.storage, 's');
+    await act(async () => refuse(new Error('Enable Banking is down')));
+
+    await waitFor(() => expect(api.toast.error).toHaveBeenCalledWith('Enable Banking is down'));
+    expect(data.has('eb-pending:s')).toBe(false);
+  });
+
+  it('closes a session another tab ended while it opened, without connecting the bank', async () => {
+    const { ctx, api, data } = makeCtx();
+    await savePending(api.storage, 's', DEMO);
+    let opened = () => {};
+    createSession.mockImplementationOnce(
+      () =>
+        new Promise(
+          (resolve) =>
+            (opened = () =>
+              resolve({
+                session_id: 'sess-1',
+                access: { valid_until: '2027-03-01T00:00:00Z' },
+                accounts: [{ uid: 'uid-1', name: 'JANE DOE', currency: 'EUR' }],
+              })),
+        ),
+    );
+
+    renderHook(() => useBankSync(ctx, '?code=c&state=s'));
+    await waitFor(() => expect(createSession).toHaveBeenCalledTimes(1));
+    await cancelPending(api.storage, 's');
+    await act(async () => opened());
+
+    await waitFor(() => expect(deleteSession).toHaveBeenCalledWith('sess-1'));
+    expect(stored(data)).toEqual([]);
+    expect(api.toast.success).not.toHaveBeenCalled();
   });
 });
