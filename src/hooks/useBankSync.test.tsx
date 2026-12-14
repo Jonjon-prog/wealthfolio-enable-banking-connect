@@ -681,6 +681,35 @@ describe('useBankSync: a change on a bank another tab renewed or removed', () =>
     expect(api.toast.warning).toHaveBeenCalledWith(RENEWED_TEXT);
   });
 
+  it('names the account it created when the editor moved and the link then fails', async () => {
+    const { result, api, data } = await showing({ kind: 'account', sessionId: 'sess-a', uid: 'a-2' });
+    let failed = () => {};
+    api.accounts.getAll.mockImplementationOnce(
+      () => new Promise((_resolve, reject) => (failed = () => reject(new Error('Wealthfolio is busy')))),
+    );
+
+    let saving: Promise<unknown> = Promise.resolve();
+    act(() => {
+      saving = result.current.saveAccount('sess-a', 'a-2', { accountId: 'new' });
+    });
+    await waitFor(() => expect(api.accounts.getAll).toHaveBeenCalledTimes(2));
+    data.set('eb-connections', JSON.stringify([RENEWED]));
+    await comeBack('focus');
+    expect(result.current.dialog).toEqual({ kind: 'account', sessionId: 'sess-a2', uid: 'a2-2' });
+    let outcome: unknown;
+    await act(async () => {
+      failed();
+      outcome = await saving;
+    });
+
+    expect(outcome).toBe('failed');
+    expect(api.toast.error).toHaveBeenCalledWith('Wealthfolio is busy');
+    expect(api.toast.warning).toHaveBeenCalledTimes(1);
+    expect(api.toast.warning).toHaveBeenCalledWith(
+      'Bank A Savings was created in Wealthfolio but not linked, as Bank A changed in another tab.',
+    );
+  });
+
   it('does not deny a save that landed just before another tab renewed the consent', async () => {
     const { result, api, data } = await showing({ kind: 'account', sessionId: 'sess-a', uid: 'a-1' });
     let answered = () => {};

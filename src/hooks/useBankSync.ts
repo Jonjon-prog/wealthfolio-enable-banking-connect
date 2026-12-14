@@ -784,6 +784,14 @@ export function useBankSync(ctx: AddonContext, search: string) {
         return 'saved';
       } catch (e) {
         fail(e);
+        // The editor moved to the new consent, where a new try would create another account: name this one.
+        const made = createdRef.current.get(key);
+        const notice = changingRef.current.get(sessionId)?.notice;
+        if (made && notice) {
+          createdRef.current.delete(key);
+          told(sessionId);
+          api.toast.warning(text(msg('changedElsewhere.createdUnlinked', { account: made.name, bank: notice.bank })));
+        }
         return 'failed';
       }
     });
