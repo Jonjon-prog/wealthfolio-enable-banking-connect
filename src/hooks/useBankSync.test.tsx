@@ -2099,12 +2099,12 @@ describe('useBankSync: a removal ends the sign-in to the same bank', () => {
   const RENEWING = { name: 'Bank A', country: 'FR' };
 
   /** Banks stored, a desktop host whose redirect flow waits until `answer(state)` is called. */
-  async function renewing(banks: Connection[]) {
+  async function renewing(banks: Connection[], navigation: object = {}) {
     const answers = new Map<string, (result: object) => void>();
     const startRedirectFlow = vi.fn(
       ({ state }: { state: string }) => new Promise<object>((resolve) => answers.set(state, resolve)),
     );
-    const made = makeCtx({ navigation: { startRedirectFlow } });
+    const made = makeCtx({ navigation: { startRedirectFlow, ...navigation } });
     made.data.set('eb-redirect-url', RELAY);
     made.data.set('eb-connections', JSON.stringify(banks));
     startAuth.mockResolvedValue({ url: 'https://tilisy.enablebanking.com/ais/start?sessionid=abc' });
@@ -2247,5 +2247,127 @@ describe('useBankSync: a removal ends the sign-in to the same bank', () => {
 
     expect(JSON.parse(data.get(`eb-pending:${refused}`)!)).toEqual(BANK);
     expect(startAuth.mock.calls[1][0].aspsp).toEqual(BANK);
+  });
+
+  it('keeps the bank removed when the removal lands while the answer is being read', async () => {
+    const { result, api, data, startRedirectFlow, stateOf, answer } = await renewing([BANK_A]);
+    let connecting: Promise<void> = Promise.resolve();
+    act(() => {
+      connecting = result.current.connect(RENEWING);
+    });
+    await waitFor(() => expect(startRedirectFlow).toHaveBeenCalledTimes(1));
+    const state = stateOf(0);
+    // The read of the pending sign-in waits, as on a slow host, until the removal has ended the sign-in.
+    const get = api.storage.get.getMockImplementation()!;
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    api.storage.get.mockImplementation(async (key: string) => {
+      if (key === `eb-pending:${state}`) await gate;
+      return get(key);
+    });
+
+    await act(() => answer(state));
+    let removing: Promise<void> = Promise.resolve();
+    act(() => {
+      removing = result.current.removeBank('sess-a');
+    });
+    await waitFor(() => expect(result.current.authStatus).toBeUndefined());
+    await act(async () => {
+      release();
+      await removing;
+      await connecting;
+    });
+
+    expect(createSession).not.toHaveBeenCalled();
+    expect(stored(data)).toEqual([]);
+    expect(data.has(`eb-pending:${state}`)).toBe(false);
+  });
+
+  it('never connects a removed bank from its answer pasted later, even when its key could not be deleted', async () => {
+    const { result, api, data, startRedirectFlow, stateOf } = await renewing([BANK_A]);
+    act(() => void result.current.connect(RENEWING));
+    await waitFor(() => expect(startRedirectFlow).toHaveBeenCalledTimes(1));
+    const state = stateOf(0);
+    api.storage.delete.mockRejectedValueOnce(new Error('Storage is busy'));
+
+    await act(() => result.current.removeBank('sess-a'));
+    expect(stored(data)).toEqual([]);
+    expect(data.has(`eb-pending:${state}`)).toBe(true);
+
+    await act(async () => {
+      await expect(result.current.submitReturnUrl(`${RELAY}?code=c&state=${state}`)).resolves.toBe(false);
+    });
+
+    expect(createSession).not.toHaveBeenCalled();
+    expect(stored(data)).toEqual([]);
+    expect(api.toast.error).toHaveBeenCalledWith('Unknown authorization state; start the connection again');
+  });
+
+  it('says and logs that the consent a renewal opened during the removal is still open, when closing it fails', async () => {
+    const { result, api, data, startRedirectFlow, stateOf, answer } = await renewing([BANK_A]);
+    let opened = () => {};
+    createSession.mockImplementationOnce(
+      () =>
+        new Promise(
+          (resolve) =>
+            (opened = () =>
+              resolve({
+                session_id: 'sess-1',
+                access: { valid_until: '2027-03-01T00:00:00Z' },
+                accounts: [{ uid: 'uid-1', name: 'JANE DOE', currency: 'EUR' }],
+              })),
+        ),
+    );
+    deleteSession.mockImplementation(async (id: string) => {
+      if (id === 'sess-1') throw new Error('Enable Banking is down');
+    });
+    let connecting: Promise<void> = Promise.resolve();
+    act(() => {
+      connecting = result.current.connect(RENEWING);
+    });
+    await waitFor(() => expect(startRedirectFlow).toHaveBeenCalledTimes(1));
+    await act(() => answer(stateOf(0)));
+    await waitFor(() => expect(createSession).toHaveBeenCalledTimes(1));
+
+    await act(() => result.current.removeBank('sess-a'));
+    await act(async () => {
+      opened();
+      await connecting;
+    });
+
+    expect(stored(data)).toEqual([]);
+    expect(api.toast.error).toHaveBeenCalledWith(
+      'The consent at Bank A could not be closed. Revoke it from your bank.',
+    );
+    expect(log(data)[0]).toMatchObject({
+      ok: false,
+      title: 'Bank sign-in failed',
+      detail: 'Bank A; consent not closed: Enable Banking is down',
+    });
+  });
+
+  it('drops a sign-in to the bank that still waited for the return address', async () => {
+    let answered = (_uri: string | undefined) => {};
+    const getRedirectUri = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('Something went wrong'))
+      .mockImplementationOnce(() => new Promise((resolve) => (answered = resolve)));
+    const { result, startRedirectFlow } = await renewing([BANK_A], { getRedirectUri });
+    await waitFor(() => expect(getRedirectUri).toHaveBeenCalledTimes(1));
+    let connecting: Promise<void> = Promise.resolve();
+    act(() => {
+      connecting = result.current.connect(RENEWING);
+    });
+    await waitFor(() => expect(getRedirectUri).toHaveBeenCalledTimes(2));
+
+    await act(() => result.current.removeBank('sess-a'));
+    await act(async () => {
+      answered(undefined);
+      await connecting;
+    });
+
+    expect(startAuth).not.toHaveBeenCalled();
+    expect(startRedirectFlow).not.toHaveBeenCalled();
+    expect(result.current.authUrl).toBeUndefined();
   });
 });
