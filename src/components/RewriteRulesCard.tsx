@@ -18,10 +18,10 @@ export function RewriteRulesCard({ rules, onSave }: { rules: Rewrite[]; onSave: 
     setDraft(draft.map((rule, i) => (i === index ? { ...rule, ...patch } : rule)));
 
   return (
-    <div className="ebs-card" style={{ maxWidth: 760 }}>
+    <div className="ebs-card" style={{ maxWidth: '47.5rem' }}>
       <div className="ebs-row ebs-between">
-        <div className="ebs-col" style={{ gap: 2 }}>
-          <strong style={{ fontSize: 15 }}>{t('rewrite.title')}</strong>
+        <div className="ebs-col" style={{ gap: '0.125rem' }}>
+          <strong style={{ fontSize: '0.9375rem' }}>{t('rewrite.title')}</strong>
           <span className="ebs-muted ebs-small">{t('rewrite.subtitle')}</span>
         </div>
         <span className="ebs-pill">{t('rewrite.rules', { count: draft.length })}</span>
@@ -30,8 +30,8 @@ export function RewriteRulesCard({ rules, onSave }: { rules: Rewrite[]; onSave: 
       {draft.map((rule, i) => {
         const invalid = rule.pattern !== '' && !isValidPattern(rule.pattern);
         return (
-          <div key={i} className="ebs-col" style={{ gap: 4 }}>
-            <div className="ebs-row" style={{ flexWrap: 'nowrap', gap: 8 }}>
+          <div key={i} className="ebs-col" style={{ gap: '0.25rem' }}>
+            <div className="ebs-row" style={{ flexWrap: 'nowrap', gap: '0.5rem' }}>
               <input
                 className="ebs-input"
                 aria-label={t('rewrite.patternLabel', { n: i + 1 })}
@@ -75,16 +75,19 @@ export function RewriteRulesCard({ rules, onSave }: { rules: Rewrite[]; onSave: 
       </div>
 
       {draft.some((rule) => rule.pattern) && (
-        <div className="ebs-col" style={{ gap: 6, borderTop: '1px solid var(--border)', paddingTop: 14 }}>
+        <div
+          className="ebs-col"
+          style={{ gap: '0.375rem', borderTop: '1px solid var(--border)', paddingTop: '0.875rem' }}
+        >
           <span className="ebs-label">{t('rewrite.preview')}</span>
           {EXAMPLES.map((example) => {
             const after = applyRewrites(example, draft);
             return (
-              <div key={example} className="ebs-row" style={{ gap: 10 }}>
-                <span className="ebs-small" style={{ flex: '1 1 240px' }}>
+              <div key={example} className="ebs-row" style={{ gap: '0.625rem' }}>
+                <span className="ebs-small" style={{ flex: '1 1 15rem' }}>
                   {example}
                 </span>
-                <span className="ebs-small" style={{ flex: '1 1 240px', fontWeight: 600 }}>
+                <span className="ebs-small" style={{ flex: '1 1 15rem', fontWeight: 600 }}>
                   {after === example ? t('rewrite.unchanged') : after}
                 </span>
               </div>

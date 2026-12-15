@@ -37,7 +37,7 @@ export function CopyField({
   };
 
   return (
-    <div className="ebs-row" style={{ flexWrap: 'nowrap', gap: 8 }}>
+    <div className="ebs-row" style={{ flexWrap: 'nowrap', gap: '0.5rem' }}>
       <input
         ref={ref}
         className="ebs-input"

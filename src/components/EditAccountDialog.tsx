@@ -67,7 +67,7 @@ export function EditAccountDialog({ app, sessionId, uid }: { app: BankSync; sess
       {account.accountId && warning && <Note tone="warn">{text(warning)}</Note>}
       {account.accountId && !warning && app.spending && <Note tone="ok">{t('editAccount.spendingOn')}</Note>}
 
-      <label className="ebs-row" style={{ gap: 12 }}>
+      <label className="ebs-row" style={{ gap: '0.75rem' }}>
         <Switch on={syncEnabled} label={t('common.syncThisAccount')} onChange={setSyncEnabled} />
         {t('common.syncThisAccount')}
       </label>
@@ -84,7 +84,7 @@ export function EditAccountDialog({ app, sessionId, uid }: { app: BankSync; sess
       </label>
       <span className="ebs-small ebs-muted">{t('editAccount.historyHint')}</span>
 
-      <div className="ebs-row ebs-between" style={{ borderTop: '1px solid var(--border)', paddingTop: 18 }}>
+      <div className="ebs-row ebs-between" style={{ borderTop: '1px solid var(--border)', paddingTop: '1.125rem' }}>
         <div className="ebs-col">
           <span className="ebs-label">{t('editAccount.bank')}</span>
           <span className="ebs-small">
@@ -99,7 +99,7 @@ export function EditAccountDialog({ app, sessionId, uid }: { app: BankSync; sess
 
       <div
         className="ebs-row"
-        style={{ justifyContent: 'flex-end', borderTop: '1px solid var(--border)', paddingTop: 18 }}
+        style={{ justifyContent: 'flex-end', borderTop: '1px solid var(--border)', paddingTop: '1.125rem' }}
       >
         <button className="ebs-btn" onClick={close}>
           {t('editAccount.cancel')}

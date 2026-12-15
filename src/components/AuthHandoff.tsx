@@ -18,7 +18,7 @@ const statusText = (t: Translate, status: AuthStatus, mode: ReturnMode | undefin
 function StopNote({ note }: { note: AuthNote }) {
   const { t, text } = useI18n();
   return (
-    <div className="ebs-col" style={{ gap: 4, alignItems: 'flex-start' }}>
+    <div className="ebs-col" style={{ gap: '0.25rem', alignItems: 'flex-start' }}>
       <strong role="status">{text(note.message)}</strong>
       {note.detail && (
         <details className="ebs-small">
@@ -79,7 +79,7 @@ export function AuthHandoff({
   if (status === 'refused') {
     return (
       <Note tone={tone}>
-        <div className="ebs-col" style={{ gap: 10, width: '100%', alignItems: 'flex-start' }}>
+        <div className="ebs-col" style={{ gap: '0.625rem', width: '100%', alignItems: 'flex-start' }}>
           {app.authNote && <StopNote note={app.authNote} />}
           {app.canReopen && (
             <button className="ebs-btn ebs-btn-primary" onClick={app.reopenAuth}>
@@ -108,7 +108,7 @@ export function AuthHandoff({
     if (status !== 'waiting') {
       return (
         <Note tone={tone}>
-          <div className="ebs-col" style={{ gap: 10, width: '100%', alignItems: 'flex-start' }}>
+          <div className="ebs-col" style={{ gap: '0.625rem', width: '100%', alignItems: 'flex-start' }}>
             {app.authNote ? <StopNote note={app.authNote} /> : <strong role="status">{t('auth.restartHint')}</strong>}
             <button className="ebs-btn ebs-btn-primary" onClick={app.reopenAuth}>
               {t('auth.openAgain')}
@@ -119,7 +119,7 @@ export function AuthHandoff({
     }
     return (
       <Note tone="info">
-        <div className="ebs-col" style={{ gap: 10, width: '100%' }}>
+        <div className="ebs-col" style={{ gap: '0.625rem', width: '100%' }}>
           <span>
             {statusText(t, status, app.authMode)}{' '}
             <button className="ebs-btn" onClick={app.reopenAuth}>
@@ -142,7 +142,7 @@ export function AuthHandoff({
 
   return (
     <Note tone={tone}>
-      <div className="ebs-col" style={{ gap: 10, width: '100%' }}>
+      <div className="ebs-col" style={{ gap: '0.625rem', width: '100%' }}>
         <span>
           1. {statusText(t, status, app.authMode)}{' '}
           <button className="ebs-btn" onClick={app.reopenAuth}>
@@ -152,7 +152,7 @@ export function AuthHandoff({
         {link}
         {app.authNote && <StopNote note={app.authNote} />}
         <span>2. {t('auth.pasteHint')}</span>
-        <div className="ebs-row" style={{ flexWrap: 'nowrap', gap: 8 }}>
+        <div className="ebs-row" style={{ flexWrap: 'nowrap', gap: '0.5rem' }}>
           <input
             className="ebs-input"
             aria-label={t('auth.returnedLabel')}
