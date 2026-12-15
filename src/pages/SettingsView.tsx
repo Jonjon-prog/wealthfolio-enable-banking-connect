@@ -10,6 +10,7 @@ import { msg, type Message, type Wording } from '../lib/message';
 import { CONTROL_PANEL_URL, hostNavigation, openPage } from '../lib/navigation';
 import { appIdFromKeyFile, isApplicationId, normalizePrivateKey } from '../lib/pem';
 import { checkReturnAddress } from '../lib/return-address';
+import { redirectUndeclared } from '../lib/setup';
 import { RewriteRulesCard } from '../components/RewriteRulesCard';
 
 const WEB_ADDRESS = /^https?:\/\//;
@@ -195,7 +196,7 @@ function CredentialsCard({ app }: { app: BankSync }) {
           ),
         }
       : { tone: 'muted' as const, text: t('settings.status.unchecked') };
-  const undeclared = !!application && !!app.redirectUrl && !application.redirectUrls.includes(app.redirectUrl);
+  const undeclared = redirectUndeclared(application, app.redirectUrl);
 
   return (
     <div className="ebs-card" style={{ maxWidth: '47.5rem' }}>
