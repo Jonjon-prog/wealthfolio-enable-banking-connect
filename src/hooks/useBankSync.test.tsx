@@ -1767,6 +1767,38 @@ describe('useBankSync: a sign-in finished in another tab', () => {
     },
   );
 
+  it('announces a sign-in finished here once, when the user comes back while its marker is written', async () => {
+    const { result, api, state } = await openedInBrowser();
+    const write = api.storage.set.getMockImplementation()!;
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    let marked = false;
+    api.storage.set.mockImplementation(async (key: string, value: string) => {
+      await write(key, value);
+      // A host store: the value is readable before its answer comes back.
+      if (key === 'eb-connected' && !marked) {
+        marked = true;
+        await held;
+      }
+    });
+
+    let submitting: Promise<boolean> = Promise.resolve(false);
+    act(() => {
+      submitting = result.current.submitReturnUrl(`${RELAY}?code=c&state=${state}`);
+    });
+    // The pending queue is shared by the module: a write left held would stall every later test.
+    try {
+      await waitFor(() => expect(marked).toBe(true));
+      await comeBack('focus');
+    } finally {
+      release();
+    }
+    await act(() => submitting);
+
+    expect(api.toast.success).toHaveBeenCalledTimes(1);
+    expect(result.current.authStatus).toBeUndefined();
+  });
+
   it('announces a sign-in finished here once, when the user comes back while the log is read', async () => {
     const { result, api, data, state } = await openedInBrowser();
     const read = api.storage.get.getMockImplementation()!;
