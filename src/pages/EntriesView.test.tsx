@@ -58,5 +58,7 @@ describe('EntriesView: a failed read', () => {
     await waitFor(() => expect(error).toHaveBeenCalledTimes(1));
     expect(error.mock.calls[0][0]).toContain('one of your banks');
     expect(error.mock.calls[0][0]).not.toContain('this bank');
+    // A revoked consent is not an expired one: the advice covers any bank that no longer works.
+    expect(error.mock.calls[0][0]).toContain('renew the consent of any that no longer works');
   });
 });

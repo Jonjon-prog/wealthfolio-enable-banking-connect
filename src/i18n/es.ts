@@ -60,7 +60,7 @@ export const es = {
       session:
         'El consentimiento de este banco caducó, se revocó o ya no existe en Enable Banking. Renueva el consentimiento de este banco.',
       sessionOfABank:
-        'El consentimiento de uno de tus bancos caducó, se revocó o ya no existe en Enable Banking. Renueva los consentimientos caducados.',
+        'El consentimiento de uno de tus bancos caducó, se revocó o ya no existe en Enable Banking. Revisa tus bancos y renueva el consentimiento de los que ya no funcionen.',
       rateLimit: 'Se enviaron demasiadas solicitudes a Enable Banking o al banco. Inténtalo más tarde.',
       unavailable: 'Enable Banking no está disponible por ahora. Inténtalo más tarde.',
     },

@@ -56,7 +56,7 @@ export const ja = {
       session:
         'この銀行の同意は期限切れか、取り消されたか、Enable Banking に存在しなくなりました。この銀行の同意を更新してください。',
       sessionOfABank:
-        'いずれかの銀行の同意が期限切れか、取り消されたか、Enable Banking に存在しなくなりました。期限切れの同意を更新してください。',
+        'いずれかの銀行の同意が期限切れか、取り消されたか、Enable Banking に存在しなくなりました。銀行を確認し、機能しなくなったものの同意を更新してください。',
       rateLimit: 'Enable Banking または銀行へのリクエストが多すぎます。後でもう一度お試しください。',
       unavailable: 'Enable Banking は現在利用できません。後でもう一度お試しください。',
     },

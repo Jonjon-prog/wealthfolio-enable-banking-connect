@@ -57,7 +57,7 @@ export const en = {
       session:
         'The consent for this bank has expired, was revoked or no longer exists at Enable Banking. Renew the consent for this bank.',
       sessionOfABank:
-        'The consent for one of your banks has expired, was revoked or no longer exists at Enable Banking. Renew the consents that have expired.',
+        'The consent for one of your banks has expired, was revoked or no longer exists at Enable Banking. Check your banks and renew the consent of any that no longer works.',
       rateLimit: 'Too many requests were sent to Enable Banking or to the bank. Try again later.',
       unavailable: 'Enable Banking is unavailable for now. Try again later.',
     },

@@ -60,7 +60,7 @@ export const fr = {
       session:
         'Le consentement de cette banque a expiré, a été révoqué ou n’existe plus chez Enable Banking. Renouvelez le consentement de cette banque.',
       sessionOfABank:
-        'Le consentement d’une de vos banques a expiré, a été révoqué ou n’existe plus chez Enable Banking. Renouvelez les consentements expirés.',
+        'Le consentement d’une de vos banques a expiré, a été révoqué ou n’existe plus chez Enable Banking. Vérifiez vos banques et renouvelez le consentement de celles qui ne fonctionnent plus.',
       rateLimit: 'Trop de requêtes ont été envoyées à Enable Banking ou à la banque. Réessayez plus tard.',
       unavailable: 'Enable Banking est indisponible pour le moment. Réessayez plus tard.',
     },
