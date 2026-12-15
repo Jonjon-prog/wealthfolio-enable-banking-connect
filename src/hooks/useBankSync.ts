@@ -364,26 +364,39 @@ export function useBankSync(ctx: AddonContext, search: string) {
     [api, fail],
   );
 
+  /** Reads the log for the screen, and never rejects: a failed read only leaves the screen as it was. */
+  const showLog = useCallback(async () => {
+    try {
+      setLog(await loadLog(api.storage));
+    } catch {
+      api.logger.warn('The log could not be read back');
+    }
+  }, [api]);
+
   /**
-   * Writes a log entry and reads the log back, and never rejects: the log only witnesses what is done, so
-   * its failure must not undo or deny it. Says whether the entry is written.
+   * Writes a log entry and never rejects: the log only witnesses what is done, so its failure must not undo
+   * or deny it. Says whether the entry is written.
    */
-  const record = useCallback(
+  const writeLog = useCallback(
     async (entry: NewLogEntry) => {
       try {
         await appendLog(api.storage, entry);
+        return true;
       } catch {
         api.logger.warn('The log entry could not be written');
         return false;
       }
-      try {
-        setLog(await loadLog(api.storage));
-      } catch {
-        api.logger.warn('The log could not be read back');
-      }
-      return true;
     },
     [api],
+  );
+
+  const record = useCallback(
+    async (entry: NewLogEntry) => {
+      const written = await writeLog(entry);
+      if (written) await showLog();
+      return written;
+    },
+    [writeLog, showLog],
   );
 
   /** Ends the sign-in on screen with the bank's refusal, a new sign-in to the same bank offered when it is known. */
@@ -514,7 +527,7 @@ export function useBankSync(ctx: AddonContext, search: string) {
       );
       // A renewal opens a new session; close the old one rather than leave it open until it expires.
       const revokeFailed = replaced ? await revokeSession(replaced.sessionId).then(() => null, wordingOf) : null;
-      const logged = await record({
+      const logged = await writeLog({
         at: Date.now(),
         kind: 'bank',
         ok: revokeFailed === null,
@@ -526,6 +539,7 @@ export function useBankSync(ctx: AddonContext, search: string) {
       // For a tab still showing this sign-in, once the log tells how the old consent ended. A failed write
       // leaves that tab waiting; the bank stays connected.
       await saveConnected(api.storage, state).catch(() => undefined);
+      if (logged) await showLog();
       // The log was the only place that told it: without it, the toast must.
       if (revokeFailed && !logged) api.toast.error(text(msg('manageBank.revokeFailed', { bank: pending.name })));
       // Sign-ins still waiting, such as one answered by pasting instead, no longer speak for the screen. A newer one
@@ -539,7 +553,7 @@ export function useBankSync(ctx: AddonContext, search: string) {
       setView('add');
       api.toast.success(text(msg('auth.connected', { bank: pending.name })));
     },
-    [api, record, revokeSession, text],
+    [api, record, writeLog, showLog, revokeSession, text],
   );
 
   // The callbacks change with the language and formats; a rerun must not consume the same answer twice.

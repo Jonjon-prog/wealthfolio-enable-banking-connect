@@ -446,6 +446,36 @@ describe('useBankSync: a session the bank list could not record', () => {
     expect(result.current.authStatus).toBeUndefined();
   });
 
+  it('publishes the sign-in marker before the log is read back', async () => {
+    const { ctx, api, data } = makeCtx();
+    await savePending(api.storage, 's', DEMO);
+    const read = api.storage.get.getMockImplementation()!;
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    let readBack = false;
+    api.storage.get.mockImplementation(async (key: string) => {
+      // The first read once the entry is written is the display's.
+      if (key === 'eb-sync-log' && data.has('eb-sync-log') && !readBack) {
+        readBack = true;
+        await held;
+      }
+      return read(key);
+    });
+
+    renderHook(() => useBankSync(ctx, '?code=c&state=s'));
+
+    // The log queue is shared by the module: a read left held would stall every later test.
+    try {
+      await waitFor(() => expect(readBack).toBe(true));
+      await waitFor(() => expect(data.get('eb-connected')).toBeDefined());
+      expect(JSON.parse(data.get('eb-connected')!)).toEqual(['s']);
+      expect(api.toast.success).not.toHaveBeenCalled();
+    } finally {
+      release();
+    }
+    await waitFor(() => expect(api.toast.success).toHaveBeenCalledTimes(1));
+  });
+
   it('keeps the bank and revokes nothing when eb-connected cannot be written after the list', async () => {
     const { ctx, api, data } = makeCtx();
     await savePending(api.storage, 's', DEMO);
