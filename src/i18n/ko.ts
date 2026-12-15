@@ -54,6 +54,8 @@ export const ko = {
         '은행이 Enable Banking에 응답하지 않았거나 요청을 거부했습니다. 일시적으로 이용할 수 없거나, 같은 은행에 대한 다른 연결로 동의가 대체되었을 수 있습니다. 나중에 다시 시도하세요. 계속 실패하면 이 은행의 동의를 갱신하세요.',
       session:
         '이 은행의 동의가 만료되었거나 취소되었거나 Enable Banking에 더 이상 없습니다. 이 은행의 동의를 갱신하세요.',
+      sessionOfABank:
+        '은행 중 한 곳의 동의가 만료되었거나 취소되었거나 Enable Banking에 더 이상 없습니다. 만료된 동의를 갱신하세요.',
       rateLimit: 'Enable Banking 또는 은행에 요청이 너무 많이 전송되었습니다. 나중에 다시 시도하세요.',
       unavailable: '현재 Enable Banking을 이용할 수 없습니다. 나중에 다시 시도하세요.',
     },

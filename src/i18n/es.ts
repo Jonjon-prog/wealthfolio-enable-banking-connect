@@ -59,6 +59,8 @@ export const es = {
         'El banco no respondió a Enable Banking o rechazó la solicitud. Puede que no esté disponible durante un tiempo, o que su consentimiento se haya sustituido por otra conexión al mismo banco. Inténtalo más tarde; si el error persiste, renueva el consentimiento de este banco.',
       session:
         'El consentimiento de este banco caducó, se revocó o ya no existe en Enable Banking. Renueva el consentimiento de este banco.',
+      sessionOfABank:
+        'El consentimiento de uno de tus bancos caducó, se revocó o ya no existe en Enable Banking. Renueva los consentimientos caducados.',
       rateLimit: 'Se enviaron demasiadas solicitudes a Enable Banking o al banco. Inténtalo más tarde.',
       unavailable: 'Enable Banking no está disponible por ahora. Inténtalo más tarde.',
     },

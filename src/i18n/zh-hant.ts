@@ -53,6 +53,7 @@ export const zhHant = {
       bankAccount:
         '銀行沒有回應 Enable Banking，或拒絕了要求。銀行可能暫時無法使用，也可能其授權已被同一家銀行的另一個連線取代。請稍後再試；如果持續失敗，請續期此銀行的授權。',
       session: '此銀行的授權已到期、已被撤銷，或在 Enable Banking 中已不存在。請續期此銀行的授權。',
+      sessionOfABank: '您的某家銀行的授權已到期、已被撤銷，或在 Enable Banking 中已不存在。請續期已到期的授權。',
       rateLimit: '傳送給 Enable Banking 或銀行的要求過多。請稍後再試。',
       unavailable: 'Enable Banking 暫時無法使用。請稍後再試。',
     },

@@ -77,6 +77,13 @@ describe('apiProblem', () => {
     expect(apiProblem(error, 'account')).toEqual(msg('errors.api', { status: 418, detail: "I'm a teapot" }));
   });
 
+  it('does not tell which consent to renew when the call covers every bank', () => {
+    const error = failure(400, 'Session is expired', 'EXPIRED_SESSION');
+    expect(apiProblem(error, 'banks')).toEqual(explained(msg('errors.apiProblem.sessionOfABank'), error));
+    const bank = failure(400, 'Error interacting with ASPSP', 'ASPSP_ERROR');
+    expect(apiProblem(bank, 'banks')).toEqual(explained(msg('errors.apiProblem.bank'), bank));
+  });
+
   it.each(['', '  \n'])('leaves out the details of an answer with no text (%j)', (body) => {
     const known = failure(503, body);
     expect(apiProblem(known, 'account')).toEqual(

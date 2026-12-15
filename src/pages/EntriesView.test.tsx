@@ -36,4 +36,27 @@ describe('EntriesView: a failed read', () => {
     expect(shown).toContain('Error interacting with ASPSP');
     expect(shown).not.toContain('acc-secret');
   });
+
+  it('does not name one consent to renew when a session ended, since the read covers every bank', async () => {
+    const error = vi.fn();
+    const app = {
+      api: { toast: { success: vi.fn(), error } },
+      connections: [],
+      fetchEntries: vi.fn(async () => {
+        throw new ApiError({
+          status: 400,
+          method: 'GET',
+          path: '/accounts/acc-secret/transactions',
+          apiMessage: 'Session is expired',
+          apiCode: 'EXPIRED_SESSION',
+        });
+      }),
+    } as unknown as BankSync;
+
+    render(<EntriesView app={app} />);
+
+    await waitFor(() => expect(error).toHaveBeenCalledTimes(1));
+    expect(error.mock.calls[0][0]).toContain('one of your banks');
+    expect(error.mock.calls[0][0]).not.toContain('this bank');
+  });
 });
