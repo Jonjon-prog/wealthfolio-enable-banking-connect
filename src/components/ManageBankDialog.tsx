@@ -26,15 +26,20 @@ export function ManageBankDialog({ app, sessionId }: { app: BankSync; sessionId:
     <HostDialog keep={handoff.draft(app.authUrl).trim() !== ''} onClose={close}>
       <DialogTitle className="sr-only">{t('manageBank.label')}</DialogTitle>
       <div className="ebs-row ebs-between" style={{ flexWrap: 'nowrap' }}>
-        <div className="ebs-row" style={{ flexWrap: 'nowrap', gap: 12 }}>
-          <svg width="40" height="40" viewBox="0 0 28 28" aria-hidden="true">
+        <div className="ebs-row" style={{ flexWrap: 'nowrap', gap: '0.75rem' }}>
+          <svg
+            className="ebs-mark"
+            viewBox="0 0 28 28"
+            style={{ width: '2.5rem', height: '2.5rem' }}
+            aria-hidden="true"
+          >
             <circle cx="14" cy="14" r="14" fill={color} />
             <text x="14" y="18" textAnchor="middle" fontSize="11" fontWeight="700" fill={BANK_INK}>
               {bankInitials(connection.aspsp.name)}
             </text>
           </svg>
-          <div className="ebs-col" style={{ gap: 2 }}>
-            <strong style={{ fontSize: 17 }}>{connection.aspsp.name}</strong>
+          <div className="ebs-col" style={{ gap: '0.125rem' }}>
+            <strong style={{ fontSize: '1.0625rem' }}>{connection.aspsp.name}</strong>
             <span className="ebs-muted ebs-small">
               {t('manageBank.appliesTo', { count: connection.accounts.length })}
             </span>
@@ -42,7 +47,7 @@ export function ManageBankDialog({ app, sessionId }: { app: BankSync; sessionId:
         </div>
       </div>
 
-      <div className="ebs-card" style={{ padding: 16, gap: 10 }}>
+      <div className="ebs-card" style={{ padding: '1rem', gap: '0.625rem' }}>
         <div className="ebs-row ebs-between ebs-small">
           <span className="ebs-muted">{t('manageBank.status')}</span>
           <strong
@@ -79,11 +84,16 @@ export function ManageBankDialog({ app, sessionId }: { app: BankSync; sessionId:
         <AuthHandoff app={app} entry={handoff} />
       </div>
 
-      <div className="ebs-col" style={{ gap: 10 }}>
+      <div className="ebs-col" style={{ gap: '0.625rem' }}>
         <span className="ebs-label" id={colorLabel}>
           {t('manageBank.color')}
         </span>
-        <div className="ebs-row" role="group" aria-labelledby={colorLabel} style={{ gap: 12, padding: 4 }}>
+        <div
+          className="ebs-row"
+          role="group"
+          aria-labelledby={colorLabel}
+          style={{ gap: '0.75rem', padding: '0.25rem' }}
+        >
           {BANK_COLORS.map((c) => (
             <button
               key={c}
@@ -97,7 +107,7 @@ export function ManageBankDialog({ app, sessionId }: { app: BankSync; sessionId:
         </div>
       </div>
 
-      <div className="ebs-col" style={{ gap: 10 }}>
+      <div className="ebs-col" style={{ gap: '0.625rem' }}>
         <span className="ebs-label">{t('manageBank.accounts')}</span>
         {connection.accounts.map((a) => (
           <div
@@ -106,13 +116,13 @@ export function ManageBankDialog({ app, sessionId }: { app: BankSync; sessionId:
             style={{
               border: '1px solid var(--border)',
               background: 'var(--card)',
-              borderRadius: 12,
-              padding: '12px 14px',
+              borderRadius: 'var(--radius)',
+              padding: '0.75rem 0.875rem',
             }}
           >
-            <div className="ebs-col" style={{ gap: 2, minWidth: 0 }}>
+            <div className="ebs-col" style={{ gap: '0.125rem', minWidth: 0 }}>
               <strong className="ebs-small">{a.name}</strong>
-              <span className="ebs-muted" style={{ fontSize: 11 }}>
+              <span className="ebs-muted" style={{ fontSize: '0.6875rem' }}>
                 <FeedsLabel app={app} accountId={a.accountId} />
               </span>
             </div>
@@ -151,7 +161,7 @@ export function ManageBankDialog({ app, sessionId }: { app: BankSync; sessionId:
 
       <div
         className="ebs-row"
-        style={{ justifyContent: 'flex-end', borderTop: '1px solid var(--border)', paddingTop: 18 }}
+        style={{ justifyContent: 'flex-end', borderTop: '1px solid var(--border)', paddingTop: '1.125rem' }}
       >
         <button className="ebs-btn" onClick={close}>
           {t('manageBank.close')}

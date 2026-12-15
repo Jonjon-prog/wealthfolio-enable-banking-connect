@@ -68,7 +68,7 @@ export function EntriesView({ app }: { app: BankSync }) {
   return (
     <>
       <div className="ebs-row ebs-between">
-        <div className="ebs-col" style={{ gap: 4, maxWidth: 720 }}>
+        <div className="ebs-col" style={{ gap: '0.25rem', maxWidth: '45rem' }}>
           <h1>{t('entries.title')}</h1>
           <span className="ebs-muted" style={{ lineHeight: 1.5 }}>
             {t('entries.subtitle')}
@@ -107,7 +107,7 @@ export function EntriesView({ app }: { app: BankSync }) {
             aria-selected={status === key}
             onClick={() => setStatus(key)}
           >
-            {label} <strong style={{ marginInlineStart: 6 }}>{counts[key]}</strong>
+            {label} <strong style={{ marginInlineStart: '0.375rem' }}>{counts[key]}</strong>
           </button>
         ))}
       </div>
@@ -115,14 +115,14 @@ export function EntriesView({ app }: { app: BankSync }) {
       <div className="ebs-row">
         <input
           className="ebs-input"
-          style={{ flex: '2 1 280px', width: 'auto' }}
+          style={{ flex: '2 1 17.5rem', width: 'auto', minWidth: 0 }}
           placeholder={t('entries.search')}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
         <select
           className="ebs-input"
-          style={{ flex: '0 1 260px', width: 'auto' }}
+          style={{ flex: '0 1 16.25rem', width: 'auto', minWidth: 0 }}
           aria-label={t('entries.account')}
           value={account}
           onChange={(e) => setAccount(e.target.value)}
@@ -134,7 +134,7 @@ export function EntriesView({ app }: { app: BankSync }) {
         </select>
         <select
           className="ebs-input"
-          style={{ flex: '0 1 190px', width: 'auto' }}
+          style={{ flex: '0 1 11.875rem', width: 'auto', minWidth: 0 }}
           aria-label={t('entries.period')}
           value={days}
           onChange={(e) => setDays(Number(e.target.value))}
@@ -149,7 +149,7 @@ export function EntriesView({ app }: { app: BankSync }) {
 
       <div className="ebs-card" style={{ padding: 0, gap: 0, overflow: 'hidden' }}>
         {!shown.length && (
-          <div style={{ padding: 20 }} className="ebs-muted">
+          <div style={{ padding: '1.25rem' }} className="ebs-muted">
             {loading ? t('entries.loadingEntries') : t('entries.empty')}
           </div>
         )}
@@ -162,27 +162,27 @@ export function EntriesView({ app }: { app: BankSync }) {
               style={{ background: expanded ? 'var(--muted)' : 'transparent' }}
             >
               <div className="ebs-entry">
-                <span style={{ flex: '0 0 118px' }}>
+                <span style={{ flex: '0 0 7.375rem' }}>
                   <span className={`ebs-pill ${e.status === 'imported' ? 'ebs-ok' : 'ebs-warn'}`}>
                     {e.status === 'imported' ? t('entries.imported') : t('entries.notImported')}
                   </span>
                 </span>
-                <span style={{ flex: '0 0 112px' }} className="ebs-muted">
+                <span style={{ flex: '0 0 7rem' }} className="ebs-muted">
                   {text(calendarDate(e.date))}
                 </span>
                 <span
-                  style={{ flex: '0 0 130px' }}
+                  style={{ flex: '0 0 8.125rem' }}
                   className="ebs-muted ebs-ellipsis"
                   title={`${e.bank} · ${e.accountName}`}
                 >
                   {e.bank}
                 </span>
-                <span style={{ flex: '1 1 200px', minWidth: 0 }} className="ebs-ellipsis" title={e.text}>
+                <span style={{ flex: '1 1 12.5rem', minWidth: 0 }} className="ebs-ellipsis" title={e.text}>
                   {e.text}
                 </span>
                 <strong
                   style={{
-                    flex: '0 0 110px',
+                    flex: '0 0 6.875rem',
                     textAlign: 'end',
                     color: e.amount < 0 ? 'var(--destructive-subtle-foreground)' : 'var(--success-subtle-foreground)',
                   }}
@@ -192,21 +192,24 @@ export function EntriesView({ app }: { app: BankSync }) {
                 <button
                   className="ebs-btn"
                   aria-expanded={expanded}
-                  style={{ flex: '0 0 96px', padding: 0 }}
+                  style={{ flex: '0 0 6rem', padding: 0 }}
                   onClick={() => setOpen(expanded ? null : keyOf(e))}
                 >
                   {expanded ? t('entries.hide') : t('entries.details')}
                 </button>
               </div>
               {expanded && (
-                <div className="ebs-row" style={{ alignItems: 'flex-start', gap: 16, padding: '4px 16px 18px' }}>
-                  <div className="ebs-col" style={{ flex: '1 1 380px', minWidth: 0, gap: 8 }}>
+                <div
+                  className="ebs-row"
+                  style={{ alignItems: 'flex-start', gap: '1rem', padding: '0.25rem 1rem 1.125rem' }}
+                >
+                  <div className="ebs-col" style={{ flex: '1 1 23.75rem', minWidth: 0, gap: '0.5rem' }}>
                     <span className="ebs-label">{t('entries.raw')}</span>
                     <pre className="ebs-pre">{JSON.stringify(e.raw, null, 2)}</pre>
                   </div>
-                  <div className="ebs-col" style={{ flex: '1 1 320px', minWidth: 0, gap: 8 }}>
+                  <div className="ebs-col" style={{ flex: '1 1 20rem', minWidth: 0, gap: '0.5rem' }}>
                     <span className="ebs-label">{t('entries.inWealthfolio')}</span>
-                    <div className="ebs-pre ebs-col" style={{ gap: 8 }}>
+                    <div className="ebs-pre ebs-col" style={{ gap: '0.5rem' }}>
                       {(e.activity
                         ? [
                             [t('entries.field.activityType'), text(activityTypeLabel(e.activity.activityType))],
@@ -231,7 +234,7 @@ export function EntriesView({ app }: { app: BankSync }) {
                           className="ebs-row ebs-between"
                           style={{ flexWrap: 'nowrap', alignItems: 'flex-start' }}
                         >
-                          <span className="ebs-muted" style={{ flex: '0 0 120px' }}>
+                          <span className="ebs-muted" style={{ flex: '0 0 7.5rem' }}>
                             {k}
                           </span>
                           <span style={{ flex: 1, textAlign: 'end', wordBreak: 'break-all' }}>{v}</span>

@@ -7,7 +7,7 @@ import { BANK_INK } from '../lib/bank';
 const stroke = { fill: 'none', strokeWidth: 1.7, strokeLinecap: 'round', strokeLinejoin: 'round' } as const;
 
 export const SyncIcon = () => (
-  <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true">
+  <svg className="ebs-icon" viewBox="0 0 20 20" aria-hidden="true">
     <path
       d="M3 10a7 7 0 0 1 12-4.9L17 7M17 3v4h-4M17 10a7 7 0 0 1-12 4.9L3 13M3 17v-4h4"
       stroke="currentColor"
@@ -19,7 +19,7 @@ export const SyncIcon = () => (
 const PENCIL = 'M2.5 13.5l.7-3L10.6 3.1a1.4 1.4 0 0 1 2 0l.3.3a1.4 1.4 0 0 1 0 2L5.5 12.8l-3 .7Z';
 
 export const PencilIcon = () => (
-  <svg width="18" height="18" viewBox="0 0 16 16" aria-hidden="true">
+  <svg className="ebs-icon" viewBox="0 0 16 16" style={{ width: '1.125rem', height: '1.125rem' }} aria-hidden="true">
     <path d={PENCIL} stroke="currentColor" {...stroke} strokeWidth={1.5} />
   </svg>
 );
@@ -64,7 +64,7 @@ export function Avatar({
 }) {
   return (
     <button className="ebs-avatar ebs-tip" data-tip={label} aria-label={label} onClick={onClick}>
-      <svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true">
+      <svg className="ebs-mark" viewBox="0 0 28 28" aria-hidden="true">
         <circle cx="14" cy="14" r="14" fill={color} />
         <text className="ini" x="14" y="18" textAnchor="middle" fontSize="11" fontWeight="700" fill={BANK_INK}>
           {initials}

@@ -57,8 +57,8 @@ export function OverviewView({ app }: { app: BankSync }) {
 
   return (
     <>
-      <div className="ebs-row ebs-between" style={{ gap: 16 }}>
-        <div className="ebs-col" style={{ gap: 4 }}>
+      <div className="ebs-row ebs-between" style={{ gap: '1rem' }}>
+        <div className="ebs-col" style={{ gap: '0.25rem' }}>
           <h1>{t('overview.title')}</h1>
           <span className="ebs-muted">
             {t('overview.subtitle', {
@@ -68,8 +68,8 @@ export function OverviewView({ app }: { app: BankSync }) {
           </span>
         </div>
         <div className="ebs-row">
-          <span className="ebs-chip" style={{ minHeight: 0, padding: '8px 14px' }}>
-            <svg width="10" height="10" aria-hidden="true">
+          <span className="ebs-chip" style={{ minHeight: 0, padding: '0.5rem 0.875rem' }}>
+            <svg className="ebs-dot" viewBox="0 0 10 10" aria-hidden="true">
               <circle cx="5" cy="5" r="5" fill={settings.autoSync ? 'var(--success)' : 'var(--muted-foreground)'} />
             </svg>
             {!settings.autoSync
@@ -112,9 +112,9 @@ export function OverviewView({ app }: { app: BankSync }) {
                 label={t('overview.editBank', { bank: c.aspsp.name })}
                 onClick={() => app.setDialog({ kind: 'bank', sessionId: c.sessionId })}
               />
-              <span className="ebs-col" style={{ gap: 1, alignItems: 'flex-start' }}>
+              <span className="ebs-col" style={{ gap: '0.0625rem', alignItems: 'flex-start' }}>
                 <strong>{c.aspsp.name}</strong>
-                <span style={{ fontSize: 11, opacity: 0.75 }}>
+                <span style={{ fontSize: '0.6875rem', opacity: 0.75 }}>
                   {c.aspsp.country} · {t('common.accounts', { count: c.accounts.length })} · {status}
                 </span>
               </span>
@@ -126,7 +126,6 @@ export function OverviewView({ app }: { app: BankSync }) {
           style={{
             borderStyle: 'dashed',
             borderColor: 'var(--foreground)',
-            borderRadius: 999,
             background: 'transparent',
           }}
           onClick={() => app.setView('add')}
@@ -148,7 +147,7 @@ export function OverviewView({ app }: { app: BankSync }) {
       <div className="ebs-grid">
         <div className="ebs-main">
           <div className="ebs-row ebs-between">
-            <strong style={{ fontSize: 15 }}>{t('overview.accounts')}</strong>
+            <strong style={{ fontSize: '0.9375rem' }}>{t('overview.accounts')}</strong>
             <span className="ebs-muted ebs-small">{t('overview.accountsHint')}</span>
           </div>
           {!connections.length && (
@@ -171,20 +170,20 @@ export function OverviewView({ app }: { app: BankSync }) {
               return (
                 <div key={a.uid} className="ebs-account">
                   <div className="ebs-name">
-                    <strong className="ebs-ellipsis" title={a.name} style={{ fontSize: 14 }}>
+                    <strong className="ebs-ellipsis" title={a.name} style={{ fontSize: '0.875rem' }}>
                       {a.name}
                     </strong>
-                    <span className="ebs-muted ebs-small ebs-ellipsis">
+                    <span className="ebs-muted ebs-small">
                       {c.aspsp.name} · <FeedsLabel app={app} accountId={a.accountId} />
                       {a.syncEnabled === false ? ` · ${t('overview.paused')}` : ''}
                     </span>
                   </div>
                   <span className={`ebs-pill ${pill.cls}`}>{pill.text}</span>
-                  <div className="ebs-col ebs-small" style={{ gap: 2, width: 170, flex: 'none' }}>
+                  <div className="ebs-col ebs-small" style={{ gap: '0.125rem', width: '10.625rem', flex: 'none' }}>
                     <span>{st ? t('overview.recent', { count: st.recent }) : '—'}</span>
                     <span className="ebs-muted">{text(syncedLabel([a], now))}</span>
                   </div>
-                  <div className="ebs-row" style={{ gap: 8, flex: 'none', flexWrap: 'nowrap' }}>
+                  <div className="ebs-row" style={{ gap: '0.5rem', flex: 'none', flexWrap: 'nowrap' }}>
                     <IconButton
                       label={t('common.syncThisAccount')}
                       variant="primary"
@@ -209,7 +208,7 @@ export function OverviewView({ app }: { app: BankSync }) {
 
         <div className="ebs-side">
           <div className="ebs-card">
-            <strong style={{ fontSize: 15 }}>{t('overview.schedule.title')}</strong>
+            <strong style={{ fontSize: '0.9375rem' }}>{t('overview.schedule.title')}</strong>
             <label className="ebs-row ebs-between">
               <span>{t('overview.schedule.autoSync')}</span>
               <Switch
@@ -218,7 +217,12 @@ export function OverviewView({ app }: { app: BankSync }) {
                 onChange={(v) => app.updateSettings({ autoSync: v })}
               />
             </label>
-            <div className="ebs-row" style={{ gap: 6 }} role="group" aria-label={t('overview.schedule.interval')}>
+            <div
+              className="ebs-row"
+              style={{ gap: '0.375rem' }}
+              role="group"
+              aria-label={t('overview.schedule.interval')}
+            >
               {INTERVALS.map((h) => (
                 <button
                   key={h}
@@ -236,18 +240,22 @@ export function OverviewView({ app }: { app: BankSync }) {
           </div>
 
           <div className="ebs-card">
-            <strong style={{ fontSize: 15 }}>{t('overview.activity.title')}</strong>
+            <strong style={{ fontSize: '0.9375rem' }}>{t('overview.activity.title')}</strong>
             {!app.log.length && <span className="ebs-muted ebs-small">{t('overview.activity.empty')}</span>}
             {app.log.slice(0, 6).map((l) => (
               <div
                 key={`${l.at}-${l.title}`}
                 className="ebs-row"
-                style={{ flexWrap: 'nowrap', alignItems: 'flex-start', gap: 12 }}
+                style={{ flexWrap: 'nowrap', alignItems: 'flex-start', gap: '0.75rem' }}
               >
-                <svg width="12" height="12" style={{ marginTop: 4, flex: 'none' }} aria-hidden="true">
+                <svg
+                  viewBox="0 0 12 12"
+                  style={{ width: '0.75rem', height: '0.75rem', marginTop: '0.25rem', flex: 'none' }}
+                  aria-hidden="true"
+                >
                   <circle cx="6" cy="6" r="5" fill={l.ok ? 'var(--success)' : 'var(--destructive)'} />
                 </svg>
-                <div className="ebs-col" style={{ flex: 1, gap: 2 }}>
+                <div className="ebs-col" style={{ flex: 1, gap: '0.125rem' }}>
                   <span style={{ fontWeight: 500 }}>{text(logWording(l, 'title'))}</span>
                   <span className="ebs-muted ebs-small">{text(logWording(l, 'detail'))}</span>
                 </div>
@@ -260,7 +268,7 @@ export function OverviewView({ app }: { app: BankSync }) {
 
           {!!connections.length && (
             <div className="ebs-card">
-              <strong style={{ fontSize: 15 }}>{t('overview.consents.title')}</strong>
+              <strong style={{ fontSize: '0.9375rem' }}>{t('overview.consents.title')}</strong>
               {connections.map((c) => {
                 const days = daysLeft(c.validUntil, now);
                 const tone = consentTone(days);
@@ -280,7 +288,7 @@ export function OverviewView({ app }: { app: BankSync }) {
                         }}
                       />
                     </div>
-                    <span className="ebs-muted" style={{ fontSize: 11 }}>
+                    <span className="ebs-muted" style={{ fontSize: '0.6875rem' }}>
                       {t('overview.consents.expires', { date: text(calendarDate(c.validUntil)) })}
                     </span>
                   </div>

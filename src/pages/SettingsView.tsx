@@ -47,10 +47,10 @@ function ReturnAddressCard({ app }: { app: BankSync }) {
   };
 
   return (
-    <div className="ebs-card" style={{ maxWidth: 760 }}>
-      <strong style={{ fontSize: 15 }}>{t('settings.returnAddress.title')}</strong>
+    <div className="ebs-card" style={{ maxWidth: '47.5rem' }}>
+      <strong style={{ fontSize: '0.9375rem' }}>{t('settings.returnAddress.title')}</strong>
       {host && (
-        <div className="ebs-col" style={{ gap: 8 }}>
+        <div className="ebs-col" style={{ gap: '0.5rem' }}>
           <span>{web ? t('settings.returnAddress.hostWeb') : t('settings.returnAddress.hostDesktop')}</span>
           <CopyField
             value={host}
@@ -70,7 +70,7 @@ function ReturnAddressCard({ app }: { app: BankSync }) {
           )}
         </div>
       )}
-      <div className="ebs-col" style={{ gap: 8 }}>
+      <div className="ebs-col" style={{ gap: '0.5rem' }}>
         <label className="ebs-label" htmlFor={fieldId}>
           {t('settings.returnAddress.label')}
         </label>
@@ -198,14 +198,14 @@ function CredentialsCard({ app }: { app: BankSync }) {
   const undeclared = !!application && !!app.redirectUrl && !application.redirectUrls.includes(app.redirectUrl);
 
   return (
-    <div className="ebs-card" style={{ maxWidth: 760 }}>
-      <strong style={{ fontSize: 15 }}>{t('settings.credentials')}</strong>
+    <div className="ebs-card" style={{ maxWidth: '47.5rem' }}>
+      <strong style={{ fontSize: '0.9375rem' }}>{t('settings.credentials')}</strong>
       {status.tone === 'ok' ? <Note tone="ok">{status.text}</Note> : <span className="ebs-muted">{status.text}</span>}
       {application && !application.active && <Note tone="warn">{t('settings.inactive')}</Note>}
       {undeclared && <Note tone="warn">{t('settings.redirectNotDeclared')}</Note>}
       {problem && <Note tone="bad">{text(problem)}</Note>}
 
-      <div className="ebs-col" style={{ gap: 8 }}>
+      <div className="ebs-col" style={{ gap: '0.5rem' }}>
         <label className="ebs-label" htmlFor={idField}>
           {t('settings.appId')}
         </label>
@@ -222,7 +222,7 @@ function CredentialsCard({ app }: { app: BankSync }) {
         {idFromFile && <Note tone="info">{t('settings.idFromFile')}</Note>}
       </div>
 
-      <div className="ebs-col" style={{ gap: 8 }}>
+      <div className="ebs-col" style={{ gap: '0.5rem' }}>
         <div className="ebs-row ebs-between">
           <label className="ebs-label" htmlFor={keyField}>
             {t('settings.privateKey')}
@@ -255,7 +255,7 @@ function CredentialsCard({ app }: { app: BankSync }) {
         {validKey && <Note tone="ok">{validKey.converted ? t('settings.keyConverted') : t('settings.keyValid')}</Note>}
       </div>
 
-      <div className="ebs-row" style={{ gap: 8, flexWrap: 'wrap' }}>
+      <div className="ebs-row" style={{ gap: '0.5rem', flexWrap: 'wrap' }}>
         <button className="ebs-btn ebs-btn-primary" disabled={!candidate || !!busy} onClick={save}>
           {busy === 'save' ? t('settings.checking') : t('settings.save')}
         </button>
@@ -269,7 +269,7 @@ function CredentialsCard({ app }: { app: BankSync }) {
         </button>
       </div>
       {panelToCopy && (
-        <div className="ebs-col" style={{ gap: 8 }}>
+        <div className="ebs-col" style={{ gap: '0.5rem' }}>
           {panelUnapproved && <Note tone="warn">{text(panelUnapproved)}</Note>}
           <span>{t('settings.controlPanel.manual')}</span>
           <CopyField
@@ -292,7 +292,7 @@ export function SettingsView({ app }: { app: BankSync }) {
   return (
     <>
       <div className="ebs-row ebs-between">
-        <div className="ebs-col" style={{ gap: 4 }}>
+        <div className="ebs-col" style={{ gap: '0.25rem' }}>
           <h1>{t('settings.title')}</h1>
           <span className="ebs-muted">{t('settings.subtitle')}</span>
         </div>
