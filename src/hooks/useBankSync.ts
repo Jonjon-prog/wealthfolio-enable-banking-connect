@@ -81,6 +81,8 @@ export interface EntryItem extends EntryRow {
   activity?: ActivityDetails;
 }
 
+const uidOf = (dialog: Exclude<Dialog, null>) => (dialog.kind === 'account' ? dialog.uid : undefined);
+
 /** The same dialog on what took over from the session it showed, or none once nothing did. */
 function dialogOn(open: Exclude<Dialog, null>, next: Successor): Dialog {
   if (!next.connection) return null;
@@ -99,6 +101,21 @@ export function useBankSync(ctx: AddonContext, search: string) {
     dialogRef.current = next;
     showDialog(next);
   }, []);
+  // Closes a dialog only while it is still the one shown: a change that ends after the dialog moved to a renewed
+  // consent must not close the new one. Compared on the ref, which is current before React renders.
+  const closeDialog = useCallback(
+    (expected: Exclude<Dialog, null>) => {
+      const open = dialogRef.current;
+      if (
+        open &&
+        open.kind === expected.kind &&
+        open.sessionId === expected.sessionId &&
+        uidOf(open) === uidOf(expected)
+      )
+        setDialog(null);
+    },
+    [setDialog],
+  );
   const [connections, setConnections] = useState<Connection[]>([]);
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
@@ -1073,6 +1090,7 @@ export function useBankSync(ctx: AddonContext, search: string) {
     setView,
     dialog,
     setDialog,
+    closeDialog,
     connections,
     accounts,
     settings,
