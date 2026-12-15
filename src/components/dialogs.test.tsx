@@ -172,16 +172,28 @@ describe('Edit account dialog', () => {
     const closeDialog = vi.fn();
     const first = fakeApp({ dialog: ACCOUNT, setDialog, closeDialog, saveAccount } as Partial<BankSync>);
     const user = userEvent.setup();
-    const view = render(<OpenDialog app={first} />);
+    render(<OpenDialog app={first} />);
     await user.click(screen.getByRole('button', { name: 'Save changes' }));
-
-    const renewed = { ...first.connections[0], sessionId: 'session-2' };
-    const moved = { kind: 'account', sessionId: 'session-2', uid: 'uid-1' } as const;
-    view.rerender(<OpenDialog app={{ ...first, connections: [renewed], dialog: moved } as BankSync} />);
     await act(async () => saved('saved'));
 
     expect(closeDialog).toHaveBeenCalledExactlyOnceWith(ACCOUNT);
     expect(setDialog).not.toHaveBeenCalled();
+  });
+
+  it('leaves a reopened editor alone when the save of the one before ends', async () => {
+    let saved = (_outcome: string) => {};
+    const saveAccount = vi.fn(() => new Promise<string>((resolve) => (saved = resolve)));
+    const closeDialog = vi.fn();
+    const first = fakeApp({ dialog: ACCOUNT, closeDialog, saveAccount } as Partial<BankSync>);
+    const user = userEvent.setup();
+    const view = render(<OpenDialog app={first} />);
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    view.rerender(<OpenDialog app={{ ...first, dialog: null } as BankSync} />);
+    view.rerender(<OpenDialog app={{ ...first, dialog: ACCOUNT } as BankSync} />);
+    await act(async () => saved('saved'));
+
+    expect(closeDialog).not.toHaveBeenCalled();
     expect(screen.getByRole('dialog')).toBeTruthy();
   });
 
