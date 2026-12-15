@@ -410,6 +410,25 @@ describe('useBankSync: a session the bank list could not record', () => {
     expect(log[0].detail).toBe('Demo Bank; consent not closed: Bank unreachable');
   });
 
+  it('still tells the bank was not saved when the log cannot be written either', async () => {
+    const { ctx, api, data } = makeCtx();
+    await savePending(api.storage, 's', DEMO);
+    const write = api.storage.set.getMockImplementation()!;
+    api.storage.set.mockImplementation(async (key: string, value: string) => {
+      if (key === 'eb-connections' || key === 'eb-sync-log') throw new Error('Storage unavailable');
+      return write(key, value);
+    });
+    deleteSession.mockRejectedValue(new Error('Bank unreachable'));
+
+    renderHook(() => useBankSync(ctx, '?code=c&state=s'));
+
+    await waitFor(() => expect(api.toast.error).toHaveBeenCalledWith(NOT_SAVED));
+    expect(api.toast.error).toHaveBeenCalledWith(
+      'The consent at Demo Bank could not be closed. Revoke it from your bank.',
+    );
+    expect(stored(data)).toEqual([]);
+  });
+
   it.each(['eb-sync-log', 'eb-connected'])(
     'keeps the bank and revokes nothing when %s cannot be written after the list',
     async (refused) => {

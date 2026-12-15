@@ -481,7 +481,8 @@ export function useBankSync(ctx: AddonContext, search: string) {
       } catch (e) {
         // The session is open at Enable Banking but not in the list: nothing could ever close it, and the
         // answer is spent, so a new sign-in is the only way on.
-        await closeEnded(session.session_id);
+        // A log that cannot be written must not hide what the user has to do next.
+        await closeEnded(session.session_id).catch(() => undefined);
         throw new AddonError(msg('auth.notSaved', { bank: pending.name }), { cause: e });
       }
       if (!applied) return closeEnded(session.session_id);
