@@ -26,7 +26,7 @@ export function EntriesView({ app }: { app: BankSync }) {
     try {
       setItems(await fetchEntries(days));
     } catch (e) {
-      api.toast.error(text(apiProblem(e, 'account')));
+      api.toast.error(text(apiProblem(e, 'other')));
     } finally {
       setLoading(false);
     }

@@ -31,6 +31,8 @@ describe('EntriesView: a failed read', () => {
     await waitFor(() => expect(error).toHaveBeenCalledTimes(1));
     const shown = error.mock.calls[0][0] as string;
     expect(shown).toContain('The bank did not answer Enable Banking');
+    // The read covers every bank, so the failure cannot name the consent to renew.
+    expect(shown).not.toContain('renew the consent');
     expect(shown).toContain('Error interacting with ASPSP');
     expect(shown).not.toContain('acc-secret');
   });
