@@ -60,6 +60,8 @@ export const it = {
         'La banca non ha risposto a Enable Banking o ha rifiutato la richiesta. Potrebbe essere non disponibile per un po’, oppure il suo consenso potrebbe essere stato sostituito da un altro collegamento alla stessa banca. Riprova più tardi; se l’errore persiste, rinnova il consenso di questa banca.',
       session:
         'Il consenso di questa banca è scaduto, è stato revocato o non esiste più presso Enable Banking. Rinnova il consenso di questa banca.',
+      sessionOfABank:
+        'Il consenso di una delle tue banche è scaduto, è stato revocato o non esiste più presso Enable Banking. Rinnova i consensi scaduti.',
       rateLimit: 'Sono state inviate troppe richieste a Enable Banking o alla banca. Riprova più tardi.',
       unavailable: 'Enable Banking non è disponibile al momento. Riprova più tardi.',
     },

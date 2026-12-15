@@ -59,6 +59,8 @@ export const fr = {
         'La banque n’a pas répondu à Enable Banking, ou a refusé la demande. Elle est peut-être indisponible pour un moment, ou son consentement a peut-être été remplacé par une autre connexion à la même banque. Réessayez plus tard ; si l’erreur persiste, renouvelez le consentement de cette banque.',
       session:
         'Le consentement de cette banque a expiré, a été révoqué ou n’existe plus chez Enable Banking. Renouvelez le consentement de cette banque.',
+      sessionOfABank:
+        'Le consentement d’une de vos banques a expiré, a été révoqué ou n’existe plus chez Enable Banking. Renouvelez les consentements expirés.',
       rateLimit: 'Trop de requêtes ont été envoyées à Enable Banking ou à la banque. Réessayez plus tard.',
       unavailable: 'Enable Banking est indisponible pour le moment. Réessayez plus tard.',
     },

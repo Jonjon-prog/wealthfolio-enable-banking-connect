@@ -20,7 +20,7 @@ const RATE_LIMIT_TEXT = /rate limit exceeded/i;
  * Where the call was made: `account` reads a bank account (a sync, the Entries view), where a bank that did not
  * answer may also mean its consent was replaced; `other` is any other call, such as the bank list or a sign-in.
  */
-export type ApiContext = 'account' | 'other';
+export type ApiContext = 'account' | 'banks' | 'other';
 
 const matches = (error: ApiError, codes: string[], text: RegExp) =>
   (error.apiCode !== undefined && codes.includes(error.apiCode)) || text.test(error.apiMessage);
@@ -37,7 +37,9 @@ export function credentialsProblem(error: ApiError): Message | undefined {
 function explanation(error: ApiError, context: ApiContext): Message | undefined {
   const credentials = credentialsProblem(error);
   if (credentials) return msg('errors.apiProblem.credentials', { problem: credentials });
-  if (matches(error, SESSION_CODES, SESSION_TEXT)) return msg('errors.apiProblem.session');
+  if (matches(error, SESSION_CODES, SESSION_TEXT)) {
+    return context === 'banks' ? msg('errors.apiProblem.sessionOfABank') : msg('errors.apiProblem.session');
+  }
   if (matches(error, BANK_CODES, BANK_TEXT)) {
     return context === 'account' ? msg('errors.apiProblem.bankAccount') : msg('errors.apiProblem.bank');
   }

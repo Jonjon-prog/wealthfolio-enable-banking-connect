@@ -57,6 +57,8 @@ export const de = {
         'Die Bank hat Enable Banking nicht geantwortet oder die Anfrage abgelehnt. Vielleicht ist sie vorübergehend nicht erreichbar, oder ihre Einwilligung wurde durch eine andere Verbindung zur selben Bank ersetzt. Versuchen Sie es später erneut; wenn der Fehler bleibt, erneuern Sie die Einwilligung dieser Bank.',
       session:
         'Die Einwilligung dieser Bank ist abgelaufen, wurde widerrufen oder besteht bei Enable Banking nicht mehr. Erneuern Sie die Einwilligung dieser Bank.',
+      sessionOfABank:
+        'Die Einwilligung einer Ihrer Banken ist abgelaufen, wurde widerrufen oder besteht bei Enable Banking nicht mehr. Erneuern Sie die abgelaufenen Einwilligungen.',
       rateLimit:
         'Es wurden zu viele Anfragen an Enable Banking oder an die Bank gesendet. Versuchen Sie es später erneut.',
       unavailable: 'Enable Banking ist derzeit nicht verfügbar. Versuchen Sie es später erneut.',
