@@ -536,22 +536,24 @@ export function useBankSync(ctx: AddonContext, search: string) {
           ? msg('log.previousConsentOpen', { bank: pending.name, error: revokeFailed })
           : pending.name,
       });
+      // Sign-ins still waiting, such as one answered by pasting instead, no longer speak for the screen. A newer one
+      // still starting is not on screen yet and keeps its attempt: it opens the bank once ready.
+      // Before the marker: a host store may show it before its write answers, and a return to this tab meanwhile
+      // would take it for a sign-in done elsewhere.
+      if (shownRef.current === attemptRef.current) attemptRef.current++;
+      shownRef.current = undefined;
       // For a tab still showing this sign-in, once the log tells how the old consent ended. A failed write
       // leaves that tab waiting; the bank stays connected.
       await saveConnected(api.storage, state).catch(() => undefined);
       // The log was the only place that told it: without it, the toast must.
       if (revokeFailed && !logged) api.toast.error(text(msg('manageBank.revokeFailed', { bank: pending.name })));
-      // Sign-ins still waiting, such as one answered by pasting instead, no longer speak for the screen. A newer one
-      // still starting is not on screen yet and keeps its attempt: it opens the bank once ready.
-      if (shownRef.current === attemptRef.current) attemptRef.current++;
-      shownRef.current = undefined;
       setAuthUrl(undefined);
       setAuthStatus(undefined);
       setAuthMode(undefined);
       setAuthNote(undefined);
       setView('add');
       api.toast.success(text(msg('auth.connected', { bank: pending.name })));
-      // Last: until the screen is cleared, a return to this tab would take the marker for a sign-in done elsewhere.
+      // Last: the screen and the toast do not wait for a display refresh.
       if (logged) await showLog();
     },
     [api, record, writeLog, showLog, revokeSession, text],
