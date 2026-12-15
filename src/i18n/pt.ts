@@ -51,6 +51,8 @@ export const pt = {
   errors: {
     api: 'O Enable Banking respondeu com o erro {{status}}. Detalhes: {{detail}}',
     apiExplained: '{{explanation}} Detalhes: erro {{status}}, {{detail}}',
+    apiNoDetail: 'O Enable Banking respondeu com o erro {{status}}.',
+    apiExplainedNoDetail: '{{explanation}} Detalhes: erro {{status}}.',
     apiProblem: {
       credentials: '{{problem}} Verifique as credenciais salvas nas configurações do complemento.',
       bank: 'O banco não respondeu ao Enable Banking ou recusou a solicitação. Tente novamente mais tarde.',

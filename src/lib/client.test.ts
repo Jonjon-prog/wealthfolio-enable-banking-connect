@@ -180,6 +180,14 @@ describe('EnableBankingClient', () => {
     expect(error.wording.key).toBe('errors.api');
   });
 
+  it('words an answer with an empty body without details', async () => {
+    const { client } = setup([{ status: 502, headers: {}, body: '' }]);
+    const error = await client.listAspsps('FR').catch((e) => e);
+    expect(error.apiMessage).toBe('');
+    expect(error.wording).toEqual(msg('errors.apiNoDetail', { status: 502 }));
+    expect(error.message).toBe('Enable Banking answered with error 502.');
+  });
+
   it('falls back to the raw body when the API sends no message', async () => {
     const { client } = setup([{ status: 502, headers: {}, body: 'Bad Gateway' }]);
     const error = await client.listAspsps('FR').catch((e) => e);

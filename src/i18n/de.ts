@@ -48,6 +48,8 @@ export const de = {
   errors: {
     api: 'Enable Banking hat mit Fehler {{status}} geantwortet. Details: {{detail}}',
     apiExplained: '{{explanation}} Details: Fehler {{status}}, {{detail}}',
+    apiNoDetail: 'Enable Banking hat mit Fehler {{status}} geantwortet.',
+    apiExplainedNoDetail: '{{explanation}} Details: Fehler {{status}}.',
     apiProblem: {
       credentials: '{{problem}} Prüfen Sie die gespeicherten Zugangsdaten in den Einstellungen des Add-ons.',
       bank: 'Die Bank hat Enable Banking nicht geantwortet oder die Anfrage abgelehnt. Versuchen Sie es später erneut.',

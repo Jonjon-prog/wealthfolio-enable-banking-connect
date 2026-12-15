@@ -45,6 +45,8 @@ export const zhHant = {
   errors: {
     api: 'Enable Banking 回傳了錯誤 {{status}}。詳細資料：{{detail}}',
     apiExplained: '{{explanation}} 詳細資料：錯誤 {{status}}，{{detail}}',
+    apiNoDetail: 'Enable Banking 回傳了錯誤 {{status}}。',
+    apiExplainedNoDetail: '{{explanation}} 詳細資料：錯誤 {{status}}。',
     apiProblem: {
       credentials: '{{problem}} 請在附加元件的設定中檢查已儲存的憑證。',
       bank: '銀行沒有回應 Enable Banking，或拒絕了要求。請稍後再試。',

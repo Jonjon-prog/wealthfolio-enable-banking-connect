@@ -5,7 +5,7 @@ import { activityTypeLabel, summarizeEntries, type EntryStatus } from '../lib/en
 import type { BankSync, EntryItem } from '../hooks/useBankSync';
 import { useI18n } from '../i18n';
 import { calendarDate, signedAmount } from '../lib/formatting';
-import { wordingOf } from '../lib/message';
+import { apiProblem } from '../lib/api-problem';
 
 const keyOf = (e: EntryItem) => `${e.accountUid}:${e.ref}`;
 
@@ -26,7 +26,7 @@ export function EntriesView({ app }: { app: BankSync }) {
     try {
       setItems(await fetchEntries(days));
     } catch (e) {
-      api.toast.error(text(wordingOf(e)));
+      api.toast.error(text(apiProblem(e, 'account')));
     } finally {
       setLoading(false);
     }

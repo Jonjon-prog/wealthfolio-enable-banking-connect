@@ -449,7 +449,7 @@ export function useBankSync(ctx: AddonContext, search: string) {
         if (answerSpent(e)) {
           started.delete(state);
           // The status alone: the API text may echo the code, which is never logged.
-          api.logger.warn(`Enable Banking ${e.method} ${e.path} refused the bank's answer (${e.status})`);
+          api.logger.warn(`Enable Banking ${e.method} ${e.route} refused the bank's answer (${e.status})`);
           throw new AddonError(msg('auth.answerRejected', { bank: pending.name }), { cause: e });
         }
         // Enable Banking was not reached or may answer later: the same answer can be tried again.
@@ -655,7 +655,7 @@ export function useBankSync(ctx: AddonContext, search: string) {
       // The status alone, as for a refused answer: the API's text is not logged.
       api.logger.warn(
         e instanceof ApiError
-          ? `Enable Banking ${e.method} ${e.path} refused the bank list (${e.status}), so the default consent length applies`
+          ? `Enable Banking ${e.method} ${e.route} refused the bank list (${e.status}), so the default consent length applies`
           : 'Could not read the bank list, so the default consent length applies',
       );
       return undefined;

@@ -45,6 +45,8 @@ export const ko = {
   errors: {
     api: 'Enable Banking이 오류 {{status}}(으)로 응답했습니다. 세부정보: {{detail}}',
     apiExplained: '{{explanation}} 세부정보: 오류 {{status}}, {{detail}}',
+    apiNoDetail: 'Enable Banking이 오류 {{status}}(으)로 응답했습니다.',
+    apiExplainedNoDetail: '{{explanation}} 세부정보: 오류 {{status}}.',
     apiProblem: {
       credentials: '{{problem}} 애드온 설정에서 저장된 인증 정보를 확인하세요.',
       bank: '은행이 Enable Banking에 응답하지 않았거나 요청을 거부했습니다. 나중에 다시 시도하세요.',

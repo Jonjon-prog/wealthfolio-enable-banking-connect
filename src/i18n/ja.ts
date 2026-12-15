@@ -46,6 +46,8 @@ export const ja = {
   errors: {
     api: 'Enable Banking がエラー {{status}} を返しました。詳細: {{detail}}',
     apiExplained: '{{explanation}} 詳細: エラー {{status}}、{{detail}}',
+    apiNoDetail: 'Enable Banking がエラー {{status}} を返しました。',
+    apiExplainedNoDetail: '{{explanation}} 詳細: エラー {{status}}。',
     apiProblem: {
       credentials: '{{problem}} アドオンの設定で保存済みの認証情報を確認してください。',
       bank: '銀行が Enable Banking に応答しなかったか、要求を拒否しました。後でもう一度お試しください。',

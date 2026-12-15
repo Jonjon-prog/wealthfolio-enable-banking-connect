@@ -47,6 +47,8 @@ export const en = {
   errors: {
     api: 'Enable Banking answered with error {{status}}. Details: {{detail}}',
     apiExplained: '{{explanation}} Details: error {{status}}, {{detail}}',
+    apiNoDetail: 'Enable Banking answered with error {{status}}.',
+    apiExplainedNoDetail: '{{explanation}} Details: error {{status}}.',
     apiProblem: {
       credentials: '{{problem}} Check the saved credentials in Settings.',
       bank: 'The bank did not answer Enable Banking, or refused the request. Try again later.',
