@@ -469,7 +469,6 @@ describe('useBankSync: a session the bank list could not record', () => {
       await waitFor(() => expect(readBack).toBe(true));
       await waitFor(() => expect(data.get('eb-connected')).toBeDefined());
       expect(JSON.parse(data.get('eb-connected')!)).toEqual(['s']);
-      expect(api.toast.success).not.toHaveBeenCalled();
     } finally {
       release();
     }
@@ -1767,6 +1766,38 @@ describe('useBankSync: a sign-in finished in another tab', () => {
       expect(api.toast.success).toHaveBeenCalledWith('Connected Demo Bank. Link its accounts below.');
     },
   );
+
+  it('announces a sign-in finished here once, when the user comes back while the log is read', async () => {
+    const { result, api, data, state } = await openedInBrowser();
+    const read = api.storage.get.getMockImplementation()!;
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    let readBack = false;
+    api.storage.get.mockImplementation(async (key: string) => {
+      // The first read once the entry is written is the display's.
+      if (key === 'eb-sync-log' && data.has('eb-sync-log') && !readBack) {
+        readBack = true;
+        await held;
+      }
+      return read(key);
+    });
+
+    let submitting: Promise<boolean> = Promise.resolve(false);
+    act(() => {
+      submitting = result.current.submitReturnUrl(`${RELAY}?code=c&state=${state}`);
+    });
+    // The log queue is shared by the module: a read left held would stall every later test.
+    try {
+      await waitFor(() => expect(data.get('eb-connected')).toBeDefined());
+      await comeBack('focus');
+    } finally {
+      release();
+    }
+    await act(() => submitting);
+
+    expect(api.toast.success).toHaveBeenCalledTimes(1);
+    expect(result.current.authStatus).toBeUndefined();
+  });
 
   it('reads the bank list once when the focus and the visibility change arrive together', async () => {
     const { api } = await openedInBrowser();

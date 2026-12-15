@@ -539,7 +539,6 @@ export function useBankSync(ctx: AddonContext, search: string) {
       // For a tab still showing this sign-in, once the log tells how the old consent ended. A failed write
       // leaves that tab waiting; the bank stays connected.
       await saveConnected(api.storage, state).catch(() => undefined);
-      if (logged) await showLog();
       // The log was the only place that told it: without it, the toast must.
       if (revokeFailed && !logged) api.toast.error(text(msg('manageBank.revokeFailed', { bank: pending.name })));
       // Sign-ins still waiting, such as one answered by pasting instead, no longer speak for the screen. A newer one
@@ -552,6 +551,8 @@ export function useBankSync(ctx: AddonContext, search: string) {
       setAuthNote(undefined);
       setView('add');
       api.toast.success(text(msg('auth.connected', { bank: pending.name })));
+      // Last: until the screen is cleared, a return to this tab would take the marker for a sign-in done elsewhere.
+      if (logged) await showLog();
     },
     [api, record, writeLog, showLog, revokeSession, text],
   );
