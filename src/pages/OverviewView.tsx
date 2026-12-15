@@ -173,7 +173,7 @@ export function OverviewView({ app }: { app: BankSync }) {
                     <strong className="ebs-ellipsis" title={a.name} style={{ fontSize: '0.875rem' }}>
                       {a.name}
                     </strong>
-                    <span className="ebs-muted ebs-small">
+                    <span className="ebs-muted ebs-small" style={{ overflowWrap: 'anywhere' }}>
                       {c.aspsp.name} · <FeedsLabel app={app} accountId={a.accountId} />
                       {a.syncEnabled === false ? ` · ${t('overview.paused')}` : ''}
                     </span>
