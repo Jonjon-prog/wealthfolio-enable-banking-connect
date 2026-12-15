@@ -1,13 +1,16 @@
+import { apiProblem } from '../src/lib/api-problem';
+import { ApiError } from '../src/lib/client';
 import { calendarDate } from '../src/lib/formatting';
 import type { LogEntry } from '../src/lib/log';
 import { formatEnglish, msg, type Message } from '../src/lib/message';
 import type { BankTransaction } from '../src/lib/mapping';
 import type { PendingAspsp } from '../src/lib/pending';
 import type { Connection } from '../src/lib/state';
+import { failureMessages } from '../src/lib/sync';
 
 /*
  * Every bank, account, amount, code and error body here is made up. The error
- * bodies only carry the words the addon reacts to; the real API words them its own way.
+ * bodies only carry the words and codes the addon reacts to; the real API words them its own way.
  */
 
 /** The bank of every stored connection; any other bank only appears after a sign-in. */
@@ -254,7 +257,37 @@ function connected(world: DemoWorld) {
   ];
 }
 
-const apiError = (status: number, message: string): Failure => ({ status, body: { code: status, message } });
+const apiError = (status: number, message: string, error?: string): Failure => ({
+  status,
+  body: { code: status, message, ...(error && { error }) },
+});
+
+/** Connected, every transactions call answers `failure`, and the last auto sync logged it as autoSyncIfDue does. */
+function syncFailing(world: DemoWorld, failure: Failure) {
+  connected(world);
+  world.fail = (request) => (isTransactions(request) ? failure : undefined);
+  const { status, body } = failure as { status: number; body: { message: string; error?: string } };
+  const refused = new ApiError({
+    status,
+    method: 'GET',
+    path: '/accounts/demo/transactions',
+    apiMessage: body.message,
+    ...(body.error && { apiCode: body.error }),
+  });
+  const error = apiProblem(refused, 'account');
+  const failures = world.connections[0].accounts.map((a) => ({ bank: EXAMPLE_BANK, account: a.name, error }));
+  const [last, ...older] = world.log;
+  world.log = [
+    logEntry(
+      last.at,
+      'auto',
+      false,
+      msg('log.autoSync'),
+      msg('log.autoFailed', { errors: failureMessages(failures), imported: 0 }),
+    ),
+    ...older,
+  ];
+}
 
 const isTransactions = ({ method, path }: ApiRequest) =>
   method === 'GET' && /^\/accounts\/[^/]+\/transactions$/.test(path);
@@ -382,10 +415,18 @@ export const SCENARIOS: Scenario[] = [
     id: 'sync-bank-error',
     title: 'Sync error from the bank',
     description:
-      'Connected, but the transactions call answers 400 "Error interacting with ASPSP" for every account. Click Sync all now, or open All entries.',
+      'Connected, but the transactions call answers 400 "Error interacting with ASPSP" for every account: the last auto sync logged it. Click Sync all now: one toast names the bank and both accounts, says what to do and ends with the API text. Or open All entries.',
     apply(world) {
-      connected(world);
-      world.fail = (request) => (isTransactions(request) ? apiError(400, 'Error interacting with ASPSP') : undefined);
+      syncFailing(world, apiError(400, 'Error interacting with ASPSP', 'ASPSP_ERROR'));
+    },
+  },
+  {
+    id: 'sync-credentials-refused',
+    title: 'Sync error: credentials refused',
+    description:
+      'Connected, but the transactions call answers 401, as for a key that does not match the id: the last auto sync logged it. Click Sync all now: the toast explains it as Settings does and points there.',
+    apply(world) {
+      syncFailing(world, apiError(401, 'Unauthorized access', 'UNAUTHORIZED_ACCESS'));
     },
   },
   {
