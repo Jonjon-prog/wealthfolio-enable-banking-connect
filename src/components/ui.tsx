@@ -1,8 +1,8 @@
 import { Dialog, DialogContent } from '@wealthfolio/ui';
-import type { ReactNode } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import type { BankSync } from '../hooks/useBankSync';
 import { useI18n } from '../i18n';
-import { BANK_INK } from '../lib/bank';
+import { bankTint } from '../lib/bank';
 
 const stroke = { fill: 'none', strokeWidth: 1.7, strokeLinecap: 'round', strokeLinejoin: 'round' } as const;
 
@@ -51,6 +51,36 @@ export function IconButton({
   );
 }
 
+/** A bank's tinted badge; the stylesheet picks the light or dark tint from the custom properties. */
+export function BankMark({
+  initials,
+  color,
+  style,
+  children,
+}: {
+  initials: string;
+  color: string;
+  style?: CSSProperties;
+  children?: ReactNode;
+}) {
+  const tint = bankTint(color);
+  const vars = {
+    '--bank-ink': tint.ink,
+    '--bank-fill': tint.fill,
+    '--bank-ink-dark': tint.inkDark,
+    '--bank-fill-dark': tint.fillDark,
+  } as CSSProperties;
+  return (
+    <svg className="ebs-mark" viewBox="0 0 28 28" style={{ ...vars, ...style }} aria-hidden="true">
+      <circle className="disc" cx="14" cy="14" r="14" />
+      <text className="ini" x="14" y="18" textAnchor="middle" fontSize="11" fontWeight="700">
+        {initials}
+      </text>
+      {children}
+    </svg>
+  );
+}
+
 export function Avatar({
   initials,
   color,
@@ -64,21 +94,16 @@ export function Avatar({
 }) {
   return (
     <button className="ebs-avatar ebs-tip" data-tip={label} aria-label={label} onClick={onClick}>
-      <svg className="ebs-mark" viewBox="0 0 28 28" aria-hidden="true">
-        <circle cx="14" cy="14" r="14" fill={color} />
-        <text className="ini" x="14" y="18" textAnchor="middle" fontSize="11" fontWeight="700" fill={BANK_INK}>
-          {initials}
-        </text>
+      <BankMark initials={initials} color={color}>
         <path
           className="pen"
           transform="translate(7 7) scale(0.875)"
           d={PENCIL}
           fill="none"
-          stroke={BANK_INK}
           strokeWidth={1.6}
           strokeLinejoin="round"
         />
-      </svg>
+      </BankMark>
     </button>
   );
 }

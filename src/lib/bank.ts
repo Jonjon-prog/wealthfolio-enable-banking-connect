@@ -2,26 +2,70 @@ import { calendarDate, span } from './formatting';
 import { msg, type Wording } from './message';
 import type { Connection, LinkedAccount } from './state';
 
-// The user picks a bank's color, so these are data, not theme colors. Every one is dark and
-// carries light initials, which read the same on Wealthfolio's light and dark themes.
-export const BANK_COLORS = ['#35500a', '#234e78', '#7a4a00', '#8a1c14', '#5a3a7a', '#151515'];
-export const BANK_INK = '#fffcf0';
+// The user picks a bank's color, so these are data, not theme colors. A badge is tinted: the color on a
+// faint fill of itself. The dark theme takes the color lightened here, in sRGB, rather than by color-mix
+// in the stylesheet, so the swatch, the badge and the tests agree on one value.
+export const BANK_COLORS = ['#669128', '#2b88db', '#b57728', '#f14536', '#ab5fef', '#848484'];
+
+// Up to 2.x the palette was dark, and a bank keeps the color stored then: it is read as its new color.
+const LEGACY_COLORS: Record<string, string> = {
+  '#35500a': '#669128',
+  '#234e78': '#2b88db',
+  '#7a4a00': '#b57728',
+  '#8a1c14': '#f14536',
+  '#5a3a7a': '#ab5fef',
+  '#151515': '#848484',
+};
+
+const HEX = /^#[0-9a-f]{6}$/;
+
+/** The color a stored value stands for: an older palette color reads as its new one. */
+export function bankColor(stored: string): string {
+  const color = stored.toLowerCase();
+  return LEGACY_COLORS[color] ?? color;
+}
+
+/** The color mixed with 35% white, channel by channel in sRGB. */
+export const lighten = (hex: string) =>
+  '#' +
+  [1, 3, 5]
+    .map((i) =>
+      Math.round(parseInt(hex.slice(i, i + 2), 16) * 0.65 + 255 * 0.35)
+        .toString(16)
+        .padStart(2, '0'),
+    )
+    .join('');
+
+export interface BankTint {
+  ink: string;
+  fill: string;
+  inkDark: string;
+  fillDark: string;
+}
+
+/** The initials and fill of a badge: the color at 12% in light, the lightened color at 18% in dark. */
+export function bankTint(stored: string): BankTint {
+  const color = bankColor(stored);
+  const ink = HEX.test(color) ? color : BANK_COLORS[0];
+  const inkDark = lighten(ink);
+  return { ink, fill: `${ink}1F`, inkDark, fillDark: `${inkDark}2E` };
+}
 
 /** What a screen reader says for a bank color; a color from elsewhere is shown as stored. */
 export function colorName(color: string): Wording {
-  switch (color) {
-    case '#35500a':
-      return msg('manageBank.colors.oliveGreen');
-    case '#234e78':
+  switch (bankColor(color)) {
+    case '#669128':
+      return msg('manageBank.colors.olive');
+    case '#2b88db':
       return msg('manageBank.colors.blue');
-    case '#7a4a00':
+    case '#b57728':
       return msg('manageBank.colors.brown');
-    case '#8a1c14':
+    case '#f14536':
       return msg('manageBank.colors.red');
-    case '#5a3a7a':
+    case '#ab5fef':
       return msg('manageBank.colors.purple');
-    case '#151515':
-      return msg('manageBank.colors.black');
+    case '#848484':
+      return msg('manageBank.colors.gray');
     default:
       return color;
   }

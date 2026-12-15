@@ -43,6 +43,12 @@ export const STYLES = `
 .ebs-chip:disabled{opacity:.5;cursor:default}
 .ebs-chip-warn{background:var(--warning-subtle);border-color:var(--warning-subtle-border);color:var(--warning-subtle-foreground)}
 .ebs-mark{flex:none;display:block;width:1.75rem;height:1.75rem}
+.ebs-mark .disc{fill:var(--bank-fill)}
+.ebs-mark .ini{fill:var(--bank-ink)}
+.ebs-mark .pen{stroke:var(--bank-ink)}
+.dark .ebs-mark .disc{fill:var(--bank-fill-dark)}
+.dark .ebs-mark .ini{fill:var(--bank-ink-dark)}
+.dark .ebs-mark .pen{stroke:var(--bank-ink-dark)}
 .ebs-avatar{flex:none;width:1.75rem;height:1.75rem;padding:0;border:0;background:transparent;cursor:pointer;display:block;position:relative}
 .ebs-avatar .pen{opacity:0;transition:opacity .15s}
 .ebs-avatar:hover .pen,.ebs-avatar:focus-visible .pen{opacity:1}

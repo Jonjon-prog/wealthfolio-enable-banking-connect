@@ -2,12 +2,14 @@ import { describe, expect, it } from 'vitest';
 import {
   bankInitials,
   BANK_COLORS,
-  BANK_INK,
+  bankColor,
+  bankTint,
   colorName,
   consentTone,
   daysLeft,
   defaultBankColor,
   goneNotice,
+  lighten,
   removeConnection,
   renewConnection,
   setBankColor,
@@ -47,28 +49,47 @@ describe('colors', () => {
     expect(defaultBankColor(BANK_COLORS.length)).toBe(BANK_COLORS[0]);
   });
 
-  it('keeps the initials readable on every bank color, whatever the theme', () => {
-    const luminance = (hex: string) => {
-      const [r, g, b] = [1, 3, 5].map((i) => {
-        const c = parseInt(hex.slice(i, i + 2), 16) / 255;
-        return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-      });
-      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-    };
-    const contrast = (a: string, b: string) => {
-      const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
-      return (hi + 0.05) / (lo + 0.05);
-    };
-    BANK_COLORS.forEach((color) => expect(contrast(color, BANK_INK)).toBeGreaterThanOrEqual(4.5));
+  it('offers six bright base colors', () => {
+    expect(BANK_COLORS).toEqual(['#669128', '#2b88db', '#b57728', '#f14536', '#ab5fef', '#848484']);
+  });
+
+  it('lightens each color with 35% white for the dark theme', () => {
+    expect(BANK_COLORS.map(lighten)).toEqual(['#9cb873', '#75b2e8', '#cfa773', '#f6867c', '#c897f5', '#afafaf']);
+  });
+
+  it('reads a color stored by an older version as its new color', () => {
+    const legacy = ['#35500a', '#234e78', '#7a4a00', '#8a1c14', '#5a3a7a', '#151515'];
+    expect(legacy.map(bankColor)).toEqual(BANK_COLORS);
+    expect(bankColor('#2B88DB')).toBe('#2b88db');
+    expect(bankColor('#123456')).toBe('#123456');
   });
 
   it('names every palette color, so a screen reader does not read a hex code', () => {
     const names = BANK_COLORS.map((color) => formatEnglish(colorName(color)));
-    expect(names).toEqual(['Olive green', 'Blue', 'Brown', 'Red', 'Purple', 'Black']);
+    expect(names).toEqual(['Olive', 'Blue', 'Brown', 'Red', 'Purple', 'Gray']);
+  });
+
+  it('names a color stored by an older version as its new color', () => {
+    expect(formatEnglish(colorName('#35500a'))).toBe('Olive');
+    expect(formatEnglish(colorName('#151515'))).toBe('Gray');
   });
 
   it('shows a color outside the palette as it is stored', () => {
     expect(colorName('#123456')).toBe('#123456');
+  });
+
+  it('tints the badge: the color on 12% of it in light, the lightened color on 18% of it in dark', () => {
+    expect(bankTint('#2b88db')).toEqual({
+      ink: '#2b88db',
+      fill: '#2b88db1F',
+      inkDark: '#75b2e8',
+      fillDark: '#75b2e82E',
+    });
+    expect(bankTint('#234e78')).toEqual(bankTint('#2b88db'));
+  });
+
+  it('tints a stored value that is not a color like the first palette color', () => {
+    expect(bankTint('blue')).toEqual(bankTint(BANK_COLORS[0]));
   });
 
   it('sets the color of one connection only', () => {

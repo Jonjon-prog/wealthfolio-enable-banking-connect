@@ -1,11 +1,11 @@
 import { DialogTitle } from '@wealthfolio/ui';
 import { useId, useState } from 'react';
-import { BANK_COLORS, BANK_INK, bankInitials, colorName, consentTone, daysLeft, syncLabel } from '../lib/bank';
+import { BANK_COLORS, bankColor, bankInitials, colorName, consentTone, daysLeft, syncLabel } from '../lib/bank';
 import { calendarDate } from '../lib/formatting';
 import type { BankSync } from '../hooks/useBankSync';
 import { useI18n } from '../i18n';
 import { AuthHandoff, useHandoffEntry } from './AuthHandoff';
-import { FeedsLabel, HostDialog } from './ui';
+import { BankMark, FeedsLabel, HostDialog } from './ui';
 
 export function ManageBankDialog({ app, sessionId }: { app: BankSync; sessionId: string }) {
   const { t, text } = useI18n();
@@ -19,7 +19,7 @@ export function ManageBankDialog({ app, sessionId }: { app: BankSync; sessionId:
   const close = () => app.setDialog(null);
   const days = daysLeft(connection.validUntil, app.now);
   const tone = consentTone(days);
-  const color = connection.color ?? BANK_COLORS[0];
+  const color = bankColor(connection.color ?? BANK_COLORS[0]);
   const imported = connection.accounts.reduce((n, a) => n + (app.stats[a.uid]?.imported ?? 0), 0);
 
   return (
@@ -27,17 +27,11 @@ export function ManageBankDialog({ app, sessionId }: { app: BankSync; sessionId:
       <DialogTitle className="sr-only">{t('manageBank.label')}</DialogTitle>
       <div className="ebs-row ebs-between" style={{ flexWrap: 'nowrap' }}>
         <div className="ebs-row" style={{ flexWrap: 'nowrap', gap: '0.75rem' }}>
-          <svg
-            className="ebs-mark"
-            viewBox="0 0 28 28"
+          <BankMark
+            initials={bankInitials(connection.aspsp.name)}
+            color={color}
             style={{ width: '2.5rem', height: '2.5rem' }}
-            aria-hidden="true"
-          >
-            <circle cx="14" cy="14" r="14" fill={color} />
-            <text x="14" y="18" textAnchor="middle" fontSize="11" fontWeight="700" fill={BANK_INK}>
-              {bankInitials(connection.aspsp.name)}
-            </text>
-          </svg>
+          />
           <div className="ebs-col" style={{ gap: '0.125rem' }}>
             <strong style={{ fontSize: '1.0625rem' }}>{connection.aspsp.name}</strong>
             <span className="ebs-muted ebs-small">

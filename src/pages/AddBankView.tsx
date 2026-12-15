@@ -1,12 +1,12 @@
 import { useState } from 'react';
 import { filterAspsps } from '../lib/aspsps';
 import type { Aspsp } from '../lib/client';
-import { BANK_INK, bankInitials, defaultBankColor } from '../lib/bank';
+import { bankInitials, defaultBankColor } from '../lib/bank';
 import type { BankSync } from '../hooks/useBankSync';
 import { useI18n } from '../i18n';
 import { AuthHandoff } from '../components/AuthHandoff';
 import { currencyLabel } from '../lib/accounts';
-import { Note } from '../components/ui';
+import { BankMark, Note } from '../components/ui';
 
 const COUNTRIES = [
   'AT',
@@ -113,12 +113,7 @@ export function AddBankView({ app }: { app: BankSync }) {
               disabled={!app.redirectUrl}
               onClick={() => app.connect(b)}
             >
-              <svg className="ebs-mark" viewBox="0 0 28 28" aria-hidden="true">
-                <circle cx="14" cy="14" r="14" fill={defaultBankColor(1)} />
-                <text x="14" y="18" textAnchor="middle" fontSize="11" fontWeight="700" fill={BANK_INK}>
-                  {bankInitials(b.name)}
-                </text>
-              </svg>
+              <BankMark initials={bankInitials(b.name)} color={defaultBankColor(1)} />
               <span className="ebs-col" style={{ gap: '0.0625rem', alignItems: 'flex-start' }}>
                 <strong>{b.name}</strong>
                 <span className="ebs-muted" style={{ fontSize: '0.6875rem' }}>
