@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { TransactionsPeriodError } from './client';
+import { ApiError, TransactionsPeriodError } from './client';
 import { formatEnglish } from './message';
 import type { Connection } from './state';
 import { syncConnection, type SyncDeps } from './sync';
@@ -36,7 +36,7 @@ describe('a bank that refuses the requested period', () => {
     expect(getTransactions).toHaveBeenNthCalledWith(2, 'u', {});
     expect(getTransactions).toHaveBeenCalledTimes(2);
     expect(result.reports[0]).toMatchObject({ uid: 'u', limited: true });
-    expect(result.reports[0].error).toBeUndefined();
+    expect(result.reports[0].failure).toBeUndefined();
     expect(result.synced[0].lastSyncedOn).toBe('2026-11-27');
   });
 
@@ -45,8 +45,8 @@ describe('a bank that refuses the requested period', () => {
     const result = await syncConnection(connection(), deps(getTransactions));
 
     expect(getTransactions).toHaveBeenCalledTimes(2);
-    expect(formatEnglish(result.reports[0].error!)).toBe(
-      'Enable Banking GET /accounts/u/transactions?transaction_status=BOOK failed (422): Wrong transactions period requested',
+    expect(formatEnglish(result.reports[0].failure!.error)).toBe(
+      'Enable Banking answered with error 422. Details: Wrong transactions period requested',
     );
     expect(result.synced).toEqual([]);
   });
@@ -56,8 +56,25 @@ describe('a bank that refuses the requested period', () => {
     const result = await syncConnection(connection(), deps(getTransactions));
 
     expect(getTransactions).toHaveBeenCalledTimes(1);
-    expect(result.reports[0].error).toMatch(/boom/);
+    expect(result.reports[0].failure?.error).toMatch(/boom/);
     expect(result.reports[0].limited).toBeUndefined();
+  });
+
+  // Asking again for a shorter period cannot bring back a consent the bank no longer honors.
+  it('does not retry a bank that did not answer Enable Banking', async () => {
+    const aspsp = new ApiError({
+      status: 400,
+      method: 'GET',
+      path: '/accounts/u/transactions?transaction_status=BOOK&strategy=longest',
+      apiMessage: 'Error interacting with ASPSP',
+      apiCode: 'ASPSP_ERROR',
+    });
+    const getTransactions = vi.fn().mockRejectedValue(aspsp);
+    const result = await syncConnection(connection(), deps(getTransactions));
+
+    expect(getTransactions).toHaveBeenCalledTimes(1);
+    expect(result.reports[0].limited).toBeUndefined();
+    expect(result.reports[0].failure?.error).toMatchObject({ key: 'errors.apiExplained' });
   });
 
   it('does not flag an account that was fine the first time', async () => {

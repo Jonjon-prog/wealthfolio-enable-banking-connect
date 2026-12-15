@@ -54,8 +54,25 @@ export const ar = {
     consentOpen: '{{bank}}؛ لم تُغلق الموافقة: {{error}}',
   },
   errors: {
-    api: 'فشل طلب Enable Banking {{method}} {{path}} ({{status}}): {{detail}}',
-    tooManyPages: 'تجاوزت المعاملات {{pages}} صفحة للحساب {{account}}',
+    api: 'ردّ Enable Banking بالخطأ {{status}}. التفاصيل: {{detail}}',
+    apiExplained: '{{explanation}} التفاصيل: الخطأ {{status}}، {{detail}}',
+    apiProblem: {
+      credentials: '{{problem}} تحقّق من بيانات الاعتماد المحفوظة في إعدادات الإضافة.',
+      bank: 'لم يستجب البنك لـ Enable Banking، أو رفض الطلب. حاول مرة أخرى لاحقًا.',
+      bankAccount:
+        'لم يستجب البنك لـ Enable Banking، أو رفض الطلب. قد يكون غير متاح لبعض الوقت، أو ربما استُبدلت موافقته باتصال آخر بالبنك نفسه. حاول مرة أخرى لاحقًا؛ وإن استمر الخطأ، فجدّد موافقة هذا البنك.',
+      session: 'انتهت موافقة هذا البنك أو أُلغيت أو لم تعد موجودة لدى Enable Banking. جدّد موافقة هذا البنك.',
+      rateLimit: 'أُرسلت طلبات كثيرة جدًا إلى Enable Banking أو إلى البنك. حاول مرة أخرى لاحقًا.',
+      unavailable: 'Enable Banking غير متاح حاليًا. حاول مرة أخرى لاحقًا.',
+    },
+    syncFailed_zero: 'تعذّرت مزامنة {{count}} حساب: {{accounts}}. {{problem}}',
+    syncFailed_one: 'تعذّرت مزامنة حساب واحد: {{accounts}}. {{problem}}',
+    syncFailed_two: 'تعذّرت مزامنة حسابين: {{accounts}}. {{problem}}',
+    syncFailed_few: 'تعذّرت مزامنة {{count}} حسابات: {{accounts}}. {{problem}}',
+    syncFailed_many: 'تعذّرت مزامنة {{count}} حسابًا: {{accounts}}. {{problem}}',
+    syncFailed_other: 'تعذّرت مزامنة {{count}} حساب: {{accounts}}. {{problem}}',
+    bankAccounts: '{{bank}} ({{accounts}})',
+    tooManyPages: 'أرسل البنك أكثر من {{pages}} صفحة من المعاملات، وهذا أكثر مما تقرؤه الإضافة دفعة واحدة.',
     consentExpired: 'انتهت موافقة البنك {{bank}} في {{date}}؛ أعد ربطه',
     notConfigured: 'لم تُضبط بيانات اعتماد Enable Banking',
     unreachable:

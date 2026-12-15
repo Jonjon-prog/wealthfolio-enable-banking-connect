@@ -49,8 +49,24 @@ export const it = {
     consentOpen: '{{bank}}; consenso non chiuso: {{error}}',
   },
   errors: {
-    api: 'Enable Banking {{method}} {{path}} non riuscito ({{status}}): {{detail}}',
-    tooManyPages: 'Le transazioni superano {{pages}} pagine per il conto {{account}}',
+    api: 'Enable Banking ha risposto con l’errore {{status}}. Dettagli: {{detail}}',
+    apiExplained: '{{explanation}} Dettagli: errore {{status}}, {{detail}}',
+    apiProblem: {
+      credentials: '{{problem}} Controlla le credenziali salvate nelle impostazioni del componente aggiuntivo.',
+      bank: 'La banca non ha risposto a Enable Banking o ha rifiutato la richiesta. Riprova più tardi.',
+      bankAccount:
+        'La banca non ha risposto a Enable Banking o ha rifiutato la richiesta. Potrebbe essere non disponibile per un po’, oppure il suo consenso potrebbe essere stato sostituito da un altro collegamento alla stessa banca. Riprova più tardi; se l’errore persiste, rinnova il consenso di questa banca.',
+      session:
+        'Il consenso di questa banca è scaduto, è stato revocato o non esiste più presso Enable Banking. Rinnova il consenso di questa banca.',
+      rateLimit: 'Sono state inviate troppe richieste a Enable Banking o alla banca. Riprova più tardi.',
+      unavailable: 'Enable Banking non è disponibile al momento. Riprova più tardi.',
+    },
+    syncFailed_one: 'Impossibile sincronizzare {{count}} conto: {{accounts}}. {{problem}}',
+    syncFailed_many: 'Impossibile sincronizzare {{count}} di conti: {{accounts}}. {{problem}}',
+    syncFailed_other: 'Impossibile sincronizzare {{count}} conti: {{accounts}}. {{problem}}',
+    bankAccounts: '{{bank}} ({{accounts}})',
+    tooManyPages:
+      'La banca ha inviato più di {{pages}} pagine di transazioni, più di quante il componente aggiuntivo ne legga in una volta.',
     consentExpired: 'Il consenso bancario per {{bank}} è scaduto il {{date}}; ricollega la banca',
     notConfigured: 'Le credenziali di Enable Banking non sono configurate',
     unreachable:

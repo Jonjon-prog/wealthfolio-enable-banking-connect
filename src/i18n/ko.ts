@@ -43,8 +43,21 @@ export const ko = {
     consentOpen: '{{bank}}; 동의를 종료하지 못함: {{error}}',
   },
   errors: {
-    api: 'Enable Banking {{method}} {{path}} 실패 ({{status}}): {{detail}}',
-    tooManyPages: '계좌 {{account}}의 거래가 {{pages}}페이지를 넘었습니다',
+    api: 'Enable Banking이 오류 {{status}}(으)로 응답했습니다. 세부정보: {{detail}}',
+    apiExplained: '{{explanation}} 세부정보: 오류 {{status}}, {{detail}}',
+    apiProblem: {
+      credentials: '{{problem}} 애드온 설정에서 저장된 인증 정보를 확인하세요.',
+      bank: '은행이 Enable Banking에 응답하지 않았거나 요청을 거부했습니다. 나중에 다시 시도하세요.',
+      bankAccount:
+        '은행이 Enable Banking에 응답하지 않았거나 요청을 거부했습니다. 일시적으로 이용할 수 없거나, 같은 은행에 대한 다른 연결로 동의가 대체되었을 수 있습니다. 나중에 다시 시도하세요. 계속 실패하면 이 은행의 동의를 갱신하세요.',
+      session:
+        '이 은행의 동의가 만료되었거나 취소되었거나 Enable Banking에 더 이상 없습니다. 이 은행의 동의를 갱신하세요.',
+      rateLimit: 'Enable Banking 또는 은행에 요청이 너무 많이 전송되었습니다. 나중에 다시 시도하세요.',
+      unavailable: '현재 Enable Banking을 이용할 수 없습니다. 나중에 다시 시도하세요.',
+    },
+    syncFailed_other: '계좌 {{count}}개를 동기화하지 못했습니다: {{accounts}}. {{problem}}',
+    bankAccounts: '{{bank}} ({{accounts}})',
+    tooManyPages: '은행이 {{pages}}페이지가 넘는 거래를 보냈습니다. 애드온이 한 번에 읽는 양보다 많습니다.',
     consentExpired: '{{bank}}의 은행 동의가 {{date}}에 만료되었습니다. 다시 연결하세요',
     notConfigured: 'Enable Banking 인증 정보가 설정되지 않았습니다',
     unreachable:

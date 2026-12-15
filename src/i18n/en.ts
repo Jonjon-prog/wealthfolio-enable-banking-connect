@@ -45,8 +45,22 @@ export const en = {
     consentOpen: '{{bank}}; consent not closed: {{error}}',
   },
   errors: {
-    api: 'Enable Banking {{method}} {{path}} failed ({{status}}): {{detail}}',
-    tooManyPages: 'Transactions exceeded {{pages}} pages for account {{account}}',
+    api: 'Enable Banking answered with error {{status}}. Details: {{detail}}',
+    apiExplained: '{{explanation}} Details: error {{status}}, {{detail}}',
+    apiProblem: {
+      credentials: '{{problem}} Check the saved credentials in Settings.',
+      bank: 'The bank did not answer Enable Banking, or refused the request. Try again later.',
+      bankAccount:
+        'The bank did not answer Enable Banking, or refused the request. It may be unavailable for a while, or its consent may have been replaced by another connection to the same bank. Try again later; if it keeps failing, renew the consent for this bank.',
+      session:
+        'The consent for this bank has expired, was revoked or no longer exists at Enable Banking. Renew the consent for this bank.',
+      rateLimit: 'Too many requests were sent to Enable Banking or to the bank. Try again later.',
+      unavailable: 'Enable Banking is unavailable for now. Try again later.',
+    },
+    syncFailed_one: 'Could not sync {{count}} account: {{accounts}}. {{problem}}',
+    syncFailed_other: 'Could not sync {{count}} accounts: {{accounts}}. {{problem}}',
+    bankAccounts: '{{bank}} ({{accounts}})',
+    tooManyPages: 'The bank sent more than {{pages}} pages of transactions, more than the addon reads at once.',
     consentExpired: 'Bank consent for {{bank}} expired on {{date}}; reconnect it',
     notConfigured: 'Enable Banking credentials are not configured',
     unreachable:

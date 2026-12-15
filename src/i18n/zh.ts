@@ -42,8 +42,20 @@ export const zh = {
     consentOpen: '{{bank}}；授权未关闭：{{error}}',
   },
   errors: {
-    api: 'Enable Banking {{method}} {{path}} 失败（{{status}}）：{{detail}}',
-    tooManyPages: '账户 {{account}} 的交易超过 {{pages}} 页',
+    api: 'Enable Banking 返回了错误 {{status}}。详情：{{detail}}',
+    apiExplained: '{{explanation}} 详情：错误 {{status}}，{{detail}}',
+    apiProblem: {
+      credentials: '{{problem}} 请在插件设置中检查已保存的凭据。',
+      bank: '银行没有响应 Enable Banking，或拒绝了请求。请稍后再试。',
+      bankAccount:
+        '银行没有响应 Enable Banking，或拒绝了请求。银行可能暂时不可用，也可能其授权已被同一银行的另一个连接取代。请稍后再试；如果一直失败，请续期此银行的授权。',
+      session: '此银行的授权已过期、已被撤销，或在 Enable Banking 中已不存在。请续期此银行的授权。',
+      rateLimit: '发送给 Enable Banking 或银行的请求过多。请稍后再试。',
+      unavailable: 'Enable Banking 暂时不可用。请稍后再试。',
+    },
+    syncFailed_other: '无法同步 {{count}} 个账户：{{accounts}}。{{problem}}',
+    bankAccounts: '{{bank}}（{{accounts}}）',
+    tooManyPages: '银行发送的交易超过 {{pages}} 页，超出了插件一次读取的量。',
     consentExpired: '{{bank}} 的银行授权已于 {{date}} 过期；请重新连接',
     notConfigured: '尚未配置 Enable Banking 凭据',
     unreachable:

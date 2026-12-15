@@ -1,9 +1,10 @@
 import type { ActivityImport } from '@wealthfolio/addon-sdk';
 import { legacyRefs } from './entries';
 import { mapTransactions, type BankTransaction } from './mapping';
-import { TransactionsPeriodError, type TransactionsOptions } from './client';
+import { apiProblem } from './api-problem';
+import { ApiError, TransactionsPeriodError, type TransactionsOptions } from './client';
 import { calendarDate } from './formatting';
-import { AddonError, msg, wordingOf, type Wording } from './message';
+import { AddonError, formatEnglish, msg, type Message, type Wording } from './message';
 import type { Rewrite } from './rewrite';
 import type { Connection } from './state';
 
@@ -27,7 +28,16 @@ export interface AccountReport {
   limited?: boolean;
   /** Entries the bank returned that were booked before the account start date. */
   beforeStart?: number;
-  error?: Wording;
+  failure?: AccountFailure;
+}
+
+/** An account whose sync failed: its bank and its name, and why. */
+export interface AccountFailure {
+  bank: string;
+  account: string;
+  error: Wording;
+  /** For `logger.warn` only: the method, the route and the status of a refused call, in English, without id. */
+  call?: string;
 }
 
 /** An account a sync went through, to record on the list once the sync ends. */
@@ -49,6 +59,7 @@ async function fetchLongestHistory(deps: SyncDeps, uid: string) {
   try {
     return { transactions: await deps.getTransactions(uid, { strategy: 'longest' }), limited: false };
   } catch (error) {
+    // Only a refused period: a shorter one cannot bring back a bank or a consent that failed.
     if (!(error instanceof TransactionsPeriodError)) throw error;
     return { transactions: await deps.getTransactions(uid, {}), limited: true };
   }
@@ -93,11 +104,45 @@ export async function syncConnection(connection: Connection, deps: SyncDeps): Pr
         lastSyncedAt: (deps.now ?? Date.now)(),
       });
     } catch (error) {
-      reports.push({ uid: account.uid, error: wordingOf(error) });
+      const failure: AccountFailure = {
+        bank: connection.aspsp.name,
+        account: account.name,
+        error: apiProblem(error, 'account'),
+      };
+      if (error instanceof ApiError) failure.call = `${error.method} ${error.route} (${error.status})`;
+      reports.push({ uid: account.uid, failure });
     }
   }
 
   return { synced, reports };
+}
+
+/**
+ * One sentence per cause, naming every account it stopped, bank by bank, in the order they failed: one cause
+ * that stops several accounts, such as a bank down or Wealthfolio refusing every call, is told once.
+ */
+export function failureMessages(failures: readonly AccountFailure[]): Message[] {
+  const byCause = new Map<string, { error: Wording; banks: Map<string, string[]>; count: number }>();
+  for (const { bank, account, error } of failures) {
+    const cause = JSON.stringify(error);
+    let group = byCause.get(cause);
+    if (!group) byCause.set(cause, (group = { error, banks: new Map(), count: 0 }));
+    const accounts = group.banks.get(bank) ?? [];
+    group.banks.set(bank, [...accounts, account]);
+    group.count++;
+  }
+  return [...byCause.values()].map(({ error, banks, count }) =>
+    msg('errors.syncFailed', {
+      count,
+      accounts: [...banks].map(([bank, accounts]) => msg('errors.bankAccounts', { bank, accounts })),
+      problem: error,
+    }),
+  );
+}
+
+/** The English line for `logger.warn`: the failure, and the call that failed without its id. */
+export function failureLine(run: string, { bank, account, error, call }: AccountFailure): string {
+  return `${run} failed for ${bank}, ${account}: ${formatEnglish(error)}${call ? ` [${call}]` : ''}`;
 }
 
 /**

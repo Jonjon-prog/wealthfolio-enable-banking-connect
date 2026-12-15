@@ -1,6 +1,8 @@
 import type { ActivityImport } from '@wealthfolio/addon-sdk';
 import { describe, expect, it, vi } from 'vitest';
-import { recordSyncs, syncConnection, type SyncDeps, type SyncedAccount } from './sync';
+import { ApiError } from './client';
+import { formatEnglish, msg } from './message';
+import { failureMessages, recordSyncs, syncConnection, type SyncDeps, type SyncedAccount } from './sync';
 import type { Connection } from './state';
 
 const connection: Connection = {
@@ -118,7 +120,34 @@ describe('syncConnection', () => {
     const result = await syncConnection(twoLinked, d);
 
     expect(result.synced).toEqual([expect.objectContaining({ uid: 'u2', lastSyncedOn: '2026-11-27' })]);
-    expect(result.reports[0]).toMatchObject({ uid: 'u1', error: 'boom' });
+    expect(result.reports[0]).toEqual({ uid: 'u1', failure: { bank: 'Bank', account: 'Checking', error: 'boom' } });
+  });
+
+  it('names the bank and the account of a failure, explains it and keeps the call for a log', async () => {
+    const d = deps({
+      getTransactions: vi.fn(async () => {
+        throw new ApiError({
+          status: 400,
+          method: 'GET',
+          path: '/accounts/u1/transactions?transaction_status=BOOK&continuation_key=cursor-secret',
+          apiMessage: 'Error interacting with ASPSP',
+        });
+      }),
+    });
+
+    const { reports } = await syncConnection(connection, d);
+
+    expect(reports[0].failure).toEqual({
+      bank: 'Bank',
+      account: 'Checking',
+      error: msg('errors.apiExplained', {
+        explanation: msg('errors.apiProblem.bankAccount'),
+        status: 400,
+        detail: 'Error interacting with ASPSP',
+      }),
+      call: 'GET /accounts/{id}/transactions (400)',
+    });
+    expect(JSON.stringify(reports)).not.toMatch(/u1\/|cursor-secret/);
   });
 
   it('refuses to sync an expired consent', async () => {
@@ -126,6 +155,53 @@ describe('syncConnection', () => {
     await expect(syncConnection(expired, deps())).rejects.toThrow(
       `Bank consent for ${connection.aspsp.name} expired on 2026-11-01; reconnect it`,
     );
+  });
+});
+
+describe('failureMessages', () => {
+  const problem = msg('errors.apiProblem.rateLimit');
+
+  it('words one failure with its bank and its account', () => {
+    expect(failureMessages([{ bank: 'Bank', account: 'Checking', error: problem }])).toEqual([
+      msg('errors.syncFailed', {
+        count: 1,
+        accounts: [msg('errors.bankAccounts', { bank: 'Bank', accounts: ['Checking'] })],
+        problem,
+      }),
+    ]);
+  });
+
+  it('tells one cause once, with every account it stopped, bank by bank', () => {
+    const other = msg('errors.apiProblem.unavailable');
+    const messages = failureMessages([
+      { bank: 'Bank A', account: 'Checking', error: problem },
+      { bank: 'Bank B', account: 'Main', error: other },
+      { bank: 'Bank A', account: 'Savings', error: problem },
+      { bank: 'Bank C', account: 'Card', error: problem },
+    ]);
+
+    expect(messages).toEqual([
+      msg('errors.syncFailed', {
+        count: 3,
+        accounts: [
+          msg('errors.bankAccounts', { bank: 'Bank A', accounts: ['Checking', 'Savings'] }),
+          msg('errors.bankAccounts', { bank: 'Bank C', accounts: ['Card'] }),
+        ],
+        problem,
+      }),
+      msg('errors.syncFailed', {
+        count: 1,
+        accounts: [msg('errors.bankAccounts', { bank: 'Bank B', accounts: ['Main'] })],
+        problem: other,
+      }),
+    ]);
+    expect(formatEnglish(messages[0])).toBe(
+      'Could not sync 3 accounts: Bank A (Checking; Savings); Bank C (Card). Too many requests were sent to Enable Banking or to the bank. Try again later.',
+    );
+  });
+
+  it('says nothing without a failure', () => {
+    expect(failureMessages([])).toEqual([]);
   });
 });
 

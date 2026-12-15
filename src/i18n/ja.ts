@@ -44,8 +44,21 @@ export const ja = {
     consentOpen: '{{bank}}、同意を終了できませんでした: {{error}}',
   },
   errors: {
-    api: 'Enable Banking {{method}} {{path}} が失敗しました（{{status}}）: {{detail}}',
-    tooManyPages: '口座 {{account}} の取引が {{pages}} ページを超えました',
+    api: 'Enable Banking がエラー {{status}} を返しました。詳細: {{detail}}',
+    apiExplained: '{{explanation}} 詳細: エラー {{status}}、{{detail}}',
+    apiProblem: {
+      credentials: '{{problem}} アドオンの設定で保存済みの認証情報を確認してください。',
+      bank: '銀行が Enable Banking に応答しなかったか、要求を拒否しました。後でもう一度お試しください。',
+      bankAccount:
+        '銀行が Enable Banking に応答しなかったか、要求を拒否しました。一時的に利用できないか、同じ銀行への別の接続によって同意が置き換えられた可能性があります。後でもう一度お試しください。解決しない場合は、この銀行の同意を更新してください。',
+      session:
+        'この銀行の同意は期限切れか、取り消されたか、Enable Banking に存在しなくなりました。この銀行の同意を更新してください。',
+      rateLimit: 'Enable Banking または銀行へのリクエストが多すぎます。後でもう一度お試しください。',
+      unavailable: 'Enable Banking は現在利用できません。後でもう一度お試しください。',
+    },
+    syncFailed_other: '{{count}} 口座を同期できませんでした: {{accounts}}。{{problem}}',
+    bankAccounts: '{{bank}}（{{accounts}}）',
+    tooManyPages: '銀行から {{pages}} ページを超える取引が送られました。アドオンが一度に読み取る量を超えています。',
     consentExpired: '{{bank}} の銀行同意は {{date}} に期限切れになりました。再接続してください',
     notConfigured: 'Enable Banking の認証情報が設定されていません',
     unreachable:

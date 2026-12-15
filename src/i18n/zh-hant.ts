@@ -43,8 +43,20 @@ export const zhHant = {
     consentOpen: '{{bank}}；授權未關閉：{{error}}',
   },
   errors: {
-    api: 'Enable Banking {{method}} {{path}} 失敗（{{status}}）：{{detail}}',
-    tooManyPages: '帳戶 {{account}} 的交易超過 {{pages}} 頁',
+    api: 'Enable Banking 回傳了錯誤 {{status}}。詳細資料：{{detail}}',
+    apiExplained: '{{explanation}} 詳細資料：錯誤 {{status}}，{{detail}}',
+    apiProblem: {
+      credentials: '{{problem}} 請在附加元件的設定中檢查已儲存的憑證。',
+      bank: '銀行沒有回應 Enable Banking，或拒絕了要求。請稍後再試。',
+      bankAccount:
+        '銀行沒有回應 Enable Banking，或拒絕了要求。銀行可能暫時無法使用，也可能其授權已被同一家銀行的另一個連線取代。請稍後再試；如果持續失敗，請續期此銀行的授權。',
+      session: '此銀行的授權已到期、已被撤銷，或在 Enable Banking 中已不存在。請續期此銀行的授權。',
+      rateLimit: '傳送給 Enable Banking 或銀行的要求過多。請稍後再試。',
+      unavailable: 'Enable Banking 暫時無法使用。請稍後再試。',
+    },
+    syncFailed_other: '無法同步 {{count}} 個帳戶：{{accounts}}。{{problem}}',
+    bankAccounts: '{{bank}}（{{accounts}}）',
+    tooManyPages: '銀行傳送的交易超過 {{pages}} 頁，超出附加元件一次讀取的量。',
     consentExpired: '{{bank}} 的銀行授權已於 {{date}} 到期；請重新連線',
     notConfigured: '尚未設定 Enable Banking 憑證',
     unreachable:

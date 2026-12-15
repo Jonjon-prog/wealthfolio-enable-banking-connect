@@ -48,8 +48,24 @@ export const fr = {
     consentOpen: '{{bank}} ; consentement non clôturé : {{error}}',
   },
   errors: {
-    api: 'Enable Banking {{method}} {{path}} a échoué ({{status}}) : {{detail}}',
-    tooManyPages: 'Les transactions dépassent {{pages}} pages pour le compte {{account}}',
+    api: 'Enable Banking a répondu par l’erreur {{status}}. Détails : {{detail}}',
+    apiExplained: '{{explanation}} Détails : erreur {{status}}, {{detail}}',
+    apiProblem: {
+      credentials: '{{problem}} Vérifiez les identifiants enregistrés dans les paramètres de l’extension.',
+      bank: 'La banque n’a pas répondu à Enable Banking, ou a refusé la demande. Réessayez plus tard.',
+      bankAccount:
+        'La banque n’a pas répondu à Enable Banking, ou a refusé la demande. Elle est peut-être indisponible pour un moment, ou son consentement a peut-être été remplacé par une autre connexion à la même banque. Réessayez plus tard ; si l’erreur persiste, renouvelez le consentement de cette banque.',
+      session:
+        'Le consentement de cette banque a expiré, a été révoqué ou n’existe plus chez Enable Banking. Renouvelez le consentement de cette banque.',
+      rateLimit: 'Trop de requêtes ont été envoyées à Enable Banking ou à la banque. Réessayez plus tard.',
+      unavailable: 'Enable Banking est indisponible pour le moment. Réessayez plus tard.',
+    },
+    syncFailed_one: 'Impossible de synchroniser {{count}} compte : {{accounts}}. {{problem}}',
+    syncFailed_many: 'Impossible de synchroniser {{count}} de comptes : {{accounts}}. {{problem}}',
+    syncFailed_other: 'Impossible de synchroniser {{count}} comptes : {{accounts}}. {{problem}}',
+    bankAccounts: '{{bank}} ({{accounts}})',
+    tooManyPages:
+      'La banque a envoyé plus de {{pages}} pages de transactions, plus que ce que l’extension lit en une fois.',
     consentExpired: 'Le consentement bancaire de {{bank}} a expiré le {{date}} ; reconnectez la banque',
     notConfigured: 'Les identifiants Enable Banking ne sont pas configurés',
     unreachable:
