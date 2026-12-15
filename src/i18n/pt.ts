@@ -61,7 +61,7 @@ export const pt = {
       session:
         'O consentimento deste banco expirou, foi revogado ou não existe mais no Enable Banking. Renove o consentimento deste banco.',
       sessionOfABank:
-        'O consentimento de um dos seus bancos expirou, foi revogado ou não existe mais no Enable Banking. Renove os consentimentos expirados.',
+        'O consentimento de um dos seus bancos expirou, foi revogado ou não existe mais no Enable Banking. Verifique seus bancos e renove o consentimento dos que deixaram de funcionar.',
       rateLimit: 'Muitas solicitações foram enviadas ao Enable Banking ou ao banco. Tente novamente mais tarde.',
       unavailable: 'O Enable Banking está indisponível no momento. Tente novamente mais tarde.',
     },

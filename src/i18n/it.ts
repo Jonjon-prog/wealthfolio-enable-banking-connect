@@ -61,7 +61,7 @@ export const it = {
       session:
         'Il consenso di questa banca è scaduto, è stato revocato o non esiste più presso Enable Banking. Rinnova il consenso di questa banca.',
       sessionOfABank:
-        'Il consenso di una delle tue banche è scaduto, è stato revocato o non esiste più presso Enable Banking. Rinnova i consensi scaduti.',
+        'Il consenso di una delle tue banche è scaduto, è stato revocato o non esiste più presso Enable Banking. Controlla le tue banche e rinnova il consenso di quelle che non funzionano più.',
       rateLimit: 'Sono state inviate troppe richieste a Enable Banking o alla banca. Riprova più tardi.',
       unavailable: 'Enable Banking non è disponibile al momento. Riprova più tardi.',
     },

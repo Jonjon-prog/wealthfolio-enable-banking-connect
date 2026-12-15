@@ -52,7 +52,8 @@ export const zh = {
       bankAccount:
         '银行没有响应 Enable Banking，或拒绝了请求。银行可能暂时不可用，也可能其授权已被同一银行的另一个连接取代。请稍后再试；如果一直失败，请续期此银行的授权。',
       session: '此银行的授权已过期、已被撤销，或在 Enable Banking 中已不存在。请续期此银行的授权。',
-      sessionOfABank: '您的某家银行的授权已过期、已被撤销，或在 Enable Banking 中已不存在。请续期已过期的授权。',
+      sessionOfABank:
+        '您的某家银行的授权已过期、已被撤销，或在 Enable Banking 中已不存在。请检查您的银行，并为不再可用的银行续期授权。',
       rateLimit: '发送给 Enable Banking 或银行的请求过多。请稍后再试。',
       unavailable: 'Enable Banking 暂时不可用。请稍后再试。',
     },
