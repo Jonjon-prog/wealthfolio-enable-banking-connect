@@ -157,6 +157,15 @@ const BANK_A: Connection = {
 const BANK_B: Connection = { ...BANK_A, sessionId: 'sess-b', aspsp: { name: 'Bank B', country: 'FR' }, accounts: [] };
 const SYNCED_AT = Date.parse('2026-12-13T08:00:00Z');
 
+/** The host's storage refuses one key, as when its store is in error. */
+const refuseWrites = (api: ReturnType<typeof makeCtx>['api'], refused: string) => {
+  const write = api.storage.set.getMockImplementation()!;
+  api.storage.set.mockImplementation(async (key: string, value: string) => {
+    if (key === refused) throw new Error('Storage unavailable');
+    return write(key, value);
+  });
+};
+
 /** Sync deps whose bank answers wait until `release()`. */
 function heldSync() {
   const waiting: Array<() => void> = [];
@@ -358,15 +367,6 @@ describe('useBankSync: the bank answer read on load', () => {
 describe('useBankSync: a session the bank list could not record', () => {
   const NOT_SAVED =
     'Wealthfolio could not save Demo Bank, so nothing was connected. Open the bank again to start a new sign-in.';
-  /** The host's storage refuses one key, as when its store is in error. */
-  const refuseWrites = (api: ReturnType<typeof makeCtx>['api'], refused: string) => {
-    const write = api.storage.set.getMockImplementation()!;
-    api.storage.set.mockImplementation(async (key: string, value: string) => {
-      if (key === refused) throw new Error('Storage unavailable');
-      return write(key, value);
-    });
-  };
-
   it('closes the session, tells the bank was not saved, and keeps the sign-in from waiting', async () => {
     const { ctx, api, data } = makeCtx();
     await savePending(api.storage, 's', DEMO);
@@ -429,21 +429,53 @@ describe('useBankSync: a session the bank list could not record', () => {
     expect(stored(data)).toEqual([]);
   });
 
-  it.each(['eb-sync-log', 'eb-connected'])(
-    'keeps the bank and revokes nothing when %s cannot be written after the list',
-    async (refused) => {
-      const { ctx, api, data } = makeCtx();
-      await savePending(api.storage, 's', DEMO);
-      refuseWrites(api, refused);
+  it('finishes the sign-in as a success when the log cannot be written after the list', async () => {
+    const { ctx, api, data } = makeCtx();
+    await savePending(api.storage, 's', DEMO);
+    refuseWrites(api, 'eb-sync-log');
 
-      renderHook(() => useBankSync(ctx, '?code=c&state=s'));
+    const { result } = renderHook(() => useBankSync(ctx, '?code=c&state=s'));
 
-      await waitFor(() => expect(api.toast.success.mock.calls.length + api.toast.error.mock.calls.length).toBe(1));
-      expect(deleteSession).not.toHaveBeenCalled();
-      expect(stored(data).map((c) => c.sessionId)).toEqual(['sess-1']);
-      expect(api.toast.error).not.toHaveBeenCalledWith(NOT_SAVED);
-    },
-  );
+    await waitFor(() => expect(api.toast.success).toHaveBeenCalledTimes(1));
+    expect(api.toast.success).toHaveBeenCalledWith('Connected Demo Bank. Link its accounts below.');
+    expect(api.toast.error).not.toHaveBeenCalled();
+    expect(deleteSession).not.toHaveBeenCalled();
+    expect(stored(data).map((c) => c.sessionId)).toEqual(['sess-1']);
+    expect(JSON.parse(data.get('eb-connected')!)).toEqual(['s']);
+    expect(result.current.view).toBe('add');
+    expect(result.current.authStatus).toBeUndefined();
+  });
+
+  it('keeps the bank and revokes nothing when eb-connected cannot be written after the list', async () => {
+    const { ctx, api, data } = makeCtx();
+    await savePending(api.storage, 's', DEMO);
+    refuseWrites(api, 'eb-connected');
+
+    renderHook(() => useBankSync(ctx, '?code=c&state=s'));
+
+    await waitFor(() => expect(api.toast.success).toHaveBeenCalledTimes(1));
+    expect(api.toast.error).not.toHaveBeenCalled();
+    expect(deleteSession).not.toHaveBeenCalled();
+    expect(stored(data).map((c) => c.sessionId)).toEqual(['sess-1']);
+  });
+
+  it('still tells the previous consent stayed open when the log cannot be written', async () => {
+    const { ctx, api, data } = makeCtx();
+    data.set('eb-connections', JSON.stringify([{ ...BANK_A, sessionId: 'old', aspsp: DEMO }]));
+    await savePending(api.storage, 's', DEMO);
+    refuseWrites(api, 'eb-sync-log');
+    deleteSession.mockRejectedValue(new Error('Bank unreachable'));
+
+    renderHook(() => useBankSync(ctx, '?code=c&state=s'));
+
+    await waitFor(() => expect(api.toast.success).toHaveBeenCalledTimes(1));
+    expect(api.toast.error).toHaveBeenCalledTimes(1);
+    expect(api.toast.error).toHaveBeenCalledWith(
+      'The consent at Demo Bank could not be closed. Revoke it from your bank.',
+    );
+    expect(stored(data).map((c) => c.sessionId)).toEqual(['sess-1']);
+    expect(JSON.parse(data.get('eb-connected')!)).toEqual(['s']);
+  });
 
   it('keeps the new bank when closing the previous consent fails', async () => {
     const { ctx, api, data } = makeCtx();
@@ -590,6 +622,42 @@ describe('useBankSync: every change applies to the stored bank list', () => {
     expect(stored(data).map((c) => c.sessionId)).toEqual(['sess-a', 'sess-1']);
     expect(stored(data)[0].accounts[0]).toMatchObject({ lastSyncedOn: '2026-12-13', lastSyncedAt: SYNCED_AT });
     expect(result.current.connections).toEqual(stored(data));
+  });
+
+  it('tells the result of a manual sync when the log cannot be written', async () => {
+    const { ctx, api, data } = makeCtx();
+    data.set('eb-connections', JSON.stringify([BANK_A]));
+    const { deps, release } = heldSync();
+    syncDeps = deps;
+    refuseWrites(api, 'eb-sync-log');
+    const { result } = renderHook(() => useBankSync(ctx, ''));
+    await waitFor(() => expect(result.current.connections).toHaveLength(1));
+
+    let syncing: Promise<void> = Promise.resolve();
+    act(() => {
+      syncing = result.current.sync({}, 'manual');
+    });
+    await waitFor(() => expect(deps.getTransactions).toHaveBeenCalled());
+    await act(async () => {
+      release();
+      await syncing;
+    });
+
+    expect(api.toast.success).toHaveBeenCalledTimes(1);
+    expect(api.toast.error).not.toHaveBeenCalled();
+    expect(stored(data)[0].accounts[0]).toMatchObject({ lastSyncedOn: '2026-12-13' });
+    expect(result.current.busy).toBeNull();
+  });
+
+  it('removes a bank without an unhandled rejection when the log cannot be written', async () => {
+    const { result, api, data } = await managing();
+    refuseWrites(api, 'eb-sync-log');
+
+    await expect(act(() => result.current.removeBank('sess-a'))).resolves.toBeUndefined();
+
+    expect(stored(data)).toEqual([]);
+    expect(deleteSession).toHaveBeenCalledWith('sess-a');
+    expect(api.toast.error).not.toHaveBeenCalled();
   });
 
   it('keeps a link made while a manual sync runs, and the sync it recorded', async () => {
