@@ -54,7 +54,9 @@ function fakeApp(overrides: Partial<BankSync> = {}): BankSync {
 /** Opens the dialogs from a button and drops them on close, as BankSyncApp does. */
 function Harness({ app, first }: { app: BankSync; first: Exclude<Dialog, null> }) {
   const [dialog, setDialog] = useState<Dialog>(null);
-  const wired = { ...app, dialog, setDialog } as BankSync;
+  const closeDialog = (expected: Exclude<Dialog, null>) =>
+    setDialog((open) => (JSON.stringify(open) === JSON.stringify(expected) ? null : open));
+  const wired = { ...app, dialog, setDialog, closeDialog } as BankSync;
   return (
     <>
       <button onClick={() => setDialog(first)}>Open</button>
@@ -163,11 +165,12 @@ describe('Edit account dialog', () => {
     expect((screen.getByRole('combobox') as HTMLSelectElement).value).toBe('wf-2');
   });
 
-  it('leaves the editor it moved to open when the save made before the move ends', async () => {
+  it('asks the hook to close its own dialog, not whichever one is open, when the save ends', async () => {
     let saved = (_outcome: string) => {};
     const saveAccount = vi.fn(() => new Promise<string>((resolve) => (saved = resolve)));
     const setDialog = vi.fn();
-    const first = fakeApp({ dialog: ACCOUNT, setDialog, saveAccount } as Partial<BankSync>);
+    const closeDialog = vi.fn();
+    const first = fakeApp({ dialog: ACCOUNT, setDialog, closeDialog, saveAccount } as Partial<BankSync>);
     const user = userEvent.setup();
     const view = render(<OpenDialog app={first} />);
     await user.click(screen.getByRole('button', { name: 'Save changes' }));
@@ -177,6 +180,7 @@ describe('Edit account dialog', () => {
     view.rerender(<OpenDialog app={{ ...first, connections: [renewed], dialog: moved } as BankSync} />);
     await act(async () => saved('saved'));
 
+    expect(closeDialog).toHaveBeenCalledExactlyOnceWith(ACCOUNT);
     expect(setDialog).not.toHaveBeenCalled();
     expect(screen.getByRole('dialog')).toBeTruthy();
   });

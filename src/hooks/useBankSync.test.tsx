@@ -594,6 +594,22 @@ describe('useBankSync: a change on a bank another tab renewed or removed', () =>
     },
   );
 
+  it('closes a dialog only while the hook still shows it', async () => {
+    const { result } = await showing({ kind: 'account', sessionId: 'sess-a', uid: 'a-1' });
+    const moved = { kind: 'account', sessionId: 'sess-a2', uid: 'a2-1' } as const;
+    act(() => result.current.setDialog(moved));
+
+    act(() => result.current.closeDialog({ kind: 'account', sessionId: 'sess-a', uid: 'a-1' }));
+    expect(result.current.dialog).toEqual(moved);
+    act(() => result.current.closeDialog({ kind: 'account', sessionId: 'sess-a2', uid: 'a2-2' }));
+    expect(result.current.dialog).toEqual(moved);
+    act(() => result.current.closeDialog({ kind: 'bank', sessionId: 'sess-a2' }));
+    expect(result.current.dialog).toEqual(moved);
+
+    act(() => result.current.closeDialog(moved));
+    expect(result.current.dialog).toBeNull();
+  });
+
   it('changes nothing and closes the editor once another tab removed the bank', async () => {
     const { result, api, data } = await showing({ kind: 'account', sessionId: 'sess-a', uid: 'a-1' });
     data.set('eb-connections', JSON.stringify([BANK_B]));
