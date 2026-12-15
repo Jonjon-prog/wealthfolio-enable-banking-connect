@@ -232,7 +232,7 @@ describe('Manage bank dialog', () => {
   it('names its color choices, not their codes', async () => {
     await open(BANK);
     const group = screen.getByRole('group', { name: 'Bank color' });
-    expect(within(group).getByRole('button', { name: 'Olive green' })).toBeTruthy();
+    expect(within(group).getByRole('button', { name: /^Olive$/ })).toBeTruthy();
     expect(within(group).queryByRole('button', { name: /#/ })).toBeNull();
   });
 
