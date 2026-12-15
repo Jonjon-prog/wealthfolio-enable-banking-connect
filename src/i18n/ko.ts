@@ -207,6 +207,8 @@ export const ko = {
     unknownState: '알 수 없는 승인 상태입니다. 연결을 다시 시작하세요',
     answerRejected:
       'Enable Banking이 {{bank}}의 응답을 받아들이지 않았습니다. 이미 사용되었거나 만료되었습니다. 은행을 다시 열어 새로 로그인하세요.',
+    notSaved:
+      'Wealthfolio에서 {{bank}}을(를) 저장하지 못해 아무것도 연결되지 않았습니다. 은행을 다시 열어 새로 로그인하세요.',
     noAnswerInAddress: '이 주소에는 은행의 응답이 없습니다. 돌아온 페이지의 전체 주소를 붙여넣으세요.',
     connected: '{{bank}} 연결됨. 아래에서 계좌를 연결하세요.',
   },

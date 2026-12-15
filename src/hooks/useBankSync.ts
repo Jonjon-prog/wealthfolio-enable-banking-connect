@@ -471,11 +471,19 @@ export function useBankSync(ctx: AddonContext, search: string) {
       };
       // Still listed while written: a removal here before the change applies ends it, and nothing is written.
       let applied = false;
-      const { previous } = await updateConnections(api.storage, (existing) => {
-        if (endedHere()) return existing;
-        applied = true;
-        return renewConnection(existing, { ...connection, color: defaultBankColor(existing.length) });
-      });
+      let previous: Connection[];
+      try {
+        ({ previous } = await updateConnections(api.storage, (existing) => {
+          if (endedHere()) return existing;
+          applied = true;
+          return renewConnection(existing, { ...connection, color: defaultBankColor(existing.length) });
+        }));
+      } catch (e) {
+        // The session is open at Enable Banking but not in the list: nothing could ever close it, and the
+        // answer is spent, so a new sign-in is the only way on.
+        await closeEnded(session.session_id);
+        throw new AddonError(msg('auth.notSaved', { bank: pending.name }), { cause: e });
+      }
       if (!applied) return closeEnded(session.session_id);
       started.delete(state);
       const replaced = previous.find(
