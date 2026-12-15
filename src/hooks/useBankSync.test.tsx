@@ -334,7 +334,12 @@ describe('useBankSync: the bank answer read on load', () => {
     const { ctx, api, data } = makeCtx();
     await savePending(api.storage, 's', DEMO);
     createSession.mockRejectedValue(
-      new ApiError({ status: 422, method: 'POST', path: '/sessions', apiMessage: 'Wrong authorization code' }),
+      new ApiError({
+        status: 422,
+        method: 'POST',
+        path: '/sessions?code=c-secret',
+        apiMessage: 'Wrong authorization code',
+      }),
     );
 
     renderHook(() => useBankSync(ctx, '?code=c&state=s'));
@@ -343,6 +348,7 @@ describe('useBankSync: the bank answer read on load', () => {
     expect(api.toast.error).toHaveBeenCalledWith(
       'Enable Banking did not accept the answer from Demo Bank: it was already used or has expired. Open the bank again to start a new sign-in.',
     );
+    // The route alone: no query, so nothing of the call reaches the log.
     expect(api.logger.warn).toHaveBeenCalledWith("Enable Banking POST /sessions refused the bank's answer (422)");
     expect(data.has('eb-pending:s')).toBe(false);
     expect(stored(data)).toEqual([]);
@@ -2819,7 +2825,8 @@ describe('useBankSync: the consent length of a bank the addon was not told about
     await signIn(() => result.current.connect(RENEWING));
 
     expect(api.logger.warn).toHaveBeenCalledTimes(1);
-    expect(api.logger.warn).toHaveBeenCalledWith(expect.stringContaining('GET /aspsps?country=FR'));
+    expect(api.logger.warn).toHaveBeenCalledWith(expect.stringContaining('GET /aspsps refused the bank list (500)'));
+    expect(api.logger.warn).toHaveBeenCalledWith(expect.not.stringContaining('?country='));
     expect(api.logger.warn).toHaveBeenCalledWith(expect.not.stringContaining('secret provider detail'));
   });
 

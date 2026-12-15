@@ -77,6 +77,17 @@ describe('apiProblem', () => {
     expect(apiProblem(error, 'account')).toEqual(msg('errors.api', { status: 418, detail: "I'm a teapot" }));
   });
 
+  it.each(['', '  \n'])('leaves out the details of an answer with no text (%j)', (body) => {
+    const known = failure(503, body);
+    expect(apiProblem(known, 'account')).toEqual(
+      msg('errors.apiExplainedNoDetail', { explanation: msg('errors.apiProblem.unavailable'), status: 503 }),
+    );
+    const unknown = failure(418, body);
+    expect(apiProblem(unknown, 'account')).toEqual(msg('errors.apiNoDetail', { status: 418 }));
+    expect(formatEnglish(apiProblem(unknown, 'account'))).toBe('Enable Banking answered with error 418.');
+    expect(formatEnglish(apiProblem(known, 'account'))).not.toMatch(/Details: *$|, *$/);
+  });
+
   it('gives an error that is not an answer of Enable Banking as it is', () => {
     expect(apiProblem(new AddonError(msg('errors.unreachable')), 'account')).toEqual(msg('errors.unreachable'));
     expect(apiProblem(new Error('boom'), 'other')).toBe('boom');

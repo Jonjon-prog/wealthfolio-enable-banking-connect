@@ -1,6 +1,6 @@
 import type { BankTransaction as Transaction } from './mapping';
 import { unapprovedMessage } from './host-approval';
-import { AddonError, msg } from './message';
+import { AddonError, msg, type Message } from './message';
 
 const BASE_URL = 'https://api.enablebanking.com';
 const MAX_PAGES = 50;
@@ -85,6 +85,11 @@ export function routeOf(path: string): string {
     .join('/');
 }
 
+/** The generic sentence for an answer; without the API's text it leaves its details out, not empty. */
+function apiAnswer(status: number, apiMessage: string): Message {
+  return apiMessage.trim() ? msg('errors.api', { status, detail: apiMessage }) : msg('errors.apiNoDetail', { status });
+}
+
 /** A non-2xx answer from Enable Banking. The fields stay apart from the wording, so it can change on its own. */
 export class ApiError extends AddonError implements ApiFailure {
   readonly status: number;
@@ -94,7 +99,7 @@ export class ApiError extends AddonError implements ApiFailure {
   readonly apiCode?: string;
 
   constructor({ status, method, path, apiMessage, apiCode }: ApiFailure) {
-    super(msg('errors.api', { status, detail: apiMessage }));
+    super(apiAnswer(status, apiMessage));
     this.name = 'ApiError';
     this.status = status;
     this.method = method;

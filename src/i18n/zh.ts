@@ -44,6 +44,8 @@ export const zh = {
   errors: {
     api: 'Enable Banking 返回了错误 {{status}}。详情：{{detail}}',
     apiExplained: '{{explanation}} 详情：错误 {{status}}，{{detail}}',
+    apiNoDetail: 'Enable Banking 返回了错误 {{status}}。',
+    apiExplainedNoDetail: '{{explanation}} 详情：错误 {{status}}。',
     apiProblem: {
       credentials: '{{problem}} 请在插件设置中检查已保存的凭据。',
       bank: '银行没有响应 Enable Banking，或拒绝了请求。请稍后再试。',

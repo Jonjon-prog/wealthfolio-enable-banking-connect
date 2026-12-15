@@ -56,6 +56,8 @@ export const ar = {
   errors: {
     api: 'ردّ Enable Banking بالخطأ {{status}}. التفاصيل: {{detail}}',
     apiExplained: '{{explanation}} التفاصيل: الخطأ {{status}}، {{detail}}',
+    apiNoDetail: 'ردّ Enable Banking بالخطأ {{status}}.',
+    apiExplainedNoDetail: '{{explanation}} التفاصيل: الخطأ {{status}}.',
     apiProblem: {
       credentials: '{{problem}} تحقّق من بيانات الاعتماد المحفوظة في إعدادات الإضافة.',
       bank: 'لم يستجب البنك لـ Enable Banking، أو رفض الطلب. حاول مرة أخرى لاحقًا.',

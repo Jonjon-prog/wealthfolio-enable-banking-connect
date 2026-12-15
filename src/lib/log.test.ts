@@ -144,6 +144,24 @@ describe('sync log wording', () => {
     expect(shown(entry)).toEqual(['Manual sync', 'fr:log.counts:{"imported":2,"duplicates":68}']);
   });
 
+  // Before the sentence left its details out, an empty API text was stored in `errors.api`.
+  it('reads an entry stored with an API error that had no details', async () => {
+    const s = memory();
+    const stored: LogEntry = {
+      at: 1,
+      kind: 'manual',
+      ok: false,
+      title: 'Manual sync failed',
+      detail: 'Enable Banking answered with error 502. Details: ',
+      wording: { title: msg('log.manualSyncFailed'), detail: msg('errors.api', { status: 502, detail: '' }) },
+    };
+    await s.set('eb-sync-log', JSON.stringify([stored]));
+
+    const [entry] = await loadLog(s);
+    expect(shown(entry)[1]).toBe('fr:errors.api:{"status":502,"detail":""}');
+    expect(formatEnglish(logWording(entry, 'detail'))).toBe('Enable Banking answered with error 502. Details: ');
+  });
+
   // Up to 2.x, `errors.api` took the method and the path called; the sentence now leaves them out.
   it('reads an entry stored with the former API error, without its call', async () => {
     const s = memory();

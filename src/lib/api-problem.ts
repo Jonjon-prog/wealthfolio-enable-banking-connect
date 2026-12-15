@@ -55,7 +55,8 @@ function explanation(error: ApiError, context: ApiContext): Message | undefined 
 export function apiProblem(error: unknown, context: ApiContext): Wording {
   if (!(error instanceof ApiError)) return wordingOf(error);
   const known = explanation(error, context);
-  return known
+  if (!known) return error.wording;
+  return error.apiMessage.trim()
     ? msg('errors.apiExplained', { explanation: known, status: error.status, detail: error.apiMessage })
-    : error.wording;
+    : msg('errors.apiExplainedNoDetail', { explanation: known, status: error.status });
 }
