@@ -2,6 +2,7 @@ import type { Account, ActivityDetails, AddonContext } from '@wealthfolio/addon-
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useI18n } from '../i18n';
 import { buildAccountPayload } from '../lib/accounts';
+import { apiProblem } from '../lib/api-problem';
 import { createClient, createSyncDeps } from '../lib/api-deps';
 import { parseCallback, searchFromPasted, type Grant, type Refusal } from '../lib/auth-callback';
 import { bankRefusal, type AuthNote } from '../lib/auth-refusal';
@@ -50,7 +51,14 @@ import {
 import { DEFAULT_SETTINGS, loadSettings, saveSettings, type Settings } from '../lib/settings';
 import { spendingWarning, type SpendingContextLike } from '../lib/spending-check';
 import { refreshConnections, updateConnections, watchConnections, type Connection } from '../lib/state';
-import { recordSyncs, syncConnection, type SyncedAccount } from '../lib/sync';
+import {
+  failureLine,
+  failureMessages,
+  recordSyncs,
+  syncConnection,
+  type AccountFailure,
+  type SyncedAccount,
+} from '../lib/sync';
 import { APP_ID_SECRET, PRIVATE_KEY_SECRET } from '../lib/token';
 
 const REDIRECT_KEY = 'eb-redirect-url';
@@ -168,8 +176,9 @@ export function useBankSync(ctx: AddonContext, search: string) {
     [api],
   );
 
-  // Our own errors show translated; anything else, such as a host or network error, shows its raw message.
-  const fail = useCallback((e: unknown) => api.toast.error(text(wordingOf(e))), [api, text]);
+  // Our own errors show translated, an answer of Enable Banking explained; anything else, such as a host or
+  // network error, shows its raw message.
+  const fail = useCallback((e: unknown) => api.toast.error(text(apiProblem(e, 'other'))), [api, text]);
 
   const loadStats = useCallback(
     async (list: Connection[]) => {
@@ -1005,6 +1014,7 @@ export function useBankSync(ctx: AddonContext, search: string) {
       let duplicates = 0;
       let limited = false;
       const errors: Wording[] = [];
+      const failures: AccountFailure[] = [];
 
       for (const c of connectionsRef.current.filter((x) => !scope.sessionId || x.sessionId === scope.sessionId)) {
         const subset = scope.uid ? { ...c, accounts: c.accounts.filter((a) => a.uid === scope.uid) } : c;
@@ -1015,7 +1025,10 @@ export function useBankSync(ctx: AddonContext, search: string) {
             imported += r.imported ?? 0;
             duplicates += r.duplicates ?? 0;
             limited ||= r.limited === true;
-            if (r.error) errors.push(r.error);
+            if (r.failure) {
+              failures.push(r.failure);
+              api.logger.warn(failureLine('Sync', r.failure));
+            }
           });
         } catch (e) {
           errors.push(wordingOf(e));
@@ -1024,7 +1037,7 @@ export function useBankSync(ctx: AddonContext, search: string) {
 
       // Not on the list it started from: a change made while the banks answered stays.
       const { list } = await updateConnections(api.storage, (current) => recordSyncs(current, synced));
-      const shown = distinctWordings(errors);
+      const shown = distinctWordings([...errors, ...failureMessages(failures)]);
       const summary = summarizeRun(kind, { imported, duplicates, limited, errors: shown });
       await appendLog(api.storage, { at: Date.now(), kind, ...summary });
       setLog(await loadLog(api.storage));

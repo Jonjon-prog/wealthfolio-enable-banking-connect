@@ -46,8 +46,24 @@ export const de = {
     consentOpen: '{{bank}}; Einwilligung nicht beendet: {{error}}',
   },
   errors: {
-    api: 'Enable Banking {{method}} {{path}} fehlgeschlagen ({{status}}): {{detail}}',
-    tooManyPages: 'Mehr als {{pages}} Seiten Transaktionen für Konto {{account}}',
+    api: 'Enable Banking hat mit Fehler {{status}} geantwortet. Details: {{detail}}',
+    apiExplained: '{{explanation}} Details: Fehler {{status}}, {{detail}}',
+    apiProblem: {
+      credentials: '{{problem}} Prüfen Sie die gespeicherten Zugangsdaten in den Einstellungen des Add-ons.',
+      bank: 'Die Bank hat Enable Banking nicht geantwortet oder die Anfrage abgelehnt. Versuchen Sie es später erneut.',
+      bankAccount:
+        'Die Bank hat Enable Banking nicht geantwortet oder die Anfrage abgelehnt. Vielleicht ist sie vorübergehend nicht erreichbar, oder ihre Einwilligung wurde durch eine andere Verbindung zur selben Bank ersetzt. Versuchen Sie es später erneut; wenn der Fehler bleibt, erneuern Sie die Einwilligung dieser Bank.',
+      session:
+        'Die Einwilligung dieser Bank ist abgelaufen, wurde widerrufen oder besteht bei Enable Banking nicht mehr. Erneuern Sie die Einwilligung dieser Bank.',
+      rateLimit:
+        'Es wurden zu viele Anfragen an Enable Banking oder an die Bank gesendet. Versuchen Sie es später erneut.',
+      unavailable: 'Enable Banking ist derzeit nicht verfügbar. Versuchen Sie es später erneut.',
+    },
+    syncFailed_one: '{{count}} Konto konnte nicht synchronisiert werden: {{accounts}}. {{problem}}',
+    syncFailed_other: '{{count}} Konten konnten nicht synchronisiert werden: {{accounts}}. {{problem}}',
+    bankAccounts: '{{bank}} ({{accounts}})',
+    tooManyPages:
+      'Die Bank hat mehr als {{pages}} Seiten Transaktionen gesendet, mehr als das Add-on auf einmal liest.',
     consentExpired: 'Die Bankeinwilligung für {{bank}} ist am {{date}} abgelaufen; verbinden Sie die Bank erneut',
     notConfigured: 'Die Enable-Banking-Zugangsdaten sind nicht eingerichtet',
     unreachable:

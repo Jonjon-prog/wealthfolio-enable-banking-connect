@@ -3,7 +3,7 @@ import { en } from '../i18n/en';
 import type { Translate } from '../i18n';
 import { appendLog, loadLog, logWording, minutesUntilNextSync, type LogEntry } from './log';
 import { calendarDate, ENGLISH_FORMAT, relativeTime } from './formatting';
-import { msg, render } from './message';
+import { formatEnglish, msg, render } from './message';
 
 const memory = () => {
   const m = new Map<string, string>();
@@ -142,6 +142,38 @@ describe('sync log wording', () => {
 
     const [entry] = await loadLog(s);
     expect(shown(entry)).toEqual(['Manual sync', 'fr:log.counts:{"imported":2,"duplicates":68}']);
+  });
+
+  // Up to 2.x, `errors.api` took the method and the path called; the sentence now leaves them out.
+  it('reads an entry stored with the former API error, without its call', async () => {
+    const s = memory();
+    const former = {
+      key: 'errors.api',
+      params: {
+        method: 'GET',
+        path: '/accounts/acc-secret/transactions?transaction_status=BOOK&continuation_key=cursor-secret',
+        status: 400,
+        detail: 'Error interacting with ASPSP',
+      },
+    };
+    const stored: LogEntry = {
+      at: 1,
+      kind: 'manual',
+      ok: false,
+      title: 'Manual sync failed',
+      detail:
+        'Enable Banking GET /accounts/acc-secret/transactions?transaction_status=BOOK&continuation_key=cursor-secret failed (400): Error interacting with ASPSP',
+      wording: {
+        title: msg('log.manualSyncFailed'),
+        detail: { key: 'sync.errors', params: { errors: [former] } } as never,
+      },
+    };
+    await s.set('eb-sync-log', JSON.stringify([stored]));
+
+    const [entry] = await loadLog(s);
+    const detail = logWording(entry, 'detail');
+    expect(detail).toEqual(stored.wording!.detail);
+    expect(formatEnglish(detail)).toBe('Enable Banking answered with error 400. Details: Error interacting with ASPSP');
   });
 
   it('shows an entry stored before messages as is', async () => {

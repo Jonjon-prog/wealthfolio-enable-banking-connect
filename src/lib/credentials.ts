@@ -1,3 +1,4 @@
+import { credentialsProblem } from './api-problem';
 import { ApiError, EnableBankingClient, type NetworkLike } from './client';
 import type { SignJwtOptions } from './jwt';
 import { AddonError, msg, wordingOf, type Wording } from './message';
@@ -12,7 +13,6 @@ import { APP_ID_SECRET, PRIVATE_KEY_SECRET, TOKEN_EXP_KEY, withCredentialsLock }
 export const CHECK_TOKEN_SECRET = 'eb-jwt-check';
 const CHECK_TTL_SECONDS = 120;
 const APPLICATION_KEY = 'eb-application';
-const UNKNOWN_APPLICATION = /application does not exist/i;
 
 /** What the last successful check learned about the saved application. Nothing secret. */
 export interface CheckedApplication {
@@ -73,11 +73,9 @@ function problemOf(error: unknown): Wording {
     // `getApplication` words a call that got no answer itself.
     return error instanceof AddonError ? error.wording : msg('errors.unreachable');
   }
-  if (error.status === 401) return msg('settings.checkError.refused');
-  if (error.status === 403 && UNKNOWN_APPLICATION.test(error.apiMessage)) {
-    return msg('settings.checkError.unknownApplication');
-  }
-  return msg('settings.checkError.other', { status: error.status, detail: error.apiMessage });
+  return (
+    credentialsProblem(error) ?? msg('settings.checkError.other', { status: error.status, detail: error.apiMessage })
+  );
 }
 
 /**

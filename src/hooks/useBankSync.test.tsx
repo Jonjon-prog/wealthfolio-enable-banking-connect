@@ -2756,3 +2756,91 @@ describe('useBankSync: the consent length of a bank the addon was not told about
     expect(startAuth).not.toHaveBeenCalled();
   });
 });
+
+describe('useBankSync: an Enable Banking error during a manual sync', () => {
+  const aspspError = (uid: string) =>
+    new ApiError({
+      status: 400,
+      method: 'GET',
+      path: `/accounts/${uid}/transactions?transaction_status=BOOK&strategy=longest&continuation_key=cursor-secret`,
+      apiMessage: 'Error interacting with ASPSP',
+      apiCode: 'ASPSP_ERROR',
+    });
+  const EXPLANATION =
+    'The bank did not answer Enable Banking, or refused the request. It may be unavailable for a while, or its consent may have been replaced by another connection to the same bank. Try again later; if it keeps failing, renew the consent for this bank. Details: error 400, Error interacting with ASPSP';
+  const failingSync = () => ({
+    ...heldSync().deps,
+    getTransactions: vi.fn(async (uid: string) => {
+      throw aspspError(uid);
+    }),
+  });
+  const BOTH_LINKED: Connection = {
+    ...BANK_A,
+    accounts: [BANK_A.accounts[0], { ...BANK_A.accounts[1], accountId: 'wf-2' }],
+  };
+
+  async function syncWith(connections: Connection[]) {
+    const { ctx, api, data } = makeCtx();
+    data.set('eb-connections', JSON.stringify(connections));
+    syncDeps = failingSync();
+    const { result } = renderHook(() => useBankSync(ctx, ''));
+    await waitFor(() => expect(result.current.connections).toHaveLength(connections.length));
+    await act(() => result.current.sync({}, 'manual'));
+    return { api, data };
+  }
+
+  it('names the bank and the account, and explains what to do', async () => {
+    const { api } = await syncWith([BANK_A]);
+
+    expect(api.toast.error).toHaveBeenCalledWith(`Could not sync 1 account: Bank A (Checking). ${EXPLANATION}`);
+    expect(api.logger.warn).toHaveBeenCalledWith(
+      `Sync failed for Bank A, Checking: ${EXPLANATION} [GET /accounts/{id}/transactions (400)]`,
+    );
+  });
+
+  it('tells two accounts of one bank stopped by one cause in one sentence', async () => {
+    const { api, data } = await syncWith([BOTH_LINKED]);
+
+    expect(api.toast.error).toHaveBeenCalledTimes(1);
+    expect(api.toast.error).toHaveBeenCalledWith(
+      `Could not sync 2 accounts: Bank A (Checking; Savings). ${EXPLANATION}`,
+    );
+    const [entry] = JSON.parse(data.get('eb-sync-log')!) as Array<{ detail: string }>;
+    expect(entry.detail).toBe(`Could not sync 2 accounts: Bank A (Checking; Savings). ${EXPLANATION}`);
+  });
+
+  it('shows and logs no account id, no path and no pagination cursor', async () => {
+    const { api, data } = await syncWith([BOTH_LINKED]);
+
+    const shown = JSON.stringify(api.toast.error.mock.calls) + data.get('eb-sync-log');
+    expect(shown).not.toMatch(/a-1|a-2|cursor-secret|\/accounts|strategy/);
+  });
+
+  it('shows the translated sentence, with the API text as it came', async () => {
+    language = 'fr';
+    const { api } = await syncWith([BANK_A]);
+
+    const [[toast]] = api.toast.error.mock.calls;
+    expect(toast).toContain('Bank A (Checking)');
+    expect(toast).toContain('Error interacting with ASPSP');
+    expect(toast).not.toContain('Could not sync');
+  });
+});
+
+describe('useBankSync: an Enable Banking error outside a sync', () => {
+  it('explains refused credentials when the bank list is read', async () => {
+    listAspsps.mockRejectedValue(
+      new ApiError({ status: 401, method: 'GET', path: '/aspsps?country=FR', apiMessage: 'Unauthorized access' }),
+    );
+    const { ctx, api } = makeCtx();
+    const { result } = renderHook(() => useBankSync(ctx, ''));
+
+    await act(() => result.current.listBanks('FR'));
+
+    expect(api.toast.error).toHaveBeenCalledWith(
+      expect.stringMatching(
+        /^Enable Banking refused this application ID and key: .* Check the saved credentials in Settings\. Details: error 401, Unauthorized access$/,
+      ),
+    );
+  });
+});

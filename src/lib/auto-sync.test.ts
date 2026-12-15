@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { autoSyncIfDue, type AutoSyncDeps } from './auto-sync';
 import type { LogEntry } from './log';
+import { ApiError } from './client';
 import { AddonError, msg } from './message';
 import { DEFAULT_SETTINGS } from './settings';
 import type { Connection } from './state';
@@ -118,7 +119,32 @@ describe('autoSyncIfDue', () => {
 
     const [entry] = JSON.parse(store.get('eb-sync-log')!) as LogEntry[];
     expect(entry.ok).toBe(false);
-    expect(entry.detail).toBe('a: Enable Banking GET /accounts failed (429): rate limited (new: 0)');
+    expect(entry.detail).toBe(
+      'Could not sync 1 account: a (A). Enable Banking GET /accounts failed (429): rate limited (new: 0)',
+    );
+  });
+
+  it('names the bank and the account, explains the answer and keeps the call, its ids and cursor aside', async () => {
+    const { deps, store, syncDeps } = setup({ connections: [conn('BoursoBank')] });
+    syncDeps.getTransactions.mockRejectedValue(
+      new ApiError({
+        status: 400,
+        method: 'GET',
+        path: '/accounts/BoursoBank-u/transactions?transaction_status=BOOK&continuation_key=cursor-secret',
+        apiMessage: 'Error interacting with ASPSP',
+      }),
+    );
+
+    await autoSyncIfDue(deps);
+
+    const [entry] = JSON.parse(store.get('eb-sync-log')!) as LogEntry[];
+    expect(entry.detail).toBe(
+      'Could not sync 1 account: BoursoBank (A). The bank did not answer Enable Banking, or refused the request. It may be unavailable for a while, or its consent may have been replaced by another connection to the same bank. Try again later; if it keeps failing, renew the consent for this bank. Details: error 400, Error interacting with ASPSP (new: 0)',
+    );
+    expect(store.get('eb-sync-log')).not.toMatch(/BoursoBank-u|cursor-secret|\/accounts/);
+    expect(deps.log).toHaveBeenCalledWith(
+      'Auto sync failed for BoursoBank, A: The bank did not answer Enable Banking, or refused the request. It may be unavailable for a while, or its consent may have been replaced by another connection to the same bank. Try again later; if it keeps failing, renew the consent for this bank. Details: error 400, Error interacting with ASPSP [GET /accounts/{id}/transactions (400)]',
+    );
   });
 
   it('logs one error when every account of a bank fails for the same reason', async () => {
@@ -133,7 +159,7 @@ describe('autoSyncIfDue', () => {
     expect(entry.detail.match(/not allowed/g)).toHaveLength(1);
   });
 
-  it('tells one cause once and names every bank it stopped', async () => {
+  it('tells one cause once and names every bank and account it stopped', async () => {
     const wording = msg('errors.unreachable');
     const { deps, syncDeps, store } = setup({ connections: [conn('a'), conn('b')] });
     syncDeps.getTransactions.mockRejectedValue(new AddonError(wording));
@@ -141,8 +167,15 @@ describe('autoSyncIfDue', () => {
     await autoSyncIfDue(deps);
 
     const [entry] = JSON.parse(store.get('eb-sync-log')!) as LogEntry[];
+    const accounts = [
+      msg('errors.bankAccounts', { bank: 'a', accounts: ['A'] }),
+      msg('errors.bankAccounts', { bank: 'b', accounts: ['A'] }),
+    ];
     expect(entry.wording?.detail).toEqual(
-      msg('log.autoFailed', { errors: [msg('errors.forBank', { bank: ['a', 'b'], error: wording })], imported: 0 }),
+      msg('log.autoFailed', {
+        errors: [msg('errors.syncFailed', { count: 2, accounts, problem: wording })],
+        imported: 0,
+      }),
     );
   });
 
@@ -157,8 +190,12 @@ describe('autoSyncIfDue', () => {
     await autoSyncIfDue(deps);
 
     const [entry] = JSON.parse(store.get('eb-sync-log')!) as LogEntry[];
+    const accounts = [msg('errors.bankAccounts', { bank: 'a', accounts: ['A'] })];
     expect(entry.wording?.detail).toEqual(
-      msg('log.autoFailed', { errors: [msg('errors.forBank', { bank: ['a'], error: wording })], imported: 0 }),
+      msg('log.autoFailed', {
+        errors: [msg('errors.syncFailed', { count: 1, accounts, problem: wording })],
+        imported: 0,
+      }),
     );
   });
 });

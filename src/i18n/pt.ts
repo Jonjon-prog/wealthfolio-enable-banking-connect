@@ -49,8 +49,23 @@ export const pt = {
     consentOpen: '{{bank}}; consentimento não encerrado: {{error}}',
   },
   errors: {
-    api: 'Enable Banking {{method}} {{path}} falhou ({{status}}): {{detail}}',
-    tooManyPages: 'As transações excederam {{pages}} páginas para a conta {{account}}',
+    api: 'O Enable Banking respondeu com o erro {{status}}. Detalhes: {{detail}}',
+    apiExplained: '{{explanation}} Detalhes: erro {{status}}, {{detail}}',
+    apiProblem: {
+      credentials: '{{problem}} Verifique as credenciais salvas nas configurações do complemento.',
+      bank: 'O banco não respondeu ao Enable Banking ou recusou a solicitação. Tente novamente mais tarde.',
+      bankAccount:
+        'O banco não respondeu ao Enable Banking ou recusou a solicitação. Ele pode estar indisponível por um tempo, ou o consentimento dele pode ter sido substituído por outra conexão ao mesmo banco. Tente novamente mais tarde; se o erro continuar, renove o consentimento deste banco.',
+      session:
+        'O consentimento deste banco expirou, foi revogado ou não existe mais no Enable Banking. Renove o consentimento deste banco.',
+      rateLimit: 'Muitas solicitações foram enviadas ao Enable Banking ou ao banco. Tente novamente mais tarde.',
+      unavailable: 'O Enable Banking está indisponível no momento. Tente novamente mais tarde.',
+    },
+    syncFailed_one: 'Não foi possível sincronizar {{count}} conta: {{accounts}}. {{problem}}',
+    syncFailed_many: 'Não foi possível sincronizar {{count}} de contas: {{accounts}}. {{problem}}',
+    syncFailed_other: 'Não foi possível sincronizar {{count}} contas: {{accounts}}. {{problem}}',
+    bankAccounts: '{{bank}} ({{accounts}})',
+    tooManyPages: 'O banco enviou mais de {{pages}} páginas de transações, mais do que o complemento lê de uma vez.',
     consentExpired: 'O consentimento bancário de {{bank}} expirou em {{date}}; reconecte o banco',
     notConfigured: 'As credenciais do Enable Banking não estão configuradas',
     unreachable:

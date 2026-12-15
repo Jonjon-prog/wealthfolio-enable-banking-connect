@@ -126,11 +126,43 @@ describe('EnableBankingClient', () => {
     expect(request.mock.calls[0][0].url).toContain('strategy=longest');
   });
 
-  it('throws a descriptive error on non-2xx responses', async () => {
+  it('throws an error that tells the status and the API text, without the call', async () => {
     const { client } = setup([json({ message: 'Unauthorized', error: 'UNAUTHORIZED' }, 401)]);
-    await expect(client.listAspsps('FR')).rejects.toThrow(
-      'Enable Banking GET /aspsps?country=FR failed (401): Unauthorized',
-    );
+    const error = await client.listAspsps('FR').catch((e) => e);
+    expect(error.message).toBe('Enable Banking answered with error 401. Details: Unauthorized');
+    expect(error.wording).toEqual(msg('errors.api', { status: 401, detail: 'Unauthorized' }));
+  });
+
+  it('keeps the text error code of the answer apart from its message', async () => {
+    const { client } = setup([json({ message: 'Session is expired', code: 422, error: 'EXPIRED_SESSION' }, 422)]);
+    const error = await client.getTransactions('acc-1', {}).catch((e) => e);
+    expect(error).toMatchObject({ status: 422, apiMessage: 'Session is expired', apiCode: 'EXPIRED_SESSION' });
+  });
+
+  it('keeps no code when the answer has none, or one that is not text', async () => {
+    const { client } = setup([json({ message: 'x' }, 400), json({ message: 'x', error: { a: 1 } }, 400)]);
+    expect((await client.listAspsps('FR').catch((e) => e)).apiCode).toBeUndefined();
+    expect((await client.listAspsps('FR').catch((e) => e)).apiCode).toBeUndefined();
+  });
+
+  it('keeps the message as the API text when the answer has only a code', async () => {
+    const { client } = setup([json({ error: 'ASPSP_ERROR' }, 400)]);
+    expect(await client.listAspsps('FR').catch((e) => e)).toMatchObject({
+      apiMessage: 'ASPSP_ERROR',
+      apiCode: 'ASPSP_ERROR',
+    });
+  });
+
+  it.each([
+    [
+      '/accounts/acc-secret/transactions?transaction_status=BOOK&continuation_key=cursor',
+      '/accounts/{id}/transactions',
+    ],
+    ['/sessions/sess-secret', '/sessions/{id}'],
+    ['/aspsps?country=FR', '/aspsps'],
+    ['/application', '/application'],
+  ])('reduces the call %s to its route, for a log', (path, route) => {
+    expect(new ApiError({ status: 400, method: 'GET', path, apiMessage: 'x' }).route).toBe(route);
   });
 
   it('keeps the status, method, path and raw API message apart from the wording', async () => {
@@ -206,9 +238,9 @@ describe('EnableBankingClient', () => {
     [
       'an account',
       (c: EnableBankingClient) => c.getTransactions('acc-secret-uid', { dateFrom: '2026-01-01' }),
-      'GET /accounts',
+      'GET /accounts/{id}/transactions',
     ],
-    ['a session', (c: EnableBankingClient) => c.deleteSession('sess-secret-id'), 'DELETE /sessions'],
+    ['a session', (c: EnableBankingClient) => c.deleteSession('sess-secret-id'), 'DELETE /sessions/{id}'],
   ])('logs a refused call on %s without its id or query', async (_, run, route) => {
     const log = vi.fn();
     const request = vi.fn().mockRejectedValue(new Error('invalid_input'));
@@ -227,7 +259,9 @@ describe('EnableBankingClient', () => {
   it('stops after a maximum number of pages to avoid endless loops', async () => {
     const request = vi.fn().mockResolvedValue(json({ transactions: [], continuation_key: 'same' }));
     const client = new EnableBankingClient({ request }, 's');
-    await expect(client.getTransactions('a', {})).rejects.toThrow('Transactions exceeded 50 pages for account a');
+    const error = await client.getTransactions('acc-secret', {}).catch((e) => e);
+    expect(error.wording).toEqual(msg('errors.tooManyPages', { pages: 50 }));
+    expect(error.message).not.toContain('acc-secret');
   });
 
   it('raises a dedicated error when the bank refuses the requested period', async () => {
