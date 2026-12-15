@@ -222,6 +222,8 @@ export const en = {
     unknownState: 'Unknown authorization state; start the connection again',
     answerRejected:
       'Enable Banking did not accept the answer from {{bank}}: it was already used or has expired. Open the bank again to start a new sign-in.',
+    notSaved:
+      'Wealthfolio could not save {{bank}}, so nothing was connected. Open the bank again to start a new sign-in.',
     noAnswerInAddress: 'This address has no answer from the bank. Paste the full address of the page you came back to.',
     connected: 'Connected {{bank}}. Link its accounts below.',
   },

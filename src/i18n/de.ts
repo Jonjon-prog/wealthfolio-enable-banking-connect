@@ -229,6 +229,8 @@ export const de = {
     unknownState: 'Unbekannter Autorisierungsstatus; starten Sie die Verbindung erneut',
     answerRejected:
       'Enable Banking hat die Antwort von {{bank}} nicht angenommen: Sie wurde bereits verwendet oder ist abgelaufen. Öffnen Sie die Bank erneut, um eine neue Anmeldung zu starten.',
+    notSaved:
+      'Wealthfolio konnte {{bank}} nicht speichern, daher wurde nichts verbunden. Öffnen Sie die Bank erneut, um eine neue Anmeldung zu starten.',
     noAnswerInAddress:
       'Diese Adresse enthält keine Antwort der Bank. Fügen Sie die vollständige Adresse der Seite ein, auf die Sie zurückgekehrt sind.',
     connected: '{{bank}} verbunden. Verknüpfen Sie unten die Konten.',

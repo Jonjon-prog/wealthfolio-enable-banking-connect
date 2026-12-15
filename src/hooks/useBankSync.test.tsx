@@ -349,6 +349,92 @@ describe('useBankSync: the bank answer read on load', () => {
   });
 });
 
+describe('useBankSync: a session the bank list could not record', () => {
+  const NOT_SAVED =
+    'Wealthfolio could not save Demo Bank, so nothing was connected. Open the bank again to start a new sign-in.';
+  /** The host's storage refuses one key, as when its store is in error. */
+  const refuseWrites = (api: ReturnType<typeof makeCtx>['api'], refused: string) => {
+    const write = api.storage.set.getMockImplementation()!;
+    api.storage.set.mockImplementation(async (key: string, value: string) => {
+      if (key === refused) throw new Error('Storage unavailable');
+      return write(key, value);
+    });
+  };
+
+  it('closes the session, tells the bank was not saved, and keeps the sign-in from waiting', async () => {
+    const { ctx, api, data } = makeCtx();
+    await savePending(api.storage, 's', DEMO);
+    refuseWrites(api, 'eb-connections');
+
+    const { result } = renderHook(() => useBankSync(ctx, '?code=c&state=s'));
+
+    await waitFor(() => expect(api.toast.error).toHaveBeenCalledTimes(1));
+    expect(api.toast.error).toHaveBeenCalledWith(NOT_SAVED);
+    expect(deleteSession).toHaveBeenCalledTimes(1);
+    expect(deleteSession).toHaveBeenCalledWith('sess-1');
+    expect(stored(data)).toEqual([]);
+    expect(result.current.connections).toEqual([]);
+    expect(api.toast.success).not.toHaveBeenCalled();
+    // The code is spent: the key stays gone, so no second answer opens another session.
+    expect(data.has('eb-pending:s')).toBe(false);
+    expect(data.has('eb-connected')).toBe(false);
+    expect(createSession).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      await result.current.submitReturnUrl(`${RELAY}?code=c&state=s`);
+    });
+    expect(createSession).toHaveBeenCalledTimes(1);
+  });
+
+  it('tells the consent stays open, and logs it, when closing the session fails too', async () => {
+    const { ctx, api, data } = makeCtx();
+    await savePending(api.storage, 's', DEMO);
+    refuseWrites(api, 'eb-connections');
+    deleteSession.mockRejectedValue(new Error('Bank unreachable'));
+
+    renderHook(() => useBankSync(ctx, '?code=c&state=s'));
+
+    await waitFor(() => expect(api.toast.error).toHaveBeenCalledTimes(2));
+    expect(api.toast.error).toHaveBeenCalledWith(
+      'The consent at Demo Bank could not be closed. Revoke it from your bank.',
+    );
+    expect(api.toast.error).toHaveBeenCalledWith(NOT_SAVED);
+    const log = JSON.parse(data.get('eb-sync-log')!) as Array<{ ok: boolean; detail: string }>;
+    expect(log).toHaveLength(1);
+    expect(log[0].ok).toBe(false);
+    expect(log[0].detail).toBe('Demo Bank; consent not closed: Bank unreachable');
+  });
+
+  it.each(['eb-sync-log', 'eb-connected'])(
+    'keeps the bank and revokes nothing when %s cannot be written after the list',
+    async (refused) => {
+      const { ctx, api, data } = makeCtx();
+      await savePending(api.storage, 's', DEMO);
+      refuseWrites(api, refused);
+
+      renderHook(() => useBankSync(ctx, '?code=c&state=s'));
+
+      await waitFor(() => expect(api.toast.success.mock.calls.length + api.toast.error.mock.calls.length).toBe(1));
+      expect(deleteSession).not.toHaveBeenCalled();
+      expect(stored(data).map((c) => c.sessionId)).toEqual(['sess-1']);
+      expect(api.toast.error).not.toHaveBeenCalledWith(NOT_SAVED);
+    },
+  );
+
+  it('keeps the new bank when closing the previous consent fails', async () => {
+    const { ctx, api, data } = makeCtx();
+    data.set('eb-connections', JSON.stringify([{ ...BANK_A, sessionId: 'old', aspsp: DEMO }]));
+    await savePending(api.storage, 's', DEMO);
+    deleteSession.mockRejectedValue(new Error('Bank unreachable'));
+
+    renderHook(() => useBankSync(ctx, '?code=c&state=s'));
+
+    await waitFor(() => expect(api.toast.success).toHaveBeenCalledTimes(1));
+    expect(deleteSession).toHaveBeenCalledTimes(1);
+    expect(deleteSession).toHaveBeenCalledWith('old');
+    expect(stored(data).map((c) => c.sessionId)).toEqual(['sess-1']);
+  });
+});
+
 describe('useBankSync: every change applies to the stored bank list', () => {
   const RENEWED_ELSEWHERE =
     'The consent for Bank A was renewed in another tab, so nothing was removed. Check the new consent, then remove the bank again if you still want to.';
