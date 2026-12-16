@@ -165,8 +165,8 @@ export const zhHant = {
     search: '搜尋銀行…',
     list: '列出銀行',
     consentUpTo_other: '授權最長 {{count}} 天',
-    consentDefault: '授權 90 天',
-    consentHint: '授權期間依各銀行自身的上限，最長不超過 90 天。',
+    consentDefault: '授權預設 90 天',
+    consentHint: '附加元件會向每家銀行申請其允許的最長授權期間；如果銀行未註明，則申請 90 天。',
     done: '完成，前往概覽',
     link: {
       title: '連結您的帳戶',

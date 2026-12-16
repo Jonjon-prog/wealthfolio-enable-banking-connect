@@ -1,12 +1,19 @@
 import type { Aspsp, SessionDetails } from './client';
 import type { Connection } from './state';
 
-const DAY_MS = 86_400_000;
+const HOUR_MS = 3_600_000;
+const DAY_MS = 24 * HOUR_MS;
+const DEFAULT_DAYS = 90;
 
-/** Consent end date: the preferred length, capped at the bank's stated maximum (seconds). */
-export function consentValidUntil(bankMaxSeconds: number | undefined, now: number, preferredDays = 90): Date {
-  const maxDays = bankMaxSeconds && bankMaxSeconds > 0 ? bankMaxSeconds / 86_400 : Infinity;
-  return new Date(now + Math.min(preferredDays, maxDays) * DAY_MS);
+/**
+ * Consent end date: the bank's stated maximum (seconds), else 90 days. Enable Banking refuses a date past "now" +
+ * maximum on its clock (422) rather than shortening it, so the date stays an hour under, in case this clock is
+ * ahead. Less than a day short, it still counts as the whole maximum in days.
+ */
+export function consentValidUntil(bankMaxSeconds: number | undefined, now: number): Date {
+  if (!bankMaxSeconds || bankMaxSeconds < 0) return new Date(now + DEFAULT_DAYS * DAY_MS);
+  const maximum = bankMaxSeconds * 1000;
+  return new Date(now + maximum - Math.min(HOUR_MS, maximum / 24));
 }
 
 /**

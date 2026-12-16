@@ -165,8 +165,9 @@ export const ko = {
     search: '은행 검색…',
     list: '은행 목록 보기',
     consentUpTo_other: '최대 {{count}}일 동의',
-    consentDefault: '90일 동의',
-    consentHint: '동의 기간은 각 은행의 한도를 따르며, 90일을 넘지 않습니다.',
+    consentDefault: '기본 90일 동의',
+    consentHint:
+      '애드온은 각 은행에 해당 은행이 허용하는 가장 긴 기간의 동의를 요청하며, 은행이 기간을 알려주지 않으면 90일을 요청합니다.',
     done: '완료, 개요로 이동',
     link: {
       title: '계좌 연결',

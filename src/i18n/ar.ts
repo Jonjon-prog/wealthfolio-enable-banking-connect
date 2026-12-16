@@ -235,8 +235,8 @@ export const ar = {
     consentUpTo_few: 'موافقة حتى {{count}} أيام',
     consentUpTo_many: 'موافقة حتى {{count}} يومًا',
     consentUpTo_other: 'موافقة حتى {{count}} يوم',
-    consentDefault: 'موافقة 90 يومًا',
-    consentHint: 'تتبع مدة الموافقة حدّ كل بنك، ولا تتجاوز 90 يومًا أبدًا.',
+    consentDefault: 'موافقة 90 يومًا افتراضيًا',
+    consentHint: 'تطلب الإضافة من كل بنك أطول موافقة يسمح بها، أو 90 يومًا إذا لم يحدد البنك مدة.',
     done: 'تم، انتقل إلى النظرة العامة',
     link: {
       title: 'اربط حساباتك',

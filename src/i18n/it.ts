@@ -196,8 +196,9 @@ export const it = {
     consentUpTo_one: 'consenso fino a {{count}} giorno',
     consentUpTo_many: 'consenso fino a {{count}} di giorni',
     consentUpTo_other: 'consenso fino a {{count}} giorni',
-    consentDefault: 'consenso di 90 giorni',
-    consentHint: 'La durata del consenso segue il limite di ogni banca, mai più di 90 giorni.',
+    consentDefault: 'consenso di 90 giorni per impostazione predefinita',
+    consentHint:
+      'Il componente aggiuntivo chiede a ogni banca il consenso più lungo che consente, o 90 giorni se la banca non lo indica.',
     done: 'Fatto, vai alla panoramica',
     link: {
       title: 'Collega i tuoi conti',

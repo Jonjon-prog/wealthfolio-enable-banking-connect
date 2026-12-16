@@ -196,8 +196,9 @@ export const fr = {
     consentUpTo_one: 'consentement jusqu’à {{count}} jour',
     consentUpTo_many: 'consentement jusqu’à {{count}} de jours',
     consentUpTo_other: 'consentement jusqu’à {{count}} jours',
-    consentDefault: 'consentement de 90 jours',
-    consentHint: 'La durée du consentement suit la limite de chaque banque, jamais plus de 90 jours.',
+    consentDefault: 'consentement de 90 jours par défaut',
+    consentHint:
+      'L’addon demande à chaque banque le consentement le plus long qu’elle autorise, ou 90 jours si elle ne l’indique pas.',
     done: 'Terminé, aller à l’aperçu',
     link: {
       title: 'Liez vos comptes',

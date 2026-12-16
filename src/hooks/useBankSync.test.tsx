@@ -1,3 +1,4 @@
+import type { Aspsp } from '../lib/client';
 // @vitest-environment jsdom
 import type { AddonContext } from '@wealthfolio/addon-sdk';
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
@@ -1946,7 +1947,7 @@ describe('useBankSync: a refusal stays on screen', () => {
     await act(() => result.current.reopenAuth());
     const { aspsp, validUntil } = startAuth.mock.calls[0][0] as { aspsp: object; validUntil: Date };
     expect(aspsp).toEqual(bank);
-    expect(validUntil.getTime() - before).toBeGreaterThanOrEqual(30 * 86_400_000);
+    expect(validUntil.getTime() - before).toBeGreaterThanOrEqual(30 * 86_400_000 - 3_600_000);
     expect(validUntil.getTime() - before).toBeLessThan(31 * 86_400_000);
   });
 
@@ -3255,6 +3256,62 @@ describe('useBankSync: the consent length of a bank the addon was not told about
 
     expect(listAspsps).not.toHaveBeenCalled();
     expect(asked().days).toBeCloseTo(45, 1);
+  });
+
+  // An hour under the maximum: close enough to tell it from the maximum itself.
+  const under = (days: number) => days - 1 / 24;
+
+  it('asks a new bank for all the time it allows, past 90 days', async () => {
+    const { result } = await renewing();
+
+    await signIn(() => result.current.connect({ ...RENEWING, maximum_consent_validity: 180 * DAY_S }));
+
+    expect(asked().days).toBeCloseTo(under(180), 2);
+  });
+
+  it('asks a renewal for all the time the list gives, past 90 days', async () => {
+    listAspsps.mockResolvedValue([listed(180)]);
+    const { result } = await renewing();
+
+    await signIn(() => result.current.connect(RENEWING));
+
+    expect(asked().days).toBeCloseTo(under(180), 2);
+  });
+
+  it.each([
+    ['with the length the sign-in kept', 180 as number | undefined, 0],
+    ['with the length the list gives, for a sign-in kept without one', undefined, 1],
+  ])('tries again after a refusal %s', async (_label, kept, reads) => {
+    listAspsps.mockResolvedValue([listed(180)]);
+    const made = makeCtx({ navigation: { startRedirectFlow: vi.fn(() => new Promise(() => {})) } });
+    made.data.set('eb-redirect-url', RELAY);
+    await savePending(made.api.storage, 's', listed(kept));
+    startAuth.mockResolvedValue({ url: 'https://tilisy.enablebanking.com/ais/start?sessionid=abc' });
+    const { result } = renderHook(() => useBankSync(made.ctx, '?error=access_denied&state=s'));
+    await waitFor(() => expect(result.current.authNote).toBeDefined());
+    await waitFor(() => expect(result.current.redirectUrl).toBe(RELAY));
+
+    await signIn(() => result.current.reopenAuth());
+
+    expect(listAspsps).toHaveBeenCalledTimes(reads);
+    expect(asked().days).toBeCloseTo(under(180), 2);
+  });
+
+  it('gives a listed bank the maximum of its personal sign-in, whichever entry is picked', async () => {
+    listAspsps.mockResolvedValue([
+      { ...listed(365), psu_types: ['business'] },
+      { ...listed(180), psu_types: ['personal'] },
+    ]);
+    const { result } = await renewing();
+
+    let banks: Aspsp[] = [];
+    await act(async () => {
+      banks = await result.current.listBanks('FR');
+    });
+    expect(banks.map((b) => b.maximum_consent_validity)).toEqual([180 * DAY_S, 180 * DAY_S]);
+
+    await signIn(() => result.current.connect(banks[0]));
+    expect(asked().days).toBeCloseTo(under(180), 2);
   });
 
   it('starts no sign-in to a bank removed while the list was being read', async () => {

@@ -763,7 +763,12 @@ export function useBankSync(ctx: AddonContext, search: string) {
 
   const listBanks = async (country: string): Promise<Aspsp[]> => {
     try {
-      return await (await createClient(api)).listAspsps(country);
+      const banks = await (await createClient(api)).listAspsps(country);
+      // A bank can be listed once per kind of sign-in: a new one asks the same length as its renewal will.
+      return banks.map((bank) => {
+        const maximum = bankConsentMaximum(banks, bank);
+        return maximum === undefined ? bank : { ...bank, maximum_consent_validity: maximum };
+      });
     } catch (e) {
       fail(e);
       return [];
