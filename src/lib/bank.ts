@@ -8,21 +8,21 @@ import type { Connection, LinkedAccount } from './state';
 export const BANK_COLORS = ['#669128', '#2b88db', '#b57728', '#f14536', '#ab5fef', '#848484'];
 
 // Up to 2.x the palette was dark, and a bank keeps the color stored then: it is read as its new color.
-const LEGACY_COLORS: Record<string, string> = {
-  '#35500a': '#669128',
-  '#234e78': '#2b88db',
-  '#7a4a00': '#b57728',
-  '#8a1c14': '#f14536',
-  '#5a3a7a': '#ab5fef',
-  '#151515': '#848484',
-};
+const LEGACY_COLORS = new Map([
+  ['#35500a', '#669128'],
+  ['#234e78', '#2b88db'],
+  ['#7a4a00', '#b57728'],
+  ['#8a1c14', '#f14536'],
+  ['#5a3a7a', '#ab5fef'],
+  ['#151515', '#848484'],
+]);
 
 const HEX = /^#[0-9a-f]{6}$/;
 
 /** The color a stored value stands for: an older palette color reads as its new one. */
 export function bankColor(stored: string): string {
   const color = stored.toLowerCase();
-  return LEGACY_COLORS[color] ?? color;
+  return LEGACY_COLORS.get(color) ?? color;
 }
 
 /** The color mixed with 35% white, channel by channel in sRGB. */
