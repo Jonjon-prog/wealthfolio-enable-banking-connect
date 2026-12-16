@@ -5,7 +5,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { resources } from '../i18n';
 import { translate } from '../i18n/format';
 import { autoSyncIfDue } from '../lib/auto-sync';
-import { ApiError } from '../lib/client';
+import { ApiError, UnreachableError } from '../lib/client';
 import { msg } from '../lib/message';
 import { cancelPending, savePending } from '../lib/pending';
 import { DEFAULT_SETTINGS } from '../lib/settings';
@@ -17,10 +17,11 @@ const createSession = vi.fn();
 const deleteSession = vi.fn();
 const startAuth = vi.fn();
 const listAspsps = vi.fn();
+const getSession = vi.fn();
 let syncDeps: object = {};
 
 vi.mock('../lib/api-deps', () => ({
-  createClient: async () => ({ createSession, deleteSession, startAuth, listAspsps }),
+  createClient: async () => ({ createSession, deleteSession, startAuth, listAspsps, getSession }),
   createSyncDeps: async () => syncDeps,
 }));
 
@@ -59,6 +60,10 @@ beforeEach(() => {
   startAuth.mockReset();
   listAspsps.mockReset();
   listAspsps.mockResolvedValue([]);
+  // A stored bank without the start of its consent is asked for it once per session: unanswered unless a test
+  // answers, so the other tests see neither the call nor a change.
+  getSession.mockReset();
+  getSession.mockImplementation(() => new Promise(() => {}));
   syncDeps = {};
   createSession.mockResolvedValue({
     session_id: 'sess-1',
@@ -3267,5 +3272,191 @@ describe('useBankSync: the result a manual sync keeps for each account', () => {
     expect(checking.lastResult).toEqual({ at: expect.any(Number), accountId: 'wf-1', failure: { cause: 'consent' } });
     expect(checking).not.toHaveProperty('lastSyncedOn');
     expect(savings).toEqual(BOTH.accounts[1]);
+  });
+});
+
+describe('useBankSync: when each consent started', () => {
+  // The hook asks once per session while the module is loaded: every test has its own session ids.
+  const unstarted = (sessionId: string, more: Partial<Connection> = {}): Connection => ({
+    ...BANK_A,
+    sessionId,
+    ...more,
+  });
+  const ANSWER = { created: '2026-12-01T10:00:00.000000+00:00', authorized: '2026-12-01T10:02:00.000000+00:00' };
+  const comeBack = () =>
+    act(async () => {
+      window.dispatchEvent(new Event('focus'));
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+  const connectionWrites = (api: ReturnType<typeof makeCtx>['api']) =>
+    api.storage.set.mock.calls.filter(([key]) => key === 'eb-connections').length;
+
+  it('records the moment the session opens when a bank is connected, without asking for it', async () => {
+    const { ctx, api, data } = makeCtx();
+    await savePending(api.storage, 's', DEMO);
+    createSession.mockResolvedValue({
+      session_id: 'start-connect',
+      access: { valid_until: '2027-03-01T00:00:00Z' },
+      accounts: [{ uid: 'uid-1', name: 'JANE DOE', currency: 'EUR' }],
+    });
+    const before = new Date().toISOString();
+
+    renderHook(() => useBankSync(ctx, '?code=c&state=s'));
+
+    await waitFor(() => expect(api.toast.success).toHaveBeenCalledTimes(1));
+    const { consentStart } = stored(data)[0];
+    expect(consentStart).toBeDefined();
+    expect(consentStart! >= before && consentStart! <= new Date().toISOString()).toBe(true);
+    expect(getSession).not.toHaveBeenCalled();
+  });
+
+  it('keeps the start of the new consent after a renewal, not the old one', async () => {
+    const { ctx, api, data } = makeCtx();
+    data.set(
+      'eb-connections',
+      JSON.stringify([unstarted('start-renew-old', { aspsp: DEMO, consentStart: '2026-09-01T00:00:00.000Z' })]),
+    );
+    await savePending(api.storage, 's', DEMO);
+    createSession.mockResolvedValue({
+      session_id: 'start-renew-new',
+      access: { valid_until: '2027-03-01T00:00:00Z' },
+      accounts: [{ uid: 'uid-1', name: 'JANE DOE', currency: 'EUR' }],
+    });
+    const before = new Date().toISOString();
+
+    renderHook(() => useBankSync(ctx, '?code=c&state=s'));
+
+    await waitFor(() => expect(api.toast.success).toHaveBeenCalledTimes(1));
+    expect(stored(data).map((c) => c.sessionId)).toEqual(['start-renew-new']);
+    expect(stored(data)[0].consentStart! >= before).toBe(true);
+  });
+
+  it('asks Enable Banking once for a bank connected before, and keeps the date it gives', async () => {
+    const { ctx, data } = makeCtx();
+    data.set('eb-connections', JSON.stringify([unstarted('start-once')]));
+    getSession.mockResolvedValue(ANSWER);
+
+    const first = renderHook(() => useBankSync(ctx, ''));
+
+    await waitFor(() => expect(stored(data)[0].consentStart).toBe('2026-12-01T10:02:00.000Z'));
+    expect(getSession).toHaveBeenCalledWith('start-once');
+    await waitFor(() => expect(first.result.current.connections[0].consentStart).toBe('2026-12-01T10:02:00.000Z'));
+    // Each read of the list, a return to the tab or a new mount, finds it known or already asked for.
+    data.set('eb-connections', JSON.stringify([unstarted('start-once')]));
+    await comeBack();
+    first.unmount();
+    const second = renderHook(() => useBankSync(ctx, ''));
+    await waitFor(() => expect(second.result.current.configured).toBe(true));
+    expect(getSession).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks nothing for a consent that ended, or whose start is known', async () => {
+    const { ctx, data } = makeCtx();
+    data.set(
+      'eb-connections',
+      JSON.stringify([
+        unstarted('start-ended', { validUntil: '2026-01-01T00:00:00Z' }),
+        unstarted('start-known', { aspsp: DEMO, consentStart: '2026-12-01T10:00:00.000Z' }),
+      ]),
+    );
+
+    const { result } = renderHook(() => useBankSync(ctx, ''));
+
+    await waitFor(() => expect(result.current.connections).toHaveLength(2));
+    await waitFor(() => expect(result.current.configured).toBe(true));
+    expect(getSession).not.toHaveBeenCalled();
+  });
+
+  it('writes no start once the session left the list while Enable Banking answered', async () => {
+    const { ctx, api, data } = makeCtx();
+    data.set('eb-connections', JSON.stringify([unstarted('start-left')]));
+    let answer = (_: unknown) => {};
+    getSession.mockImplementation(() => new Promise((resolve) => (answer = resolve)));
+
+    renderHook(() => useBankSync(ctx, ''));
+    await waitFor(() => expect(getSession).toHaveBeenCalledWith('start-left'));
+    const writes = connectionWrites(api);
+    try {
+      // Another tab removes the bank meanwhile.
+      data.set('eb-connections', JSON.stringify([unstarted('start-left-other', { aspsp: DEMO })]));
+    } finally {
+      answer(ANSWER);
+    }
+
+    await waitFor(() => expect(connectionWrites(api)).toBeGreaterThan(writes));
+    expect(stored(data)).toEqual([unstarted('start-left-other', { aspsp: DEMO })]);
+  });
+
+  it('keeps a start another tab wrote while Enable Banking answered', async () => {
+    const { ctx, api, data } = makeCtx();
+    data.set('eb-connections', JSON.stringify([unstarted('start-filled')]));
+    let answer = (_: unknown) => {};
+    getSession.mockImplementation(() => new Promise((resolve) => (answer = resolve)));
+
+    renderHook(() => useBankSync(ctx, ''));
+    await waitFor(() => expect(getSession).toHaveBeenCalledWith('start-filled'));
+    const writes = connectionWrites(api);
+    try {
+      data.set(
+        'eb-connections',
+        JSON.stringify([unstarted('start-filled', { consentStart: '2026-11-30T08:00:00.000Z' })]),
+      );
+    } finally {
+      answer(ANSWER);
+    }
+
+    await waitFor(() => expect(connectionWrites(api)).toBeGreaterThan(writes));
+    expect(stored(data)[0].consentStart).toBe('2026-11-30T08:00:00.000Z');
+  });
+
+  it.each([
+    [
+      'Enable Banking refuses',
+      () =>
+        new ApiError({
+          status: 401,
+          method: 'GET',
+          path: '/sessions/start-secret-refused',
+          apiMessage: 'Session start-secret-refused is expired',
+        }),
+      'start-secret-refused',
+      /GET \/sessions\/\{id\}.*401/,
+    ],
+    [
+      'Enable Banking cannot be reached',
+      () => new UnreachableError(msg('errors.unreachable')),
+      'start-secret-unreachable',
+      /consent/,
+    ],
+  ])('shows and logs nothing when %s, and warns without the session id', async (_label, error, sessionId, warned) => {
+    const { ctx, api, data } = makeCtx();
+    data.set('eb-connections', JSON.stringify([unstarted(sessionId)]));
+    getSession.mockRejectedValue(error());
+
+    const { result } = renderHook(() => useBankSync(ctx, ''));
+
+    await waitFor(() => expect(api.logger.warn).toHaveBeenCalledWith(expect.stringMatching(warned)));
+    const warnings = api.logger.warn.mock.calls.flat().join('\n');
+    expect(warnings).not.toContain(sessionId);
+    expect(warnings).not.toContain('expired');
+    await comeBack();
+    expect(getSession).toHaveBeenCalledTimes(1);
+    expect(result.current.log).toEqual([]);
+    expect(data.has('eb-sync-log')).toBe(false);
+    for (const toast of Object.values(api.toast)) expect(toast).not.toHaveBeenCalled();
+    expect(stored(data)[0]).not.toHaveProperty('consentStart');
+  });
+
+  it('writes nothing, and warns, when the answer has no valid date', async () => {
+    const { ctx, api, data } = makeCtx();
+    data.set('eb-connections', JSON.stringify([unstarted('start-no-date')]));
+    getSession.mockResolvedValue({ created: 'not a date' });
+
+    renderHook(() => useBankSync(ctx, ''));
+
+    await waitFor(() => expect(api.logger.warn).toHaveBeenCalledTimes(1));
+    expect(api.logger.warn.mock.calls[0][0]).not.toContain('start-no-date');
+    expect(connectionWrites(api)).toBe(0);
+    expect(stored(data)[0]).not.toHaveProperty('consentStart');
   });
 });

@@ -17,7 +17,13 @@ import {
   type Successor,
 } from '../lib/bank';
 import { ApiError, type Aspsp, type Session } from '../lib/client';
-import { bankConsentMaximum, consentValidUntil } from '../lib/consent';
+import {
+  awaitsConsentStart,
+  bankConsentMaximum,
+  consentValidUntil,
+  sessionStart,
+  withConsentStart,
+} from '../lib/consent';
 import {
   checkCredentials,
   loadApplication,
@@ -70,6 +76,9 @@ const DAY_MS = 86_400_000;
 // Once the user is back, how long a tab still showing a sign-in watches for another tab to finish it.
 const RECHECK_MS = 2_000;
 const RECHECKS = 15;
+// Sessions asked when their consent started since the addon loaded: one try each, whatever came of it, so a list
+// read again or a reopened addon does not ask again.
+const startAsked = new Set<string>();
 
 /**
  * Where the bank sign-in stands: waiting on the host, opened in the browser, left to copy and paste,
@@ -300,6 +309,38 @@ export function useBankSync(ctx: AddonContext, search: string) {
     [api, text, setDialog],
   );
 
+  /**
+   * Asks Enable Banking when each listed consent started, for a bank connected before the addon kept it: once per
+   * session, never for a consent that ended, and written only on a session the list still holds without one. A
+   * failure is only warned about, without the session id: nothing depends on it, and the next load asks again.
+   */
+  const askConsentStarts = useCallback(
+    (list: Connection[]) => {
+      for (const { sessionId } of list.filter((c) => awaitsConsentStart(c, Date.now()))) {
+        if (startAsked.has(sessionId)) continue;
+        startAsked.add(sessionId);
+        void (async () => {
+          try {
+            const start = sessionStart(await (await createClient(api)).getSession(sessionId));
+            if (!start) {
+              api.logger.warn('Enable Banking gave no valid date for when a consent started');
+              return;
+            }
+            await updateConnections(api.storage, (current) => withConsentStart(current, sessionId, start));
+          } catch (e) {
+            // The status alone, as for a refused answer: the API's text may name the session.
+            api.logger.warn(
+              e instanceof ApiError
+                ? `Enable Banking ${e.method} ${e.route} refused to tell when a consent started (${e.status})`
+                : 'Could not read or keep when a consent started',
+            );
+          }
+        })();
+      }
+    },
+    [api],
+  );
+
   // The screen shows only what the stored list became: every change written in this module, the auto sync's
   // included, and every read that no change overtook. The open dialog follows it.
   useEffect(
@@ -309,8 +350,9 @@ export function useBankSync(ctx: AddonContext, search: string) {
         connectionsRef.current = list;
         setConnections(list);
         follow(shown, list, stored);
+        askConsentStarts(list);
       }),
-    [follow],
+    [follow, askConsentStarts],
   );
 
   useEffect(() => {
@@ -505,12 +547,15 @@ export function useBankSync(ctx: AddonContext, search: string) {
         if (!(await ended())) await savePending(api.storage, state, pending).catch(() => undefined);
         throw e;
       }
+      // The consent starts once its session opens: Enable Banking's answer gives no date.
+      const consentStart = new Date().toISOString();
       if (await ended()) return closeEnded(session.session_id);
       const connection: Connection = {
         sessionId: session.session_id,
         // The consent length only served the sign-in.
         aspsp: { name: pending.name, country: pending.country },
         validUntil: session.access.valid_until,
+        consentStart,
         accounts: session.accounts.map((a) => ({
           uid: a.uid,
           // Empty when the bank gives no name: `accountLabel` words it where shown, never the id.

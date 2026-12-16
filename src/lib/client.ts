@@ -50,6 +50,12 @@ export interface Session {
   access: { valid_until: string };
 }
 
+/** `GET /sessions/{session_id}`: what the addon reads of it, when the session was created and authorized. */
+export interface SessionDetails {
+  created: string;
+  authorized?: string | null;
+}
+
 export interface TransactionsOptions {
   dateFrom?: string;
   strategy?: 'default' | 'longest';
@@ -159,6 +165,10 @@ export class EnableBankingClient {
 
   createSession(code: string) {
     return this.call<Session>('POST', '/sessions', { code });
+  }
+
+  getSession(sessionId: string) {
+    return this.call<SessionDetails>('GET', `/sessions/${encodeURIComponent(sessionId)}`);
   }
 
   async deleteSession(sessionId: string): Promise<void> {

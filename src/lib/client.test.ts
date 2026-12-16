@@ -71,6 +71,22 @@ describe('EnableBankingClient', () => {
     expect(JSON.parse(request.mock.calls[0][0].body!)).toEqual({ code: 'code-1' });
   });
 
+  it('reads a session, with when it was created and authorized, by its encoded id', async () => {
+    const session = {
+      session_id: 's 1',
+      status: 'AUTHORIZED',
+      created: '2026-12-01T10:00:00.000000+00:00',
+      authorized: '2026-12-01T10:01:30.000000+00:00',
+      access: { valid_until: '2027-03-01T00:00:00Z' },
+    };
+    const { client, request } = setup([json(session)]);
+
+    expect(await client.getSession('s 1')).toEqual(session);
+    expect(request).toHaveBeenCalledWith(
+      expect.objectContaining({ url: 'https://api.enablebanking.com/sessions/s%201', method: 'GET' }),
+    );
+  });
+
   it('deletes a session to close the bank consent', async () => {
     const { client, request } = setup([json({ message: 'OK' })]);
 

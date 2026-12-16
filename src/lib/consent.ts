@@ -1,4 +1,5 @@
-import type { Aspsp } from './client';
+import type { Aspsp, SessionDetails } from './client';
+import type { Connection } from './state';
 
 const DAY_MS = 86_400_000;
 
@@ -20,4 +21,31 @@ export function bankConsentMaximum(banks: readonly Aspsp[], bank: Pick<Aspsp, 'n
     .map((b) => b.maximum_consent_validity)
     .filter((seconds): seconds is number => seconds !== undefined && seconds > 0);
   return maximums.length > 0 ? Math.min(...maximums) : undefined;
+}
+
+// A date and a time: `Date.parse` alone takes a bare number or a day without a time zone.
+const DATE_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/;
+
+function isoDateTime(value: unknown): string | undefined {
+  if (typeof value !== 'string' || !DATE_TIME.test(value)) return undefined;
+  const time = Date.parse(value);
+  return Number.isFinite(time) ? new Date(time).toISOString() : undefined;
+}
+
+/** When a consent started: when the user authorized its session, else when the session was created. */
+export function sessionStart({ authorized, created }: SessionDetails): string | undefined {
+  return isoDateTime(authorized) ?? isoDateTime(created);
+}
+
+/** Whether to ask Enable Banking when a listed consent started: its start is unknown and it has not ended. */
+export const awaitsConsentStart = (connection: Connection, now: number) =>
+  !connection.consentStart && Date.parse(connection.validUntil) > now;
+
+/**
+ * Records when the consent of `sessionId` started, if the list still holds it and nobody recorded it meanwhile;
+ * else returns the list as it is.
+ */
+export function withConsentStart(connections: Connection[], sessionId: string, start: string): Connection[] {
+  if (!connections.some((c) => c.sessionId === sessionId && !c.consentStart)) return connections;
+  return connections.map((c) => (c.sessionId === sessionId ? { ...c, consentStart: start } : c));
 }
