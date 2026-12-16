@@ -99,3 +99,12 @@ describe('a count of zero', () => {
     }
   });
 });
+
+describe('the French bundle', () => {
+  // Wealthfolio says "transactions" in French, and mockups for the addon say "opérations".
+  it('says transaction, never opération', () => {
+    const plain = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+    const found = [...leaves(resources.fr)].filter(([, text]) => /\boperations?\b/.test(plain(text)));
+    expect(found.map(([key]) => key)).toEqual([]);
+  });
+});

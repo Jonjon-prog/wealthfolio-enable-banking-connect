@@ -42,7 +42,7 @@ export const fr = {
     signInFailed: 'Échec de la connexion bancaire',
     counts: 'Nouvelles : {{imported}}, déjà connues : {{duplicates}}',
     countsLimited:
-      'Nouvelles : {{imported}}, déjà connues : {{duplicates}}. La banque limite l’historique disponible, les opérations les plus anciennes n’ont donc pas été récupérées.',
+      'Nouvelles : {{imported}}, déjà connues : {{duplicates}}. La banque limite l’historique disponible, les transactions les plus anciennes n’ont donc pas été récupérées.',
     autoFailed: '{{errors}} (nouvelles : {{imported}})',
     previousConsentOpen: '{{bank}} ; consentement précédent non clôturé : {{error}}',
     consentOpen: '{{bank}} ; consentement non clôturé : {{error}}',
@@ -96,7 +96,7 @@ export const fr = {
     autoSyncOnNext_many: 'Synchronisation automatique activée · toutes les {{count}} heures · prochaine {{next}}',
     autoSyncOnNext_other: 'Synchronisation automatique activée · toutes les {{count}} heures · prochaine {{next}}',
     autoSyncOff: 'Synchronisation automatique désactivée',
-    allEntries: 'Toutes les opérations',
+    allEntries: 'Toutes les transactions',
     settings: 'Paramètres',
     syncing: 'Synchronisation…',
     syncAll: 'Tout synchroniser maintenant',
@@ -256,15 +256,15 @@ export const fr = {
     feeds: 'Alimente ce compte Wealthfolio',
     createCash: 'Créer un nouveau compte espèces…',
     spendingOn: 'Le suivi des dépenses est activé pour ce compte.',
-    importFrom: 'Importer les opérations comptabilisées à partir du',
+    importFrom: 'Importer les transactions comptabilisées à partir du',
     importFromHint:
       'Laissez vide pour importer tout ce que renvoie la banque. Renseignez-le quand le compte contient déjà des transactions plus anciennes importées autrement, par exemple depuis un CSV, pour ne pas les importer deux fois.',
     importFromSuggested_one:
-      '{{account}} contient déjà {{count}} opération importée autrement, du {{date}}. La date proposée est le lendemain, pour éviter les doublons.',
+      '{{account}} contient déjà {{count}} transaction importée autrement, du {{date}}. La date proposée est le lendemain, pour éviter les doublons.',
     importFromSuggested_many:
-      '{{account}} contient déjà {{count}} d’opérations importées autrement, la dernière du {{date}}. La date proposée est le lendemain, pour éviter les doublons.',
+      '{{account}} contient déjà {{count}} de transactions importées autrement, la dernière du {{date}}. La date proposée est le lendemain, pour éviter les doublons.',
     importFromSuggested_other:
-      '{{account}} contient déjà {{count}} opérations importées autrement, la dernière du {{date}}. La date proposée est le lendemain, pour éviter les doublons.',
+      '{{account}} contient déjà {{count}} transactions importées autrement, la dernière du {{date}}. La date proposée est le lendemain, pour éviter les doublons.',
     historyHint:
       'Chaque synchronisation remonte aussi loin que la banque le permet. Changer le compte lié n’agit que sur les prochains imports : les transactions déjà importées restent où elles sont.',
     bank: 'Banque',
@@ -346,11 +346,11 @@ export const fr = {
     preview: 'Aperçu',
     unchanged: 'inchangé',
     scope:
-      'S’applique aux nouveaux imports uniquement. Les opérations déjà dans Wealthfolio gardent leur texte, et le texte d’origine de la banque reste dans le détail de l’opération.',
+      'S’applique aux nouveaux imports uniquement. Les transactions déjà dans Wealthfolio gardent leur texte, et le texte d’origine de la banque reste consultable dans les détails.',
     save: 'Enregistrer les règles',
   },
   entries: {
-    title: 'Opérations',
+    title: 'Transactions',
     subtitle:
       'Tout ce que renvoient vos banques, à côté de ce qui est déjà dans Wealthfolio. Ouvrez une ligne pour voir les données brutes, pour le débogage.',
     copied: 'Copié',
@@ -368,8 +368,8 @@ export const fr = {
     last30: '30 derniers jours',
     last90: '90 derniers jours',
     last365: '365 derniers jours',
-    loadingEntries: 'Chargement des opérations de vos banques…',
-    empty: 'Aucune opération.',
+    loadingEntries: 'Chargement des transactions de vos banques…',
+    empty: 'Aucune transaction.',
     hide: 'Masquer',
     details: 'Détails',
     raw: 'De la banque (brut)',
@@ -377,11 +377,11 @@ export const fr = {
     notImportedYet: 'Pas encore importée',
     copyRaw: 'Copier le JSON brut',
     openActivities: 'Ouvrir les activités',
-    importEntry: 'Importer cette opération',
+    importEntry: 'Importer cette transaction',
     linkFirst: 'Liez d’abord ce compte bancaire à un compte Wealthfolio',
     beforeStart:
-      'Cette opération est antérieure à la date de début du compte ({{date}}), elle n’est donc pas importée.',
-    entryImported: 'Opération importée',
+      'Cette transaction est antérieure à la date de début du compte ({{date}}), elle n’est donc pas importée.',
+    entryImported: 'Transaction importée',
     alreadyImported: 'Déjà dans Wealthfolio',
     type: {
       deposit: 'Dépôt',
