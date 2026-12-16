@@ -60,3 +60,23 @@ describe('AddBankView without a return address', () => {
     expect(screen.queryByText(MISSING)).toBeNull();
   });
 });
+
+describe('AddBankView: the accounts to link', () => {
+  it('calls an account the bank gives no name an unnamed account, never by its id', () => {
+    const app = fakeApp({
+      accounts: [],
+      warningFor: () => null,
+      connections: [
+        {
+          sessionId: 'session-1',
+          aspsp: { name: 'Demo Bank', country: 'FR' },
+          validUntil: '2027-03-01T00:00:00Z',
+          accounts: [{ uid: 'acc-7f3e', name: 'acc-7f3e', currency: 'EUR' }],
+        },
+      ],
+    } as Partial<BankSync>);
+    render(<AddBankView app={app} />);
+    expect(screen.getByText('Unnamed account')).toBeTruthy();
+    expect(document.body.textContent).not.toContain('acc-7f3e');
+  });
+});

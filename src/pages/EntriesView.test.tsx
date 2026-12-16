@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
-import { cleanup, render, waitFor } from '@testing-library/react';
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { BankSync } from '../hooks/useBankSync';
 import { ApiError } from '../lib/client';
+import { msg } from '../lib/message';
 import { installTestI18n } from '../test-utils/i18n';
 import { EntriesView } from './EntriesView';
 
@@ -60,5 +61,42 @@ describe('EntriesView: a failed read', () => {
     expect(error.mock.calls[0][0]).not.toContain('this bank');
     // A revoked consent is not an expired one: the advice covers any bank that no longer works.
     expect(error.mock.calls[0][0]).toContain('renew the consent of any that no longer works');
+  });
+});
+
+describe('EntriesView: the accounts', () => {
+  it('calls an account the bank gives no name an unnamed account, never by its id', async () => {
+    const app = {
+      api: { toast: { success: vi.fn(), error: vi.fn() } },
+      connections: [
+        {
+          sessionId: 'session-1',
+          aspsp: { name: 'Demo Bank', country: 'FR' },
+          validUntil: '2027-03-01T00:00:00Z',
+          accounts: [{ uid: 'acc-7f3e', name: 'acc-7f3e', currency: 'EUR' }],
+        },
+      ],
+      fetchEntries: vi.fn(async () => [
+        {
+          accountUid: 'acc-7f3e',
+          ref: 'r1',
+          date: '2026-12-01',
+          amount: -12,
+          currency: 'EUR',
+          text: 'Bakery',
+          status: 'not-imported',
+          raw: {},
+          sessionId: 'session-1',
+          bank: 'Demo Bank',
+          accountName: msg('common.unnamedAccount'),
+        },
+      ]),
+    } as unknown as BankSync;
+
+    render(<EntriesView app={app} />);
+
+    expect(await screen.findByRole('option', { name: 'Demo Bank · Unnamed account' })).toBeTruthy();
+    await waitFor(() => expect(screen.getByTitle('Demo Bank · Unnamed account')).toBeTruthy());
+    expect(document.body.textContent).not.toContain('acc-7f3e');
   });
 });

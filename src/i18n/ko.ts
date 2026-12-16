@@ -14,6 +14,7 @@ export const ko = {
     editAccount: '계좌 수정',
     accounts_other: '계좌 {{count}}개',
     currencyAssumed: '{{currency}} (은행이 통화를 보내지 않아 추정)',
+    unnamedAccount: '이름 없는 계좌',
   },
   time: {
     never: '없음',

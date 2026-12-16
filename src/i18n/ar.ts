@@ -20,6 +20,7 @@ export const ar = {
     accounts_many: '{{count}} حسابًا',
     accounts_other: '{{count}} حساب',
     currencyAssumed: '{{currency}} (مفترضة، فالبنك لا يرسل العملة)',
+    unnamedAccount: 'حساب بلا اسم',
   },
   time: {
     never: 'أبدًا',

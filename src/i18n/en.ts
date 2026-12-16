@@ -13,6 +13,7 @@ export const en = {
     accounts_one: '{{count}} account',
     accounts_other: '{{count}} accounts',
     currencyAssumed: '{{currency}} (assumed, the bank sends no currency)',
+    unnamedAccount: 'Unnamed account',
     copy: 'Copy',
   },
   time: {

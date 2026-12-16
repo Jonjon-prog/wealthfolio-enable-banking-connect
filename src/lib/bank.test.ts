@@ -385,6 +385,30 @@ describe('renewConnection with two accounts it cannot tell apart', () => {
   });
 });
 
+describe('renewConnection with an account the bank gives no name', () => {
+  it('never pairs two accounts without a name or an IBAN, even when each side has only that one', () => {
+    const after = [arriving('n1', { name: '' })];
+    expect(renew([linked('o1', 'wf-1', { name: '' })], after)).toEqual(after);
+  });
+
+  it('never pairs an account whose stored name is its id, as older versions saved it', () => {
+    const after = [arriving('n1', { name: '' })];
+    expect(renew([linked('o1', 'wf-1', { name: 'o1' })], after)).toEqual(after);
+  });
+
+  it('never tells two accounts without a name apart by their currency', () => {
+    const after = [arriving('n1', { name: '', currency: 'USD' }), arriving('n2', { name: 'Compte' })];
+    const before = [linked('o1', 'wf-1', { name: '', currency: 'USD' }), linked('o2', 'wf-2')];
+    expect(renew(before, after)).toEqual([after[0], keeps(after[1], before[1])]);
+  });
+
+  it('still pairs an account without a name by its IBAN', () => {
+    const after = [arriving('n1', { name: '', iban: 'FR76A' })];
+    const before = [linked('o1', 'wf-1', { name: '', iban: 'FR76A' })];
+    expect(renew(before, after)).toEqual([keeps(after[0], before[0])]);
+  });
+});
+
 describe('renewConnection with one account per currency', () => {
   const iban = 'FR76A';
   const pocket = (uid: string, accountId: string, currency: string) => linked(uid, accountId, { iban, currency });
@@ -684,6 +708,14 @@ describe('successor', () => {
     expect(successor(second, shown, 'o2').account).toBeUndefined();
   });
 
+  it('finds no account without a name or an IBAN, even alone and linked the same way', () => {
+    const shown: Connection = { ...gone, accounts: [{ uid: 'o1', name: '', currency: 'EUR', accountId: 'wf-1' }] };
+    const list = [{ ...renewed, accounts: [{ uid: 'n1', name: '', currency: 'EUR', accountId: 'wf-1' }] }];
+    expect(successor(list, shown, 'o1').account).toBeUndefined();
+    const legacy: Connection = { ...gone, accounts: [{ uid: 'o1', name: 'o1', currency: 'EUR', accountId: 'wf-1' }] };
+    expect(successor(list, legacy, 'o1').account).toBeUndefined();
+  });
+
   it('finds nothing once the bank was removed, even when a bank of the same name is in another country', () => {
     expect(successor([elsewhere], gone, 'o1')).toEqual({ connection: undefined, account: undefined });
   });
@@ -721,6 +753,21 @@ describe('goneNotice', () => {
   it('asks to check the renewed consent when an account there may still be the one, without certainty', () => {
     const twins = { ...renewed, accounts: [renewed.accounts[0], { ...renewed.accounts[0], uid: 'n2' }] };
     expect(formatEnglish(goneNotice(gone, successor([twins], gone, 'o1'), { uid: 'o1' }))).toContain(
+      'renewed in another tab',
+    );
+  });
+
+  it('names an account without a name as such, never by the id an older version stored as its name', () => {
+    const legacy: Connection = { ...gone, accounts: [{ uid: 'acc-7f3e', name: 'acc-7f3e', currency: 'EUR' }] };
+    const without = { ...renewed, accounts: [] };
+    const notice = formatEnglish(goneNotice(legacy, successor([without], legacy, 'acc-7f3e'), { uid: 'acc-7f3e' }));
+    expect(notice).toBe('Unnamed account is not part of the renewed consent for Bank, so nothing was changed.');
+  });
+
+  it('asks to check the renewed consent when an account without a name may still be there', () => {
+    const unnamed: Connection = { ...gone, accounts: [{ uid: 'o1', name: '', currency: 'EUR' }] };
+    const fresh = { ...renewed, accounts: [{ uid: 'n1', name: '', currency: 'EUR' }] };
+    expect(formatEnglish(goneNotice(unnamed, successor([fresh], unnamed, 'o1'), { uid: 'o1' }))).toContain(
       'renewed in another tab',
     );
   });

@@ -313,6 +313,25 @@ describe('useBankSync: the bank answer read on load', () => {
     expect(stored(data)[0].aspsp).toEqual(DEMO);
   });
 
+  it('stores the name the bank gives, else its details, else the IBAN, and never the account id', async () => {
+    const { ctx, api, data } = makeCtx();
+    await savePending(api.storage, 's', DEMO);
+    createSession.mockResolvedValue({
+      session_id: 'sess-1',
+      access: { valid_until: '2027-03-01T00:00:00Z' },
+      accounts: [
+        { uid: 'u-a', name: '', details: 'Joint account', currency: 'EUR' },
+        { uid: 'u-b', name: '', details: '', account_id: { iban: 'FR7600000000000000000000009' }, currency: 'EUR' },
+        { uid: 'u-c', currency: 'EUR' },
+      ],
+    });
+
+    renderHook(() => useBankSync(ctx, '?code=c&state=s'));
+
+    await waitFor(() => expect(api.toast.success).toHaveBeenCalledTimes(1));
+    expect(stored(data)[0].accounts.map((a) => a.name)).toEqual(['Joint account', 'FR7600000000000000000000009', '']);
+  });
+
   it('assumes no currency for an account the bank sends without one, so a renewal does not link it by EUR', async () => {
     const { ctx, api, data } = makeCtx();
     const iban = 'FR7600000000000000000000001';

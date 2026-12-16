@@ -5,7 +5,7 @@ import { bankInitials, defaultBankColor } from '../lib/bank';
 import type { BankSync } from '../hooks/useBankSync';
 import { useI18n } from '../i18n';
 import { AuthHandoff } from '../components/AuthHandoff';
-import { currencyLabel } from '../lib/accounts';
+import { accountLabel, currencyLabel } from '../lib/accounts';
 import { BankMark, Note } from '../components/ui';
 
 const COUNTRIES = [
@@ -142,7 +142,7 @@ export function AddBankView({ app }: { app: BankSync }) {
               >
                 <div className="ebs-row ebs-between">
                   <div className="ebs-col" style={{ gap: '0.125rem', minWidth: 0 }}>
-                    <strong>{a.name}</strong>
+                    <strong>{text(accountLabel(a))}</strong>
                     <span className="ebs-muted ebs-small">
                       {c.aspsp.name} · {text(currencyLabel(a.currency))}
                     </span>

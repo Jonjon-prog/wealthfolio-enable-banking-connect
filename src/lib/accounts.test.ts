@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { accountCurrency, buildAccountPayload, currencyLabel } from './accounts';
-import { formatEnglish } from './message';
+import { accountCurrency, accountLabel, buildAccountPayload, currencyLabel } from './accounts';
+import { formatEnglish, msg } from './message';
 
 describe('buildAccountPayload', () => {
   it('creates a cash account tracked by transactions, the type Spending can follow', () => {
-    expect(buildAccountPayload('Crédit Agricole', { name: 'JOHN DOE', currency: 'EUR', iban: 'FR76123' })).toEqual({
+    expect(
+      buildAccountPayload('Crédit Agricole', { uid: 'u1', name: 'JOHN DOE', currency: 'EUR', iban: 'FR76123' }),
+    ).toEqual({
       name: 'Crédit Agricole JOHN DOE',
       accountType: 'CASH',
       currency: 'EUR',
@@ -16,7 +18,32 @@ describe('buildAccountPayload', () => {
   });
 
   it('omits the account number when the bank does not provide an IBAN', () => {
-    expect(buildAccountPayload('B', { name: 'A', currency: 'EUR' })).not.toHaveProperty('accountNumber');
+    expect(buildAccountPayload('B', { uid: 'u1', name: 'A', currency: 'EUR' })).not.toHaveProperty('accountNumber');
+  });
+
+  it('names an account the bank gave no name after the bank alone, without a trailing space', () => {
+    expect(buildAccountPayload('Bank', { uid: 'u1', name: '', currency: 'EUR' }).name).toBe('Bank');
+    expect(buildAccountPayload('Bank', { uid: 'u1', name: '  ', currency: 'EUR' }).name).toBe('Bank');
+  });
+
+  it('never puts in the name the id an older version stored as the name', () => {
+    expect(buildAccountPayload('Bank', { uid: 'acc-7f3e', name: 'acc-7f3e', currency: 'EUR' }).name).toBe('Bank');
+  });
+});
+
+describe('accountLabel', () => {
+  it('shows the name the bank gave', () => {
+    expect(accountLabel({ uid: 'u1', name: 'JANE DOE' })).toBe('JANE DOE');
+  });
+
+  it('says the account has no name when the bank gave none, or only spaces', () => {
+    expect(accountLabel({ uid: 'u1', name: '' })).toEqual(msg('common.unnamedAccount'));
+    expect(accountLabel({ uid: 'u1', name: ' ' })).toEqual(msg('common.unnamedAccount'));
+    expect(formatEnglish(accountLabel({ uid: 'u1', name: '' }))).toBe('Unnamed account');
+  });
+
+  it('never shows the id an older version stored as the name', () => {
+    expect(accountLabel({ uid: 'acc-7f3e', name: 'acc-7f3e' })).toEqual(msg('common.unnamedAccount'));
   });
 });
 
@@ -37,6 +64,6 @@ describe('accountCurrency', () => {
   });
 
   it('never creates an account in XXX', () => {
-    expect(buildAccountPayload('Boursorama', { name: 'M DOE', currency: 'XXX' }).currency).toBe('EUR');
+    expect(buildAccountPayload('Boursorama', { uid: 'u1', name: 'M DOE', currency: 'XXX' }).currency).toBe('EUR');
   });
 });

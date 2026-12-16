@@ -1,6 +1,7 @@
 import type { ActivityImport } from '@wealthfolio/addon-sdk';
 import { legacyRefs } from './entries';
 import { mapTransactions, type BankTransaction } from './mapping';
+import { accountLabel } from './accounts';
 import { apiProblem, problemCause, type FailureCause } from './api-problem';
 import { lastResultOf } from './bank';
 import { ApiError, TransactionsPeriodError, type TransactionsOptions } from './client';
@@ -32,10 +33,10 @@ export interface AccountReport {
   failure?: AccountFailure;
 }
 
-/** An account whose sync failed: its bank and its name, and why. */
+/** An account whose sync failed: its bank and its name, never its id (`accountLabel`), and why. */
 export interface AccountFailure {
   bank: string;
-  account: string;
+  account: Wording;
   error: Wording;
   /** For `logger.warn` only: the method, the route and the status of a refused call, in English, without id. */
   call?: string;
@@ -153,7 +154,7 @@ export async function syncConnection(connection: Connection, deps: SyncDeps): Pr
     } catch (error) {
       const failure: AccountFailure = {
         bank: connection.aspsp.name,
-        account: account.name,
+        account: accountLabel(account),
         error: apiProblem(error, 'account'),
       };
       if (error instanceof ApiError) failure.call = `${error.method} ${error.route} (${error.status})`;
@@ -174,7 +175,7 @@ export async function syncConnection(connection: Connection, deps: SyncDeps): Pr
  * that stops several accounts, such as a bank down or Wealthfolio refusing every call, is told once.
  */
 export function failureMessages(failures: readonly AccountFailure[]): Message[] {
-  const byCause = new Map<string, { error: Wording; banks: Map<string, string[]>; count: number }>();
+  const byCause = new Map<string, { error: Wording; banks: Map<string, Wording[]>; count: number }>();
   for (const { bank, account, error } of failures) {
     const cause = JSON.stringify(error);
     let group = byCause.get(cause);
@@ -194,7 +195,7 @@ export function failureMessages(failures: readonly AccountFailure[]): Message[] 
 
 /** The English line for `logger.warn`: the failure, and the call that failed without its id. */
 export function failureLine(run: string, { bank, account, error, call }: AccountFailure): string {
-  return `${run} failed for ${bank}, ${account}: ${formatEnglish(error)}${call ? ` [${call}]` : ''}`;
+  return `${run} failed for ${bank}, ${formatEnglish(account)}: ${formatEnglish(error)}${call ? ` [${call}]` : ''}`;
 }
 
 /**

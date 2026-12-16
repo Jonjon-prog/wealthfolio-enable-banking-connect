@@ -15,6 +15,7 @@ export const zhHant = {
     editAccount: '編輯帳戶',
     accounts_other: '{{count}} 個帳戶',
     currencyAssumed: '{{currency}}（推定，銀行未提供幣別）',
+    unnamedAccount: '未命名帳戶',
   },
   time: {
     never: '從未',

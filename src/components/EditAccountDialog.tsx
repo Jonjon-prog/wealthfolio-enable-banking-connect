@@ -2,7 +2,7 @@ import { DialogDescription, DialogHeader, DialogTitle } from '@wealthfolio/ui';
 import { useEffect, useRef, useState } from 'react';
 import type { BankSync } from '../hooks/useBankSync';
 import { useI18n } from '../i18n';
-import { currencyLabel } from '../lib/accounts';
+import { accountLabel, currencyLabel } from '../lib/accounts';
 import { calendarDate } from '../lib/formatting';
 import type { ImportStart } from '../lib/import-start';
 import { msg } from '../lib/message';
@@ -75,7 +75,7 @@ export function EditAccountDialog({ app, sessionId, uid }: { app: BankSync; sess
   return (
     <HostDialog keep={edited} onClose={close}>
       <DialogHeader>
-        <DialogTitle>{t('editAccount.title', { name: account.name })}</DialogTitle>
+        <DialogTitle>{text(msg('editAccount.title', { name: accountLabel(account) }))}</DialogTitle>
         <DialogDescription>
           {t('editAccount.scope', { currency: text(currencyLabel(account.currency)) })}
         </DialogDescription>
