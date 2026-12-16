@@ -248,6 +248,54 @@ describe('renewConnection with a result another version stored', () => {
   });
 });
 
+describe('renewConnection with two accounts it cannot tell apart', () => {
+  it('carries no result when two accounts share a name and have no IBAN', () => {
+    const old: Connection = {
+      sessionId: 'old',
+      aspsp: { name: 'Bank', country: 'FR' },
+      validUntil: '2026-12-01T00:00:00Z',
+      accounts: [
+        {
+          uid: 'o1',
+          name: 'Compte',
+          currency: 'EUR',
+          accountId: 'wf-1',
+          lastResult: { at: 9, accountId: 'wf-1', imported: 4 },
+        },
+        {
+          uid: 'o2',
+          name: 'Compte',
+          currency: 'EUR',
+          accountId: 'wf-2',
+          lastResult: { at: 9, accountId: 'wf-2', imported: 1 },
+        },
+        {
+          uid: 'o3',
+          name: 'Livret',
+          currency: 'EUR',
+          accountId: 'wf-3',
+          lastResult: { at: 9, accountId: 'wf-3', imported: 0 },
+        },
+      ],
+    };
+    const renewed: Connection = {
+      ...old,
+      sessionId: 'new',
+      accounts: [
+        { uid: 'n1', name: 'Compte', currency: 'EUR' },
+        { uid: 'n2', name: 'Compte', currency: 'EUR' },
+        { uid: 'n3', name: 'Livret', currency: 'EUR' },
+      ],
+    };
+
+    const [merged] = renewConnection([old], renewed);
+
+    expect(merged.accounts[0]).not.toHaveProperty('lastResult');
+    expect(merged.accounts[1]).not.toHaveProperty('lastResult');
+    expect(merged.accounts[2].lastResult).toEqual({ at: 9, accountId: 'wf-3', imported: 0 });
+  });
+});
+
 describe('lastResultOf', () => {
   const account = (lastResult: unknown, accountId: string | undefined = 'wf-1'): LinkedAccount =>
     ({ uid: 'u1', name: 'A', currency: 'EUR', accountId, lastResult }) as LinkedAccount;
@@ -266,6 +314,17 @@ describe('lastResultOf', () => {
     expect(lastResultOf(account({ at: 5, accountId: 'wf-1', imported: 2 }, 'wf-9'))).toBeUndefined();
     const unlinked = { ...account({ at: 5, accountId: 'wf-1', imported: 2 }), accountId: undefined };
     expect(lastResultOf(unlinked)).toBeUndefined();
+  });
+
+  it('ignores a failure older than the last success, which a version without results recorded since', () => {
+    const failed = { at: 5, accountId: 'wf-1', failure: { cause: 'bank' } };
+    expect(lastResultOf({ ...account(failed), lastSyncedAt: 8 })).toBeUndefined();
+    expect(lastResultOf({ ...account(failed), lastSyncedAt: 3 })).toEqual(failed);
+    expect(lastResultOf({ ...account({ at: 5, accountId: 'wf-1', imported: 1 }), lastSyncedAt: 8 })).toEqual({
+      at: 5,
+      accountId: 'wf-1',
+      imported: 1,
+    });
   });
 
   it('reads a list without results as before', () => {

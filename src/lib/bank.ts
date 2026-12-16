@@ -123,9 +123,12 @@ const CARRIED = ['accountId', 'syncEnabled', 'importFrom', 'lastSyncedOn', 'last
 
 const sameBank = (a: Connection['aspsp'], b: Connection['aspsp']) => a.name === b.name && a.country === b.country;
 
-/** The account among `accounts` that stands for `account` across a renewal: the same IBAN when both have one, else the same name. */
+/** Whether two accounts stand for one across a renewal: the same IBAN when both have one, else the same name. */
+const sameAccount = (a: LinkedAccount, b: LinkedAccount) => (a.iban && b.iban ? a.iban === b.iban : a.name === b.name);
+
+/** The account among `accounts` that stands for `account` across a renewal. */
 const matchAccount = (accounts: LinkedAccount[], account: LinkedAccount) =>
-  accounts.find((o) => (account.iban && o.iban ? account.iban === o.iban : o.name === account.name));
+  accounts.find((o) => sameAccount(o, account));
 
 export function renewConnection(connections: Connection[], fresh: Connection): Connection[] {
   const old = connections.find((c) => sameBank(c.aspsp, fresh.aspsp));
@@ -141,9 +144,13 @@ export function renewConnection(connections: Connection[], fresh: Connection): C
       CARRIED.forEach((key) => {
         if (previous[key] !== undefined) Object.assign(carried, { [key]: previous[key] });
       });
-      // A failure most likely came from the old consent: the new one has not been tried yet.
+      // A failure most likely came from the old consent: the new one has not been tried yet. A success is that
+      // bank account's own only when no other account could be it, on either side.
       const result: unknown = previous.lastResult;
-      if (isObject(result) && typeof result.imported === 'number') carried.lastResult = previous.lastResult;
+      const unique =
+        old.accounts.filter((o) => sameAccount(o, a)).length === 1 &&
+        fresh.accounts.filter((f) => sameAccount(f, previous)).length === 1;
+      if (unique && isObject(result) && typeof result.imported === 'number') carried.lastResult = previous.lastResult;
       return { ...a, ...carried };
     }),
   };
@@ -152,7 +159,7 @@ export function renewConnection(connections: Connection[], fresh: Connection): C
 
 /**
  * The account's last result, if it holds for the Wealthfolio account linked now: a result kept for an earlier
- * link is ignored. Checks the shape, since storage may hold what another version wrote, and reads a cause it does
+ * link is ignored, and so is a failure older than the last success. Checks the shape, since storage may hold what another version wrote, and reads a cause it does
  * not know as `other`.
  */
 export function lastResultOf(account: LinkedAccount): AccountResult | undefined {
@@ -161,7 +168,8 @@ export function lastResultOf(account: LinkedAccount): AccountResult | undefined 
   const { at, accountId, imported, failure } = stored;
   if (typeof at !== 'number' || accountId !== account.accountId) return undefined;
   if (typeof imported === 'number') return { at, accountId, imported };
-  if (!isObject(failure)) return undefined;
+  // A success came since, recorded by a version that does not write results: the failure is over.
+  if (!isObject(failure) || (account.lastSyncedAt ?? 0) > at) return undefined;
   const { cause, status, apiMessage } = failure;
   const known: StoredFailure = {
     cause: FAILURE_CAUSES.includes(cause as FailureCause) ? (cause as FailureCause) : 'other',
