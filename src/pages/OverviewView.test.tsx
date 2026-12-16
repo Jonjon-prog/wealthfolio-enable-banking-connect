@@ -143,6 +143,19 @@ describe('OverviewView: the status band and its buttons', () => {
     expect(bandButton().disabled).toBe(true);
   });
 
+  it('fills the Renew of the first expired consent only, and outlines the others', () => {
+    const connections = [
+      bank({ validUntil: iso(NOW - 3 * DAY) }),
+      bank({ sessionId: 'session-2', aspsp: { name: 'Demo Credit Union', country: 'DE' }, validUntil: iso(NOW - DAY) }),
+    ];
+    render(<OverviewView app={appWith({ connections })} />);
+
+    expect(filled()).toEqual(['Renew']);
+    const [first, second] = screen.getAllByRole('button', { name: 'Renew' });
+    expect(first.className).toContain('ebs-btn-primary');
+    expect(second.className).toMatch(/^ebs-btn ebs-btn-sm$/);
+  });
+
   it('disables Sync only when nothing can sync', () => {
     render(<OverviewView app={appWith({ connections: [bank({ accounts: [account({ syncEnabled: false })] })] })} />);
 

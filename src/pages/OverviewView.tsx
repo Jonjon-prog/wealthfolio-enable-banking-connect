@@ -22,6 +22,7 @@ export function OverviewView({ app }: { app: BankSync }) {
   const { t } = useI18n();
   const { connections } = app;
   const flash = useFlash(connections);
+  const band = bandState(connections, app.now, app.busy !== null);
 
   return (
     <div className="ebs-ov">
@@ -43,12 +44,19 @@ export function OverviewView({ app }: { app: BankSync }) {
           </div>
         </header>
 
-        <StatusBand app={app} />
+        <StatusBand app={app} band={band} />
 
         <div className="ebs-ov-grid">
           <div className="ebs-ov-col">
             {connections.map((c, i) => (
-              <BankCard key={c.sessionId} app={app} connection={c} index={i} flash={flash} />
+              <BankCard
+                key={c.sessionId}
+                app={app}
+                connection={c}
+                index={i}
+                flash={flash}
+                filledRenew={band.renew === c.sessionId}
+              />
             ))}
             {connections.length ? (
               <button className="ebs-add" onClick={() => app.setView('add')}>
@@ -102,13 +110,12 @@ const BAND_ICONS = [
 
 const bandIcon = (band: Band) => (band.kind === 'warn' && band.expired ? 'bad' : band.kind);
 
-function StatusBand({ app }: { app: BankSync }) {
+function StatusBand({ app, band }: { app: BankSync; band: Band }) {
   const { t, text } = useI18n();
   const { connections, settings, now } = app;
-  const band = bandState(connections, now, app.busy !== null);
   const schedule = scheduleState(settings, app.lastAutoRun, now, connections);
   const icon = bandIcon(band);
-  // A consent expired: its Renew is the page's filled button, and the band's own stays outlined.
+  // A consent expired: the Renew of the first one is the page's filled button, and the band's own stays outlined.
   const filled = !band.expired && band.kind !== 'none';
 
   return (
