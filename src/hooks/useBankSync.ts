@@ -37,7 +37,7 @@ import { importedRef, importedRefs, toEntryRows, type EntryRow } from '../lib/en
 import { importStartSuggestion, type ImportStart } from '../lib/import-start';
 import { calendarDate } from '../lib/formatting';
 import { signJwt } from '../lib/jwt';
-import { appendLog, loadLog, type LogEntry, type NewLogEntry } from '../lib/log';
+import { appendLog, loadLog, watchLog, type LogEntry, type NewLogEntry } from '../lib/log';
 import { summarizeRun } from '../lib/run-summary';
 import { mapTransactions } from '../lib/mapping';
 import { AddonError, distinctWordings, msg, wordingOf, type Message, type Wording } from '../lib/message';
@@ -355,6 +355,26 @@ export function useBankSync(ctx: AddonContext, search: string) {
     [follow, askConsentStarts],
   );
 
+  // The screen shows the log as this module wrote it last, the auto sync's entries included, without reading it
+  // again. The auto sync writes when it ran and what it imported before its entry: both are read again then.
+  useEffect(
+    () =>
+      watchLog((written, added) => {
+        setLog(written);
+        if (added.kind !== 'auto') return;
+        void (async () => {
+          try {
+            const last = await api.storage.get(LAST_AUTO_KEY);
+            setLastAutoRun(last ? Number(last) : undefined);
+            await loadStats(connectionsRef.current);
+          } catch {
+            api.logger.warn('What the auto sync did could not be read back');
+          }
+        })();
+      }),
+    [api, loadStats],
+  );
+
   useEffect(() => {
     void hostRedirectUriOnce();
   }, [hostRedirectUriOnce]);
@@ -412,7 +432,6 @@ export function useBankSync(ctx: AddonContext, search: string) {
           detail: bank ? msg('errors.forBank', { bank, error: note.detail }) : note.detail,
         });
         logged = true;
-        setLog(await loadLog(api.storage));
       } catch (e) {
         fail(e);
       }
@@ -420,15 +439,6 @@ export function useBankSync(ctx: AddonContext, search: string) {
     },
     [api, fail],
   );
-
-  /** Reads the log for the screen, and never rejects: a failed read only leaves the screen as it was. */
-  const showLog = useCallback(async () => {
-    try {
-      setLog(await loadLog(api.storage));
-    } catch {
-      api.logger.warn('The log could not be read back');
-    }
-  }, [api]);
 
   /**
    * Writes a log entry and never rejects: the log only witnesses what is done, so its failure must not undo
@@ -445,15 +455,6 @@ export function useBankSync(ctx: AddonContext, search: string) {
       }
     },
     [api],
-  );
-
-  const record = useCallback(
-    async (entry: NewLogEntry) => {
-      const written = await writeLog(entry);
-      if (written) await showLog();
-      return written;
-    },
-    [writeLog, showLog],
   );
 
   /** Ends the sign-in on screen with the bank's refusal, a new sign-in to the same bank offered when it is known. */
@@ -524,7 +525,7 @@ export function useBankSync(ctx: AddonContext, search: string) {
         const revokeFailed = await revokeSession(sessionId).then(() => null, wordingOf);
         if (!revokeFailed) return;
         api.toast.error(text(msg('manageBank.revokeFailed', { bank: pending.name })));
-        await record({
+        await writeLog({
           at: Date.now(),
           kind: 'bank',
           ok: false,
@@ -615,10 +616,8 @@ export function useBankSync(ctx: AddonContext, search: string) {
       setAuthNote(undefined);
       setView('add');
       api.toast.success(text(msg('auth.connected', { bank: pending.name })));
-      // Last: the screen and the toast do not wait for a display refresh.
-      if (logged) await showLog();
     },
-    [api, record, writeLog, showLog, revokeSession, text],
+    [api, writeLog, revokeSession, text],
   );
 
   // The callbacks change with the language and formats; a rerun must not consume the same answer twice.
@@ -1105,7 +1104,7 @@ export function useBankSync(ctx: AddonContext, search: string) {
       }
       revokedRef.current.delete(sessionId);
       if (!written.previous.some((c) => c.sessionId === sessionId)) return confirmAgain(written.list, bank.aspsp);
-      await record({
+      await writeLog({
         at: Date.now(),
         kind: 'bank',
         ok: revokeFailed === null,
@@ -1148,7 +1147,7 @@ export function useBankSync(ctx: AddonContext, search: string) {
       const { list } = await updateConnections(api.storage, (current) => recordSyncs(current, outcomes));
       const shown = distinctWordings([...errors, ...failureMessages(failures)]);
       const summary = summarizeRun(kind, { imported, duplicates, limited, errors: shown });
-      await record({ at: Date.now(), kind, ...summary });
+      await writeLog({ at: Date.now(), kind, ...summary });
       if (shown.length) api.toast.error(text(msg('sync.errors', { errors: shown })));
       else api.toast.success(text(limited ? summary.detail : msg('sync.imported', { count: imported })));
       await loadStats(list);

@@ -1,7 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { en } from '../i18n/en';
 import type { Translate } from '../i18n';
-import { appendLog, loadLog, logWording, minutesUntilNextSync, type LogEntry } from './log';
+import { appendLog, loadLog, logWording, minutesUntilNextSync, watchLog, type LogEntry } from './log';
 import { calendarDate, ENGLISH_FORMAT, relativeTime } from './formatting';
 import { formatEnglish, msg, render } from './message';
 
@@ -54,6 +54,66 @@ describe('sync log', () => {
     await appendLog(s, entry(2));
 
     expect((await loadLog(s)).map((e) => e.at)).toEqual([2]);
+  });
+});
+
+describe('watchLog', () => {
+  it('tells each watcher the log once it is written, with the entry just added', async () => {
+    const s = memory();
+    await appendLog(s, entry(1));
+    const told: Array<{ stored: LogEntry[]; log: LogEntry[]; added: LogEntry }> = [];
+    const stop = watchLog((log, added) => {
+      // Told after the write: storage already holds what the watcher is given.
+      void loadLog(s).then((stored) => told.push({ stored, log, added }));
+    });
+
+    try {
+      await appendLog(s, entry(2));
+      await Promise.resolve();
+    } finally {
+      stop();
+    }
+
+    expect(told).toHaveLength(1);
+    expect(told[0].log.map((e) => e.at)).toEqual([2, 1]);
+    expect(told[0].added).toEqual(told[0].log[0]);
+    expect(told[0].stored).toEqual(told[0].log);
+  });
+
+  it('tells nothing once unwatched, nor for an append that failed', async () => {
+    const s = memory();
+    const watcher = vi.fn();
+    const stop = watchLog(watcher);
+    const broken = { ...s, set: async () => Promise.reject(new Error('Storage is full')) };
+
+    try {
+      await expect(appendLog(broken, entry(1))).rejects.toThrow('Storage is full');
+    } finally {
+      stop();
+    }
+    await appendLog(s, entry(2));
+
+    expect(watcher).not.toHaveBeenCalled();
+  });
+
+  it('appends all the same when a watcher fails, and still tells the others', async () => {
+    const s = memory();
+    const other = vi.fn();
+    const stops = [
+      watchLog(() => {
+        throw new Error('watcher broke');
+      }),
+      watchLog(other),
+    ];
+
+    try {
+      await expect(appendLog(s, entry(1))).resolves.toBeUndefined();
+    } finally {
+      stops.forEach((stop) => stop());
+    }
+
+    expect(other).toHaveBeenCalledTimes(1);
+    expect((await loadLog(s)).map((e) => e.at)).toEqual([1]);
   });
 });
 
