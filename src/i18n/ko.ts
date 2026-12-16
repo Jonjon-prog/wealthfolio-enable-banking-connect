@@ -37,7 +37,7 @@ export const ko = {
     signInFailed: '은행 로그인 실패',
     counts: '신규: {{imported}}, 기존: {{duplicates}}',
     countsLimited:
-      '신규: {{imported}}, 기존: {{duplicates}}. 은행이 조회 가능한 기간을 제한하여 가장 오래된 내역은 가져오지 못했습니다.',
+      '신규: {{imported}}, 기존: {{duplicates}}. 은행이 조회 가능한 기간을 제한하여 가장 오래된 거래는 가져오지 못했습니다.',
     autoFailed: '{{errors}} (신규: {{imported}})',
     previousConsentOpen: '{{bank}}; 이전 동의를 종료하지 못함: {{error}}',
     consentOpen: '{{bank}}; 동의를 종료하지 못함: {{error}}',
@@ -82,7 +82,7 @@ export const ko = {
     autoSyncOn_other: '자동 동기화 켜짐 · {{count}}시간마다',
     autoSyncOnNext_other: '자동 동기화 켜짐 · {{count}}시간마다 · 다음 동기화 {{next}}',
     autoSyncOff: '자동 동기화 꺼짐',
-    allEntries: '전체 내역',
+    allEntries: '전체 거래',
     settings: '설정',
     syncing: '동기화 중…',
     syncAll: '지금 모두 동기화',
@@ -222,9 +222,9 @@ export const ko = {
     feeds: '연결할 Wealthfolio 계좌',
     createCash: '새 현금 계좌 만들기…',
     spendingOn: '이 계좌는 지출 추적이 켜져 있습니다.',
-    importFrom: '이 날짜부터 기록된 내역 가져오기',
+    importFrom: '이 날짜부터 기록된 거래 가져오기',
     importFromHint:
-      '비워 두면 은행이 보내는 모든 내역을 가져옵니다. CSV 등 다른 방법으로 가져온 이전 거래가 이미 계좌에 있으면, 두 번 가져오지 않도록 날짜를 지정하세요.',
+      '비워 두면 은행이 보내는 모든 거래를 가져옵니다. CSV 등 다른 방법으로 가져온 이전 거래가 이미 계좌에 있으면, 두 번 가져오지 않도록 날짜를 지정하세요.',
     importFromSuggested_other:
       '{{account}}에 다른 방법으로 가져온 거래가 이미 {{count}}건 있으며, 마지막 거래일은 {{date}}입니다. 중복을 피하도록 그다음 날을 제안합니다.',
     historyHint:
@@ -294,13 +294,13 @@ export const ko = {
     preview: '미리보기',
     unchanged: '변경 없음',
     scope:
-      '새로 가져오는 항목에만 적용됩니다. 이미 Wealthfolio에 있는 내역의 텍스트는 그대로이고, 은행의 원래 텍스트는 내역 세부정보에 남습니다.',
+      '새로 가져오는 항목에만 적용됩니다. 이미 Wealthfolio에 있는 거래의 텍스트는 그대로이고, 은행의 원래 텍스트는 거래 세부정보에 남습니다.',
     save: '규칙 저장',
   },
   entries: {
-    title: '내역',
+    title: '거래',
     subtitle:
-      '은행이 보내는 모든 내역을 Wealthfolio에 이미 있는 항목과 나란히 보여 줍니다. 행을 열면 디버깅용 원본 데이터를 볼 수 있습니다.',
+      '은행이 보내는 모든 거래를 Wealthfolio에 이미 있는 항목과 나란히 보여 줍니다. 행을 열면 디버깅용 원본 데이터를 볼 수 있습니다.',
     copied: '복사됨',
     copyBlocked: '여기서는 복사가 차단됩니다. 대신 텍스트를 선택하세요',
     copyVisible: '보이는 항목을 JSON으로 복사',
@@ -316,8 +316,8 @@ export const ko = {
     last30: '최근 30일',
     last90: '최근 90일',
     last365: '최근 365일',
-    loadingEntries: '은행에서 내역을 불러오는 중…',
-    empty: '내역이 없습니다.',
+    loadingEntries: '은행에서 거래를 불러오는 중…',
+    empty: '거래가 없습니다.',
     hide: '숨기기',
     details: '세부정보',
     raw: '은행 원본 데이터',
@@ -325,10 +325,10 @@ export const ko = {
     notImportedYet: '아직 가져오지 않음',
     copyRaw: '원본 JSON 복사',
     openActivities: '활동 열기',
-    importEntry: '이 내역 가져오기',
+    importEntry: '이 거래 가져오기',
     linkFirst: '먼저 이 은행 계좌를 Wealthfolio 계좌에 연결하세요',
-    beforeStart: '이 내역은 계좌 시작일({{date}}) 이전이라 가져오지 않습니다.',
-    entryImported: '내역을 가져왔습니다',
+    beforeStart: '이 거래는 계좌 시작일({{date}}) 이전이라 가져오지 않습니다.',
+    entryImported: '거래를 가져왔습니다',
     alreadyImported: '이미 Wealthfolio에 있음',
     type: {
       deposit: '입금',

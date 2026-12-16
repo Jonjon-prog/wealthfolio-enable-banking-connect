@@ -40,7 +40,7 @@ describe('summarizeRun', () => {
 
   it('tells when the bank limited how far back it went', () => {
     expect(summarizeRun('manual', { ...totals, limited: true }).detail).toBe(
-      'New: 3, already known: 40. The bank limits how far back it goes, so the oldest entries were not fetched.',
+      'New: 3, already known: 40. The bank limits how far back it goes, so the oldest transactions were not fetched.',
     );
   });
 });

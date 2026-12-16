@@ -1,7 +1,7 @@
 import type { AddonTranslationBundle } from '@wealthfolio/addon-sdk';
 
 // Italian. Words follow Wealthfolio's Italian interface (apps/frontend/src/i18n/locales/it),
-// where activities are "movimenti": bank entries are "operazioni" here, to keep them apart.
+// where activities are "movimenti" and bank transactions "transazioni", as in its spending.json.
 export const it = {
   common: {
     copy: 'Copia',
@@ -43,7 +43,7 @@ export const it = {
     signInFailed: 'Accesso alla banca non riuscito',
     counts: 'Nuove: {{imported}}, già note: {{duplicates}}',
     countsLimited:
-      'Nuove: {{imported}}, già note: {{duplicates}}. La banca limita quanto indietro si può andare, quindi le operazioni più vecchie non sono state recuperate.',
+      'Nuove: {{imported}}, già note: {{duplicates}}. La banca limita quanto indietro si può andare, quindi le transazioni più vecchie non sono state recuperate.',
     autoFailed: '{{errors}} (nuove: {{imported}})',
     previousConsentOpen: '{{bank}}; consenso precedente non chiuso: {{error}}',
     consentOpen: '{{bank}}; consenso non chiuso: {{error}}',
@@ -97,7 +97,7 @@ export const it = {
     autoSyncOnNext_many: 'Sincronizzazione automatica attiva · ogni {{count}} ore · prossima {{next}}',
     autoSyncOnNext_other: 'Sincronizzazione automatica attiva · ogni {{count}} ore · prossima {{next}}',
     autoSyncOff: 'Sincronizzazione automatica disattivata',
-    allEntries: 'Tutte le operazioni',
+    allEntries: 'Tutte le transazioni',
     settings: 'Impostazioni',
     syncing: 'Sincronizzazione…',
     syncAll: 'Sincronizza tutto ora',
@@ -255,7 +255,7 @@ export const it = {
     feeds: 'Alimenta questo conto Wealthfolio',
     createCash: 'Crea un nuovo conto in contanti…',
     spendingOn: 'Il monitoraggio delle spese è attivo per questo conto.',
-    importFrom: 'Importa le operazioni contabilizzate dal',
+    importFrom: 'Importa le transazioni contabilizzate dal',
     importFromHint:
       'Lascia vuoto per importare tutto ciò che la banca restituisce. Impostalo quando il conto contiene già transazioni più vecchie importate in altro modo, per esempio da un CSV, così non vengono importate due volte.',
     importFromSuggested_one:
@@ -346,11 +346,11 @@ export const it = {
     preview: 'Anteprima',
     unchanged: 'invariato',
     scope:
-      'Vale solo per le nuove importazioni. Le operazioni già in Wealthfolio mantengono il loro testo, e il testo originale della banca resta nei dettagli dell’operazione.',
+      'Vale solo per le nuove importazioni. Le transazioni già in Wealthfolio mantengono il loro testo, e il testo originale della banca resta nei dettagli della transazione.',
     save: 'Salva le regole',
   },
   entries: {
-    title: 'Operazioni',
+    title: 'Transazioni',
     subtitle:
       'Tutto ciò che restituiscono le tue banche, accanto a ciò che è già in Wealthfolio. Apri una riga per vedere i dati grezzi, per il debug.',
     copied: 'Copiato',
@@ -368,8 +368,8 @@ export const it = {
     last30: 'Ultimi 30 giorni',
     last90: 'Ultimi 90 giorni',
     last365: 'Ultimi 365 giorni',
-    loadingEntries: 'Caricamento delle operazioni dalle tue banche…',
-    empty: 'Nessuna operazione.',
+    loadingEntries: 'Caricamento delle transazioni dalle tue banche…',
+    empty: 'Nessuna transazione.',
     hide: 'Nascondi',
     details: 'Dettagli',
     raw: 'Dalla banca (grezzo)',
@@ -377,10 +377,11 @@ export const it = {
     notImportedYet: 'Non ancora importata',
     copyRaw: 'Copia il JSON grezzo',
     openActivities: 'Apri i movimenti',
-    importEntry: 'Importa questa operazione',
+    importEntry: 'Importa questa transazione',
     linkFirst: 'Collega prima questo conto bancario a un conto Wealthfolio',
-    beforeStart: 'Questa operazione è precedente alla data di inizio del conto ({{date}}), quindi non viene importata.',
-    entryImported: 'Operazione importata',
+    beforeStart:
+      'Questa transazione è precedente alla data di inizio del conto ({{date}}), quindi non viene importata.',
+    entryImported: 'Transazione importata',
     alreadyImported: 'Già in Wealthfolio',
     type: {
       deposit: 'Deposito',

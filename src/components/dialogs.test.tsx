@@ -217,7 +217,7 @@ describe('Edit account dialog', () => {
 
     expect((screen.getByRole('combobox') as HTMLSelectElement).value).toBe('wf-1');
     expect(screen.getByRole('switch').getAttribute('aria-checked')).toBe('true');
-    expect((screen.getByLabelText('Import entries booked from') as HTMLInputElement).value).toBe('2026-12-01');
+    expect((screen.getByLabelText('Import transactions booked from') as HTMLInputElement).value).toBe('2026-12-01');
   });
 });
 
@@ -248,7 +248,7 @@ describe('Edit account dialog: the import start proposed for the chosen account'
       suggestImportStart: vi.fn(async (id: string) => byAccount[id]),
       ...overrides,
     } as Partial<BankSync>);
-  const dateField = () => screen.getByLabelText('Import entries booked from') as HTMLInputElement;
+  const dateField = () => screen.getByLabelText('Import transactions booked from') as HTMLInputElement;
   const SENTENCE = /The proposed date is the day after/;
 
   it('proposes the day after the last activity from elsewhere, and says why', async () => {

@@ -100,11 +100,35 @@ describe('a count of zero', () => {
   });
 });
 
-describe('the French bundle', () => {
-  // Wealthfolio says "transactions" in French, and mockups for the addon say "opérations".
-  it('says transaction, never opération', () => {
-    const plain = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
-    const found = [...leaves(resources.fr)].filter(([, text]) => /\boperations?\b/.test(plain(text)));
+describe('the word for a bank transaction', () => {
+  // Each language says the word of Wealthfolio's spending.json, where imported transactions land,
+  // even where a mockup or an earlier version of the addon said another. Matched without accents
+  // or Arabic vowel marks; each pattern leaves out the other meanings of the former word.
+  const FORMER_WORDS: Record<string, RegExp> = {
+    en: /\bentr(?:y|ies)\b/,
+    fr: /\boperations?\b/,
+    // A booking date (Buchungsdatum, Buchungstag) is still a booking.
+    de: /\bbuchung(?!sdatum|stag)/,
+    es: /\bmovimientos?\b/,
+    pt: /\blancamentos?\b/,
+    it: /\boperazion[ei]\b/,
+    // 明細書 is a statement, 取引明細 the statement of transactions.
+    ja: /(?<!取引)明細(?!書)/,
+    // 거래 내역 is a transaction history.
+    ko: /(?<!거래\s?)내역/,
+    zh: /(?<!交易)明细/,
+    'zh-Hant': /(?<!交易)明細/,
+    // قيد alone stays, as in قيد الانتظار (pending), and so does مقيد (restricted).
+    ar: /(?<!\p{L})[وفبكل]?(?:(?:ال|ل)(?:قيد|قيود)|قيود)(?!\p{L})/u,
+  };
+  const plain = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').normalize('NFC').toLowerCase();
+
+  it('has a pattern for every language', () => {
+    expect(Object.keys(FORMER_WORDS).sort()).toEqual([...WEALTHFOLIO_LANGUAGES].sort());
+  });
+
+  it.each(Object.entries(FORMER_WORDS))('in %s is never the former one', (language, former) => {
+    const found = [...leaves(resources[language])].filter(([, text]) => former.test(plain(text)));
     expect(found.map(([key]) => key)).toEqual([]);
   });
 });

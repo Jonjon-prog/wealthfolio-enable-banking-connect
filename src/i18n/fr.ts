@@ -260,11 +260,11 @@ export const fr = {
     importFromHint:
       'Laissez vide pour importer tout ce que renvoie la banque. Renseignez-le quand le compte contient déjà des transactions plus anciennes importées autrement, par exemple depuis un CSV, pour ne pas les importer deux fois.',
     importFromSuggested_one:
-      '{{account}} contient déjà {{count}} transaction importée autrement, du {{date}}. La date proposée est le lendemain, pour éviter les doublons.',
+      '{{account}} contient déjà {{count}} transaction importée autrement, datée du {{date}}. La date proposée est le lendemain, pour éviter les doublons.',
     importFromSuggested_many:
-      '{{account}} contient déjà {{count}} de transactions importées autrement, la dernière du {{date}}. La date proposée est le lendemain, pour éviter les doublons.',
+      '{{account}} contient déjà {{count}} de transactions importées autrement, la dernière datée du {{date}}. La date proposée est le lendemain, pour éviter les doublons.',
     importFromSuggested_other:
-      '{{account}} contient déjà {{count}} transactions importées autrement, la dernière du {{date}}. La date proposée est le lendemain, pour éviter les doublons.',
+      '{{account}} contient déjà {{count}} transactions importées autrement, la dernière datée du {{date}}. La date proposée est le lendemain, pour éviter les doublons.',
     historyHint:
       'Chaque synchronisation remonte aussi loin que la banque le permet. Changer le compte lié n’agit que sur les prochains imports : les transactions déjà importées restent où elles sont.',
     bank: 'Banque',

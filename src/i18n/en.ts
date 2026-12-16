@@ -39,7 +39,7 @@ export const en = {
     signInFailed: 'Bank sign-in failed',
     counts: 'New: {{imported}}, already known: {{duplicates}}',
     countsLimited:
-      'New: {{imported}}, already known: {{duplicates}}. The bank limits how far back it goes, so the oldest entries were not fetched.',
+      'New: {{imported}}, already known: {{duplicates}}. The bank limits how far back it goes, so the oldest transactions were not fetched.',
     autoFailed: '{{errors}} (new: {{imported}})',
     previousConsentOpen: '{{bank}}; previous consent not closed: {{error}}',
     consentOpen: '{{bank}}; consent not closed: {{error}}',
@@ -88,7 +88,7 @@ export const en = {
     autoSyncOnNext_one: 'Auto sync on · every hour · next sync {{next}}',
     autoSyncOnNext_other: 'Auto sync on · every {{count}} hours · next sync {{next}}',
     autoSyncOff: 'Auto sync off',
-    allEntries: 'All entries',
+    allEntries: 'All transactions',
     settings: 'Settings',
     syncing: 'Syncing…',
     syncAll: 'Sync all now',
@@ -237,7 +237,7 @@ export const en = {
     feeds: 'Feeds this Wealthfolio account',
     createCash: 'Create a new cash account…',
     spendingOn: 'Spending tracking is on for this account.',
-    importFrom: 'Import entries booked from',
+    importFrom: 'Import transactions booked from',
     importFromHint:
       'Leave empty to import everything the bank returns. Set it when the account already holds older transactions imported another way, such as a CSV, so they are not imported twice.',
     importFromSuggested_one:
@@ -314,11 +314,11 @@ export const en = {
     preview: 'Preview',
     unchanged: 'unchanged',
     scope:
-      "Applies to new imports only. Entries already in Wealthfolio keep their text, and the bank's original text stays in the entry details.",
+      "Applies to new imports only. Transactions already in Wealthfolio keep their text, and the bank's original text stays in the transaction details.",
     save: 'Save rules',
   },
   entries: {
-    title: 'Entries',
+    title: 'Transactions',
     subtitle:
       'Everything your banks return, next to what is already in Wealthfolio. Open any row to see the raw data, for debugging.',
     copied: 'Copied',
@@ -336,8 +336,8 @@ export const en = {
     last30: 'Last 30 days',
     last90: 'Last 90 days',
     last365: 'Last 365 days',
-    loadingEntries: 'Loading entries from your banks…',
-    empty: 'No entries.',
+    loadingEntries: 'Loading transactions from your banks…',
+    empty: 'No transactions.',
     hide: 'Hide',
     details: 'Details',
     raw: 'From the bank (raw)',
@@ -345,10 +345,10 @@ export const en = {
     notImportedYet: 'Not imported yet',
     copyRaw: 'Copy raw JSON',
     openActivities: 'Open activities',
-    importEntry: 'Import this entry',
+    importEntry: 'Import this transaction',
     linkFirst: 'Link this bank account to a Wealthfolio account first',
-    beforeStart: 'This entry is before the start date of the account ({{date}}), so it is not imported.',
-    entryImported: 'Entry imported',
+    beforeStart: 'This transaction is before the start date of the account ({{date}}), so it is not imported.',
+    entryImported: 'Transaction imported',
     alreadyImported: 'Already in Wealthfolio',
     type: {
       deposit: 'Deposit',

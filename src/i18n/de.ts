@@ -40,7 +40,7 @@ export const de = {
     signInFailed: 'Bankanmeldung fehlgeschlagen',
     counts: 'Neu: {{imported}}, bereits bekannt: {{duplicates}}',
     countsLimited:
-      'Neu: {{imported}}, bereits bekannt: {{duplicates}}. Die Bank begrenzt, wie weit sie zurückreicht, daher wurden die ältesten Buchungen nicht abgerufen.',
+      'Neu: {{imported}}, bereits bekannt: {{duplicates}}. Die Bank begrenzt, wie weit sie zurückreicht, daher wurden die ältesten Transaktionen nicht abgerufen.',
     autoFailed: '{{errors}} (neu: {{imported}})',
     previousConsentOpen: '{{bank}}; vorherige Einwilligung nicht beendet: {{error}}',
     consentOpen: '{{bank}}; Einwilligung nicht beendet: {{error}}',
@@ -91,7 +91,7 @@ export const de = {
     autoSyncOnNext_one: 'Automatische Synchronisierung an · stündlich · nächste {{next}}',
     autoSyncOnNext_other: 'Automatische Synchronisierung an · alle {{count}} Stunden · nächste {{next}}',
     autoSyncOff: 'Automatische Synchronisierung aus',
-    allEntries: 'Alle Buchungen',
+    allEntries: 'Alle Transaktionen',
     settings: 'Einstellungen',
     syncing: 'Wird synchronisiert…',
     syncAll: 'Jetzt alle synchronisieren',
@@ -245,7 +245,7 @@ export const de = {
     feeds: 'Speist dieses Wealthfolio-Konto',
     createCash: 'Neues Bargeldkonto anlegen…',
     spendingOn: 'Die Ausgabenerfassung ist für dieses Konto aktiv.',
-    importFrom: 'Buchungen importieren ab',
+    importFrom: 'Transaktionen importieren, gebucht ab',
     importFromHint:
       'Leer lassen, um alles zu importieren, was die Bank liefert. Setzen Sie ein Datum, wenn das Konto bereits ältere, anders importierte Transaktionen enthält, etwa aus einer CSV, damit sie nicht doppelt importiert werden.',
     importFromSuggested_one:
@@ -327,11 +327,11 @@ export const de = {
     preview: 'Vorschau',
     unchanged: 'unverändert',
     scope:
-      'Gilt nur für neue Importe. Buchungen, die bereits in Wealthfolio sind, behalten ihren Text, und der Originaltext der Bank bleibt in den Buchungsdetails.',
+      'Gilt nur für neue Importe. Transaktionen, die bereits in Wealthfolio sind, behalten ihren Text, und der Originaltext der Bank bleibt in den Transaktionsdetails.',
     save: 'Regeln speichern',
   },
   entries: {
-    title: 'Buchungen',
+    title: 'Transaktionen',
     subtitle:
       'Alles, was Ihre Banken liefern, neben dem, was bereits in Wealthfolio ist. Öffnen Sie eine Zeile, um die Rohdaten zur Fehlersuche zu sehen.',
     copied: 'Kopiert',
@@ -349,8 +349,8 @@ export const de = {
     last30: 'Letzte 30 Tage',
     last90: 'Letzte 90 Tage',
     last365: 'Letzte 365 Tage',
-    loadingEntries: 'Buchungen werden von Ihren Banken geladen…',
-    empty: 'Keine Buchungen.',
+    loadingEntries: 'Transaktionen werden von Ihren Banken geladen…',
+    empty: 'Keine Transaktionen.',
     hide: 'Ausblenden',
     details: 'Details',
     raw: 'Von der Bank (roh)',
@@ -358,10 +358,10 @@ export const de = {
     notImportedYet: 'Noch nicht importiert',
     copyRaw: 'Roh-JSON kopieren',
     openActivities: 'Aktivitäten öffnen',
-    importEntry: 'Diese Buchung importieren',
+    importEntry: 'Diese Transaktion importieren',
     linkFirst: 'Verknüpfen Sie dieses Bankkonto zuerst mit einem Wealthfolio-Konto',
-    beforeStart: 'Diese Buchung liegt vor dem Startdatum des Kontos ({{date}}) und wird daher nicht importiert.',
-    entryImported: 'Buchung importiert',
+    beforeStart: 'Diese Transaktion liegt vor dem Startdatum des Kontos ({{date}}) und wird daher nicht importiert.',
+    entryImported: 'Transaktion importiert',
     alreadyImported: 'Bereits in Wealthfolio',
     type: {
       deposit: 'Einzahlung',
