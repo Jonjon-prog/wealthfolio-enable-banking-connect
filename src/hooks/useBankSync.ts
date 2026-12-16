@@ -515,7 +515,8 @@ export function useBankSync(ctx: AddonContext, search: string) {
           uid: a.uid,
           name: a.name ?? a.details ?? a.account_id?.iban ?? a.uid,
           iban: a.account_id?.iban,
-          currency: a.currency ?? 'EUR',
+          // Kept as sent: a currency assumed for display must not tell accounts apart at the next renewal.
+          currency: a.currency ?? '',
         })),
       };
       // Still listed while written: a removal here before the change applies ends it, and nothing is written.

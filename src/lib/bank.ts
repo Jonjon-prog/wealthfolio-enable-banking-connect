@@ -1,3 +1,4 @@
+import { accountCurrency } from './accounts';
 import { FAILURE_CAUSES, type FailureCause } from './api-problem';
 import { calendarDate, span } from './formatting';
 import { msg, type Wording } from './message';
@@ -131,7 +132,8 @@ const sameAccount = (a: LinkedAccount, b: LinkedAccount) => (a.iban && b.iban ? 
  * would import a bank account into another's Wealthfolio account. IBANs pair first, so an account without one
  * does not make its namesake that has one ambiguous. An IBAN found on both sides never falls back to the name.
  * Only when the IBAN or the name is ambiguous does the currency tell accounts apart, such as the pockets a bank
- * shows for each currency of one multi-currency account; the same currency, or none, stays ambiguous.
+ * shows for each currency of one multi-currency account; the same currency, or none (XXX included), stays
+ * ambiguous.
  */
 function renewalMatches(before: LinkedAccount[], after: LinkedAccount[]): Map<LinkedAccount, LinkedAccount> {
   const matches = new Map<LinkedAccount, LinkedAccount>();
@@ -144,7 +146,7 @@ function renewalMatches(before: LinkedAccount[], after: LinkedAccount[]): Map<Li
         : undefined;
     };
     const sameCurrency = (a: LinkedAccount, b: LinkedAccount) =>
-      same(a, b) && !!a.currency && a.currency === b.currency;
+      same(a, b) && !accountCurrency(a.currency).assumed && a.currency === b.currency;
     news.forEach((a) => {
       const old = unique(a, same) ?? unique(a, sameCurrency);
       if (old) matches.set(a, old);

@@ -313,6 +313,37 @@ describe('useBankSync: the bank answer read on load', () => {
     expect(stored(data)[0].aspsp).toEqual(DEMO);
   });
 
+  it('assumes no currency for an account the bank sends without one, so a renewal does not link it by EUR', async () => {
+    const { ctx, api, data } = makeCtx();
+    const iban = 'FR7600000000000000000000001';
+    const pockets: Connection = {
+      sessionId: 'sess-0',
+      aspsp: DEMO,
+      validUntil: '2026-12-20T00:00:00Z',
+      accounts: [
+        { uid: 'o-eur', name: 'Multi', iban, currency: 'EUR', accountId: 'wf-1' },
+        { uid: 'o-usd', name: 'Multi', iban, currency: 'USD', accountId: 'wf-2' },
+      ],
+    };
+    data.set('eb-connections', JSON.stringify([pockets]));
+    createSession.mockResolvedValue({
+      session_id: 'sess-1',
+      access: { valid_until: '2027-03-01T00:00:00Z' },
+      accounts: [
+        { uid: 'n-none', name: 'Multi', account_id: { iban } },
+        { uid: 'n-usd', name: 'Multi', account_id: { iban }, currency: 'USD' },
+      ],
+    });
+    await savePending(api.storage, 's', DEMO);
+
+    renderHook(() => useBankSync(ctx, '?code=c&state=s'));
+
+    await waitFor(() => expect(stored(data)[0]?.sessionId).toBe('sess-1'));
+    const [none, usd] = stored(data)[0].accounts;
+    expect(none).toEqual({ uid: 'n-none', name: 'Multi', iban, currency: '' });
+    expect(usd.accountId).toBe('wf-2');
+  });
+
   it('shows the failure to reach Enable Banking and keeps the answer, so pasting it again connects the bank', async () => {
     const { ctx, api, data } = makeCtx();
     await savePending(api.storage, 's', DEMO);
