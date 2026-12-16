@@ -39,7 +39,7 @@ import { calendarDate } from '../lib/formatting';
 import { signJwt } from '../lib/jwt';
 import { watchAutoSync } from '../lib/auto-sync';
 import { appendLog, loadLog, watchLog, type LogEntry, type NewLogEntry } from '../lib/log';
-import { summarizeRun } from '../lib/run-summary';
+import { summarizeTotals } from '../lib/run-summary';
 import { mapTransactions } from '../lib/mapping';
 import { AddonError, distinctWordings, msg, wordingOf, type Message, type Wording } from '../lib/message';
 import { hostNavigation, openAuthPage, readHostRedirectUri, returnMode, type ReturnMode } from '../lib/navigation';
@@ -1182,7 +1182,7 @@ export function useBankSync(ctx: AddonContext, search: string) {
       // Not on the list it started from: a change made while the banks answered stays.
       const { list } = await updateConnections(api.storage, (current) => recordSyncs(current, outcomes));
       const shown = distinctWordings([...errors, ...failureMessages(failures)]);
-      const summary = summarizeRun(kind, { imported, duplicates, limited, errors: shown });
+      const summary = summarizeTotals({ imported, duplicates, limited, errors: shown });
       await writeLog({ at: Date.now(), kind, ...summary });
       if (shown.length) api.toast.error(text(msg('sync.errors', { errors: shown })));
       else api.toast.success(text(limited ? summary.detail : msg('sync.imported', { count: imported })));

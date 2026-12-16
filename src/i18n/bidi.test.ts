@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { appendLog, loadLog } from '../lib/log';
 import { calendarDate, ENGLISH_FORMAT } from '../lib/formatting';
 import { formatEnglish, msg, render } from '../lib/message';
-import { withIsolatedValues } from './bidi';
+import { isolateValue, withIsolatedValues } from './bidi';
 import { en } from './en';
 import { translate } from './format';
 import type { Translate } from '.';
@@ -43,6 +43,14 @@ describe('withIsolatedValues', () => {
   it('changes nothing in a left-to-right language', () => {
     const t = withIsolatedValues(english, 'ltr');
     expect(t(anyKey('renew'), { bank: 'Example Bank' })).toBe('Renew Example Bank now');
+  });
+});
+
+describe('isolateValue', () => {
+  it('isolates a value written left to right only, as a list item needs on its own', () => {
+    expect(isolateValue('Compte courant')).toBe(`${FSI}Compte courant${PDI}`);
+    expect(isolateValue('حساب جار')).toBe('حساب جار');
+    expect(isolateValue('42')).toBe('42');
   });
 });
 

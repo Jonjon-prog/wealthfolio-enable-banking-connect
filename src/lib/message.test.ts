@@ -1,7 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import type { Translate } from '../i18n';
 import { calendarDate, ENGLISH_FORMAT, relativeTime, type FormatSettings } from './formatting';
-import { AddonError, distinctWordings, formatEnglish, isKnown, msg, render, wordingOf } from './message';
+import {
+  AddonError,
+  andList,
+  distinctWordings,
+  formatEnglish,
+  inLines,
+  isKnown,
+  msg,
+  render,
+  wordingOf,
+} from './message';
 
 // Stands in for another language: proves a message goes through `t`, not through its English text.
 const marked: Translate = (key, options) =>
@@ -62,11 +72,54 @@ describe('render', () => {
   });
 });
 
+describe('a list parameter', () => {
+  const bankAccounts = (...accounts: string[]) =>
+    msg('errors.bankAccounts', { bank: 'Example Bank', accounts: andList(accounts) });
+
+  it('joins its items as English does, for the log and logger.warn', () => {
+    expect(formatEnglish(bankAccounts('Checking'))).toBe('Example Bank (Checking)');
+    expect(formatEnglish(bankAccounts('Checking', 'Joint'))).toBe('Example Bank (Checking and Joint)');
+    expect(formatEnglish(bankAccounts('Checking', 'Joint', 'Card'))).toBe('Example Bank (Checking, Joint, and Card)');
+  });
+
+  it('joins its items as the interface language does, each one rendered first', () => {
+    const format: FormatSettings = { uiLocale: 'fr', formatCalendarDate: (value) => value };
+    const accounts = andList(['Compte courant', msg('common.unnamedAccount')]);
+    expect(render(msg('errors.bankAccounts', { bank: 'B', accounts }), marked, format)).toBe(
+      '[errors.bankAccounts {"bank":"B","accounts":"Compte courant et [common.unnamedAccount]"}]',
+    );
+  });
+
+  it('isolates each item where the screen asks for it, as a right-to-left language does', () => {
+    const format: FormatSettings = { uiLocale: 'ar', formatCalendarDate: (value) => value, isolate: (v) => `<${v}>` };
+    expect(render(msg('sync.errors', { errors: andList(['A', 'B']) }), marked, format)).toBe(
+      '[sync.errors {"errors":"<A> و<B>"}]',
+    );
+  });
+
+  it('puts each line of a list in lines on its own', () => {
+    expect(formatEnglish(msg('sync.errors', { errors: inLines(['First.', bankAccounts('Card')]) }))).toBe(
+      'First.\nExample Bank (Card)',
+    );
+  });
+});
+
 describe('isKnown', () => {
   it('accepts a message whose keys all exist, nested ones and lists included', () => {
     const errors = [msg('errors.forBank', { bank: 'A', error: msg('errors.notConfigured') }), 'raw'];
     expect(isKnown(msg('sync.errors', { errors }))).toBe(true);
     expect(isKnown(msg('sync.imported', { count: 2 }))).toBe(true);
+  });
+
+  it('accepts a list parameter of known items, and refuses one with an item gone or of another shape', () => {
+    expect(isKnown(msg('sync.errors', { errors: andList(['A', msg('common.unnamedAccount')]) }))).toBe(true);
+    expect(isKnown(msg('sync.errors', { errors: inLines([msg('errors.notConfigured')]) }))).toBe(true);
+    expect(
+      isKnown({ key: 'sync.errors', params: { errors: { list: [{ key: 'errors.removedSince' }], join: 'and' } } }),
+    ).toBe(false);
+    expect(isKnown({ key: 'sync.errors', params: { errors: { list: ['A'], join: 'or' } } })).toBe(false);
+    expect(isKnown({ key: 'sync.errors', params: { errors: { list: 'A', join: 'and' } } })).toBe(false);
+    expect(isKnown(msg('sync.errors', { errors: andList([relativeTime(-5, 'minute')]) }))).toBe(false);
   });
 
   it('refuses a message with a key gone, even nested', () => {

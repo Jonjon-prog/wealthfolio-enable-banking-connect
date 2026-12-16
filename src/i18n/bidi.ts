@@ -6,6 +6,11 @@ const RIGHT_TO_LEFT_LETTER =
   /[\p{Script=Arabic}\p{Script=Hebrew}\p{Script=Syriac}\p{Script=Thaana}\p{Script=Nko}\p{Script=Samaritan}\p{Script=Mandaic}\p{Script=Adlam}]/u;
 const LEFT_TO_RIGHT_LETTER = new RegExp(`(?!${RIGHT_TO_LEFT_LETTER.source})\\p{L}`, 'u');
 
+/** A value written left to right only, such as a bank name, wrapped in a first-strong isolate; any other as is. */
+export function isolateValue(value: string): string {
+  return LEFT_TO_RIGHT_LETTER.test(value) && !RIGHT_TO_LEFT_LETTER.test(value) ? isolateBidi(value) : value;
+}
+
 /**
  * In a right-to-left language, wraps each inserted value written left to right, such as a bank
  * name, in a first-strong isolate, so "Example Bank!" does not show as "!Example Bank". The
@@ -19,10 +24,7 @@ export function withIsolatedValues(t: Translate, direction: TextDirection): Tran
     if (!options) return t(key);
     const isolated: Record<string, unknown> = {};
     for (const [name, value] of Object.entries(options)) {
-      isolated[name] =
-        typeof value === 'string' && LEFT_TO_RIGHT_LETTER.test(value) && !RIGHT_TO_LEFT_LETTER.test(value)
-          ? isolateBidi(value)
-          : value;
+      isolated[name] = typeof value === 'string' ? isolateValue(value) : value;
     }
     return t(key, isolated);
   };

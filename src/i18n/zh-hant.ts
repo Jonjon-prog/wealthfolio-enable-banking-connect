@@ -17,6 +17,7 @@ export const zhHant = {
     unnamedAccount: '未命名帳戶',
     unnamedAccountNumbered: '未命名帳戶 {{number}}',
     accountWithCurrency: '{{account}} · {{currency}}',
+    twoSentences: '{{first}}{{next}}',
   },
   time: {
     never: '從未',
@@ -35,6 +36,7 @@ export const zhHant = {
     manualSync: '手動同步',
     manualSyncFailed: '手動同步失敗',
     autoSync: '自動同步',
+    autoSyncFailed: '自動同步失敗',
     bankConnected: '已連線銀行',
     bankRemoved: '已移除銀行',
     signInFailed: '銀行登入失敗',
@@ -44,6 +46,13 @@ export const zhHant = {
     autoFailed: '{{errors}}（新增：{{imported}}）',
     previousConsentOpen: '{{bank}}；先前的授權未關閉：{{error}}',
     consentOpen: '{{bank}}；授權未關閉：{{error}}',
+    byBank: '{{banks}}',
+    bankNotSynced_other: '{{bank}}：{{accounts}} 未同步。',
+    bankNoneSynced: '{{bank}}：沒有帳戶同步成功。',
+    bankNew_other: '{{bank}}：新增 {{count}} 筆。',
+    accountNew_other: '{{account}}：新增 {{count}} 筆。',
+    credentialsRefused: 'Enable Banking 拒絕了應用程式的憑證。',
+    unreachable: '無法連線：無法連線至 Enable Banking，或 Wealthfolio 拒絕了此請求。',
   },
   errors: {
     api: 'Enable Banking 回傳了錯誤 {{status}}。詳細資料：{{detail}}',
@@ -145,6 +154,43 @@ export const zhHant = {
       hint: '僅在 Wealthfolio 開啟時執行。',
       pausedNoBank: '已暫停：未連線銀行。',
       pausedExpired_other: '已暫停：授權已過期。',
+    },
+    failure: {
+      title_other: '無法同步 {{count}} 個帳戶：{{accounts}}。',
+      sentence: {
+        bank: '銀行沒有回應，或拒絕了要求。',
+        consent: '授權已到期，或已在銀行端被撤銷。',
+        rateLimit: '銀行收到的要求過多。請稍後再試。',
+        unavailable: 'Enable Banking 暫時無法使用。',
+        period: '銀行拒絕了所要求的歷史期間，連其預設期間也被拒絕。',
+        other: '非預期的錯誤中斷了同步。',
+      },
+      line: {
+        bank: '未同步：銀行沒有回應',
+        consent: '未同步：授權已到期或被撤銷',
+        rateLimit: '未同步：要求過多',
+        unavailable: '未同步：Enable Banking 無法使用',
+        period: '未同步：銀行拒絕了期間',
+        other: '未同步：非預期的錯誤',
+      },
+      credentials: {
+        title: 'Enable Banking 拒絕了您的憑證',
+        sentence: '應用程式 ID 或私密金鑰已不再被接受。所有銀行都無法同步。',
+      },
+      unreachable: {
+        title: '無法連線至 Enable Banking，或 Wealthfolio 拒絕了此請求。',
+        sentence:
+          '請檢查網路連線，並確認已勾選 api.enablebanking.com：在「擴充功能」中選擇 Enable Banking Connect，點選「查看權限」。',
+      },
+      noCredentials: {
+        title: '缺少 Enable Banking 憑證',
+        sentence: '請在設定中儲存應用程式 ID 和私密金鑰。所有銀行都無法同步。',
+      },
+      retryIn: '將於{{when}}自動重試。',
+      retrySoon: '即將自動重試。',
+      others_other: '另有 {{count}} 個帳戶無法同步：原因見各自所在列。',
+      apiAnswer: '錯誤 {{status}}，{{text}}',
+      apiStatus: '錯誤 {{status}}',
     },
     history: {
       title: '同步紀錄',

@@ -2,7 +2,7 @@ import type { AddonTranslationResources } from '@wealthfolio/addon-sdk';
 import type { Translate, TranslationKey } from '../i18n';
 import { en } from '../i18n/en';
 import { FALLBACK_LANGUAGE, hasKey, translate } from '../i18n/format';
-import { ENGLISH_FORMAT, formatValue, isStorable, type FormatSettings, type Formatted } from './formatting';
+import { ENGLISH_FORMAT, formatValue, isStorable, joinAnd, type FormatSettings, type Formatted } from './formatting';
 
 /*
  * Text that leaves src/lib without React: a key of the `en` bundle and its parameters,
@@ -11,8 +11,23 @@ import { ENGLISH_FORMAT, formatValue, isStorable, type FormatSettings, type Form
  * unformatted (`formatting.ts`) and takes the user's settings where it is shown.
  */
 
-/** A raw value shown as is, a message of ours, a value formatted where shown, or a list, joined by "; ". */
-export type Param = string | number | Message | Formatted | readonly Wording[];
+/**
+ * A raw value shown as is, a message of ours, a value formatted where shown, a list joined by "; ", or a list
+ * joined as the interface language joins one (`andList`), or one item per line (`inLines`).
+ */
+export type Param = string | number | Message | Formatted | readonly Wording[] | ListParam;
+
+/** Items joined where shown: `and` as the language joins a list ("A, B and C"), `lines` one per line. */
+export interface ListParam {
+  list: readonly Wording[];
+  join: 'and' | 'lines';
+}
+
+/** Names joined as the interface language joins a list, never glued by hand: "Checking and Joint". */
+export const andList = (list: readonly Wording[]): ListParam => ({ list, join: 'and' });
+
+/** Sentences shown one per line; a version that does not know this shape shows the stored English text. */
+export const inLines = (list: readonly Wording[]): ListParam => ({ list, join: 'lines' });
 
 export interface Message {
   key: TranslationKey;
@@ -32,13 +47,22 @@ function isList(param: Param): param is readonly Wording[] {
   return Array.isArray(param);
 }
 
+const LIST_JOINS: readonly unknown[] = ['and', 'lines'];
+
+function isListParam(param: unknown): param is ListParam {
+  if (!param || typeof param !== 'object' || Array.isArray(param)) return false;
+  const { list, join } = param as { list?: unknown; join?: unknown };
+  return Array.isArray(list) && LIST_JOINS.includes(join);
+}
+
 const isFormattedShape = (wording: Message | Formatted): wording is Formatted =>
   'calendarDate' in wording || 'relativeTime' in wording;
 
 const knownItem = (item: unknown): boolean => typeof item === 'string' || isStorable(item) || isKnown(item);
 
 const knownParam = (p: unknown): boolean =>
-  typeof p === 'number' || (Array.isArray(p) ? p.every(knownItem) : knownItem(p));
+  typeof p === 'number' ||
+  (Array.isArray(p) ? p.every(knownItem) : isListParam(p) ? p.list.every(knownItem) : knownItem(p));
 
 /**
  * Whether a stored value is a message whose keys, its parameters included, are all still in
@@ -61,11 +85,19 @@ export function render(wording: Wording, t: Translate, format: FormatSettings): 
   for (const [name, p] of Object.entries(wording.params ?? {})) {
     options[name] = isList(p)
       ? p.map((item) => render(item, t, format)).join(LIST_SEPARATOR)
-      : typeof p === 'object'
-        ? render(p, t, format)
-        : p;
+      : isListParam(p)
+        ? renderList(p, t, format)
+        : typeof p === 'object'
+          ? render(p, t, format)
+          : p;
   }
   return t(wording.key, options);
+}
+
+function renderList({ list, join }: ListParam, t: Translate, format: FormatSettings): string {
+  const isolate = format.isolate ?? ((value: string) => value);
+  const items = list.map((item) => isolate(render(item, t, format)));
+  return join === 'and' ? joinAnd(items, format.uiLocale) : items.join('\n');
 }
 
 /**

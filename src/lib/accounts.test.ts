@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   accountCurrency,
   accountLabel,
+  accountTitle,
   accountWithCurrency,
   buildAccountPayload,
   currencyLabel,
@@ -133,5 +134,25 @@ describe('accountCurrency', () => {
 
   it('never creates an account in XXX', () => {
     expect(buildAccountPayload('Boursorama', { uid: 'u1', name: 'M DOE', currency: 'XXX' }).currency).toBe('EUR');
+  });
+});
+
+describe('accountTitle', () => {
+  const named = { uid: 'u1', name: 'JANE DOE', accountId: 'wf-1' };
+  const unnamed = [
+    { uid: 'u2', name: '', accountId: 'wf-2' },
+    { uid: 'u3', name: 'u3', accountId: 'wf-3' },
+  ];
+  const names = new Map([['wf-1', 'Checking']]);
+
+  it('names an account after the Wealthfolio account it feeds, as its line on the overview does', () => {
+    expect(accountTitle(named, [named], names)).toBe('Checking');
+  });
+
+  it('falls back to the bank account, numbered among those without a name, never to an id', () => {
+    expect(accountTitle(named, [named], new Map())).toBe('JANE DOE');
+    expect(accountTitle({ ...named, accountId: undefined }, [named], names)).toBe('JANE DOE');
+    expect(accountTitle(unnamed[1], unnamed, names)).toEqual(msg('common.unnamedAccountNumbered', { number: 2 }));
+    expect(accountTitle(named, [named], new Map([['wf-1', '']]))).toBe('JANE DOE');
   });
 });

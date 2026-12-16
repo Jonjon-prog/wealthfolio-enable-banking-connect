@@ -16,6 +16,7 @@ export const ko = {
     unnamedAccount: '이름 없는 계좌',
     unnamedAccountNumbered: '이름 없는 계좌 {{number}}',
     accountWithCurrency: '{{account}} · {{currency}}',
+    twoSentences: '{{first}} {{next}}',
   },
   time: {
     never: '없음',
@@ -34,6 +35,7 @@ export const ko = {
     manualSync: '수동 동기화',
     manualSyncFailed: '수동 동기화 실패',
     autoSync: '자동 동기화',
+    autoSyncFailed: '자동 동기화 실패',
     bankConnected: '은행 연결됨',
     bankRemoved: '은행 제거됨',
     signInFailed: '은행 로그인 실패',
@@ -43,6 +45,13 @@ export const ko = {
     autoFailed: '{{errors}} (신규: {{imported}})',
     previousConsentOpen: '{{bank}}; 이전 동의를 종료하지 못함: {{error}}',
     consentOpen: '{{bank}}; 동의를 종료하지 못함: {{error}}',
+    byBank: '{{banks}}',
+    bankNotSynced_other: '{{bank}}: {{accounts}} 동기화되지 않음.',
+    bankNoneSynced: '{{bank}}: 동기화된 계좌 없음.',
+    bankNew_other: '{{bank}}: 신규 {{count}}건.',
+    accountNew_other: '{{account}}: 신규 {{count}}건.',
+    credentialsRefused: 'Enable Banking이 애플리케이션 인증 정보를 거부했습니다.',
+    unreachable: '연결 불가: Enable Banking에 연결할 수 없거나 Wealthfolio가 요청을 거부했습니다.',
   },
   errors: {
     api: 'Enable Banking이 오류 {{status}}(으)로 응답했습니다. 세부정보: {{detail}}',
@@ -145,6 +154,43 @@ export const ko = {
       hint: 'Wealthfolio가 열려 있는 동안에만.',
       pausedNoBank: '일시 중지됨: 연결된 은행이 없습니다.',
       pausedExpired_other: '일시 중지됨: 동의가 만료되었습니다.',
+    },
+    failure: {
+      title_other: '계좌 {{count}}개를 동기화할 수 없습니다: {{accounts}}.',
+      sentence: {
+        bank: '은행이 응답하지 않았거나 요청을 거부했습니다.',
+        consent: '동의가 만료되었거나 은행에서 취소되었습니다.',
+        rateLimit: '은행이 너무 많은 요청을 받았습니다. 나중에 다시 시도하세요.',
+        unavailable: '현재 Enable Banking을 이용할 수 없습니다.',
+        period: '은행이 요청한 조회 기간을 거부하며, 은행의 기본 기간도 거부합니다.',
+        other: '예기치 않은 오류로 동기화가 중단되었습니다.',
+      },
+      line: {
+        bank: '동기화 안 됨: 은행이 응답하지 않음',
+        consent: '동기화 안 됨: 동의 만료 또는 취소',
+        rateLimit: '동기화 안 됨: 요청이 너무 많음',
+        unavailable: '동기화 안 됨: Enable Banking 이용 불가',
+        period: '동기화 안 됨: 은행이 기간을 거부함',
+        other: '동기화 안 됨: 예기치 않은 오류',
+      },
+      credentials: {
+        title: 'Enable Banking이 인증 정보를 거부합니다',
+        sentence: '애플리케이션 ID 또는 개인 키가 더 이상 허용되지 않습니다. 어떤 은행도 동기화할 수 없습니다.',
+      },
+      unreachable: {
+        title: 'Enable Banking에 연결할 수 없거나 Wealthfolio가 요청을 거부했습니다.',
+        sentence:
+          '연결 상태와 api.enablebanking.com이 체크되어 있는지 확인하세요. 애드온에서 Enable Banking Connect를 선택한 다음 권한 보기를 여세요.',
+      },
+      noCredentials: {
+        title: 'Enable Banking 인증 정보 없음',
+        sentence: '설정에서 애플리케이션 ID와 개인 키를 저장하세요. 어떤 은행도 동기화할 수 없습니다.',
+      },
+      retryIn: '{{when}} 자동으로 다시 시도합니다.',
+      retrySoon: '곧 자동으로 다시 시도합니다.',
+      others_other: '다른 계좌 {{count}}개를 동기화할 수 없습니다. 각 줄에 이유가 표시됩니다.',
+      apiAnswer: '오류 {{status}}, {{text}}',
+      apiStatus: '오류 {{status}}',
     },
     history: {
       title: '동기화 기록',

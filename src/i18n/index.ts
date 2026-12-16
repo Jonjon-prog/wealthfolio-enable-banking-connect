@@ -3,7 +3,7 @@ import { useDateFormatting, useDirection, useLocalizationSettings } from '@wealt
 import { useCallback, useMemo } from 'react';
 import type { FormatSettings } from '../lib/formatting';
 import { render, type Wording } from '../lib/message';
-import { withIsolatedValues } from './bidi';
+import { isolateValue, withIsolatedValues } from './bidi';
 import { en } from './en';
 import { ar } from './ar';
 import { de } from './de';
@@ -36,7 +36,8 @@ export type Translate = (key: TranslationKey, options?: Record<string, unknown>)
  * `useAddonTranslation`, with `t` limited to the keys of the `en` bundle, and `text` for
  * what `src/lib` returns: a message of ours, translated, or a raw string, as is. Dates take
  * the user's region and relative times the interface language, from the host's
- * `FormattingProvider`. In a right-to-left language, inserted values are isolated (`bidi.ts`).
+ * `FormattingProvider`. In a right-to-left language, inserted values are isolated (`bidi.ts`), each item of a list
+ * on its own.
  */
 export function useI18n(): { t: Translate; text: (wording: Wording) => string; language: string } {
   const { t: translate, language } = useAddonTranslation();
@@ -44,7 +45,10 @@ export function useI18n(): { t: Translate; text: (wording: Wording) => string; l
   const t = useMemo(() => withIsolatedValues(translate, direction), [translate, direction]);
   const { uiLocale } = useLocalizationSettings();
   const { formatCalendarDate } = useDateFormatting();
-  const format = useMemo<FormatSettings>(() => ({ uiLocale, formatCalendarDate }), [uiLocale, formatCalendarDate]);
+  const format = useMemo<FormatSettings>(
+    () => ({ uiLocale, formatCalendarDate, ...(direction === 'rtl' && { isolate: isolateValue }) }),
+    [uiLocale, formatCalendarDate, direction],
+  );
   const text = useCallback((wording: Wording) => render(wording, t, format), [t, format]);
   return { t, text, language };
 }

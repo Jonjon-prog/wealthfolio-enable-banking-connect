@@ -25,6 +25,8 @@ export interface FormatSettings {
   uiLocale: string;
   /** The region of the formats, for dates. */
   formatCalendarDate: (value: string) => string;
+  /** How the screen isolates an inserted value, in a right-to-left language: each item of a list on its own. */
+  isolate?: (value: string) => string;
 }
 
 /** Dates stay ISO and words English: what the log stores and `logger.warn` writes. */
@@ -83,6 +85,18 @@ function relativeFormat(locale: string) {
     relativeFormats.set(locale, format);
   }
   return format;
+}
+
+const listFormats = new Map<string, Intl.ListFormat>();
+
+/** Items joined as the language joins a list: "A, B, and C" in English, "A, B et C" in French. */
+export function joinAnd(items: readonly string[], locale: string): string {
+  let format = listFormats.get(locale);
+  if (!format) {
+    format = new Intl.ListFormat(locale, { type: 'conjunction' });
+    listFormats.set(locale, format);
+  }
+  return format.format(items);
 }
 
 export function formatValue(value: Formatted, settings: FormatSettings): string {

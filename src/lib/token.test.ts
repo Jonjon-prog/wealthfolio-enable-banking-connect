@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { ensureToken, type TokenDeps } from './token';
+import { ensureToken, MissingCredentialsError, type TokenDeps } from './token';
 
 function deps(overrides: Partial<TokenDeps> = {}) {
   const secrets = new Map<string, string>([
@@ -51,5 +51,11 @@ describe('ensureToken', () => {
     const { d, secrets } = deps();
     secrets.delete('eb-private-key');
     await expect(ensureToken(d)).rejects.toThrow('Enable Banking credentials are not configured');
+  });
+
+  it('tells missing credentials by the type of its error, for the auto sync to wait', async () => {
+    const { d, secrets } = deps();
+    secrets.delete('eb-app-id');
+    await expect(ensureToken(d)).rejects.toBeInstanceOf(MissingCredentialsError);
   });
 });

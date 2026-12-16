@@ -40,7 +40,7 @@ describe('a bank that refuses the requested period', () => {
     expect(result.outcomes[0].lastSyncedOn).toBe('2026-11-27');
   });
 
-  it('reports the error when even the bank default is refused', async () => {
+  it('reports a refused period when even the bank default is refused', async () => {
     const getTransactions = vi.fn().mockRejectedValue(periodError());
     const result = await syncConnection(connection(), deps(getTransactions));
 
@@ -52,7 +52,7 @@ describe('a bank that refuses the requested period', () => {
       {
         at: expect.any(Number),
         accountId: 'wf',
-        failure: { cause: 'other', status: 422, apiMessage: 'Wrong transactions period requested' },
+        failure: { cause: 'period', status: 422, apiMessage: 'Wrong transactions period requested' },
       },
     ]);
     expect(result.outcomes[0]).not.toHaveProperty('lastSyncedOn');
