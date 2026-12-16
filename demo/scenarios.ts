@@ -154,6 +154,14 @@ const MERCHANTS = [
   ['CARD PAYMENT 1234 COFFEE SHOP', '4.50'],
 ];
 
+/** An activity of the demo CSV, dated as the host returns a bare date. */
+const csvActivity = (daysAgo: number, activityType: OtherActivity['activityType'], amount: string): OtherActivity => ({
+  accountId: 'wf-savings',
+  date: `${isoDaysAgo(daysAgo)}T00:00:00+00:00`,
+  activityType,
+  amount,
+});
+
 function fakeTransactions(prefix: string, count: number): BankTransaction[] {
   return Array.from({ length: count }, (_, i) => {
     const credit = i % 9 === 0;
@@ -227,13 +235,14 @@ export function baseWorld(): DemoWorld {
         isArchived: false,
       },
     ],
-    // A CSV imported into an account no bank feeds yet: linking one proposes to start the day after its last day.
+    // A CSV imported into an account no bank feeds yet, its last day within the bank's history: linking a bank
+    // account proposes the day after it, with bank entries on both sides.
     otherActivities: [
-      { accountId: 'wf-savings', date: '2026-10-03T00:00:00+00:00', activityType: 'DEPOSIT', amount: '1200.00' },
-      { accountId: 'wf-savings', date: '2026-10-17T00:00:00+00:00', activityType: 'WITHDRAWAL', amount: '86.40' },
-      { accountId: 'wf-savings', date: '2026-11-02T00:00:00+00:00', activityType: 'WITHDRAWAL', amount: '42.15' },
-      { accountId: 'wf-savings', date: '2026-11-30T00:00:00+00:00', activityType: 'WITHDRAWAL', amount: '19.90' },
-      { accountId: 'wf-savings', date: '2026-11-30T00:00:00+00:00', activityType: 'DEPOSIT', amount: '250.00' },
+      csvActivity(45, 'DEPOSIT', '1200.00'),
+      csvActivity(30, 'WITHDRAWAL', '86.40'),
+      csvActivity(20, 'WITHDRAWAL', '42.15'),
+      csvActivity(12, 'WITHDRAWAL', '19.90'),
+      csvActivity(12, 'DEPOSIT', '250.00'),
     ],
     transactions: {
       'uid-checking': checking,
