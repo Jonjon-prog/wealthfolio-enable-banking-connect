@@ -1,43 +1,280 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { BankSync } from '../hooks/useBankSync';
+import type { LogEntry } from '../lib/log';
 import { DEFAULT_SETTINGS } from '../lib/settings';
+import type { Connection, LinkedAccount } from '../lib/state';
 import { installTestI18n } from '../test-utils/i18n';
 import { OverviewView } from './OverviewView';
 
 beforeAll(() => installTestI18n());
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
+
+const NOW = Date.parse('2026-12-16T12:00:00Z');
+const DAY = 86_400_000;
+const iso = (ms: number) => new Date(ms).toISOString();
+
+const account = (over: Partial<LinkedAccount> = {}): LinkedAccount => ({
+  uid: 'u1',
+  name: 'JANE DOE',
+  currency: 'EUR',
+  accountId: 'wf1',
+  ...over,
+});
+
+const bank = (over: Partial<Connection> = {}): Connection => ({
+  sessionId: 'session-1',
+  aspsp: { name: 'Example Bank', country: 'FR' },
+  validUntil: iso(NOW + 89 * DAY),
+  consentStart: iso(NOW - DAY),
+  accounts: [account()],
+  ...over,
+});
+
+const entry = (i: number): LogEntry => ({
+  at: NOW - (i + 1) * 3_600_000,
+  kind: 'manual',
+  ok: true,
+  title: `Run ${i + 1}`,
+  detail: 'New: 0, already in Wealthfolio: 12',
+});
+
+function appWith(over: Partial<BankSync> = {}): BankSync {
+  return {
+    connections: [bank()],
+    stats: {},
+    settings: DEFAULT_SETTINGS,
+    lastAutoRun: undefined,
+    now: NOW,
+    log: [],
+    busy: null,
+    spending: null,
+    configured: true,
+    redirectUrl: 'https://example.test/return',
+    warningFor: () => null,
+    wfAccountName: (id?: string) => (id === 'wf1' ? 'Current account' : undefined),
+    setView: vi.fn(),
+    setDialog: vi.fn(),
+    sync: vi.fn(),
+    connect: vi.fn(async () => {}),
+    updateSettings: vi.fn(),
+    ...over,
+  } as unknown as BankSync;
+}
+
+/** The filled buttons on screen, by name: the page has one at most. */
+const filled = () =>
+  [...document.querySelectorAll('button.ebs-btn-primary')].map((b) => b.getAttribute('aria-label') ?? b.textContent);
+
+const bandButton = () => document.querySelector<HTMLButtonElement>('.ebs-band button')!;
 
 describe('OverviewView: the accounts', () => {
   it('calls an account the bank gives no name an unnamed account, never by its id', () => {
-    const app = {
-      connections: [
-        {
-          sessionId: 'session-1',
-          aspsp: { name: 'Demo Bank', country: 'FR' },
-          validUntil: '2027-03-01T00:00:00Z',
-          accounts: [{ uid: 'acc-7f3e', name: 'acc-7f3e', currency: 'EUR' }],
-        },
-      ],
-      stats: {},
-      settings: DEFAULT_SETTINGS,
-      now: Date.parse('2026-12-16T12:00:00Z'),
-      log: [],
-      busy: null,
-      spending: null,
-      warningFor: () => null,
-      wfAccountName: () => undefined,
-      setView: vi.fn(),
-      setDialog: vi.fn(),
-      sync: vi.fn(),
-      updateSettings: vi.fn(),
-    } as unknown as BankSync;
+    const connections = [bank({ accounts: [{ uid: 'acc-7f3e', name: 'acc-7f3e', currency: 'EUR' }] })];
 
+    render(<OverviewView app={appWith({ connections })} />);
+
+    expect(screen.getByText('Unnamed account · EUR')).toBeTruthy();
+    expect(document.body.textContent).not.toContain('acc-7f3e');
+  });
+
+  it('titles a linked account by its Wealthfolio account, the bank account under it, with its total', () => {
+    render(<OverviewView app={appWith({ stats: { u1: { imported: 79, recent: 3 } } })} />);
+
+    expect(screen.getByText('Current account')).toBeTruthy();
+    expect(screen.getByText('JANE DOE · EUR')).toBeTruthy();
+    expect(screen.getByText('79 transactions')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Sync Current account' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Edit Current account' })).toBeTruthy();
+  });
+
+  it('offers to link an account not linked, which opens its editor', () => {
+    const app = appWith({ connections: [bank({ accounts: [account({ accountId: undefined })] })] });
     render(<OverviewView app={app} />);
 
-    expect(screen.getByTitle('Unnamed account').textContent).toBe('Unnamed account');
-    expect(document.body.textContent).not.toContain('acc-7f3e');
+    expect(screen.getByText('Not linked')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Link JANE DOE · EUR to a Wealthfolio account' }));
+
+    expect(app.setDialog).toHaveBeenCalledWith({ kind: 'account', sessionId: 'session-1', uid: 'u1' });
+  });
+
+  it('marks a paused account and does not sync it', () => {
+    render(<OverviewView app={appWith({ connections: [bank({ accounts: [account({ syncEnabled: false })] })] })} />);
+
+    expect(screen.getByText('Paused')).toBeTruthy();
+    expect((screen.getByRole('button', { name: 'Sync Current account' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+});
+
+describe('OverviewView: the status band and its buttons', () => {
+  it('leaves the band its filled Sync while every consent runs', () => {
+    render(<OverviewView app={appWith()} />);
+
+    expect(filled()).toEqual(['Sync']);
+    expect(screen.getByRole('button', { name: 'Renew' }).className).toContain('ebs-link');
+  });
+
+  it('outlines Renew within 14 days of the end, the band keeping its filled Sync', () => {
+    render(<OverviewView app={appWith({ connections: [bank({ validUntil: iso(NOW + 6 * DAY) })] })} />);
+
+    expect(filled()).toEqual(['Sync']);
+    expect(screen.getByRole('button', { name: 'Renew' }).className).toMatch(/^ebs-btn ebs-btn-sm$/);
+  });
+
+  it('makes Renew the one filled button once a consent has expired, even during a sync', () => {
+    const connections = [
+      bank({ validUntil: iso(NOW - 3 * DAY) }),
+      bank({ sessionId: 'session-2', aspsp: { name: 'Demo Credit Union', country: 'DE' } }),
+    ];
+    const { rerender } = render(<OverviewView app={appWith({ connections })} />);
+
+    expect(filled()).toEqual(['Renew']);
+    expect(bandButton().textContent).toBe('Sync');
+
+    rerender(<OverviewView app={appWith({ connections, busy: 'all' })} />);
+
+    expect(filled()).toEqual(['Renew']);
+    expect(bandButton().textContent).toBe('Syncing…');
+    expect(bandButton().disabled).toBe(true);
+  });
+
+  it('disables Sync only when nothing can sync', () => {
+    render(<OverviewView app={appWith({ connections: [bank({ accounts: [account({ syncEnabled: false })] })] })} />);
+
+    expect(bandButton().disabled).toBe(true);
+  });
+
+  it('opens the bank dialog and its sign-in at once with Renew', () => {
+    const app = appWith({ connections: [bank({ validUntil: iso(NOW - 3 * DAY) })] });
+    render(<OverviewView app={app} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Renew' }));
+
+    expect(app.setDialog).toHaveBeenCalledWith({ kind: 'bank', sessionId: 'session-1' });
+    expect(app.connect).toHaveBeenCalledWith({ name: 'Example Bank', country: 'FR' });
+  });
+});
+
+describe('OverviewView: the history', () => {
+  it('has no button while it holds four entries or fewer', () => {
+    render(<OverviewView app={appWith({ log: [0, 1, 2, 3].map(entry) })} />);
+
+    expect(screen.getAllByText(/^Run \d+$/)).toHaveLength(4);
+    expect(screen.queryByRole('button', { name: 'Full history' })).toBeNull();
+  });
+
+  it('unfolds in place and folds back', () => {
+    render(<OverviewView app={appWith({ log: [0, 1, 2, 3, 4, 5].map(entry) })} />);
+    expect(screen.getAllByText(/^Run \d+$/)).toHaveLength(4);
+
+    const toggle = screen.getByRole('button', { name: 'Full history' });
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(toggle);
+
+    expect(screen.getAllByText(/^Run \d+$/)).toHaveLength(6);
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(toggle.textContent).toBe('Show less');
+    expect(screen.queryByText('Only the 20 most recent are kept.')).toBeNull();
+
+    fireEvent.click(toggle);
+    expect(screen.getAllByText(/^Run \d+$/)).toHaveLength(4);
+  });
+
+  it('says older entries are gone once the unfolded list is full', () => {
+    render(<OverviewView app={appWith({ log: Array.from({ length: 20 }, (_, i) => entry(i)) })} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Full history' }));
+
+    expect(screen.getAllByText(/^Run \d+$/)).toHaveLength(20);
+    expect(screen.getByText('Only the 20 most recent are kept.')).toBeTruthy();
+  });
+});
+
+describe('OverviewView: what a sync just imported', () => {
+  const synced = (at: number, imported: number) =>
+    bank({ accounts: [account({ lastSyncedAt: at, lastResult: { at, accountId: 'wf1', imported } })] });
+
+  it('shows nothing new at mount, even for a sync a moment ago', () => {
+    vi.useFakeTimers({ now: NOW });
+    render(
+      <OverviewView
+        app={appWith({ connections: [synced(NOW - 1_000, 3)], stats: { u1: { imported: 12, recent: 3 } } })}
+      />,
+    );
+
+    expect(screen.queryByText(/imported just now/)).toBeNull();
+    expect(screen.getByText('12 transactions')).toBeTruthy();
+  });
+
+  it('shows what a sync imported for 4 seconds, then the total', () => {
+    vi.useFakeTimers({ now: NOW });
+    const stats = { u1: { imported: 12, recent: 3 } };
+    const { rerender } = render(<OverviewView app={appWith({ connections: [synced(NOW - DAY, 2)], stats })} />);
+
+    rerender(<OverviewView app={appWith({ connections: [synced(NOW - 500, 3)], stats })} />);
+
+    expect(screen.getByText('+3 · imported just now')).toBeTruthy();
+    expect(screen.queryByText('12 transactions')).toBeNull();
+
+    act(() => vi.advanceTimersByTime(4_000));
+
+    expect(screen.queryByText('+3 · imported just now')).toBeNull();
+    expect(screen.getByText('12 transactions')).toBeTruthy();
+  });
+
+  it('brings the total back on time even when the list changes meanwhile', () => {
+    vi.useFakeTimers({ now: NOW });
+    const stats = { u1: { imported: 12, recent: 3 } };
+    const { rerender } = render(<OverviewView app={appWith({ connections: [synced(NOW - DAY, 2)], stats })} />);
+    rerender(<OverviewView app={appWith({ connections: [synced(NOW - 500, 3)], stats })} />);
+
+    act(() => vi.advanceTimersByTime(1_000));
+    rerender(<OverviewView app={appWith({ connections: [synced(NOW - 500, 3)], stats })} />);
+    act(() => vi.advanceTimersByTime(3_000));
+
+    expect(screen.queryByText('+3 · imported just now')).toBeNull();
+    expect(screen.getByText('12 transactions')).toBeTruthy();
+  });
+});
+
+describe('OverviewView: with no bank', () => {
+  it('sends to the settings while the credentials are missing', () => {
+    const app = appWith({ connections: [], configured: false });
+    render(<OverviewView app={app} />);
+
+    expect(screen.getByText('Enable Banking credentials are missing.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Open settings' }));
+
+    expect(app.setView).toHaveBeenCalledWith('settings');
+    expect(filled()).toEqual(['Open settings']);
+  });
+
+  it('sends to the settings while the return address is missing', () => {
+    render(<OverviewView app={appWith({ connections: [], redirectUrl: '' })} />);
+
+    expect(screen.getByText('Enable Banking return address is missing.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Open settings' })).toBeTruthy();
+  });
+
+  it('asks for a first bank, or for a bank again once a sync took place', () => {
+    const app = appWith({ connections: [] });
+    const { rerender } = render(<OverviewView app={app} />);
+
+    expect(screen.getByText('Connect a first bank to import its transactions into Wealthfolio.')).toBeTruthy();
+    expect(screen.getByText('No bank connected', { selector: 'h2' })).toBeTruthy();
+    expect(filled()).toEqual(['Add a bank']);
+    fireEvent.click(screen.getByRole('button', { name: 'Add a bank' }));
+    expect(app.setView).toHaveBeenCalledWith('add');
+
+    rerender(<OverviewView app={appWith({ connections: [], log: [entry(0)] })} />);
+
+    expect(
+      screen.getByText('Transactions already imported stay in Wealthfolio. Connect a bank to resume importing.'),
+    ).toBeTruthy();
   });
 });

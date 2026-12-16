@@ -1,0 +1,246 @@
+import { Icons, useNumberFormatting } from '@wealthfolio/ui';
+import type { BankSync } from '../hooks/useBankSync';
+import { useI18n } from '../i18n';
+import { accountLabel, accountWithCurrency } from '../lib/accounts';
+import { bankInitials, consentTone, daysLeft, defaultBankColor } from '../lib/bank';
+import { calendarDate } from '../lib/formatting';
+import { msg } from '../lib/message';
+import { consentGauge, countryName } from '../lib/overview';
+import type { Connection, LinkedAccount } from '../lib/state';
+import { BankMark } from './ui';
+
+/** What a sync just imported, by bank account, and the accounts whose total comes back after it. */
+export interface Flash {
+  imported: ReadonlyMap<string, number>;
+  back: ReadonlySet<string>;
+}
+
+/** Whether a sync under way covers this bank account: all of them, its bank, or this one alone. */
+const syncing = (busy: string | null, connection: Connection, account: LinkedAccount) =>
+  busy === 'all' || busy === connection.sessionId || busy === account.uid;
+
+/** One bank: its badge and name, its consent, and a line per bank account. */
+export function BankCard({
+  app,
+  connection,
+  index,
+  flash,
+}: {
+  app: BankSync;
+  connection: Connection;
+  index: number;
+  flash: Flash;
+}) {
+  const { t, language } = useI18n();
+  const { sessionId, aspsp, accounts } = connection;
+  const manage = () => app.setDialog({ kind: 'bank', sessionId });
+  const expired = consentTone(daysLeft(connection.validUntil, app.now)) === 'expired';
+
+  return (
+    <section className="ebs-panel ebs-bank">
+      <header className="ebs-bank-head">
+        <button
+          className="ebs-bank-badge"
+          aria-label={t('overview.bank.manage', { bank: aspsp.name })}
+          aria-haspopup="dialog"
+          onClick={manage}
+        >
+          <BankMark initials={bankInitials(aspsp.name)} color={connection.color ?? defaultBankColor(index)} />
+        </button>
+        <div className="ebs-bank-t">
+          <h2>{aspsp.name}</h2>
+          <p>{t('overview.bank.meta', { country: countryName(aspsp.country, language), count: accounts.length })}</p>
+        </div>
+        <button
+          className="ebs-btn ebs-btn-ghost ebs-ib"
+          aria-label={t('overview.bank.manage', { bank: aspsp.name })}
+          aria-haspopup="dialog"
+          onClick={manage}
+        >
+          <Icons.Ellipsis />
+        </button>
+      </header>
+      <ConsentLine app={app} connection={connection} />
+      <ul className="ebs-rows">
+        {accounts.map((account) => (
+          <AccountLine
+            key={account.uid}
+            app={app}
+            connection={connection}
+            account={account}
+            expired={expired}
+            imported={flash.imported.get(account.uid)}
+            back={flash.back.has(account.uid)}
+          />
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function ConsentLine({ app, connection }: { app: BankSync; connection: Connection }) {
+  const { t, text } = useI18n();
+  const gauge = consentGauge(connection, app.now);
+  const date = calendarDate(gauge.until);
+  // One click opens the bank's dialog and its sign-in, which the dialog then shows.
+  const renew = () => {
+    app.setDialog({ kind: 'bank', sessionId: connection.sessionId });
+    void app.connect(connection.aspsp);
+  };
+  const renewClass = {
+    ok: 'ebs-link',
+    soon: 'ebs-btn ebs-btn-sm',
+    expired: 'ebs-btn ebs-btn-sm ebs-btn-primary',
+  }[gauge.tone];
+
+  return (
+    <div className={`ebs-line${gauge.tone === 'expired' ? ' bad' : gauge.tone === 'soon' ? ' warn' : ''}`}>
+      <div className="ebs-line-l">
+        {gauge.tone !== 'ok' && <Icons.AlertTriangle className="ebs-wi" />}
+        <div>
+          <strong>{gauge.tone === 'expired' ? t('overview.consent.expired') : t('overview.consent.title')}</strong>
+          <span>
+            {text(
+              gauge.tone === 'expired'
+                ? msg('overview.consent.ended', { date })
+                : gauge.tone === 'soon'
+                  ? msg('overview.consent.untilSoon', { date })
+                  : msg('overview.consent.until', { date }),
+            )}
+          </span>
+        </div>
+      </div>
+      <div className="ebs-line-r">
+        {gauge.tone === 'expired' ? (
+          <span className="ebs-days">
+            {gauge.daysSince !== undefined && <b>{t('overview.consent.expiredSince', { count: gauge.daysSince })}</b>}
+            <span className="ebs-gauge out" role="img" aria-label={t('overview.consent.expired')}>
+              <span />
+            </span>
+          </span>
+        ) : (
+          <span className="ebs-days">
+            <b>{t('overview.consent.daysLeft', { count: gauge.days })}</b>
+            {gauge.bar && (
+              <span
+                className={`ebs-gauge${gauge.tone === 'soon' ? ' warn' : ''}`}
+                role="img"
+                aria-label={t('overview.consent.daysLeftOf', { count: gauge.days, total: gauge.bar.total })}
+              >
+                <span style={{ width: `${Math.round(gauge.bar.fraction * 100)}%` }} />
+              </span>
+            )}
+          </span>
+        )}
+        <button className={renewClass} onClick={renew}>
+          {t('overview.consent.renew')}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function AccountLine({
+  app,
+  connection,
+  account,
+  expired,
+  imported,
+  back,
+}: {
+  app: BankSync;
+  connection: Connection;
+  account: LinkedAccount;
+  expired: boolean;
+  imported: number | undefined;
+  back: boolean;
+}) {
+  const { t, text } = useI18n();
+  const { formatDecimal } = useNumberFormatting();
+  const { sessionId } = connection;
+  const line = text(accountWithCurrency(account, connection.accounts));
+  const edit = () => app.setDialog({ kind: 'account', sessionId, uid: account.uid });
+
+  if (!account.accountId) {
+    return (
+      <li className="ebs-line ebs-acct warn">
+        <div className="ebs-line-l">
+          <Icons.AlertTriangle className="ebs-wi" />
+          <div>
+            <strong>{line}</strong>
+            <span>{t('overview.account.unlinked')}</span>
+          </div>
+        </div>
+        <span className="ebs-tags">
+          <span className="ebs-badge warn">{t('common.notLinked')}</span>
+        </span>
+        <span className="ebs-act">
+          <button
+            className="ebs-btn ebs-btn-sm"
+            aria-label={t('overview.account.linkLabel', { account: line })}
+            onClick={edit}
+          >
+            <Icons.Link />
+            {t('overview.account.link')}
+          </button>
+        </span>
+      </li>
+    );
+  }
+
+  const title = app.wfAccountName(account.accountId) ?? text(accountLabel(account, connection.accounts));
+  const paused = account.syncEnabled === false;
+  const untracked = !!app.warningFor(account.accountId);
+  const total = app.stats[account.uid]?.imported;
+  const spinning = syncing(app.busy, connection, account) && !paused && !expired;
+
+  return (
+    <li className="ebs-line ebs-acct">
+      <div className="ebs-line-l">
+        <div>
+          <strong>{title}</strong>
+          <span>{line}</span>
+        </div>
+      </div>
+      {imported !== undefined ? (
+        <span key="flash" className="ebs-cnt flash">
+          {t('overview.account.justImported', { number: formatDecimal(imported, { maximumFractionDigits: 0 }) })}
+        </span>
+      ) : (
+        total !== undefined && (
+          <span key="total" className={`ebs-cnt${back ? ' back' : ''}`}>
+            {t('overview.account.transactions', { count: total })}
+          </span>
+        )
+      )}
+      {(paused || untracked) && (
+        <span className="ebs-tags">
+          {paused && (
+            <span className="ebs-badge outline">
+              <Icons.PauseCircle />
+              {t('overview.tag.paused')}
+            </span>
+          )}
+          {untracked && <span className="ebs-badge outline">{t('overview.tag.untracked')}</span>}
+        </span>
+      )}
+      <span className="ebs-act">
+        <button
+          className={`ebs-btn ebs-btn-ghost ebs-ib${spinning ? ' ebs-spinning' : ''}`}
+          aria-label={t('overview.account.sync', { account: title })}
+          disabled={paused || expired || app.busy !== null}
+          onClick={() => app.sync({ sessionId, uid: account.uid }, 'manual')}
+        >
+          <Icons.RefreshCw className={spinning ? 'ebs-spin' : undefined} />
+        </button>
+        <button
+          className="ebs-btn ebs-btn-ghost ebs-ib"
+          aria-label={t('overview.account.edit', { account: title })}
+          onClick={edit}
+        >
+          <Icons.Pencil />
+        </button>
+      </span>
+    </li>
+  );
+}

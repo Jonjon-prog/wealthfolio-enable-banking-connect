@@ -281,12 +281,3 @@ export function syncLabel(accounts: Synced, now: number): Wording {
   if (!last) return msg('time.never');
   return 'at' in last ? timeAgo(last.at, now) : msg('time.on', { date: calendarDate(last.on) });
 }
-
-/** When the accounts last synced, as a whole sentence, so each language words it its own way. */
-export function syncedLabel(accounts: Synced, now: number): Wording {
-  const last = lastSync(accounts);
-  if (!last) return msg('overview.syncedNever');
-  if ('on' in last) return msg('overview.syncedOn', { date: calendarDate(last.on) });
-  if (now - last.at < 60_000) return msg('overview.syncedJustNow');
-  return msg('overview.syncedAgo', { when: span(last.at - now) });
-}

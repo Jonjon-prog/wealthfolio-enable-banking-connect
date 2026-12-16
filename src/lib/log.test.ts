@@ -177,13 +177,13 @@ describe('sync log wording', () => {
 
   it('never stores a relative time, which would go stale: only its English text of the moment', async () => {
     const s = memory();
-    const detail = msg('overview.syncedAgo', { when: relativeTime(-5, 'minute') });
+    const detail = msg('overview.band.syncedAgo', { when: relativeTime(-5, 'minute') });
     await appendLog(s, { at: 1, kind: 'manual', ok: true, title: relativeTime(-1, 'hour'), detail });
 
     const raw = (await s.get('eb-sync-log'))!;
     expect(raw).not.toContain('relativeTime');
     const [entry] = await loadLog(s);
-    expect(entry).toMatchObject({ title: '1 hour ago', detail: 'synced 5 minutes ago' });
+    expect(entry).toMatchObject({ title: '1 hour ago', detail: 'Synced 5 minutes ago' });
     expect(entry.wording).toBeUndefined();
   });
 

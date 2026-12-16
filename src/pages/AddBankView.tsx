@@ -5,7 +5,7 @@ import { bankInitials, defaultBankColor } from '../lib/bank';
 import type { BankSync } from '../hooks/useBankSync';
 import { useI18n } from '../i18n';
 import { AuthHandoff } from '../components/AuthHandoff';
-import { accountLabel, currencyLabel } from '../lib/accounts';
+import { accountLabel, currencyLabel, numbersUnnamed } from '../lib/accounts';
 import { BankMark, Note } from '../components/ui';
 
 const COUNTRIES = [
@@ -133,6 +133,13 @@ export function AddBankView({ app }: { app: BankSync }) {
         <div className="ebs-card ebs-card-strong" style={{ maxWidth: '51.25rem' }}>
           <strong style={{ fontSize: '0.9375rem' }}>{t('addBank.link.title')}</strong>
           <span className="ebs-muted ebs-small">{t('addBank.link.hint')}</span>
+          {unlinked
+            .filter((c) => numbersUnnamed(c.accounts))
+            .map((c) => (
+              <Note key={c.sessionId} tone="info">
+                {t('addBank.link.unnamed', { bank: c.aspsp.name })}
+              </Note>
+            ))}
           {unlinked.flatMap((c) =>
             c.accounts.map((a) => (
               <div

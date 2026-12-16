@@ -64,6 +64,11 @@ const HOST_VARIABLES = new Set([
   'switch-thumb-size',
   'switch-width',
   'switch-height',
+  // The segmented control, as the @wealthfolio/ui AnimatedToggleGroup reads it.
+  'segmented-radius',
+  'segmented-thumb',
+  'segmented-thumb-image',
+  'segmented-thumb-shadow',
   ...['success', 'warning', 'destructive', 'info'].flatMap((s) => [
     s,
     `${s}-foreground`,
