@@ -1,313 +1,316 @@
-import { useNumberFormatting } from '@wealthfolio/ui';
-import { bankInitials, consentTone, daysLeft, defaultBankColor, syncedLabel, timeAgo } from '../lib/bank';
-import { calendarDate, span } from '../lib/formatting';
-import { logWording, minutesUntilNextSync } from '../lib/log';
-import { MIN_INTERVAL_HOURS } from '../lib/settings';
+import { Icons } from '@wealthfolio/ui';
+import { useEffect, useRef, useState } from 'react';
+import { BankCard, type Flash } from '../components/BankCard';
+import { Switch } from '../components/ui';
 import type { BankSync } from '../hooks/useBankSync';
 import { useI18n } from '../i18n';
-import { accountLabel } from '../lib/accounts';
-import { Avatar, FeedsLabel, IconButton, PencilIcon, Switch, SyncIcon } from '../components/ui';
+import { timeAgo } from '../lib/bank';
+import { span } from '../lib/formatting';
+import { logWording, type LogEntry } from '../lib/log';
+import { bandState, historyView, newImports, scheduleState, type Band } from '../lib/overview';
+import { MIN_INTERVAL_HOURS } from '../lib/settings';
 
 const INTERVALS = [MIN_INTERVAL_HOURS, 24];
-const CONSENT_SPAN_DAYS = 90;
-const TONE_COLOR = { ok: 'var(--success)', soon: 'var(--warning)', expired: 'var(--destructive)' };
+/** How long a line shows what a sync just imported before its total comes back. */
+const FLASH_MS = 4_000;
+/** How long the entry pushed out of the history takes to leave. */
+const LEAVE_MS = 400;
+
+const NO_FLASH: Flash = { imported: new Map(), back: new Set() };
 
 export function OverviewView({ app }: { app: BankSync }) {
-  const { t, text } = useI18n();
-  const { formatDecimal } = useNumberFormatting();
-  const count = (n: number) => formatDecimal(n, { maximumFractionDigits: 0 });
-  const { connections, stats, settings, now } = app;
-  const accountCount = connections.reduce((n, c) => n + c.accounts.length, 0);
-  const linked = connections.flatMap((c) => c.accounts).filter((a) => a.accountId);
-  const tracked = linked.filter((a) => !app.warningFor(a.accountId)).length;
-  const synced = Object.values(stats).reduce((n, s) => n + s.imported, 0);
-  const recent = Object.values(stats).reduce((n, s) => n + s.recent, 0);
-  const soon = connections.filter((c) => consentTone(daysLeft(c.validUntil, now)) !== 'ok');
-  const next = minutesUntilNextSync(app.lastAutoRun, now, settings.intervalHours);
-
-  const kpis = [
-    {
-      label: t('overview.kpi.synced'),
-      value: count(synced),
-      hint: t('overview.kpi.syncedHint'),
-    },
-    { label: t('overview.kpi.recent'), value: count(recent), hint: t('overview.kpi.recentHint') },
-    {
-      label: t('overview.kpi.tracked'),
-      value: t('overview.kpi.trackedValue', { tracked, total: linked.length }),
-      hint: tracked < linked.length ? t('overview.kpi.someUntracked') : t('overview.kpi.allTracked'),
-    },
-    {
-      label: t('overview.kpi.consents'),
-      value: count(soon.length),
-      hint: soon.length
-        ? soon
-            .map((c) => t('overview.kpi.endsIn', { bank: c.aspsp.name, count: daysLeft(c.validUntil, now) }))
-            .join(', ')
-        : t('overview.kpi.nothingToRenew'),
-    },
-  ];
-
-  const tag = (accountId?: string) => {
-    if (!accountId) return { cls: 'ebs-warn', text: t('common.notLinked') };
-    if (app.warningFor(accountId)) return { cls: 'ebs-warn', text: t('overview.tag.untracked') };
-    return app.spending
-      ? { cls: 'ebs-ok', text: t('overview.tag.tracked') }
-      : { cls: 'ebs-info', text: t('overview.tag.linked') };
-  };
+  const { t } = useI18n();
+  const { connections } = app;
+  const flash = useFlash(connections);
 
   return (
-    <>
-      <div className="ebs-row ebs-between" style={{ gap: '1rem' }}>
-        <div className="ebs-col" style={{ gap: '0.25rem' }}>
+    <div className="ebs-ov">
+      <div className="ebs-ov-wrap">
+        <header className="ebs-ov-head">
           <h1>{t('overview.title')}</h1>
-          <span className="ebs-muted">
-            {t('overview.subtitle', {
-              banks: t('overview.banks', { count: connections.length }),
-              accounts: t('common.accounts', { count: accountCount }),
-            })}
-          </span>
-        </div>
-        <div className="ebs-row">
-          <span className="ebs-chip" style={{ minHeight: 0, padding: '0.5rem 0.875rem' }}>
-            <svg className="ebs-dot" viewBox="0 0 10 10" aria-hidden="true">
-              <circle cx="5" cy="5" r="5" fill={settings.autoSync ? 'var(--success)' : 'var(--muted-foreground)'} />
-            </svg>
-            {!settings.autoSync
-              ? t('overview.autoSyncOff')
-              : app.lastAutoRun && next
-                ? t('overview.autoSyncOnNext', { count: settings.intervalHours, next: text(span(next * 60_000)) })
-                : t('overview.autoSyncOn', { count: settings.intervalHours })}
-          </span>
-          <button className="ebs-btn" onClick={() => app.setView('entries')}>
-            {t('overview.allEntries')}
-          </button>
-          <button className="ebs-btn" onClick={() => app.setView('settings')}>
-            {t('overview.settings')}
-          </button>
-          <button
-            className="ebs-btn ebs-btn-primary"
-            disabled={app.busy !== null || !connections.length}
-            onClick={() => app.sync({}, 'manual')}
-          >
-            {app.busy === 'all' ? t('overview.syncing') : t('overview.syncAll')}
-          </button>
+          <div className="ebs-ov-actions">
+            <button className="ebs-btn ebs-ops" onClick={() => app.setView('entries')}>
+              <Icons.List />
+              <span className="ebs-lbl">{t('overview.allEntries')}</span>
+            </button>
+            <button
+              className="ebs-btn ebs-btn-ghost ebs-ib"
+              aria-label={t('overview.settings')}
+              onClick={() => app.setView('settings')}
+            >
+              <Icons.Settings />
+            </button>
+          </div>
+        </header>
+
+        <StatusBand app={app} />
+
+        <div className="ebs-ov-grid">
+          <div className="ebs-ov-col">
+            {connections.map((c, i) => (
+              <BankCard key={c.sessionId} app={app} connection={c} index={i} flash={flash} />
+            ))}
+            {connections.length ? (
+              <button className="ebs-add" onClick={() => app.setView('add')}>
+                <Icons.Plus />
+                {t('overview.addBank')}
+              </button>
+            ) : (
+              <EmptyCard app={app} />
+            )}
+          </div>
+          <aside className="ebs-ov-col">
+            <ScheduleCard app={app} />
+            <HistoryCard app={app} />
+          </aside>
         </div>
       </div>
+    </div>
+  );
+}
 
-      <div className="ebs-row" role="group" aria-label={t('overview.banksLabel')}>
-        {connections.map((c, i) => {
-          const days = daysLeft(c.validUntil, now);
-          const tone = consentTone(days);
-          const status =
-            tone === 'ok'
-              ? text(syncedLabel(c.accounts, now))
-              : tone === 'soon'
-                ? t('overview.consentEndsIn', { count: days })
-                : t('overview.consentExpired');
-          return (
-            <div key={c.sessionId} className={`ebs-chip ${tone === 'ok' ? '' : 'ebs-chip-warn'}`}>
-              <Avatar
-                initials={bankInitials(c.aspsp.name)}
-                color={c.color ?? defaultBankColor(i)}
-                label={t('overview.editBank', { bank: c.aspsp.name })}
-                onClick={() => app.setDialog({ kind: 'bank', sessionId: c.sessionId })}
-              />
-              <span className="ebs-col" style={{ gap: '0.0625rem', alignItems: 'flex-start' }}>
-                <strong>{c.aspsp.name}</strong>
-                <span style={{ fontSize: '0.6875rem', opacity: 0.75 }}>
-                  {c.aspsp.country} · {t('common.accounts', { count: c.accounts.length })} · {status}
-                </span>
-              </span>
-            </div>
-          );
-        })}
-        <button
-          className="ebs-btn"
-          style={{
-            borderStyle: 'dashed',
-            borderColor: 'var(--foreground)',
-            background: 'transparent',
-          }}
-          onClick={() => app.setView('add')}
-        >
+/**
+ * What the last sync imported, shown on each line for a few seconds once its results reach the screen. The
+ * first list with a bank only tells what the screen already shows.
+ */
+function useFlash(connections: BankSync['connections']): Flash {
+  const seen = useRef<Set<string> | undefined>(undefined);
+  // Not the effect's to clear: the list may change again within the few seconds, and the total must come back.
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const [flash, setFlash] = useState<Flash>(NO_FLASH);
+
+  useEffect(() => () => clearTimeout(timer.current), []);
+  useEffect(() => {
+    const next = newImports(seen.current, connections, Date.now());
+    seen.current = next.seen;
+    if (!next.imported.size) return;
+    clearTimeout(timer.current);
+    setFlash({ imported: next.imported, back: new Set() });
+    timer.current = setTimeout(() => setFlash({ imported: new Map(), back: new Set(next.imported.keys()) }), FLASH_MS);
+  }, [connections]);
+
+  return flash;
+}
+
+const BAND_ICONS = [
+  { kind: 'ok', Icon: Icons.CheckCircle },
+  { kind: 'warn', Icon: Icons.AlertTriangle },
+  { kind: 'bad', Icon: Icons.AlertTriangle },
+  { kind: 'busy', Icon: Icons.Clock },
+  { kind: 'none', Icon: Icons.Building },
+] as const;
+
+const bandIcon = (band: Band) => (band.kind === 'warn' && band.expired ? 'bad' : band.kind);
+
+function StatusBand({ app }: { app: BankSync }) {
+  const { t, text } = useI18n();
+  const { connections, settings, now } = app;
+  const band = bandState(connections, now, app.busy !== null);
+  const schedule = scheduleState(settings, app.lastAutoRun, now, connections);
+  const icon = bandIcon(band);
+  // A consent expired: its Renew is the page's filled button, and the band's own stays outlined.
+  const filled = !band.expired && band.kind !== 'none';
+
+  return (
+    <section className={`ebs-panel ebs-band ${icon}`}>
+      <span className="ebs-band-ic">
+        {BAND_ICONS.map(({ kind, Icon }) => (
+          <Icon key={kind} className={`${kind}${kind === icon ? ' on' : ''}`} />
+        ))}
+      </span>
+      <div className="ebs-band-m" role="status">
+        <strong>{text(band.title)}</strong>
+        <span>{text(band.sentence)}</span>
+      </div>
+      {band.kind !== 'none' && (
+        <span className={`ebs-auto${schedule.kind === 'on' ? '' : ' off'}`}>
+          <i className="ebs-led" />
+          {schedule.kind === 'off'
+            ? t('overview.auto.off')
+            : schedule.kind === 'paused'
+              ? t('overview.auto.paused')
+              : schedule.nextMinutes
+                ? t('overview.auto.everyNext', {
+                    count: schedule.hours,
+                    next: text(span(schedule.nextMinutes * 60_000)),
+                  })
+                : t('overview.auto.every', { count: schedule.hours })}
+        </span>
+      )}
+      <button
+        className={`ebs-btn ebs-btn-sm ebs-band-btn${filled ? ' ebs-btn-primary' : ''}`}
+        disabled={band.kind === 'busy' || !band.canSync}
+        onClick={() => app.sync({}, 'manual')}
+      >
+        <Icons.RefreshCw className={band.kind === 'busy' ? 'ebs-spin' : undefined} />
+        {band.kind === 'busy' ? t('overview.band.syncBusy') : t('overview.band.sync')}
+      </button>
+    </section>
+  );
+}
+
+function EmptyCard({ app }: { app: BankSync }) {
+  const { t } = useI18n();
+  const ready = app.configured && !!app.redirectUrl;
+  const synced = app.log.some((l) => l.kind === 'manual' || l.kind === 'auto');
+  return (
+    <section className="ebs-panel ebs-empty">
+      <div className="ebs-empty-media">
+        <Icons.Building />
+      </div>
+      <h2>{t('overview.empty.title')}</h2>
+      <p>
+        {!app.configured
+          ? t('addBank.missingCredentials')
+          : !app.redirectUrl
+            ? t('addBank.missingReturnAddress')
+            : synced
+              ? t('overview.empty.again')
+              : t('overview.empty.first')}
+      </p>
+      {ready ? (
+        <button className="ebs-btn ebs-btn-primary" onClick={() => app.setView('add')}>
+          <Icons.Plus />
           {t('overview.addBank')}
         </button>
-      </div>
-
-      <div className="ebs-kpis">
-        {kpis.map((k) => (
-          <div key={k.label} className="ebs-kpi">
-            <span className="ebs-label">{k.label}</span>
-            <strong>{k.value}</strong>
-            <span className="ebs-muted ebs-small">{k.hint}</span>
-          </div>
-        ))}
-      </div>
-
-      <div className="ebs-grid">
-        <div className="ebs-main">
-          <div className="ebs-row ebs-between">
-            <strong style={{ fontSize: '0.9375rem' }}>{t('overview.accounts')}</strong>
-            <span className="ebs-muted ebs-small">{t('overview.accountsHint')}</span>
-          </div>
-          {!connections.length && (
-            <div className="ebs-card">
-              <strong>{t('overview.empty.title')}</strong>
-              <span className="ebs-muted">{t('overview.empty.body')}</span>
-              <button
-                className="ebs-btn ebs-btn-primary"
-                style={{ alignSelf: 'flex-start' }}
-                onClick={() => app.setView('add')}
-              >
-                {t('overview.empty.action')}
-              </button>
-            </div>
-          )}
-          {connections.flatMap((c) =>
-            c.accounts.map((a) => {
-              const pill = tag(a.accountId);
-              const st = app.stats[a.uid];
-              const label = text(accountLabel(a, c.accounts));
-              return (
-                <div key={a.uid} className="ebs-account">
-                  <div className="ebs-name">
-                    <strong className="ebs-ellipsis" title={label} style={{ fontSize: '0.875rem' }}>
-                      {label}
-                    </strong>
-                    <span className="ebs-muted ebs-small" style={{ overflowWrap: 'anywhere' }}>
-                      {c.aspsp.name} · <FeedsLabel app={app} accountId={a.accountId} />
-                      {a.syncEnabled === false ? ` · ${t('overview.paused')}` : ''}
-                    </span>
-                  </div>
-                  <span className={`ebs-pill ${pill.cls}`}>{pill.text}</span>
-                  <div className="ebs-col ebs-small" style={{ gap: '0.125rem', width: '10.625rem', flex: 'none' }}>
-                    <span>{st ? t('overview.recent', { count: st.recent }) : '—'}</span>
-                    <span className="ebs-muted">{text(syncedLabel([a], now))}</span>
-                  </div>
-                  <div className="ebs-row" style={{ gap: '0.5rem', flex: 'none', flexWrap: 'nowrap' }}>
-                    <IconButton
-                      label={t('common.syncThisAccount')}
-                      variant="primary"
-                      disabled={app.busy !== null || !a.accountId}
-                      onClick={() => app.sync({ sessionId: c.sessionId, uid: a.uid }, 'manual')}
-                    >
-                      <SyncIcon />
-                    </IconButton>
-                    <IconButton
-                      label={t('overview.editThisAccount')}
-                      variant="outline"
-                      onClick={() => app.setDialog({ kind: 'account', sessionId: c.sessionId, uid: a.uid })}
-                    >
-                      <PencilIcon />
-                    </IconButton>
-                  </div>
-                </div>
-              );
-            }),
-          )}
-        </div>
-
-        <div className="ebs-side">
-          <div className="ebs-card">
-            <strong style={{ fontSize: '0.9375rem' }}>{t('overview.schedule.title')}</strong>
-            <label className="ebs-row ebs-between">
-              <span>{t('overview.schedule.autoSync')}</span>
-              <Switch
-                on={settings.autoSync}
-                label={t('overview.schedule.autoSyncLabel')}
-                onChange={(v) => app.updateSettings({ autoSync: v })}
-              />
-            </label>
-            <div
-              className="ebs-row"
-              style={{ gap: '0.375rem' }}
-              role="group"
-              aria-label={t('overview.schedule.interval')}
-            >
-              {INTERVALS.map((h) => (
-                <button
-                  key={h}
-                  className={`ebs-btn ${settings.intervalHours === h ? 'ebs-btn-primary' : ''}`}
-                  style={{ flex: 1, padding: 0 }}
-                  onClick={() => app.updateSettings({ intervalHours: h })}
-                >
-                  {t('overview.schedule.hours', { count: h })}
-                </button>
-              ))}
-            </div>
-            <span className="ebs-muted ebs-small" style={{ lineHeight: 1.5 }}>
-              {t('overview.schedule.hint')}
-            </span>
-          </div>
-
-          <div className="ebs-card">
-            <strong style={{ fontSize: '0.9375rem' }}>{t('overview.activity.title')}</strong>
-            {!app.log.length && <span className="ebs-muted ebs-small">{t('overview.activity.empty')}</span>}
-            {app.log.slice(0, 6).map((l) => (
-              <div
-                key={`${l.at}-${l.title}`}
-                className="ebs-row"
-                style={{ flexWrap: 'nowrap', alignItems: 'flex-start', gap: '0.75rem' }}
-              >
-                <svg
-                  viewBox="0 0 12 12"
-                  style={{ width: '0.75rem', height: '0.75rem', marginTop: '0.25rem', flex: 'none' }}
-                  aria-hidden="true"
-                >
-                  <circle cx="6" cy="6" r="5" fill={l.ok ? 'var(--success)' : 'var(--destructive)'} />
-                </svg>
-                <div className="ebs-col" style={{ flex: 1, gap: '0.125rem' }}>
-                  <span style={{ fontWeight: 500 }}>{text(logWording(l, 'title'))}</span>
-                  <span className="ebs-muted ebs-small">{text(logWording(l, 'detail'))}</span>
-                </div>
-                <span className="ebs-muted ebs-small" style={{ whiteSpace: 'nowrap' }}>
-                  {text(timeAgo(l.at, now))}
-                </span>
-              </div>
-            ))}
-          </div>
-
-          {!!connections.length && (
-            <div className="ebs-card">
-              <strong style={{ fontSize: '0.9375rem' }}>{t('overview.consents.title')}</strong>
-              {connections.map((c) => {
-                const days = daysLeft(c.validUntil, now);
-                const tone = consentTone(days);
-                return (
-                  <div key={c.sessionId} className="ebs-col">
-                    <div className="ebs-row ebs-between ebs-small">
-                      <strong>{c.aspsp.name}</strong>
-                      <span style={{ color: tone === 'ok' ? 'var(--success)' : 'var(--warning)' }}>
-                        {t('overview.consents.daysLeft', { count: days })}
-                      </span>
-                    </div>
-                    <div className="ebs-bar">
-                      <div
-                        style={{
-                          width: `${Math.min(100, (days / CONSENT_SPAN_DAYS) * 100)}%`,
-                          background: TONE_COLOR[tone],
-                        }}
-                      />
-                    </div>
-                    <span className="ebs-muted" style={{ fontSize: '0.6875rem' }}>
-                      {t('overview.consents.expires', { date: text(calendarDate(c.validUntil)) })}
-                    </span>
-                  </div>
-                );
-              })}
-              {soon.length > 0 && (
-                <button
-                  className="ebs-btn"
-                  onClick={() => app.setDialog({ kind: 'bank', sessionId: soon[0].sessionId })}
-                >
-                  {t('overview.consents.renew', { bank: soon[0].aspsp.name })}
-                </button>
-              )}
-            </div>
-          )}
-        </div>
-      </div>
-    </>
+      ) : (
+        <button className="ebs-btn ebs-btn-primary" onClick={() => app.setView('settings')}>
+          <Icons.Settings />
+          {t('addBank.openSettings')}
+        </button>
+      )}
+    </section>
   );
+}
+
+function ScheduleCard({ app }: { app: BankSync }) {
+  const { t } = useI18n();
+  const { settings, connections } = app;
+  const schedule = scheduleState(settings, app.lastAutoRun, app.now, connections);
+  return (
+    <section className="ebs-panel">
+      <div className="ebs-ph">
+        <h2>{t('overview.schedule.title')}</h2>
+        <Switch
+          on={settings.autoSync}
+          label={t('overview.schedule.autoSyncLabel')}
+          onChange={(v) => app.updateSettings({ autoSync: v })}
+        />
+      </div>
+      <div className="ebs-pad">
+        <div
+          className={`ebs-seg${settings.autoSync ? '' : ' off'}`}
+          role="group"
+          aria-label={t('overview.schedule.interval')}
+        >
+          {INTERVALS.map((h) => (
+            <button
+              key={h}
+              aria-pressed={settings.intervalHours === h}
+              onClick={() => app.updateSettings({ intervalHours: h })}
+            >
+              {t('overview.schedule.hours', { count: h })}
+            </button>
+          ))}
+        </div>
+        {schedule.kind === 'paused' ? (
+          <p className="ebs-pnote paused">
+            {schedule.reason === 'noBank'
+              ? t('overview.schedule.pausedNoBank')
+              : t('overview.schedule.pausedExpired', { count: connections.length })}
+          </p>
+        ) : (
+          <p className="ebs-pnote">{t('overview.schedule.hint')}</p>
+        )}
+      </div>
+    </section>
+  );
+}
+
+const entryKey = (l: LogEntry) => `${l.at}-${l.kind}-${l.title}`;
+const dot = (l: LogEntry) => (!l.ok ? 'bad' : l.kind === 'bank' ? 'info' : 'ok');
+
+function HistoryCard({ app }: { app: BankSync }) {
+  const { t, text } = useI18n();
+  const [expanded, setExpanded] = useState(false);
+  // The entries the unfolding added, which fade in; and the moves since the list was first shown.
+  const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(new Set());
+  const view = historyView(app.log, expanded);
+  const { arrived, leaving } = useHistoryMoves(view.entries);
+
+  const toggle = () => {
+    setUnfolded(
+      expanded ? new Set() : new Set(historyView(app.log, true).entries.slice(view.entries.length).map(entryKey)),
+    );
+    setExpanded(!expanded);
+  };
+
+  const row = (l: LogEntry, motion: string) => (
+    <li key={entryKey(l)} className={`${dot(l)}${motion}`}>
+      <i className="ebs-hdot" />
+      <div>
+        <p className="ebs-hist-h">
+          <strong>{text(logWording(l, 'title'))}</strong>
+          <span className="ebs-when">{text(timeAgo(l.at, app.now))}</span>
+        </p>
+        <p className="ebs-hist-d">{text(logWording(l, 'detail'))}</p>
+      </div>
+    </li>
+  );
+
+  return (
+    <section className="ebs-panel">
+      <div className="ebs-ph">
+        <h2>{t('overview.history.title')}</h2>
+      </div>
+      {view.entries.length ? (
+        <ul className="ebs-hist">
+          {view.entries.map((l) => {
+            const key = entryKey(l);
+            return row(l, arrived.has(key) ? ' in' : unfolded.has(key) ? ' more' : '');
+          })}
+          {leaving.map((l) => row(l, ' out'))}
+        </ul>
+      ) : (
+        <p className="ebs-histnone">{t('overview.history.empty')}</p>
+      )}
+      {view.toggle && (
+        <button className="ebs-btn ebs-btn-ghost ebs-btn-xs ebs-all" aria-expanded={expanded} onClick={toggle}>
+          {view.toggle === 'more' ? t('overview.history.more') : t('overview.history.less')}
+        </button>
+      )}
+      {view.full && <p className="ebs-histnote">{t('overview.history.full', { count: view.entries.length })}</p>}
+    </section>
+  );
+}
+
+/**
+ * The entries that just arrived at the top of the history, and the ones they pushed out, kept a moment to
+ * leave. Nothing moves when the list is first shown, nor when it unfolds or folds.
+ */
+function useHistoryMoves(entries: LogEntry[]) {
+  const shown = useRef<LogEntry[] | undefined>(undefined);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const [moves, setMoves] = useState<{ arrived: ReadonlySet<string>; leaving: LogEntry[] }>({
+    arrived: new Set(),
+    leaving: [],
+  });
+
+  useEffect(() => () => clearTimeout(timer.current), []);
+  useEffect(() => {
+    const before = shown.current;
+    shown.current = entries;
+    if (!before) return;
+    const was = new Set(before.map(entryKey));
+    const now = new Set(entries.map(entryKey));
+    // New entries come at the top; a list that only grew or shrank at its end unfolded or folded.
+    const arrived = entries.filter((l) => !was.has(entryKey(l))).map(entryKey);
+    if (!arrived.length || entryKey(entries[0]) !== arrived[0]) return;
+    const leaving = before.filter((l) => !now.has(entryKey(l)));
+    clearTimeout(timer.current);
+    setMoves({ arrived: new Set(arrived), leaving });
+    timer.current = setTimeout(() => setMoves((m) => ({ ...m, leaving: [] })), LEAVE_MS);
+  }, [entries]);
+
+  return moves;
 }

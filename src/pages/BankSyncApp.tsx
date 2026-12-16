@@ -13,7 +13,7 @@ export function BankSyncApp({ ctx, search }: { ctx: AddonContext; search: string
   const { language } = useI18n();
 
   return (
-    <div className="ebs" lang={language}>
+    <div className={app.view === 'overview' ? 'ebs ebs-flush' : 'ebs'} lang={language}>
       <style>{STYLES}</style>
       {app.view === 'overview' && <OverviewView app={app} />}
       {app.view === 'add' && <AddBankView app={app} />}

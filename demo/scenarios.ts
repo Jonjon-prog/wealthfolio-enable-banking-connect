@@ -131,6 +131,8 @@ export interface DemoWorld {
   apiUnapproved: false | 'generic' | 'exact';
   /** Answers a request with an error before the regular mock does. */
   fail?: (request: ApiRequest) => Failure | undefined;
+  /** Answers a request only after this many milliseconds, as a slow bank does. */
+  delayMs?: (request: ApiRequest) => number;
   /** Sign-ins started before the addon opened, by state, as the pending store keeps them. */
   pending: Record<string, PendingAspsp>;
 }
@@ -281,17 +283,26 @@ function connected(world: DemoWorld) {
   const now = Date.now();
   const lastRun = now - 26 * MINUTE;
   world.connections = [exampleBank(now + 76 * DAY, lastRun)];
-  // The bank booked two entries since the last run: Sync all now imports them.
-  world.notImported = { 'uid-checking': 2 };
+  // The bank booked three entries since the last run: Sync imports them, two on one account, one on the other.
+  world.notImported = { 'uid-checking': 2, 'uid-joint': 1 };
   world.settings = { autoSync: true, intervalHours: 6 };
   world.lastAutoSync = lastRun;
   world.log = [
     logEntry(lastRun, 'auto', true, msg('log.autoSync'), counts(0, 68)),
     logEntry(lastRun - 6 * HOUR, 'auto', true, msg('log.autoSync'), counts(3, 65)),
-    logEntry(now - DAY, 'manual', true, msg('log.manualSync'), counts(65, 0)),
-    logEntry(now - DAY - 5 * MINUTE, 'bank', true, msg('log.bankConnected'), EXAMPLE_BANK),
+    logEntry(lastRun - 12 * HOUR, 'auto', true, msg('log.autoSync'), counts(1, 64)),
+    logEntry(lastRun - 18 * HOUR, 'auto', true, msg('log.autoSync'), counts(0, 64)),
+    logEntry(now - 2 * DAY, 'manual', true, msg('log.manualSync'), counts(2, 62)),
+    logEntry(now - 3 * DAY, 'manual', true, msg('log.manualSync'), counts(60, 0)),
+    logEntry(now - 3 * DAY - 5 * MINUTE, 'bank', true, msg('log.bankConnected'), EXAMPLE_BANK),
   ];
 }
+
+/** Bank accounts whose bank gives no name, as Crédit Agricole does, one stored by version 2.0 under its uid. */
+const UNNAMED = [
+  { uid: 'uid-unnamed-a', name: '', currency: 'EUR' },
+  { uid: 'uid-unnamed-b', name: 'uid-unnamed-b', currency: 'EUR' },
+];
 
 const apiError = (status: number, message: string, error?: string): Failure => ({
   status,
@@ -338,7 +349,8 @@ export const SCENARIOS: Scenario[] = [
   {
     id: 'connected',
     title: 'Connected',
-    description: 'One bank, two linked accounts, auto sync on, all fine. Two transactions are not imported yet.',
+    description:
+      'One bank, two linked accounts, auto sync on, all fine, seven runs in the history. Three transactions are not imported yet: Sync shows +2 and +1 on the lines for 4 seconds.',
     apply: connected,
   },
   {
@@ -431,11 +443,89 @@ export const SCENARIOS: Scenario[] = [
   {
     id: 'consent-ending',
     title: 'Consent ending soon',
-    description: 'Connected, but the bank consent ends in 9 days: the overview warns and offers to renew it.',
+    description:
+      'Connected, but the bank consent ends in 9 days and the card account is not linked: two items need attention. Renew opens the bank dialog and its sign-in; Link opens the account editor.',
     apply(world) {
       connected(world);
       const lastRun = world.lastAutoSync!;
-      world.connections = [exampleBank(Date.now() + 9 * DAY + HOUR, lastRun)];
+      const bank = exampleBank(Date.now() + 9 * DAY + HOUR, lastRun);
+      world.connections = [{ ...bank, accounts: [...bank.accounts, pick(CARD)] }];
+      world.sessionAccounts = [CHECKING, JOINT, CARD];
+    },
+  },
+  {
+    id: 'untracked-paused',
+    title: 'Paused and untracked accounts',
+    description:
+      'Connected, but the current account is paused, so its line cannot sync, and the joint account is not tracked by Spending.',
+    apply(world) {
+      connected(world);
+      const [checking, joint] = world.connections[0].accounts;
+      world.connections[0].accounts = [{ ...checking, syncEnabled: false }, joint];
+      world.spending = { enabled: true, accountIds: ['wf-checking'] };
+    },
+  },
+  {
+    id: 'no-bank',
+    title: 'No bank any more',
+    description:
+      'Credentials and return address saved, the only bank removed after a few syncs: the overview says the imported transactions stay and asks for a bank again. Auto sync stays on, paused.',
+    apply(world) {
+      connected(world);
+      const now = Date.now();
+      world.connections = [];
+      world.log = [logEntry(now - HOUR, 'bank', true, msg('log.bankRemoved'), EXAMPLE_BANK), ...world.log];
+    },
+  },
+  {
+    id: 'slow-sync',
+    title: 'Slow sync',
+    description:
+      'Connected, but the bank takes 4 seconds per account to answer: Sync shows the band and the lines syncing, their icon turning, then +2 and +1.',
+    apply(world) {
+      connected(world);
+      world.delayMs = (request) => (isTransactions(request) ? 4_000 : 0);
+    },
+  },
+  {
+    id: 'no-currency',
+    title: 'No currency from the bank',
+    description: 'Connected, but the bank sends no currency: each account says EUR is assumed.',
+    apply(world) {
+      connected(world);
+      world.connections[0].accounts = world.connections[0].accounts.map((a) => ({ ...a, currency: '' }));
+    },
+  },
+  {
+    id: 'unnamed-accounts',
+    title: 'Accounts without a name',
+    description:
+      'The bank names none of its two accounts in euros, one stored under its uid by version 2.0: they are numbered in the order of the bank. Add a bank shows the note about it.',
+    apply(world) {
+      connected(world);
+      const now = Date.now();
+      const [first, second] = UNNAMED;
+      world.connections[0].accounts = [
+        { ...first, accountId: 'wf-checking', ...synced(now - 26 * MINUTE) },
+        { ...second },
+      ];
+      world.transactions['uid-unnamed-a'] = world.transactions['uid-checking'];
+      world.transactions['uid-unnamed-b'] = world.transactions['uid-joint'];
+      world.notImported = { 'uid-unnamed-a': 2 };
+      world.sessionAccounts = UNNAMED;
+    },
+  },
+  {
+    id: 'start-unknown',
+    title: 'Consent start unknown',
+    description:
+      'Connected, but Enable Banking does not say when the consent started (GET /sessions answers 500): the consent line shows the days left without a bar.',
+    apply(world) {
+      connected(world);
+      world.fail = (request) =>
+        request.method === 'GET' && request.path.startsWith('/sessions/')
+          ? apiError(500, 'Internal server error')
+          : undefined;
     },
   },
   {
@@ -455,7 +545,7 @@ export const SCENARIOS: Scenario[] = [
     id: 'sync-bank-error',
     title: 'Sync error from the bank',
     description:
-      'Connected, but the transactions call answers 400 "Error interacting with ASPSP" for every account: the last auto sync logged it. Click Sync all now: one toast names the bank and both accounts, says what to do and ends with the API text. Or open All transactions.',
+      'Connected, but the transactions call answers 400 "Error interacting with ASPSP" for every account: the last auto sync logged it. Click Sync: one toast names the bank and both accounts, says what to do and ends with the API text. Or open All transactions.',
     apply(world) {
       syncFailing(world, apiError(400, 'Error interacting with ASPSP', 'ASPSP_ERROR'));
     },
@@ -464,7 +554,7 @@ export const SCENARIOS: Scenario[] = [
     id: 'sync-credentials-refused',
     title: 'Sync error: credentials refused',
     description:
-      'Connected, but the transactions call answers 401, as for a key that does not match the id: the last auto sync logged it. Click Sync all now: the toast explains it as Settings does and points there.',
+      'Connected, but the transactions call answers 401, as for a key that does not match the id: the last auto sync logged it. Click Sync: the toast explains it as Settings does and points there.',
     apply(world) {
       syncFailing(world, apiError(401, 'Unauthorized access', 'UNAUTHORIZED_ACCESS'));
     },
@@ -473,7 +563,7 @@ export const SCENARIOS: Scenario[] = [
     id: 'sync-period-limit',
     title: 'Sync limited by the bank',
     description:
-      'Connected, but the bank refuses the longest history with 422 "transactions period", so the sync falls back to the default period. Click Sync all now.',
+      'Connected, but the bank refuses the longest history with 422 "transactions period", so the sync falls back to the default period. Click Sync.',
     apply(world) {
       connected(world);
       world.fail = (request) =>
@@ -486,7 +576,7 @@ export const SCENARIOS: Scenario[] = [
     id: 'consent-expired',
     title: 'Consent expired',
     description:
-      'The consent ended 3 days ago. Sync all now fails; Renew consent in the bank dialog connects again and keeps the links.',
+      'The consent ended 3 days ago: Renew on its card is the filled button, the band shows auto sync paused. Renew opens the bank dialog and connects again, keeping the links.',
     apply(world) {
       connected(world);
       const now = Date.now();
@@ -628,7 +718,7 @@ export const SCENARIOS: Scenario[] = [
     id: 'api-host-unapproved',
     title: 'API host not approved',
     description:
-      'The user left api.enablebanking.com unticked: every API call is refused with the generic text Wealthfolio hands to addons. Check now, Sync all now and Add a bank, List banks all say Enable Banking could not be reached and name the host to tick.',
+      'The user left api.enablebanking.com unticked: every API call is refused with the generic text Wealthfolio hands to addons. Check now, Sync and Add a bank, List banks all say Enable Banking could not be reached and name the host to tick.',
     apply(world) {
       connected(world);
       world.checked = false;

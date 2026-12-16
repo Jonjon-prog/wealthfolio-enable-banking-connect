@@ -148,7 +148,12 @@ describe('autoSyncIfDue', () => {
     await autoSyncIfDue(deps);
 
     const [entry] = JSON.parse(store.get('eb-sync-log')!) as LogEntry[];
-    expect(entry).toMatchObject({ kind: 'auto', ok: true, title: 'Auto sync', detail: 'New: 1, already known: 4' });
+    expect(entry).toMatchObject({
+      kind: 'auto',
+      ok: true,
+      title: 'Auto sync',
+      detail: 'New: 1, already in Wealthfolio: 4',
+    });
   });
 
   it('puts the error messages in the log entry so a failure can be diagnosed', async () => {

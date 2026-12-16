@@ -241,6 +241,8 @@ export async function createDemoContext(scenario: Scenario): Promise<AddonContex
     if (world.apiUnapproved === 'exact') throw new Error("Addon network host 'api.enablebanking.com' is not approved");
     const failure = world.fail?.({ method, path, params });
     if (failure) return reply(failure.status, failure.body);
+    const wait = world.delayMs?.({ method, path, params });
+    if (wait) await delay(wait);
 
     if (method === 'GET' && path === '/application') {
       // The application the token names in its key id, as Enable Banking reads it.
