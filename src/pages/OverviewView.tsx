@@ -83,18 +83,36 @@ export function OverviewView({ app }: { app: BankSync }) {
  */
 function useFlash(connections: BankSync['connections']): Flash {
   const seen = useRef<Set<string> | undefined>(undefined);
-  // Not the effect's to clear: the list may change again within the few seconds, and the total must come back.
-  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  // One timer per bank account, not the effect's to clear: the list may change again within the few seconds, as
+  // another account's result arrives, and each total must come back on time.
+  const timers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
   const [flash, setFlash] = useState<Flash>(NO_FLASH);
 
-  useEffect(() => () => clearTimeout(timer.current), []);
+  useEffect(() => {
+    const pending = timers.current;
+    return () => pending.forEach(clearTimeout);
+  }, []);
   useEffect(() => {
     const next = newImports(seen.current, connections, Date.now());
     seen.current = next.seen;
     if (!next.imported.size) return;
-    clearTimeout(timer.current);
-    setFlash({ imported: next.imported, back: new Set() });
-    timer.current = setTimeout(() => setFlash({ imported: new Map(), back: new Set(next.imported.keys()) }), FLASH_MS);
+    setFlash((f) => ({
+      imported: new Map([...f.imported, ...next.imported]),
+      back: new Set([...f.back].filter((uid) => !next.imported.has(uid))),
+    }));
+    for (const uid of next.imported.keys()) {
+      clearTimeout(timers.current.get(uid));
+      timers.current.set(
+        uid,
+        setTimeout(() => {
+          timers.current.delete(uid);
+          setFlash((f) => ({
+            imported: new Map([...f.imported].filter(([key]) => key !== uid)),
+            back: new Set([...f.back, uid]),
+          }));
+        }, FLASH_MS),
+      );
+    }
   }, [connections]);
 
   return flash;
@@ -244,6 +262,8 @@ function HistoryCard({ app }: { app: BankSync }) {
   const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(new Set());
   const view = historyView(app.log, expanded);
   const { arrived, leaving } = useHistoryMoves(view.entries);
+  // An entry on its way out shows again, and only there, if the list unfolds meanwhile.
+  const shown = new Set(view.entries.map(entryKey));
 
   const toggle = () => {
     setUnfolded(
@@ -276,7 +296,7 @@ function HistoryCard({ app }: { app: BankSync }) {
             const key = entryKey(l);
             return row(l, arrived.has(key) ? ' in' : unfolded.has(key) ? ' more' : '');
           })}
-          {leaving.map((l) => row(l, ' out'))}
+          {leaving.filter((l) => !shown.has(entryKey(l))).map((l) => row(l, ' out'))}
         </ul>
       ) : (
         <p className="ebs-histnone">{t('overview.history.empty')}</p>
