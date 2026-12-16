@@ -1,7 +1,8 @@
 import { formatEnglish, isKnown, type Message, type Wording } from './message';
 
 const LOG_KEY = 'eb-sync-log';
-const MAX_ENTRIES = 20;
+/** How many entries the log keeps, the newest first. */
+export const MAX_ENTRIES = 20;
 
 /**
  * A stored run. `title` and `detail` hold the English text of the moment: what older versions

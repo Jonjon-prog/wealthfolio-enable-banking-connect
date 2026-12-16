@@ -16,6 +16,7 @@ export const zh = {
     currencyAssumed: '{{currency}}（推定，银行未提供币种）',
     unnamedAccount: '未命名账户',
     unnamedAccountNumbered: '未命名账户 {{number}}',
+    accountWithCurrency: '{{account}} · {{currency}}',
   },
   time: {
     never: '从未',
@@ -76,6 +77,20 @@ export const zh = {
       '由于此插件尚未批准 {{host}}，Wealthfolio 已拦截此页面。此主机仅用于 Sandbox 应用。请在 Wealthfolio 的设置中打开“插件”，选择 Enable Banking Connect，点击“查看权限”，勾选 {{host}} 后重新打开该页面。',
   },
   overview: {
+    band: {
+      upToDate: '全部为最新',
+      points_other: '{{count}} 项需要处理',
+      syncing: '同步中',
+      noBank: '未连接银行',
+      nothingToSync: '没有可同步的内容。',
+      syncedAgo: '{{when}}已同步',
+      syncedJustNow: '刚刚已同步',
+      syncedOn: '{{date}} 已同步',
+      neverSynced: '尚未同步',
+      previousAgo: '上次同步：{{when}}',
+      previousJustNow: '上次同步：刚刚',
+      previousOn: '上次同步：{{date}}',
+    },
     title: 'Enable Banking Connect',
     banks_other: '{{count}} 家银行',
     subtitle: '{{banks}} · {{accounts}} · 通过 Enable Banking 只读访问',

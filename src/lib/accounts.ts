@@ -37,6 +37,16 @@ export function accountLabel(account: Named, bankAccounts: readonly Named[] = []
     : msg('common.unnamedAccount');
 }
 
+/** A bank account as its bank gives it, with its currency: "JANE DOE · EUR". */
+export const accountWithCurrency = (
+  account: Named & Pick<LinkedAccount, 'currency'>,
+  bankAccounts: readonly Named[],
+): Wording =>
+  msg('common.accountWithCurrency', {
+    account: accountLabel(account, bankAccounts),
+    currency: currencyLabel(account.currency),
+  });
+
 export function buildAccountPayload(
   bankName: string,
   source: Pick<LinkedAccount, 'uid' | 'name' | 'currency' | 'iban'>,
