@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { accountCurrency, accountLabel, buildAccountPayload, currencyLabel, numbersUnnamed } from './accounts';
+import {
+  accountCurrency,
+  accountLabel,
+  accountWithCurrency,
+  buildAccountPayload,
+  currencyLabel,
+  numbersUnnamed,
+} from './accounts';
 import { formatEnglish, msg } from './message';
 
 describe('buildAccountPayload', () => {
@@ -85,6 +92,26 @@ describe('numbersUnnamed', () => {
       ]),
     ).toBe(false);
     expect(numbersUnnamed([])).toBe(false);
+  });
+});
+
+describe('accountWithCurrency', () => {
+  it('names the bank account with its currency, as the bank gives them', () => {
+    const account = { uid: 'u1', name: 'JANE DOE', currency: 'EUR' };
+    expect(accountWithCurrency(account, [account])).toEqual(
+      msg('common.accountWithCurrency', { account: 'JANE DOE', currency: 'EUR' }),
+    );
+    expect(formatEnglish(accountWithCurrency(account, [account]))).toBe('JANE DOE · EUR');
+  });
+
+  it('numbers an unnamed account and says when its currency is assumed', () => {
+    const bank = [
+      { uid: 'u1', name: '', currency: '' },
+      { uid: 'u2', name: '', currency: 'EUR' },
+    ];
+    expect(formatEnglish(accountWithCurrency(bank[0], bank))).toBe(
+      'Unnamed account 1 · EUR (assumed, the bank sends no currency)',
+    );
   });
 });
 

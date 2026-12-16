@@ -27,6 +27,7 @@ pnpm vitest run src/lib/bank.test.ts   # one file
 ```
 src/lib/        pure logic, no React, no host API — everything with tests lives here
 src/lib/setup.ts setupProgress: the setup step and the guide-or-overview mode, derived from saved state
+src/lib/overview.ts the overview derived from saved state: status band, consent gauge, schedule, history, new imports
 src/hooks/      useBankSync: the only place that talks to ctx.api and holds state
 src/pages/      one view per screen (overview, add bank, entries, settings)
 src/components/ dialogs and UI primitives

@@ -16,6 +16,7 @@ export const ko = {
     currencyAssumed: '{{currency}} (은행이 통화를 보내지 않아 추정)',
     unnamedAccount: '이름 없는 계좌',
     unnamedAccountNumbered: '이름 없는 계좌 {{number}}',
+    accountWithCurrency: '{{account}} · {{currency}}',
   },
   time: {
     never: '없음',
@@ -78,6 +79,20 @@ export const ko = {
       '{{host}}이(가) 이 애드온에 승인되지 않아 Wealthfolio가 이 페이지를 차단했습니다. 이 호스트는 Sandbox 애플리케이션에만 필요합니다. Wealthfolio 설정에서 애드온을 열고 Enable Banking Connect를 선택한 다음 권한 보기에서 {{host}}을(를) 체크하고 페이지를 다시 여세요.',
   },
   overview: {
+    band: {
+      upToDate: '모두 최신 상태입니다',
+      points_other: '확인이 필요한 항목 {{count}}개',
+      syncing: '동기화 중',
+      noBank: '연결된 은행 없음',
+      nothingToSync: '동기화할 항목이 없습니다.',
+      syncedAgo: '{{when}} 동기화됨',
+      syncedJustNow: '방금 동기화됨',
+      syncedOn: '{{date}}에 동기화됨',
+      neverSynced: '아직 동기화되지 않음',
+      previousAgo: '이전 동기화: {{when}}',
+      previousJustNow: '이전 동기화: 방금',
+      previousOn: '이전 동기화: {{date}}',
+    },
     title: 'Enable Banking Connect',
     banks_other: '은행 {{count}}곳',
     subtitle: '{{banks}} · {{accounts}} · Enable Banking을 통한 읽기 전용 접근',

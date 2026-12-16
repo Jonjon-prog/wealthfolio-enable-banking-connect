@@ -17,6 +17,7 @@ export const ja = {
     currencyAssumed: '{{currency}}（銀行が通貨を送らないため推定）',
     unnamedAccount: '名称未設定の口座',
     unnamedAccountNumbered: '名称未設定の口座 {{number}}',
+    accountWithCurrency: '{{account}} · {{currency}}',
   },
   time: {
     never: 'なし',
@@ -79,6 +80,20 @@ export const ja = {
       '{{host}} がこのアドオンで承認されていないため、Wealthfolio がこのページをブロックしました。このホストは Sandbox アプリケーションにのみ必要です。Wealthfolio の設定でアドオンを開き、Enable Banking Connect を選んで「権限を表示」を開き、{{host}} にチェックを入れてからページをもう一度開いてください。',
   },
   overview: {
+    band: {
+      upToDate: 'すべて最新です',
+      points_other: '確認が必要な項目: {{count}} 件',
+      syncing: '同期中',
+      noBank: '接続されている銀行はありません',
+      nothingToSync: '同期するものはありません。',
+      syncedAgo: '{{when}}に同期',
+      syncedJustNow: 'たった今同期',
+      syncedOn: '{{date}} に同期',
+      neverSynced: 'まだ同期していません',
+      previousAgo: '前回の同期: {{when}}',
+      previousJustNow: '前回の同期: たった今',
+      previousOn: '前回の同期: {{date}}',
+    },
     title: 'Enable Banking Connect',
     banks_other: '{{count}} 行',
     subtitle: '{{banks}} · {{accounts}} · Enable Banking 経由の読み取り専用アクセス',

@@ -263,8 +263,8 @@ export function goneNotice(
 
 type Synced = Array<Pick<LinkedAccount, 'lastSyncedAt' | 'lastSyncedOn'>>;
 
-// The latest sync: a timestamp, else the date older versions saved.
-function lastSync(accounts: Synced): { at: number } | { on: string } | null {
+/** The latest sync of the accounts: a timestamp, else the date older versions saved. */
+export function lastSync(accounts: Synced): { at: number } | { on: string } | null {
   const at = Math.max(0, ...accounts.map((a) => a.lastSyncedAt ?? 0));
   if (at) return { at };
   const on = accounts

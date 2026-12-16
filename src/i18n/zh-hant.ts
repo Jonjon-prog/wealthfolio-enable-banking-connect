@@ -17,6 +17,7 @@ export const zhHant = {
     currencyAssumed: '{{currency}}（推定，銀行未提供幣別）',
     unnamedAccount: '未命名帳戶',
     unnamedAccountNumbered: '未命名帳戶 {{number}}',
+    accountWithCurrency: '{{account}} · {{currency}}',
   },
   time: {
     never: '從未',
@@ -77,6 +78,20 @@ export const zhHant = {
       '由於此附加元件尚未核准 {{host}}，Wealthfolio 已攔截此頁面。此主機僅用於 Sandbox 應用程式。請在 Wealthfolio 的設定中開啟「擴充功能」，選擇 Enable Banking Connect，點選「查看權限」，勾選 {{host}} 後重新開啟該頁面。',
   },
   overview: {
+    band: {
+      upToDate: '全部為最新',
+      points_other: '{{count}} 項需要處理',
+      syncing: '同步中',
+      noBank: '未連線銀行',
+      nothingToSync: '沒有可同步的內容。',
+      syncedAgo: '{{when}}已同步',
+      syncedJustNow: '剛剛已同步',
+      syncedOn: '{{date}} 已同步',
+      neverSynced: '尚未同步',
+      previousAgo: '上次同步：{{when}}',
+      previousJustNow: '上次同步：剛剛',
+      previousOn: '上次同步：{{date}}',
+    },
     title: 'Enable Banking Connect',
     banks_other: '{{count}} 家銀行',
     subtitle: '{{banks}} · {{accounts}} · 透過 Enable Banking 唯讀存取',
