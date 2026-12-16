@@ -68,10 +68,10 @@ describe('the language bundles', () => {
       const changed = [...own].flatMap(([key, text]) => {
         const expected = englishPlaceholders(base(key));
         const found = placeholders(text);
-        // A plural form may leave the number out, as "every hour" does in English: `count`, or `number`, the
-        // count as the user formats numbers.
+        // A plural form may leave the number out, as "every hour" does in English. `number`, the count as the user
+        // formats numbers, only where the form itself says how many, as Arabic does for none, one or two.
         if (PLURAL.test(key)) found.add('count');
-        if (PLURAL.test(key) && expected.has('number')) found.add('number');
+        if (/_(zero|one|two)$/.test(key) && expected.has('number')) found.add('number');
         if (pluralBases.has(base(key))) expected.add('count');
         return sorted(found).join() === sorted(expected).join()
           ? []

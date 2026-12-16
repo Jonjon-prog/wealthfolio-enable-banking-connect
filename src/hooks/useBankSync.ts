@@ -363,22 +363,24 @@ export function useBankSync(ctx: AddonContext, search: string) {
   // again.
   useEffect(() => watchLog((written) => setLog(written)), []);
 
-  // Once an auto sync pass ends, its log entry written or not, when it ran and what it imported are read again.
-  useEffect(
-    () =>
-      watchAutoSync(() => {
-        void (async () => {
-          try {
-            const last = await api.storage.get(LAST_AUTO_KEY);
-            setLastAutoRun(last ? Number(last) : undefined);
-            await loadStats(connectionsRef.current);
-          } catch {
-            api.logger.warn('What the auto sync did could not be read back');
-          }
-        })();
-      }),
-    [api, loadStats],
-  );
+  // Once an auto sync pass ends, its log entry written or not, when it ran and what it imported are read again,
+  // each whatever becomes of the other.
+  useEffect(() => {
+    const readBack = async (read: () => Promise<void>) => {
+      try {
+        await read();
+      } catch {
+        api.logger.warn('What the auto sync did could not be read back');
+      }
+    };
+    return watchAutoSync(() => {
+      void readBack(async () => {
+        const last = await api.storage.get(LAST_AUTO_KEY);
+        setLastAutoRun(last ? Number(last) : undefined);
+      });
+      void readBack(() => loadStats(connectionsRef.current));
+    });
+  }, [api, loadStats]);
 
   useEffect(() => {
     void hostRedirectUriOnce();

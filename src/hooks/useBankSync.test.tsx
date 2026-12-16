@@ -894,6 +894,39 @@ describe('useBankSync: what an auto sync leaves on screen', () => {
     expect(result.current.log).toEqual([]);
   });
 
+  it('reads the totals again even when the time of the run cannot be read', async () => {
+    const { ctx, api, data } = makeCtx();
+    data.set('eb-connections', JSON.stringify([BANK_A]));
+    data.set('eb-settings', JSON.stringify({ ...DEFAULT_SETTINGS, autoSync: true }));
+    const { result } = renderHook(() => useBankSync(ctx, ''));
+    await waitFor(() => expect(result.current.stats['a-1']).toEqual({ imported: 0, recent: 0 }));
+    api.activities.getAll.mockResolvedValue([
+      { date: new Date().toISOString(), sourceRecordId: 'addon:enable-banking-connect:r1' },
+    ] as never);
+    // The screen's own read of when the auto sync ran fails; the auto sync reads its storage apart.
+    const get = api.storage.get.getMockImplementation()!;
+    api.storage.get.mockImplementation(async (key: string) => {
+      if (key === 'eb-last-auto-sync') throw new Error('Storage is locked');
+      return get(key);
+    });
+    const storage = {
+      get: async (k: string) => data.get(k) ?? null,
+      set: async (k: string, v: string) => void data.set(k, v),
+    };
+
+    await act(() =>
+      autoSyncIfDue({
+        storage,
+        createSyncDeps: async () => ({ ...heldSync().deps, getTransactions: vi.fn(async () => []) }) as never,
+        now: Date.now,
+        log: vi.fn(),
+      }),
+    );
+
+    await waitFor(() => expect(result.current.stats['a-1']).toEqual({ imported: 1, recent: 1 }));
+    expect(api.logger.warn).toHaveBeenCalledWith('What the auto sync did could not be read back');
+  });
+
   it('keeps the totals of a later read when an earlier one ends after it', async () => {
     const { ctx, api, data } = makeCtx();
     data.set('eb-connections', JSON.stringify([BANK_A]));
