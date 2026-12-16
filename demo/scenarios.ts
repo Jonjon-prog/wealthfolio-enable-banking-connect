@@ -512,7 +512,8 @@ export const SCENARIOS: Scenario[] = [
       world.transactions['uid-unnamed-a'] = world.transactions['uid-checking'];
       world.transactions['uid-unnamed-b'] = world.transactions['uid-joint'];
       world.notImported = { 'uid-unnamed-a': 2 };
-      world.sessionAccounts = UNNAMED;
+      // A new sign-in brings both without a name, as the bank sends them: only the stored list kept a uid.
+      world.sessionAccounts = UNNAMED.map((a) => ({ ...a, name: '' }));
     },
   },
   {
