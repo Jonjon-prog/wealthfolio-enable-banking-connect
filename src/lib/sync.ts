@@ -2,6 +2,7 @@ import type { ActivityImport } from '@wealthfolio/addon-sdk';
 import { legacyRefs } from './entries';
 import { mapTransactions, type BankTransaction } from './mapping';
 import { apiProblem, problemCause, type FailureCause } from './api-problem';
+import { lastResultOf } from './bank';
 import { ApiError, TransactionsPeriodError, type TransactionsOptions } from './client';
 import { calendarDate } from './formatting';
 import { AddonError, formatEnglish, msg, type Message, type Wording } from './message';
@@ -199,7 +200,7 @@ export function failureLine(run: string, { bank, account, error, call }: Account
 /**
  * Records finished syncs on the list as it is when they end: a bank removed meanwhile stays removed, one added
  * stays, and an account linked elsewhere meanwhile gets no result, since its new Wealthfolio account was not
- * synced. A result replaces the previous one; only a success moves the last sync.
+ * synced. A result replaces the previous one unless that one is newer; only a success moves the last sync.
  */
 export function recordSyncs(connections: Connection[], outcomes: AccountOutcome[]): Connection[] {
   return connections.map((c) => ({
@@ -209,8 +210,11 @@ export function recordSyncs(connections: Connection[], outcomes: AccountOutcome[
         (o) => o.sessionId === c.sessionId && o.uid === a.uid && o.result.accountId === a.accountId,
       );
       if (!done) return a;
+      // Another sync may have recorded a newer result meanwhile, such as the auto sync during a manual one.
+      const kept = lastResultOf(a);
+      const lastResult = kept && kept.at > done.result.at ? a.lastResult : done.result;
       const synced = 'imported' in done.result && { lastSyncedOn: done.lastSyncedOn, lastSyncedAt: done.result.at };
-      return { ...a, ...synced, lastResult: done.result };
+      return { ...a, ...synced, lastResult };
     }),
   }));
 }

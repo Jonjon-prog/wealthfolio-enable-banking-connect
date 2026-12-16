@@ -395,6 +395,39 @@ describe('recordSyncs', () => {
     });
   });
 
+  it('keeps a newer result than the one a slower sync brings back', () => {
+    // An auto sync recorded a success at 20 while a manual sync, which failed this account at 10, was still running.
+    const newer: AccountResult = { at: 20, accountId: 'wf-1', imported: 2 };
+    const list = [
+      bank('s1', [{ uid: 'u1', name: 'A', currency: 'EUR', accountId: 'wf-1', lastSyncedAt: 20, lastResult: newer }]),
+    ];
+    const late: AccountOutcome = {
+      sessionId: 's1',
+      uid: 'u1',
+      result: { at: 10, accountId: 'wf-1', failure: { cause: 'bank' } },
+    };
+
+    expect(recordSyncs(list, [late])).toEqual(list);
+  });
+
+  it('replaces a result kept for an earlier link, whatever its time', () => {
+    const list = [
+      bank('s1', [
+        {
+          uid: 'u1',
+          name: 'A',
+          currency: 'EUR',
+          accountId: 'wf-1',
+          lastResult: { at: 99, accountId: 'wf-0', imported: 1 },
+        },
+      ]),
+    ];
+
+    const [recorded] = recordSyncs(list, [failed('s1', 'u1', 'wf-1')]);
+
+    expect(recorded.accounts[0].lastResult).toMatchObject({ at: 1_700_000_000_000, accountId: 'wf-1' });
+  });
+
   it('drops the previous failure on a success', () => {
     const list = [
       bank('s1', [
