@@ -22,6 +22,7 @@ import {
 } from './bank';
 import { formatEnglish } from './message';
 import { linkAccount, type AccountResult, type Connection, type LinkedAccount } from './state';
+import { setupProgress } from './setup';
 import { recordSyncs } from './sync';
 
 const conn = (id: string): Connection => ({
@@ -294,6 +295,94 @@ describe('renewConnection with two accounts it cannot tell apart', () => {
     expect(merged.accounts[1]).not.toHaveProperty('lastResult');
     expect(merged.accounts[2].lastResult).toEqual({ at: 9, accountId: 'wf-3', imported: 0 });
   });
+
+  const linked = (uid: string, accountId: string, more: Partial<LinkedAccount> = {}): LinkedAccount => ({
+    uid,
+    name: 'Compte',
+    currency: 'EUR',
+    accountId,
+    syncEnabled: false,
+    importFrom: '2026-10-01',
+    lastSyncedOn: '2026-11-26',
+    lastSyncedAt: 9,
+    lastResult: { at: 9, accountId, imported: 4 },
+    ...more,
+  });
+  const arriving = (uid: string, more: Partial<LinkedAccount> = {}): LinkedAccount => ({
+    uid,
+    name: 'Compte',
+    currency: 'EUR',
+    ...more,
+  });
+  const keeps = (account: LinkedAccount, previous: LinkedAccount): LinkedAccount => ({
+    ...previous,
+    uid: account.uid,
+  });
+  const renew = (before: LinkedAccount[], after: LinkedAccount[]) =>
+    renewConnection([{ ...conn('old'), accounts: before }], { ...conn('new'), accounts: after })[0].accounts;
+
+  it('gives the link to neither of two new accounts that could be the old one', () => {
+    const after = [arriving('n1'), arriving('n2')];
+    expect(renew([linked('o1', 'wf-1')], after)).toEqual(after);
+  });
+
+  it('gives nothing to a new account that could be either of two old ones', () => {
+    const after = [arriving('n1')];
+    expect(renew([linked('o1', 'wf-1'), linked('o2', 'wf-2')], after)).toEqual(after);
+  });
+
+  it('never pairs two accounts on each side by their position in the list', () => {
+    const before = [linked('o1', 'wf-1'), linked('o2', 'wf-2')];
+    const after = [arriving('n1'), arriving('n2')];
+    expect(renew(before, after)).toEqual(after);
+    expect(renew([...before].reverse(), after)).toEqual(after);
+    expect(renew(before, [...after].reverse())).toEqual([...after].reverse());
+  });
+
+  it('tells an account with an IBAN from one without, under the same name', () => {
+    const withIban = linked('o1', 'wf-1', { iban: 'FR76A' });
+    const without = linked('o2', 'wf-2');
+    const after = [arriving('n1', { iban: 'FR76A' }), arriving('n2')];
+    const expected = [keeps(after[0], withIban), keeps(after[1], without)];
+    expect(renew([withIban, without], after)).toEqual(expected);
+    expect(renew([without, withIban], after)).toEqual(expected);
+    expect(renew([withIban, without], [...after].reverse())).toEqual([...expected].reverse());
+  });
+
+  it('keeps the accounts it can tell apart when others of the same bank are ambiguous', () => {
+    const livret = linked('o3', 'wf-3', { name: 'Livret' });
+    const after = [arriving('n1'), arriving('n2'), arriving('n3', { name: 'Livret' })];
+    expect(renew([linked('o1', 'wf-1'), linked('o2', 'wf-2'), livret], after)).toEqual([
+      after[0],
+      after[1],
+      keeps(after[2], livret),
+    ]);
+  });
+
+  it('does not fall back to the name when several old accounts have the IBAN', () => {
+    const iban = 'FR76A';
+    const after = [arriving('n1', { iban, name: 'Euros' })];
+    expect(
+      renew([linked('o1', 'wf-1', { iban, name: 'Euros' }), linked('o2', 'wf-2', { iban, name: 'Dollars' })], after),
+    ).toEqual(after);
+  });
+
+  it('does not fall back to the name when several new accounts have the IBAN', () => {
+    const iban = 'FR76A';
+    const after = [arriving('n1', { iban, name: 'Euros' }), arriving('n2', { iban, name: 'Dollars' })];
+    expect(renew([linked('o1', 'wf-1', { iban, name: 'Euros' })], after)).toEqual(after);
+  });
+
+  it('sends the setup back to linking a bank account when every account is ambiguous', () => {
+    const accounts = renew([linked('o1', 'wf-1'), linked('o2', 'wf-2')], [arriving('n1'), arriving('n2')]);
+    const progress = setupProgress({
+      configured: true,
+      application: undefined,
+      redirectUrl: '',
+      connections: [{ ...conn('new'), accounts }],
+    });
+    expect(progress).toMatchObject({ mode: 'guide', linkedAccounts: 0, steps: { 3: { reason: 'toLink' } } });
+  });
 });
 
 describe('lastResultOf', () => {
@@ -443,7 +532,7 @@ describe('successor', () => {
         { uid: 'n2', name: 'Joint', currency: 'EUR' },
       ],
     };
-    // The renewal gives both new accounts the first one's settings: nothing tells which one it was.
+    // The renewal carries no link to either new account: nothing tells which one it was.
     const list = renewConnection([twins], fresh);
     expect(successor(list, twins, 'o1').account).toBeUndefined();
     expect(successor(list, twins, 'o2').account).toBeUndefined();
