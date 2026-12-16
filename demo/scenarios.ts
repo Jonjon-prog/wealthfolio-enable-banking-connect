@@ -333,7 +333,7 @@ export const SCENARIOS: Scenario[] = [
   {
     id: 'connected',
     title: 'Connected',
-    description: 'One bank, two linked accounts, auto sync on, all fine. Two entries are not imported yet.',
+    description: 'One bank, two linked accounts, auto sync on, all fine. Two transactions are not imported yet.',
     apply: connected,
   },
   {
@@ -389,7 +389,7 @@ export const SCENARIOS: Scenario[] = [
     id: 'card-account',
     title: 'Card account',
     description:
-      'A current account and a card account (cash_account_type CARD, a placeholder value) whose payments repeat the current account. The card is not linked yet: see Add a bank and All entries.',
+      'A current account and a card account (cash_account_type CARD, a placeholder value) whose payments repeat the current account. The card is not linked yet: see Add a bank and All transactions.',
     apply(world) {
       const now = Date.now();
       world.connections = [
@@ -450,7 +450,7 @@ export const SCENARIOS: Scenario[] = [
     id: 'sync-bank-error',
     title: 'Sync error from the bank',
     description:
-      'Connected, but the transactions call answers 400 "Error interacting with ASPSP" for every account: the last auto sync logged it. Click Sync all now: one toast names the bank and both accounts, says what to do and ends with the API text. Or open All entries.',
+      'Connected, but the transactions call answers 400 "Error interacting with ASPSP" for every account: the last auto sync logged it. Click Sync all now: one toast names the bank and both accounts, says what to do and ends with the API text. Or open All transactions.',
     apply(world) {
       syncFailing(world, apiError(400, 'Error interacting with ASPSP', 'ASPSP_ERROR'));
     },

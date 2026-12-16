@@ -1,7 +1,7 @@
 import type { AddonTranslationBundle } from '@wealthfolio/addon-sdk';
 
 // Japanese. Words follow Wealthfolio's Japanese interface (apps/frontend/src/i18n/locales/ja),
-// where activities and transactions are both 取引: bank entries are 明細 here, to keep them apart.
+// where activities and bank transactions are both 取引, the word of its spending.json.
 export const ja = {
   common: {
     copy: 'コピー',
@@ -38,7 +38,7 @@ export const ja = {
     signInFailed: '銀行のサインインに失敗しました',
     counts: '新規: {{imported}}、既存: {{duplicates}}',
     countsLimited:
-      '新規: {{imported}}、既存: {{duplicates}}。銀行が遡れる期間を制限しているため、古い明細は取得されませんでした。',
+      '新規: {{imported}}、既存: {{duplicates}}。銀行が遡れる期間を制限しているため、古い取引は取得されませんでした。',
     autoFailed: '{{errors}}（新規: {{imported}}）',
     previousConsentOpen: '{{bank}}、以前の同意を終了できませんでした: {{error}}',
     consentOpen: '{{bank}}、同意を終了できませんでした: {{error}}',
@@ -83,7 +83,7 @@ export const ja = {
     autoSyncOn_other: '自動同期オン · {{count}} 時間ごと',
     autoSyncOnNext_other: '自動同期オン · {{count}} 時間ごと · 次回 {{next}}',
     autoSyncOff: '自動同期オフ',
-    allEntries: 'すべての明細',
+    allEntries: 'すべての取引',
     settings: '設定',
     syncing: '同期中…',
     syncAll: 'すべて今すぐ同期',
@@ -226,7 +226,7 @@ export const ja = {
     feeds: '連携先の Wealthfolio 口座',
     createCash: '新しい現金口座を作成…',
     spendingOn: 'この口座は支出で追跡されています。',
-    importFrom: 'この日以降に記帳された明細をインポート',
+    importFrom: 'この日以降に記帳された取引をインポート',
     importFromHint:
       '空欄にすると、銀行が返すすべてをインポートします。CSV など別の方法でインポートした古い取引が口座にすでにある場合は、二重にインポートしないよう日付を設定してください。',
     importFromSuggested_other:
@@ -298,13 +298,13 @@ export const ja = {
     preview: 'プレビュー',
     unchanged: '変更なし',
     scope:
-      '新しいインポートだけに適用されます。Wealthfolio にある明細のテキストは変わらず、銀行の元のテキストは明細の詳細に残ります。',
+      '新しいインポートだけに適用されます。Wealthfolio にある取引のテキストは変わらず、銀行の元のテキストは取引の詳細に残ります。',
     save: 'ルールを保存',
   },
   entries: {
-    title: '明細',
+    title: '取引',
     subtitle:
-      '銀行が返すすべての明細を、Wealthfolio にあるものと並べて表示します。行を開くと、デバッグ用の生データが見られます。',
+      '銀行が返すすべての取引を、Wealthfolio にあるものと並べて表示します。行を開くと、デバッグ用の生データが見られます。',
     copied: 'コピーしました',
     copyBlocked: 'ここではコピーできません。テキストを選択してください',
     copyVisible: '表示中の内容を JSON でコピー',
@@ -320,8 +320,8 @@ export const ja = {
     last30: '過去 30 日間',
     last90: '過去 90 日間',
     last365: '過去 365 日間',
-    loadingEntries: '銀行から明細を読み込み中…',
-    empty: '明細はありません。',
+    loadingEntries: '銀行から取引を読み込み中…',
+    empty: '取引はありません。',
     hide: '非表示',
     details: '詳細',
     raw: '銀行から（生データ）',
@@ -329,10 +329,10 @@ export const ja = {
     notImportedYet: '未インポート',
     copyRaw: '生の JSON をコピー',
     openActivities: '取引を開く',
-    importEntry: 'この明細をインポート',
+    importEntry: 'この取引をインポート',
     linkFirst: '先にこの銀行口座を Wealthfolio の口座に連携してください',
-    beforeStart: 'この明細は口座の開始日（{{date}}）より前のため、インポートされません。',
-    entryImported: '明細をインポートしました',
+    beforeStart: 'この取引は口座の開始日（{{date}}）より前のため、インポートされません。',
+    entryImported: '取引をインポートしました',
     alreadyImported: 'Wealthfolio に登録済み',
     type: {
       deposit: '入金',
