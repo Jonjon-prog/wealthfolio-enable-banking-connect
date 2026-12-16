@@ -130,16 +130,26 @@ const sameAccount = (a: LinkedAccount, b: LinkedAccount) => (a.iban && b.iban ? 
  * The old account each renewed one takes over from: only a match that is unique on both sides, as a wrong one
  * would import a bank account into another's Wealthfolio account. IBANs pair first, so an account without one
  * does not make its namesake that has one ambiguous. An IBAN found on both sides never falls back to the name.
+ * Only when the IBAN or the name is ambiguous does the currency tell accounts apart, such as the pockets a bank
+ * shows for each currency of one multi-currency account; the same currency, or none, stays ambiguous.
  */
 function renewalMatches(before: LinkedAccount[], after: LinkedAccount[]): Map<LinkedAccount, LinkedAccount> {
   const matches = new Map<LinkedAccount, LinkedAccount>();
   const sameIban = (a: LinkedAccount, b: LinkedAccount) => !!a.iban && a.iban === b.iban;
-  const pair = (olds: LinkedAccount[], news: LinkedAccount[], same: typeof sameAccount) =>
+  const pair = (olds: LinkedAccount[], news: LinkedAccount[], same: typeof sameAccount) => {
+    const unique = (a: LinkedAccount, test: typeof sameAccount) => {
+      const candidates = olds.filter((o) => test(o, a));
+      return candidates.length === 1 && news.filter((n) => test(candidates[0], n)).length === 1
+        ? candidates[0]
+        : undefined;
+    };
+    const sameCurrency = (a: LinkedAccount, b: LinkedAccount) =>
+      same(a, b) && !!a.currency && a.currency === b.currency;
     news.forEach((a) => {
-      const candidates = olds.filter((o) => same(o, a));
-      if (candidates.length === 1 && news.filter((n) => same(candidates[0], n)).length === 1)
-        matches.set(a, candidates[0]);
+      const old = unique(a, same) ?? unique(a, sameCurrency);
+      if (old) matches.set(a, old);
     });
+  };
   pair(before, after, sameIban);
   pair(
     before.filter((o) => !after.some((a) => sameIban(o, a))),
