@@ -198,6 +198,19 @@ describe('OverviewView: the history', () => {
     expect(screen.getAllByText(/^Run \d+$/)).toHaveLength(4);
   });
 
+  it('shows an entry once when the list unfolds while a new one pushes it out', () => {
+    vi.useFakeTimers({ now: NOW });
+    const log = [0, 1, 2, 3, 4].map(entry);
+    const { rerender } = render(<OverviewView app={appWith({ log })} />);
+    const newer: LogEntry = { ...entry(0), at: NOW, title: 'Run 0' };
+
+    rerender(<OverviewView app={appWith({ log: [newer, ...log] })} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Full history' }));
+
+    expect(screen.getAllByText('Run 4')).toHaveLength(1);
+    expect(screen.getAllByText(/^Run \d+$/)).toHaveLength(6);
+  });
+
   it('says older entries are gone once the unfolded list is full', () => {
     render(<OverviewView app={appWith({ log: Array.from({ length: 20 }, (_, i) => entry(i)) })} />);
 
@@ -252,6 +265,38 @@ describe('OverviewView: what a sync just imported', () => {
 
     expect(screen.queryByText('+3 · imported just now')).toBeNull();
     expect(screen.getByText('12 transactions')).toBeTruthy();
+  });
+});
+
+describe('OverviewView: what two syncs in a row imported', () => {
+  const result = (uid: string, accountId: string, at: number, imported: number) =>
+    account({ uid, accountId, lastSyncedAt: at, lastResult: { at, accountId, imported } });
+  const twoAccounts = (a: LinkedAccount, b: LinkedAccount) => [bank({ accounts: [a, b] })];
+  const stats = { u1: { imported: 12, recent: 3 }, u2: { imported: 40, recent: 1 } };
+
+  it('keeps each account on its own 4 seconds', () => {
+    vi.useFakeTimers({ now: NOW });
+    const oldA = result('u1', 'wf1', NOW - DAY, 1);
+    const oldB = result('u2', 'wf2', NOW - DAY, 1);
+    const { rerender } = render(<OverviewView app={appWith({ connections: twoAccounts(oldA, oldB), stats })} />);
+
+    const newA = result('u1', 'wf1', NOW - 500, 3);
+    rerender(<OverviewView app={appWith({ connections: twoAccounts(newA, oldB), stats })} />);
+    act(() => vi.advanceTimersByTime(2_000));
+    const newB = result('u2', 'wf2', NOW + 1_500, 5);
+    rerender(<OverviewView app={appWith({ connections: twoAccounts(newA, newB), stats })} />);
+
+    expect(screen.getByText('+3 · imported just now')).toBeTruthy();
+    expect(screen.getByText('+5 · imported just now')).toBeTruthy();
+
+    act(() => vi.advanceTimersByTime(2_000));
+    expect(screen.queryByText('+3 · imported just now')).toBeNull();
+    expect(screen.getByText('12 transactions')).toBeTruthy();
+    expect(screen.getByText('+5 · imported just now')).toBeTruthy();
+
+    act(() => vi.advanceTimersByTime(2_000));
+    expect(screen.queryByText('+5 · imported just now')).toBeNull();
+    expect(screen.getByText('40 transactions')).toBeTruthy();
   });
 });
 
