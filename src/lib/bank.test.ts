@@ -92,6 +92,12 @@ describe('colors', () => {
     expect(bankTint('blue')).toEqual(bankTint(BANK_COLORS[0]));
   });
 
+  it('reads a stored value named like an object property as it is, never as an inherited member', () => {
+    expect(bankColor('__proto__')).toBe('__proto__');
+    expect(bankColor('constructor')).toBe('constructor');
+    expect(bankTint(bankColor('constructor'))).toEqual(bankTint(BANK_COLORS[0]));
+  });
+
   it('sets the color of one connection only', () => {
     const next = setBankColor([conn('a'), conn('b')], 'b', '#234e78');
     expect(next[0].color).toBeUndefined();
