@@ -3276,10 +3276,12 @@ describe('useBankSync: the result a manual sync keeps for each account', () => {
 });
 
 describe('useBankSync: when each consent started', () => {
-  // The hook asks once per session while the module is loaded: every test has its own session ids.
+  // The hook asks once per session while the module is loaded: every test has its own session ids. Each consent
+  // ends far from now, so the hook asks for its start whatever the day the tests run.
   const unstarted = (sessionId: string, more: Partial<Connection> = {}): Connection => ({
     ...BANK_A,
     sessionId,
+    validUntil: '2099-01-01T00:00:00Z',
     ...more,
   });
   const ANSWER = { created: '2026-12-01T10:00:00.000000+00:00', authorized: '2026-12-01T10:02:00.000000+00:00' };
