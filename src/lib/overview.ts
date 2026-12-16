@@ -88,7 +88,7 @@ export type ConsentGauge =
   | {
       tone: 'expired';
       until: string;
-      /** Whole days since the end; none within the first day, nor on the last day before it. */
+      /** Whole days since the end; none within the first day. */
       daysSince?: number;
     };
 

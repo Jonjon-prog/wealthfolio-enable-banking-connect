@@ -53,8 +53,8 @@ describe('bandState', () => {
   it('counts a consent ending within 14 days, one expired, and each bank account not linked', () => {
     const band = bandState(
       [
-        bank('soon', 14 * DAY + HOUR, [account('1'), account('2', { accountId: undefined })]),
-        bank('later', 15 * DAY + HOUR, [account('3', { accountId: undefined })]),
+        bank('soon', 14 * DAY, [account('1'), account('2', { accountId: undefined })]),
+        bank('later', 15 * DAY, [account('3', { accountId: undefined })]),
         bank('gone', -3 * DAY, [account('4')]),
       ],
       NOW,
@@ -65,8 +65,8 @@ describe('bandState', () => {
     expect(formatEnglish(band.title)).toBe('4 items need attention');
   });
 
-  it('does not count an account in pause, nor a consent ending in 15 days', () => {
-    const band = bandState([bank('a', 15 * DAY + HOUR, [account('1', { syncEnabled: false })])], NOW, false);
+  it('does not count an account in pause, nor a consent ending in more than 14 days', () => {
+    const band = bandState([bank('a', 14 * DAY + HOUR, [account('1', { syncEnabled: false })])], NOW, false);
     expect(band).toMatchObject({ kind: 'ok', points: 0, canSync: false });
   });
 
@@ -78,8 +78,13 @@ describe('bandState', () => {
     expect(bandState([...expiredOnly, bank('d', 60 * DAY, [account('4')])], NOW, false).canSync).toBe(true);
   });
 
-  it('counts a consent with less than a day left as expired, as the bank card does', () => {
+  it('syncs a consent until its very end, and counts it expired from then', () => {
     expect(bandState([bank('a', 12 * HOUR, [account('1')])], NOW, false)).toMatchObject({
+      points: 1,
+      expired: false,
+      canSync: true,
+    });
+    expect(bandState([bank('a', 0, [account('1')])], NOW, false)).toMatchObject({
       points: 1,
       expired: true,
       canSync: false,
@@ -108,7 +113,7 @@ describe('bandState', () => {
 
 describe('consentGauge', () => {
   it('fills the bar with the days left of the whole consent, once its start is known', () => {
-    const connection = bank('a', 89 * DAY + HOUR, [], { consentStart: iso(NOW - DAY + HOUR) });
+    const connection = bank('a', 89 * DAY - HOUR, [], { consentStart: iso(NOW - DAY + HOUR) });
     expect(consentGauge(connection, NOW)).toEqual({
       tone: 'ok',
       days: 89,
@@ -118,7 +123,7 @@ describe('consentGauge', () => {
   });
 
   it('warns within 14 days', () => {
-    const connection = bank('a', 6 * DAY + HOUR, [], { consentStart: iso(NOW - 84 * DAY) });
+    const connection = bank('a', 6 * DAY - HOUR, [], { consentStart: iso(NOW - 84 * DAY) });
     expect(consentGauge(connection, NOW)).toMatchObject({ tone: 'soon', days: 6, bar: { total: 90 } });
   });
 
@@ -128,7 +133,7 @@ describe('consentGauge', () => {
     ['in the future', iso(NOW + HOUR)],
     ['after the end', iso(NOW + 61 * DAY)],
   ])('shows the days without a bar when the start is %s', (_, consentStart) => {
-    const connection = bank('a', 60 * DAY + HOUR, [], { consentStart });
+    const connection = bank('a', 60 * DAY - HOUR, [], { consentStart });
     expect(consentGauge(connection, NOW)).toEqual({ tone: 'ok', days: 60, until: connection.validUntil });
   });
 
@@ -137,11 +142,16 @@ describe('consentGauge', () => {
     expect(consentGauge(connection, NOW)).toEqual({ tone: 'expired', until: connection.validUntil, daysSince: 3 });
   });
 
-  it('leaves out the days of a consent that ended less than a day ago, or that has less than a day left', () => {
-    for (const validFor of [-23 * HOUR, 12 * HOUR]) {
+  it('leaves out the days of a consent that ended less than a day ago', () => {
+    for (const validFor of [-23 * HOUR, 0]) {
       const connection = bank('a', validFor, []);
       expect(consentGauge(connection, NOW)).toEqual({ tone: 'expired', until: connection.validUntil });
     }
+  });
+
+  it('counts the last hours of a consent as one day left', () => {
+    const connection = bank('a', 12 * HOUR, []);
+    expect(consentGauge(connection, NOW)).toEqual({ tone: 'soon', days: 1, until: connection.validUntil });
   });
 });
 
