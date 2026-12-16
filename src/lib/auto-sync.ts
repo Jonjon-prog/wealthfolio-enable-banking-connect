@@ -1,3 +1,4 @@
+import { autoSyncPause } from './bank';
 import { appendLog } from './log';
 import { distinctWordings, formatEnglish, msg, wordingOf, type Wording } from './message';
 import { isSyncDue, loadSettings } from './settings';
@@ -33,9 +34,11 @@ export async function autoSyncIfDue({ storage, createSyncDeps, now, log }: AutoS
     const lastRaw = await storage.get(LAST_RUN_KEY);
     if (!settings.autoSync || !isSyncDue(lastRaw ? Number(lastRaw) : undefined, now(), settings.intervalHours))
       return false;
+    // Paused: nothing to run, and no run recorded, so a bank connected or renewed next syncs at the next check.
+    const connections = await loadConnections(storage);
+    if (autoSyncPause(connections, now())) return false;
 
     const syncDeps = await createSyncDeps();
-    const connections = await loadConnections(storage);
     const outcomes: AccountOutcome[] = [];
     const totals = { imported: 0, duplicates: 0, errors: [] as Wording[] };
     const failures: AccountFailure[] = [];

@@ -115,7 +115,7 @@ describe('autoSyncIfDue', () => {
         { uid: 'o2', name: 'B', currency: 'EUR' },
       ],
     };
-    const { deps, store } = setup({ connections: [old] });
+    const { deps, store } = setup({ connections: [old, conn('ok')] });
 
     await autoSyncIfDue(deps);
 
@@ -125,6 +125,31 @@ describe('autoSyncIfDue', () => {
       lastResult: { at: Date.parse('2026-11-27T12:00:00Z'), accountId: 'wf-1', failure: { cause: 'consent' } },
     });
     expect(saved.accounts[1]).toEqual(old.accounts[1]);
+  });
+
+  it('waits without a bank: it runs nothing and records neither a run nor a log entry', async () => {
+    const { deps, store } = setup({ connections: [] });
+
+    expect(await autoSyncIfDue(deps)).toBe(false);
+
+    expect(deps.createSyncDeps).not.toHaveBeenCalled();
+    expect(store.has('eb-last-auto-sync')).toBe(false);
+    expect(store.has('eb-sync-log')).toBe(false);
+  });
+
+  it('waits while every consent has ended, and runs as soon as one bank can sync again', async () => {
+    const { deps, store, syncDeps } = setup({
+      connections: [conn('old', '2026-11-27T12:00:00Z'), conn('older', '2026-01-01T00:00:00Z')],
+    });
+
+    expect(await autoSyncIfDue(deps)).toBe(false);
+    expect(store.has('eb-last-auto-sync')).toBe(false);
+    expect(store.has('eb-sync-log')).toBe(false);
+
+    store.set('eb-connections', JSON.stringify([conn('old', '2026-11-27T12:00:00Z'), conn('renewed')]));
+
+    expect(await autoSyncIfDue(deps)).toBe(true);
+    expect(syncDeps.getTransactions).toHaveBeenCalledWith('renewed-u', expect.anything());
   });
 
   it('does not run concurrently with itself', async () => {

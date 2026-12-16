@@ -6,6 +6,7 @@ import {
   bankTint,
   colorName,
   consentTone,
+  autoSyncPause,
   daysLeft,
   defaultBankColor,
   goneNotice,
@@ -142,6 +143,21 @@ describe('consent', () => {
     expect(consentTone(89)).toBe('ok');
     expect(consentTone(14)).toBe('soon');
     expect(consentTone(0)).toBe('expired');
+  });
+});
+
+describe('autoSyncPause', () => {
+  const now = Date.parse('2026-11-27T12:00:00Z');
+  const connection = (validUntil: string) => ({ ...conn('a'), validUntil });
+
+  it('waits without a bank, or when every consent has ended, to the minute', () => {
+    expect(autoSyncPause([], now)).toBe('noBank');
+    expect(autoSyncPause([connection('2026-11-27T12:00:00Z'), connection('2026-01-01T00:00:00Z')], now)).toBe(
+      'expired',
+    );
+    expect(autoSyncPause([connection('2026-11-27T12:00:00Z'), connection('2026-11-27T12:01:00Z')], now)).toBe(
+      undefined,
+    );
   });
 });
 

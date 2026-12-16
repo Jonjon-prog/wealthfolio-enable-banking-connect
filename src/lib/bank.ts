@@ -107,6 +107,19 @@ export const removeConnection = (connections: Connection[], sessionId: string) =
 export const daysLeft = (validUntil: string, now: number) =>
   Math.max(0, Math.ceil((Date.parse(validUntil) - now) / DAY_MS));
 
+/** Whether a consent has ended: the bank serves none of its accounts any more. */
+export const consentEnded = (connection: Pick<Connection, 'validUntil'>, now: number) =>
+  daysLeft(connection.validUntil, now) === 0;
+
+/**
+ * Why the auto sync waits, whatever its schedule: no bank connected, or every consent ended. The overview shows
+ * the same pause, and the auto sync then runs nothing and records nothing.
+ */
+export function autoSyncPause(connections: Connection[], now: number): 'noBank' | 'expired' | undefined {
+  if (!connections.length) return 'noBank';
+  return connections.every((c) => consentEnded(c, now)) ? 'expired' : undefined;
+}
+
 export function consentTone(days: number): 'ok' | 'soon' | 'expired' {
   if (days <= 0) return 'expired';
   return days < SOON_DAYS ? 'soon' : 'ok';

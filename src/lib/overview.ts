@@ -1,4 +1,4 @@
-import { consentTone, daysLeft, lastResultOf, lastSync } from './bank';
+import { autoSyncPause, consentEnded, consentTone, daysLeft, lastResultOf, lastSync } from './bank';
 import { calendarDate, span } from './formatting';
 import { MAX_ENTRIES, minutesUntilNextSync, type LogEntry } from './log';
 import { msg, type Wording } from './message';
@@ -16,8 +16,6 @@ const JUST_NOW_MS = 60_000;
 /** How many history entries show until the user unfolds the rest. */
 export const HISTORY_SHORT = 4;
 
-const isExpired = (connection: Connection, now: number) =>
-  consentTone(daysLeft(connection.validUntil, now)) === 'expired';
 const syncs = (account: LinkedAccount) => !!account.accountId && account.syncEnabled !== false;
 
 export interface Band {
@@ -64,13 +62,13 @@ export function bandState(connections: Connection[], now: number, busy: boolean)
     connections.filter((c) => consentTone(daysLeft(c.validUntil, now)) !== 'ok').length +
     accounts.filter((a) => !a.accountId).length;
   const kind = busy ? 'busy' : points ? 'warn' : 'ok';
-  const renew = connections.find((c) => isExpired(c, now))?.sessionId;
+  const renew = connections.find((c) => consentEnded(c, now))?.sessionId;
   return {
     kind,
     points,
     expired: renew !== undefined,
     ...(renew !== undefined && { renew }),
-    canSync: connections.some((c) => !isExpired(c, now) && c.accounts.some(syncs)),
+    canSync: connections.some((c) => !consentEnded(c, now) && c.accounts.some(syncs)),
     title:
       kind === 'busy'
         ? msg('overview.band.syncing')
@@ -131,8 +129,8 @@ export function scheduleState(
   connections: Connection[],
 ): Schedule {
   if (!settings.autoSync) return { kind: 'off' };
-  if (!connections.length) return { kind: 'paused', reason: 'noBank' };
-  if (connections.every((c) => isExpired(c, now))) return { kind: 'paused', reason: 'expired' };
+  const pause = autoSyncPause(connections, now);
+  if (pause) return { kind: 'paused', reason: pause };
   const next = minutesUntilNextSync(lastAutoRun, now, settings.intervalHours);
   return next > 0
     ? { kind: 'on', hours: settings.intervalHours, nextMinutes: next }
