@@ -103,8 +103,9 @@ export function updateAccount(
 export const removeConnection = (connections: Connection[], sessionId: string) =>
   connections.filter((c) => c.sessionId !== sessionId);
 
+/** Days left until the consent ends, a started day counted whole: none only once it has ended. */
 export const daysLeft = (validUntil: string, now: number) =>
-  Math.max(0, Math.floor((Date.parse(validUntil) - now) / DAY_MS));
+  Math.max(0, Math.ceil((Date.parse(validUntil) - now) / DAY_MS));
 
 export function consentTone(days: number): 'ok' | 'soon' | 'expired' {
   if (days <= 0) return 'expired';

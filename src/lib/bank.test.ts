@@ -132,8 +132,10 @@ describe('removeConnection', () => {
 
 describe('consent', () => {
   const now = Date.parse('2026-11-27T12:00:00Z');
-  it('counts whole days left, never below zero', () => {
-    expect(daysLeft('2027-02-25T00:00:00Z', now)).toBe(89);
+  it('counts a started day as a whole one, and none once the consent has ended', () => {
+    expect(daysLeft('2027-02-25T00:00:00Z', now)).toBe(90);
+    expect(daysLeft('2026-11-27T13:00:00Z', now)).toBe(1);
+    expect(daysLeft('2026-11-27T12:00:00Z', now)).toBe(0);
     expect(daysLeft('2026-11-01T00:00:00Z', now)).toBe(0);
   });
   it('flags soon below 15 days and expired at zero', () => {
