@@ -492,3 +492,30 @@ describe('Manage bank dialog', () => {
     await waitFor(() => expect(document.activeElement).toBe(opener));
   });
 });
+
+describe('An account the bank gives no name', () => {
+  // As versions before 2.1 stored it: the account id in place of the missing name.
+  const legacy = () =>
+    fakeApp({
+      connections: [
+        {
+          sessionId: 'session-1',
+          aspsp: { name: 'Demo Bank', country: 'FR' },
+          validUntil: '2027-03-01T00:00:00Z',
+          accounts: [{ uid: 'uid-1', name: 'uid-1', currency: 'EUR', accountId: 'wf-1' }],
+        },
+      ],
+    } as Partial<BankSync>);
+
+  it('is called an unnamed account in its editor, never by its id', async () => {
+    await open(ACCOUNT, legacy());
+    expect(screen.getByRole('dialog', { name: 'Edit account Unnamed account' })).toBeTruthy();
+    expect(document.body.textContent).not.toContain('uid-1');
+  });
+
+  it('is called an unnamed account in its bank dialog, never by its id', async () => {
+    const { dialog } = await open(BANK, legacy());
+    expect(within(dialog).getByText('Unnamed account')).toBeTruthy();
+    expect(dialog.textContent).not.toContain('uid-1');
+  });
+});

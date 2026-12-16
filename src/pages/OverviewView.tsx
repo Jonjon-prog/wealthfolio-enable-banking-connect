@@ -5,6 +5,7 @@ import { logWording, minutesUntilNextSync } from '../lib/log';
 import { MIN_INTERVAL_HOURS } from '../lib/settings';
 import type { BankSync } from '../hooks/useBankSync';
 import { useI18n } from '../i18n';
+import { accountLabel } from '../lib/accounts';
 import { Avatar, FeedsLabel, IconButton, PencilIcon, Switch, SyncIcon } from '../components/ui';
 
 const INTERVALS = [MIN_INTERVAL_HOURS, 24];
@@ -167,11 +168,12 @@ export function OverviewView({ app }: { app: BankSync }) {
             c.accounts.map((a) => {
               const pill = tag(a.accountId);
               const st = app.stats[a.uid];
+              const label = text(accountLabel(a));
               return (
                 <div key={a.uid} className="ebs-account">
                   <div className="ebs-name">
-                    <strong className="ebs-ellipsis" title={a.name} style={{ fontSize: '0.875rem' }}>
-                      {a.name}
+                    <strong className="ebs-ellipsis" title={label} style={{ fontSize: '0.875rem' }}>
+                      {label}
                     </strong>
                     <span className="ebs-muted ebs-small" style={{ overflowWrap: 'anywhere' }}>
                       {c.aspsp.name} · <FeedsLabel app={app} accountId={a.accountId} />

@@ -1,7 +1,7 @@
 import type { Account, ActivityDetails, AddonContext } from '@wealthfolio/addon-sdk';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useI18n } from '../i18n';
-import { buildAccountPayload } from '../lib/accounts';
+import { accountLabel, buildAccountPayload } from '../lib/accounts';
 import { apiProblem } from '../lib/api-problem';
 import { createClient, createSyncDeps } from '../lib/api-deps';
 import { parseCallback, searchFromPasted, type Grant, type Refusal } from '../lib/auth-callback';
@@ -87,7 +87,7 @@ export interface AccountStats {
 export interface EntryItem extends EntryRow {
   sessionId: string;
   bank: string;
-  accountName: string;
+  accountName: Wording;
   activity?: ActivityDetails;
 }
 
@@ -513,7 +513,8 @@ export function useBankSync(ctx: AddonContext, search: string) {
         validUntil: session.access.valid_until,
         accounts: session.accounts.map((a) => ({
           uid: a.uid,
-          name: a.name ?? a.details ?? a.account_id?.iban ?? a.uid,
+          // Empty when the bank gives no name: `accountLabel` words it where shown, never the id.
+          name: a.name || a.details || a.account_id?.iban || '',
           iban: a.account_id?.iban,
           // Kept as sent: a currency assumed for display must not tell accounts apart at the next renewal.
           currency: a.currency ?? '',
@@ -1129,7 +1130,7 @@ export function useBankSync(ctx: AddonContext, search: string) {
             ...r,
             sessionId: c.sessionId,
             bank: c.aspsp.name,
-            accountName: a.name,
+            accountName: accountLabel(a),
             activity: byRef.get(r.ref),
           }));
         }),

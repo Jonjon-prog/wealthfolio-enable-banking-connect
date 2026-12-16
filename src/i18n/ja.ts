@@ -15,6 +15,7 @@ export const ja = {
     editAccount: '口座を編集',
     accounts_other: '{{count}} 口座',
     currencyAssumed: '{{currency}}（銀行が通貨を送らないため推定）',
+    unnamedAccount: '名称未設定の口座',
   },
   time: {
     never: 'なし',

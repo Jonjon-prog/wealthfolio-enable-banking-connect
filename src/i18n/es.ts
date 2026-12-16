@@ -16,6 +16,7 @@ export const es = {
     accounts_many: '{{count}} de cuentas',
     accounts_other: '{{count}} cuentas',
     currencyAssumed: '{{currency}} (supuesta, el banco no envía moneda)',
+    unnamedAccount: 'Cuenta sin nombre',
   },
   time: {
     never: 'nunca',

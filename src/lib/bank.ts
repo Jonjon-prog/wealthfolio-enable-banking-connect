@@ -1,4 +1,4 @@
-import { accountCurrency } from './accounts';
+import { accountCurrency, accountLabel, isUnnamed } from './accounts';
 import { FAILURE_CAUSES, type FailureCause } from './api-problem';
 import { calendarDate, span } from './formatting';
 import { msg, type Wording } from './message';
@@ -124,8 +124,17 @@ const CARRIED = ['accountId', 'syncEnabled', 'importFrom', 'lastSyncedOn', 'last
 
 const sameBank = (a: Connection['aspsp'], b: Connection['aspsp']) => a.name === b.name && a.country === b.country;
 
-/** Whether two accounts stand for one across a renewal: the same IBAN when both have one, else the same name. */
-const sameAccount = (a: LinkedAccount, b: LinkedAccount) => (a.iban && b.iban ? a.iban === b.iban : a.name === b.name);
+/**
+ * Whether two accounts stand for one across a renewal: the same IBAN when both have one, else the same name. An
+ * account without a name is never matched by it: two such accounts, even alone on each side, may be two different
+ * ones, and a link must never go to the wrong one.
+ */
+const sameAccount = (a: LinkedAccount, b: LinkedAccount) =>
+  a.iban && b.iban ? a.iban === b.iban : !isUnnamed(a) && !isUnnamed(b) && a.name === b.name;
+
+/** Whether `a` may be `b`, though nothing says so: without both IBANs, an account without a name may be any. */
+const maybeSame = (a: LinkedAccount, b: LinkedAccount) =>
+  sameAccount(a, b) || (!(a.iban && b.iban) && (isUnnamed(a) || isUnnamed(b)));
 
 /**
  * The old account each renewed one takes over from: only a match that is unique on both sides, as a wrong one
@@ -218,7 +227,8 @@ export interface Successor {
  * What took over from `gone`, a bank whose session left the list, and from its account `uid`: the same bank
  * renewed, and the one account that is the same bank account. The IBAN says so when both have one, whatever
  * link another tab set; without one, the name and the link must both match, as a link can change and be
- * shared. No connection once the bank was removed, no account when none or several match.
+ * shared, and an account without a name is never found by it. No connection once the bank was removed, no
+ * account when none or several match.
  */
 export function successor(connections: Connection[], gone: Connection, uid?: string): Successor {
   const connection = connections.find((c) => sameBank(c.aspsp, gone.aspsp));
@@ -227,9 +237,7 @@ export function successor(connections: Connection[], gone: Connection, uid?: str
   const byIban = connection.accounts.filter((a) => account.iban && a.iban === account.iban);
   const heirs = byIban.length
     ? byIban
-    : connection.accounts.filter(
-        (a) => !(a.iban && account.iban) && a.name === account.name && a.accountId === account.accountId,
-      );
+    : connection.accounts.filter((a) => sameAccount(a, account) && a.accountId === account.accountId);
   return { connection, account: heirs.length === 1 ? heirs[0] : undefined };
 }
 
@@ -246,9 +254,10 @@ export function goneNotice(
   if (created) return msg('changedElsewhere.createdUnlinked', { account: created, bank });
   if (!next.connection) return msg('changedElsewhere.removed', { bank });
   const account = gone.accounts.find((a) => a.uid === uid);
-  // `successor` finds none when several could be it or its link changed: it is gone only if nothing matches it.
-  if (account && !next.account && !next.connection.accounts.some((a) => sameAccount(a, account)))
-    return msg('changedElsewhere.accountGone', { account: account.name, bank });
+  // `successor` finds none when several could be it, its link changed or it has no name: it is gone only if
+  // nothing there may be it.
+  if (account && !next.account && !next.connection.accounts.some((a) => maybeSame(a, account)))
+    return msg('changedElsewhere.accountGone', { account: accountLabel(account), bank });
   return msg('changedElsewhere.renewed', { bank });
 }
 

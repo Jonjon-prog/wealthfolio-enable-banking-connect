@@ -1,3 +1,4 @@
+import { accountLabel } from '../src/lib/accounts';
 import { apiProblem } from '../src/lib/api-problem';
 import { ApiError } from '../src/lib/client';
 import { calendarDate } from '../src/lib/formatting';
@@ -310,7 +311,7 @@ function syncFailing(world: DemoWorld, failure: Failure) {
     ...(body.error && { apiCode: body.error }),
   });
   const error = apiProblem(refused, 'account');
-  const failures = world.connections[0].accounts.map((a) => ({ bank: EXAMPLE_BANK, account: a.name, error }));
+  const failures = world.connections[0].accounts.map((a) => ({ bank: EXAMPLE_BANK, account: accountLabel(a), error }));
   const [last, ...older] = world.log;
   world.log = [
     logEntry(

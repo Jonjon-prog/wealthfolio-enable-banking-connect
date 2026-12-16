@@ -4,6 +4,7 @@ import { SOURCE_PREFIX } from '../lib/addon-id';
 import { activityTypeLabel, summarizeEntries, type EntryStatus } from '../lib/entries';
 import type { BankSync, EntryItem } from '../hooks/useBankSync';
 import { useI18n } from '../i18n';
+import { accountLabel } from '../lib/accounts';
 import { calendarDate, signedAmount } from '../lib/formatting';
 import { apiProblem } from '../lib/api-problem';
 
@@ -129,7 +130,9 @@ export function EntriesView({ app }: { app: BankSync }) {
         >
           <option value="">{t('entries.allAccounts')}</option>
           {app.connections.flatMap((c) =>
-            c.accounts.map((a) => <option key={a.uid} value={a.uid}>{`${c.aspsp.name} · ${a.name}`}</option>),
+            c.accounts.map((a) => (
+              <option key={a.uid} value={a.uid}>{`${c.aspsp.name} · ${text(accountLabel(a))}`}</option>
+            )),
           )}
         </select>
         <select
@@ -173,7 +176,7 @@ export function EntriesView({ app }: { app: BankSync }) {
                 <span
                   style={{ flex: '0 0 8.125rem' }}
                   className="ebs-muted ebs-ellipsis"
-                  title={`${e.bank} · ${e.accountName}`}
+                  title={`${e.bank} · ${text(e.accountName)}`}
                 >
                   {e.bank}
                 </span>

@@ -4,6 +4,7 @@ import { BANK_COLORS, bankColor, bankInitials, colorName, consentTone, daysLeft,
 import { calendarDate } from '../lib/formatting';
 import type { BankSync } from '../hooks/useBankSync';
 import { useI18n } from '../i18n';
+import { accountLabel } from '../lib/accounts';
 import { AuthHandoff, useHandoffEntry } from './AuthHandoff';
 import { BankMark, FeedsLabel, HostDialog } from './ui';
 
@@ -115,7 +116,7 @@ export function ManageBankDialog({ app, sessionId }: { app: BankSync; sessionId:
             }}
           >
             <div className="ebs-col" style={{ gap: '0.125rem', minWidth: 0 }}>
-              <strong className="ebs-small">{a.name}</strong>
+              <strong className="ebs-small">{text(accountLabel(a))}</strong>
               <span className="ebs-muted" style={{ fontSize: '0.6875rem' }}>
                 <FeedsLabel app={app} accountId={a.accountId} />
               </span>

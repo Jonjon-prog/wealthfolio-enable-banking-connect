@@ -5,6 +5,7 @@ import { AddonError, formatEnglish, msg } from './message';
 import {
   ExpiredConsentError,
   failureCause,
+  failureLine,
   failureMessages,
   recordSyncs,
   refusedBank,
@@ -209,6 +210,28 @@ describe('syncConnection', () => {
       call: 'GET /accounts/{id}/transactions (400)',
     });
     expect(JSON.stringify(reports)).not.toMatch(/u1\/|cursor-secret/);
+  });
+
+  it('names an account without a name as such in a failure, never by the id an older version stored as its name', async () => {
+    const legacy: Connection = {
+      ...connection,
+      accounts: [{ uid: 'acc-7f3e', name: 'acc-7f3e', currency: 'EUR', accountId: 'wf-1' }],
+    };
+    const d = deps({
+      getTransactions: vi.fn(async () => {
+        throw new ApiError({ status: 500, method: 'GET', path: '/accounts/acc-7f3e/transactions', apiMessage: '' });
+      }),
+    });
+
+    const { reports } = await syncConnection(legacy, d);
+    const failure = reports[0].failure!;
+
+    expect(failure.account).toEqual(msg('common.unnamedAccount'));
+    const shown = failureMessages([failure]).map(formatEnglish).join(' ');
+    expect(shown).toContain('Bank (Unnamed account)');
+    expect(shown).not.toContain('acc-7f3e');
+    expect(failureLine('Sync', failure)).toMatch(/^Sync failed for Bank, Unnamed account: /);
+    expect(failureLine('Sync', failure)).not.toContain('acc-7f3e');
   });
 
   it('refuses to sync an expired consent', async () => {

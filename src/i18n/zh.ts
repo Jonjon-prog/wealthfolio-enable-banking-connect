@@ -14,6 +14,7 @@ export const zh = {
     editAccount: '编辑账户',
     accounts_other: '{{count}} 个账户',
     currencyAssumed: '{{currency}}（推定，银行未提供币种）',
+    unnamedAccount: '未命名账户',
   },
   time: {
     never: '从未',
