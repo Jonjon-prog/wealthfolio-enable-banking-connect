@@ -140,9 +140,9 @@ export const it = {
       renew: 'Rinnova',
     },
     account: {
-      transactions_one: '{{count}} transazione',
-      transactions_many: '{{count}} di transazioni',
-      transactions_other: '{{count}} transazioni',
+      transactions_one: '{{number}} transazione',
+      transactions_many: '{{number}} di transazioni',
+      transactions_other: '{{number}} transazioni',
       justImported: '+{{number}} · importato ora',
       sync: 'Sincronizza {{account}}',
       edit: 'Modifica {{account}}',

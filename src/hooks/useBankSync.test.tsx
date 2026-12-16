@@ -868,6 +868,42 @@ describe('useBankSync: what an auto sync leaves on screen', () => {
     expect(api.toast.error).not.toHaveBeenCalled();
   });
 
+  it('keeps the totals of a later read when an earlier one ends after it', async () => {
+    const { ctx, api, data } = makeCtx();
+    data.set('eb-connections', JSON.stringify([BANK_A]));
+    data.set('eb-settings', JSON.stringify({ ...DEFAULT_SETTINGS, autoSync: true }));
+    const { result } = renderHook(() => useBankSync(ctx, ''));
+    await waitFor(() => expect(result.current.stats['a-1']).toEqual({ imported: 0, recent: 0 }));
+    const rows = (n: number) =>
+      Array.from({ length: n }, (_, i) => ({
+        date: new Date().toISOString(),
+        sourceRecordId: `addon:enable-banking-connect:r${i}`,
+      }));
+    // The auto sync's read of the totals is slow and gets the rows as they were.
+    let answerSlowRead: () => void = () => {};
+    api.activities.getAll.mockImplementationOnce(
+      () => new Promise((resolve) => (answerSlowRead = () => resolve(rows(1) as never))),
+    );
+    await act(() =>
+      autoSyncIfDue({
+        storage: api.storage,
+        createSyncDeps: async () => ({ ...heldSync().deps, getTransactions: vi.fn(async () => []) }) as never,
+        now: Date.now,
+        log: vi.fn(),
+      }),
+    );
+    await waitFor(() => expect(api.activities.getAll).toHaveBeenCalledTimes(2));
+    // A manual sync then imports more, and its own read ends first.
+    api.activities.getAll.mockResolvedValue(rows(4) as never);
+    syncDeps = { ...heldSync().deps, getTransactions: vi.fn(async () => []) };
+    await act(() => result.current.sync({}, 'manual'));
+    await waitFor(() => expect(result.current.stats['a-1']?.imported).toBe(4));
+
+    await act(async () => answerSlowRead());
+
+    expect(result.current.stats['a-1']?.imported).toBe(4);
+  });
+
   it('shows the entry of a manual sync without asking for the stored log again', async () => {
     const { ctx, api, data } = makeCtx();
     data.set('eb-connections', JSON.stringify([BANK_A]));

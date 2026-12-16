@@ -131,8 +131,8 @@ export const de = {
       renew: 'Erneuern',
     },
     account: {
-      transactions_one: '{{count}} Transaktion',
-      transactions_other: '{{count}} Transaktionen',
+      transactions_one: '{{number}} Transaktion',
+      transactions_other: '{{number}} Transaktionen',
       justImported: '+{{number}} · gerade importiert',
       sync: '{{account}} synchronisieren',
       edit: '{{account}} bearbeiten',

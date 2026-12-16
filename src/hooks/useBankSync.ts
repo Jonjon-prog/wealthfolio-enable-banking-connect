@@ -191,8 +191,11 @@ export function useBankSync(ctx: AddonContext, search: string) {
   // network error, shows its raw message.
   const fail = useCallback((e: unknown) => api.toast.error(text(apiProblem(e, 'other'))), [api, text]);
 
+  // Reads of the totals can overlap, such as an auto sync's and a manual sync's: only the latest one shows.
+  const statsRead = useRef(0);
   const loadStats = useCallback(
     async (list: Connection[]) => {
+      const read = ++statsRead.current;
       const since = Date.now() - RECENT_DAYS * DAY_MS;
       const next: Record<string, AccountStats> = {};
       for (const c of list) {
@@ -207,7 +210,7 @@ export function useBankSync(ctx: AddonContext, search: string) {
           };
         }
       }
-      setStats(next);
+      if (read === statsRead.current) setStats(next);
     },
     [api],
   );

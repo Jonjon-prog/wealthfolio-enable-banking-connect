@@ -93,6 +93,12 @@ describe('OverviewView: the accounts', () => {
     expect(screen.getByRole('button', { name: 'Edit Current account' })).toBeTruthy();
   });
 
+  it('formats a total as the user formats numbers', () => {
+    render(<OverviewView app={appWith({ stats: { u1: { imported: 1250, recent: 3 } } })} />);
+
+    expect(screen.getByText('1,250 transactions')).toBeTruthy();
+  });
+
   it('offers to link an account not linked, which opens its editor', () => {
     const app = appWith({ connections: [bank({ accounts: [account({ accountId: undefined })] })] });
     render(<OverviewView app={app} />);

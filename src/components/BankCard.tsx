@@ -212,7 +212,10 @@ function AccountLine({
       ) : (
         total !== undefined && (
           <span key="total" className={`ebs-cnt${back ? ' back' : ''}`}>
-            {t('overview.account.transactions', { count: total })}
+            {t('overview.account.transactions', {
+              count: total,
+              number: formatDecimal(total, { maximumFractionDigits: 0 }),
+            })}
           </span>
         )
       )}

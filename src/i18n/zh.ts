@@ -118,7 +118,7 @@ export const zh = {
       renew: '续期',
     },
     account: {
-      transactions_other: '{{count}} 笔交易',
+      transactions_other: '{{number}} 笔交易',
       justImported: '+{{number}} · 刚刚导入',
       sync: '同步 {{account}}',
       edit: '编辑 {{account}}',
