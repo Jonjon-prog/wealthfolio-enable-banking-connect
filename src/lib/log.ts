@@ -39,6 +39,21 @@ export async function loadLog(store: Store): Promise<LogEntry[]> {
 // Each append reads the whole log and writes it back: one at a time, or a concurrent one is lost.
 let appending: Promise<unknown> = Promise.resolve();
 
+/** Told the log as written here, the newest entry first, and that entry. */
+type LogWatcher = (log: LogEntry[], added: LogEntry) => void;
+const watchers = new Set<LogWatcher>();
+
+/**
+ * Calls `watcher` after every entry this module writes, the auto sync's included, with the log written. Another
+ * tab runs its own module: its entries show at the next read.
+ */
+export function watchLog(watcher: LogWatcher): () => void {
+  watchers.add(watcher);
+  return () => {
+    watchers.delete(watcher);
+  };
+}
+
 export function appendLog(store: Store, entry: NewLogEntry): Promise<void> {
   const run = appending.then(() => writeEntry(store, entry));
   appending = run.catch(() => undefined);
@@ -58,7 +73,15 @@ async function writeEntry(store: Store, { title, detail, ...rest }: NewLogEntry)
     detail: formatEnglish(detail),
     ...(Object.keys(wording).length > 0 && { wording }),
   };
-  await store.set(LOG_KEY, JSON.stringify([entry, ...log].slice(0, MAX_ENTRIES)));
+  const written = [entry, ...log].slice(0, MAX_ENTRIES);
+  await store.set(LOG_KEY, JSON.stringify(written));
+  for (const watcher of watchers) {
+    try {
+      watcher(written, entry);
+    } catch {
+      // A watcher's failure is its own: the entry is written all the same.
+    }
+  }
 }
 
 /** What to show for a stored field: our message while all its keys exist, else the stored text. */

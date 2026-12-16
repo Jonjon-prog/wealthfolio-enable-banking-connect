@@ -49,6 +49,23 @@ vi.mock('../lib/jwt', () => ({
     `jwt(${applicationId},${privateKeyPem})`,
 }));
 
+// The watchers of the log still subscribed, so a test sees the hook stop watching.
+const watchingLog = new Set<unknown>();
+vi.mock('../lib/log', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../lib/log')>();
+  return {
+    ...actual,
+    watchLog: (watcher: Parameters<typeof actual.watchLog>[0]) => {
+      watchingLog.add(watcher);
+      const stop = actual.watchLog(watcher);
+      return () => {
+        watchingLog.delete(watcher);
+        stop();
+      };
+    },
+  };
+});
+
 // The language the host runtime answers in; changing it gives the hook new callbacks.
 let language = 'en';
 
@@ -504,33 +521,23 @@ describe('useBankSync: a session the bank list could not record', () => {
     expect(result.current.authStatus).toBeUndefined();
   });
 
-  it('publishes the sign-in marker before the log is read back', async () => {
+  it('publishes the sign-in marker and shows the log entry without reading the log back', async () => {
     const { ctx, api, data } = makeCtx();
     await savePending(api.storage, 's', DEMO);
     const read = api.storage.get.getMockImplementation()!;
-    let release = () => {};
-    const held = new Promise<void>((resolve) => (release = resolve));
-    let readBack = false;
+    let readBack = 0;
     api.storage.get.mockImplementation(async (key: string) => {
-      // The first read once the entry is written is the display's.
-      if (key === 'eb-sync-log' && data.has('eb-sync-log') && !readBack) {
-        readBack = true;
-        await held;
-      }
+      // A read once the entry is written would only be for the display, which the log watcher feeds.
+      if (key === 'eb-sync-log' && data.has('eb-sync-log')) readBack++;
       return read(key);
     });
 
-    renderHook(() => useBankSync(ctx, '?code=c&state=s'));
+    const { result } = renderHook(() => useBankSync(ctx, '?code=c&state=s'));
 
-    // The log queue is shared by the module: a read left held would stall every later test.
-    try {
-      await waitFor(() => expect(readBack).toBe(true));
-      await waitFor(() => expect(data.get('eb-connected')).toBeDefined());
-      expect(JSON.parse(data.get('eb-connected')!)).toEqual(['s']);
-    } finally {
-      release();
-    }
     await waitFor(() => expect(api.toast.success).toHaveBeenCalledTimes(1));
+    expect(JSON.parse(data.get('eb-connected')!)).toEqual(['s']);
+    expect(result.current.log).toEqual([expect.objectContaining({ kind: 'bank', title: 'Bank connected' })]);
+    expect(readBack).toBe(0);
   });
 
   it('keeps the bank and revokes nothing when eb-connected cannot be written after the list', async () => {
@@ -798,6 +805,103 @@ describe('useBankSync: every change applies to the stored bank list', () => {
     expect(stored(data)).toEqual(expected);
     expect(result.current.connections).toEqual(expected);
     expect(api.toast.error).not.toHaveBeenCalled();
+  });
+});
+
+describe('useBankSync: what an auto sync leaves on screen', () => {
+  it('shows its log entry, when it ran and the totals it imported, once it ends', async () => {
+    const { ctx, api, data } = makeCtx();
+    data.set('eb-connections', JSON.stringify([BANK_A]));
+    data.set('eb-settings', JSON.stringify({ ...DEFAULT_SETTINGS, autoSync: true }));
+    const { result } = renderHook(() => useBankSync(ctx, ''));
+    await waitFor(() => expect(result.current.connections).toHaveLength(1));
+    await waitFor(() => expect(result.current.stats['a-1']).toEqual({ imported: 0, recent: 0 }));
+    const ranAt = Date.now();
+    const deps = {
+      ...heldSync().deps,
+      getTransactions: vi.fn(async () => []),
+      importActivities: vi.fn(async () => {
+        // Wealthfolio holds the imported rows once the import answers.
+        api.activities.getAll.mockResolvedValue(
+          ['r1', 'r2', 'r3'].map((ref) => ({
+            date: new Date(ranAt).toISOString(),
+            sourceRecordId: `addon:enable-banking-connect:${ref}`,
+          })),
+        );
+        return { summary: { imported: 3, duplicates: 0, skipped: 0 } };
+      }),
+    };
+
+    await act(() =>
+      autoSyncIfDue({
+        storage: api.storage,
+        createSyncDeps: async () => deps as never,
+        now: () => ranAt,
+        log: vi.fn(),
+      }),
+    );
+
+    await waitFor(() => expect(result.current.stats['a-1']).toEqual({ imported: 3, recent: 3 }));
+    expect(result.current.log).toEqual([expect.objectContaining({ kind: 'auto', ok: true, at: ranAt })]);
+    expect(result.current.lastAutoRun).toBe(ranAt);
+  });
+
+  it('keeps the log on screen and only warns when what the auto sync did cannot be read back', async () => {
+    const { ctx, api, data } = makeCtx();
+    data.set('eb-connections', JSON.stringify([BANK_A]));
+    data.set('eb-settings', JSON.stringify({ ...DEFAULT_SETTINGS, autoSync: true }));
+    const { result } = renderHook(() => useBankSync(ctx, ''));
+    await waitFor(() => expect(result.current.stats['a-1']).toBeDefined());
+    api.activities.getAll.mockRejectedValue(new Error('Database is locked'));
+
+    await act(() =>
+      autoSyncIfDue({
+        storage: api.storage,
+        createSyncDeps: async () => ({ ...heldSync().deps, getTransactions: vi.fn(async () => []) }) as never,
+        now: Date.now,
+        log: vi.fn(),
+      }),
+    );
+
+    await waitFor(() => expect(api.logger.warn).toHaveBeenCalledWith('What the auto sync did could not be read back'));
+    expect(result.current.log).toEqual([expect.objectContaining({ kind: 'auto' })]);
+    expect(api.toast.error).not.toHaveBeenCalled();
+  });
+
+  it('shows the entry of a manual sync without asking for the stored log again', async () => {
+    const { ctx, api, data } = makeCtx();
+    data.set('eb-connections', JSON.stringify([BANK_A]));
+    const held = heldSync();
+    syncDeps = held.deps;
+    const { result } = renderHook(() => useBankSync(ctx, ''));
+    await waitFor(() => expect(result.current.connections).toHaveLength(1));
+    const logReads = () => api.storage.get.mock.calls.filter(([key]) => key === 'eb-sync-log').length;
+    const before = logReads();
+
+    let syncing: Promise<void> = Promise.resolve();
+    act(() => {
+      syncing = result.current.sync({}, 'manual');
+    });
+    await waitFor(() => expect(held.deps.getTransactions).toHaveBeenCalled());
+    await act(async () => {
+      held.release();
+      await syncing;
+    });
+
+    expect(result.current.log).toEqual([expect.objectContaining({ kind: 'manual', ok: true })]);
+    // One read: the append's own, before it writes.
+    expect(logReads() - before).toBe(1);
+  });
+
+  it('stops watching the log once unmounted', async () => {
+    const { ctx } = makeCtx();
+    const { result, unmount } = renderHook(() => useBankSync(ctx, ''));
+    await waitFor(() => expect(result.current.configured).toBe(true));
+    expect(watchingLog.size).toBe(1);
+
+    unmount();
+
+    expect(watchingLog.size).toBe(0);
   });
 });
 
