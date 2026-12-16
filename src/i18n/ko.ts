@@ -119,7 +119,7 @@ export const ko = {
       renew: '갱신',
     },
     account: {
-      transactions_other: '거래 {{count}}건',
+      transactions_other: '거래 {{number}}건',
       justImported: '+{{number}} · 방금 가져옴',
       sync: '{{account}} 동기화',
       edit: '{{account}} 수정',

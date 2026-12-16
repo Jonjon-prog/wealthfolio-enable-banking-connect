@@ -139,9 +139,9 @@ export const es = {
       renew: 'Renovar',
     },
     account: {
-      transactions_one: '{{count}} transacción',
-      transactions_many: '{{count}} de transacciones',
-      transactions_other: '{{count}} transacciones',
+      transactions_one: '{{number}} transacción',
+      transactions_many: '{{number}} de transacciones',
+      transactions_other: '{{number}} transacciones',
       justImported: '+{{number}} · importado ahora mismo',
       sync: 'Sincronizar {{account}}',
       edit: 'Editar {{account}}',

@@ -120,7 +120,7 @@ export const ja = {
       renew: '更新',
     },
     account: {
-      transactions_other: '{{count}} 件の取引',
+      transactions_other: '{{number}} 件の取引',
       justImported: '+{{number}} · たった今インポート',
       sync: '{{account}} を同期',
       edit: '{{account}} を編集',

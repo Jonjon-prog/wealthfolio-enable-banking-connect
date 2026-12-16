@@ -128,8 +128,8 @@ export const en = {
       renew: 'Renew',
     },
     account: {
-      transactions_one: '{{count}} transaction',
-      transactions_other: '{{count}} transactions',
+      transactions_one: '{{number}} transaction',
+      transactions_other: '{{number}} transactions',
       justImported: '+{{number}} · imported just now',
       sync: 'Sync {{account}}',
       edit: 'Edit {{account}}',

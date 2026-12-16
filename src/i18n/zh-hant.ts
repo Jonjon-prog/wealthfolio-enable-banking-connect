@@ -119,7 +119,7 @@ export const zhHant = {
       renew: '續期',
     },
     account: {
-      transactions_other: '{{count}} 筆交易',
+      transactions_other: '{{number}} 筆交易',
       justImported: '+{{number}} · 剛剛匯入',
       sync: '同步 {{account}}',
       edit: '編輯 {{account}}',
