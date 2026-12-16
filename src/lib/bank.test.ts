@@ -234,6 +234,31 @@ describe('renewConnection', () => {
   });
 });
 
+describe('when a consent started', () => {
+  const START = '2026-12-01T10:00:00.000Z';
+  const started = (id: string): Connection => ({ ...conn(id), consentStart: START });
+
+  it('is the new session one after a renewal, never the old one', () => {
+    const old = started('old');
+    const renewed = { ...conn('new'), consentStart: '2027-01-05T09:00:00.000Z' };
+    expect(renewConnection([old], renewed)[0].consentStart).toBe('2027-01-05T09:00:00.000Z');
+    expect(renewConnection([old], conn('new'))[0]).not.toHaveProperty('consentStart');
+  });
+
+  // An older version reads and writes the list without knowing the field: each change copies the connection.
+  const other = { ...conn('other'), aspsp: { name: 'Other', country: 'FR' } };
+  const outcome = { sessionId: 's', uid: 'u1', result: { at: 10, accountId: 'wf-1', imported: 1 } };
+  it.each<[string, (list: Connection[]) => Connection[]]>([
+    ['setBankColor', (list) => setBankColor(list, 's', '#2b88db')],
+    ['updateAccount', (list) => updateAccount(list, 's', 'u1', { syncEnabled: false })],
+    ['recordSyncs', (list) => recordSyncs(list, [{ ...outcome, lastSyncedOn: '2026-12-02' }])],
+    ['linkAccount', (list) => list.map((c) => linkAccount(c, 'u2', 'wf-2'))],
+    ['renewConnection of another bank', (list) => renewConnection(list, other)],
+  ])('is kept by %s', (_name, change) => {
+    expect(change([started('s')])[0].consentStart).toBe(START);
+  });
+});
+
 describe('renewConnection with a result another version stored', () => {
   it('drops a result that is not an object instead of failing', () => {
     const old = conn('a');

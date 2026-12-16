@@ -301,6 +301,25 @@ export async function createDemoContext(scenario: Scenario): Promise<AddonContex
       });
     }
     if (method === 'DELETE' && path.startsWith('/sessions/')) return reply(200);
+    if (method === 'GET' && path.startsWith('/sessions/')) {
+      // The scenarios store their banks without the start of the consent, as versions up to 2.0 did: the addon
+      // asks for it, and Enable Banking answers when the session was created and authorized.
+      const sessionId = decodeURIComponent(path.slice('/sessions/'.length));
+      const stored = JSON.parse(storage.get('eb-connections') ?? '[]') as Array<{
+        sessionId: string;
+        validUntil: string;
+      }>;
+      const session = stored.find((c) => c.sessionId === sessionId);
+      if (!session) return reply(404, { code: 404, message: 'Session not found' });
+      const authorized = Math.min(Date.now(), Date.parse(session.validUntil) - 90 * DAY);
+      return reply(200, {
+        session_id: sessionId,
+        status: 'AUTHORIZED',
+        created: new Date(authorized - 90_000).toISOString(),
+        authorized: new Date(authorized).toISOString(),
+        access: { valid_until: session.validUntil },
+      });
+    }
 
     const match = path.match(/^\/accounts\/([^/]+)\/transactions$/);
     if (method === 'GET' && match) {

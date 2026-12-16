@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Aspsp } from './client';
-import { bankConsentMaximum, consentValidUntil } from './consent';
+import { awaitsConsentStart, bankConsentMaximum, consentValidUntil, sessionStart, withConsentStart } from './consent';
+import type { Connection } from './state';
 
 const now = Date.parse('2026-11-27T00:00:00Z');
 const DAY = 86_400;
@@ -80,5 +81,58 @@ describe('bankConsentMaximum', () => {
   it('skips a matching entry without a maximum when another one has it', () => {
     const list = [listed({ maximum_consent_validity: undefined }), listed({ maximum_consent_validity: 45 * DAY })];
     expect(bankConsentMaximum(list, bank)).toBe(45 * DAY);
+  });
+});
+
+describe('sessionStart', () => {
+  it('takes when the user authorized the session, as an ISO date', () => {
+    expect(
+      sessionStart({ created: '2026-12-01T10:00:00.000000+00:00', authorized: '2026-12-01T12:01:30.5+02:00' }),
+    ).toBe('2026-12-01T10:01:30.500Z');
+  });
+
+  it('takes when the session was created, when it was not authorized or the date is not valid', () => {
+    const created = '2026-12-01T10:00:00Z';
+    expect(sessionStart({ created })).toBe('2026-12-01T10:00:00.000Z');
+    expect(sessionStart({ created, authorized: null })).toBe('2026-12-01T10:00:00.000Z');
+    expect(sessionStart({ created, authorized: 'soon' })).toBe('2026-12-01T10:00:00.000Z');
+  });
+
+  it('gives nothing without a valid date and time', () => {
+    expect(sessionStart({ created: '' })).toBeUndefined();
+    expect(sessionStart({ created: '1' })).toBeUndefined();
+    expect(sessionStart({ created: '2026-12-01' })).toBeUndefined();
+    expect(sessionStart({ created: '2026-13-45T10:00:00Z' })).toBeUndefined();
+    expect(sessionStart({ created: 42 } as unknown as { created: string })).toBeUndefined();
+  });
+});
+
+describe('when a consent started', () => {
+  const bank = (sessionId: string, more: Partial<Connection> = {}): Connection => ({
+    sessionId,
+    aspsp: { name: 'Bank', country: 'FR' },
+    validUntil: '2027-03-01T00:00:00Z',
+    accounts: [],
+    ...more,
+  });
+
+  it('is asked for a listed consent without one, until it ends', () => {
+    expect(awaitsConsentStart(bank('s1'), now)).toBe(true);
+    expect(awaitsConsentStart(bank('s1', { consentStart: '2026-12-01T10:00:00.000Z' }), now)).toBe(false);
+    expect(awaitsConsentStart(bank('s1', { validUntil: '2026-11-26T00:00:00Z' }), now)).toBe(false);
+  });
+
+  it('is written on its session alone', () => {
+    const list = [bank('s1'), bank('s2', { aspsp: { name: 'Other', country: 'FR' } })];
+    expect(withConsentStart(list, 's2', '2026-12-01T10:00:00.000Z')).toEqual([
+      list[0],
+      { ...list[1], consentStart: '2026-12-01T10:00:00.000Z' },
+    ]);
+  });
+
+  it('changes nothing once the session left the list, or already has one', () => {
+    const list = [bank('s1', { consentStart: '2026-11-01T00:00:00.000Z' })];
+    expect(withConsentStart(list, 's1', '2026-12-01T10:00:00.000Z')).toBe(list);
+    expect(withConsentStart(list, 'gone', '2026-12-01T10:00:00.000Z')).toBe(list);
   });
 });

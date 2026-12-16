@@ -33,6 +33,11 @@ export interface Connection {
   sessionId: string;
   aspsp: { name: string; country: string };
   validUntil: string;
+  /**
+   * When the consent started (ISO 8601): when its session opened here, else, for a bank connected before this
+   * was kept, when Enable Banking says the user authorized it. Absent until known.
+   */
+  consentStart?: string;
   color?: string;
   accounts: LinkedAccount[];
 }
