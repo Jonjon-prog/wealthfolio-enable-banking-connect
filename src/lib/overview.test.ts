@@ -78,6 +78,17 @@ describe('bandState', () => {
     expect(bandState([...expiredOnly, bank('d', 60 * DAY, [account('4')])], NOW, false).canSync).toBe(true);
   });
 
+  it('gives the filled Renew to the first expired consent only', () => {
+    const list = [
+      bank('ok', 60 * DAY, [account('1')]),
+      bank('first', -DAY, [account('2')]),
+      bank('second', -3 * DAY, [account('3')]),
+    ];
+    expect(bandState(list, NOW, false).renew).toBe('first');
+    expect(bandState(list, NOW, true).renew).toBe('first');
+    expect(bandState([list[0]], NOW, false).renew).toBeUndefined();
+  });
+
   it('syncs a consent until its very end, and counts it expired from then', () => {
     expect(bandState([bank('a', 12 * HOUR, [account('1')])], NOW, false)).toMatchObject({
       points: 1,

@@ -24,8 +24,10 @@ export interface Band {
   kind: 'none' | 'busy' | 'ok' | 'warn';
   /** What the user has to see to: each consent expired or ending within 14 days, each bank account not linked. */
   points: number;
-  /** A consent expired: its renewal is then the one filled button of the page. */
+  /** A consent expired: a renewal is then the one filled button of the page. */
   expired: boolean;
+  /** The session whose Renew is that button: the first expired consent in the list. */
+  renew?: string;
   /** Whether a sync has anything to do: a bank whose consent runs, with an account linked and not paused. */
   canSync: boolean;
   title: Wording;
@@ -62,10 +64,12 @@ export function bandState(connections: Connection[], now: number, busy: boolean)
     connections.filter((c) => consentTone(daysLeft(c.validUntil, now)) !== 'ok').length +
     accounts.filter((a) => !a.accountId).length;
   const kind = busy ? 'busy' : points ? 'warn' : 'ok';
+  const renew = connections.find((c) => isExpired(c, now))?.sessionId;
   return {
     kind,
     points,
-    expired: connections.some((c) => isExpired(c, now)),
+    expired: renew !== undefined,
+    ...(renew !== undefined && { renew }),
     canSync: connections.some((c) => !isExpired(c, now) && c.accounts.some(syncs)),
     title:
       kind === 'busy'

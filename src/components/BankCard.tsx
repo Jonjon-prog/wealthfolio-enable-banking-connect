@@ -25,11 +25,14 @@ export function BankCard({
   connection,
   index,
   flash,
+  filledRenew,
 }: {
   app: BankSync;
   connection: Connection;
   index: number;
   flash: Flash;
+  /** Whether this bank's Renew is the page's one filled button. */
+  filledRenew: boolean;
 }) {
   const { t, language } = useI18n();
   const { sessionId, aspsp, accounts } = connection;
@@ -60,7 +63,7 @@ export function BankCard({
           <Icons.Ellipsis />
         </button>
       </header>
-      <ConsentLine app={app} connection={connection} />
+      <ConsentLine app={app} connection={connection} filled={filledRenew} />
       <ul className="ebs-rows">
         {accounts.map((account) => (
           <AccountLine
@@ -78,7 +81,7 @@ export function BankCard({
   );
 }
 
-function ConsentLine({ app, connection }: { app: BankSync; connection: Connection }) {
+function ConsentLine({ app, connection, filled }: { app: BankSync; connection: Connection; filled: boolean }) {
   const { t, text } = useI18n();
   const gauge = consentGauge(connection, app.now);
   const date = calendarDate(gauge.until);
@@ -90,7 +93,7 @@ function ConsentLine({ app, connection }: { app: BankSync; connection: Connectio
   const renewClass = {
     ok: 'ebs-link',
     soon: 'ebs-btn ebs-btn-sm',
-    expired: 'ebs-btn ebs-btn-sm ebs-btn-primary',
+    expired: filled ? 'ebs-btn ebs-btn-sm ebs-btn-primary' : 'ebs-btn ebs-btn-sm',
   }[gauge.tone];
 
   return (
