@@ -868,6 +868,32 @@ describe('useBankSync: what an auto sync leaves on screen', () => {
     expect(api.toast.error).not.toHaveBeenCalled();
   });
 
+  it('reads when it ran and the totals again even when its log entry cannot be written', async () => {
+    const { ctx, api, data } = makeCtx();
+    data.set('eb-connections', JSON.stringify([BANK_A]));
+    data.set('eb-settings', JSON.stringify({ ...DEFAULT_SETTINGS, autoSync: true }));
+    refuseWrites(api, 'eb-sync-log');
+    const { result } = renderHook(() => useBankSync(ctx, ''));
+    await waitFor(() => expect(result.current.stats['a-1']).toEqual({ imported: 0, recent: 0 }));
+    const ranAt = Date.now();
+    api.activities.getAll.mockResolvedValue([
+      { date: new Date(ranAt).toISOString(), sourceRecordId: 'addon:enable-banking-connect:r1' },
+    ] as never);
+
+    await act(() =>
+      autoSyncIfDue({
+        storage: api.storage,
+        createSyncDeps: async () => ({ ...heldSync().deps, getTransactions: vi.fn(async () => []) }) as never,
+        now: () => ranAt,
+        log: vi.fn(),
+      }).catch(() => {}),
+    );
+
+    await waitFor(() => expect(result.current.lastAutoRun).toBe(ranAt));
+    await waitFor(() => expect(result.current.stats['a-1']).toEqual({ imported: 1, recent: 1 }));
+    expect(result.current.log).toEqual([]);
+  });
+
   it('keeps the totals of a later read when an earlier one ends after it', async () => {
     const { ctx, api, data } = makeCtx();
     data.set('eb-connections', JSON.stringify([BANK_A]));
@@ -929,15 +955,25 @@ describe('useBankSync: what an auto sync leaves on screen', () => {
     expect(logReads() - before).toBe(1);
   });
 
-  it('stops watching the log once unmounted', async () => {
-    const { ctx } = makeCtx();
+  it('stops watching the log and the auto sync once unmounted', async () => {
+    const { ctx, api, data } = makeCtx();
+    data.set('eb-connections', JSON.stringify([BANK_A]));
+    data.set('eb-settings', JSON.stringify({ ...DEFAULT_SETTINGS, autoSync: true }));
     const { result, unmount } = renderHook(() => useBankSync(ctx, ''));
-    await waitFor(() => expect(result.current.configured).toBe(true));
+    await waitFor(() => expect(result.current.stats['a-1']).toBeDefined());
     expect(watchingLog.size).toBe(1);
 
     unmount();
+    const reads = api.activities.getAll.mock.calls.length;
+    await autoSyncIfDue({
+      storage: api.storage,
+      createSyncDeps: async () => ({ ...heldSync().deps, getTransactions: vi.fn(async () => []) }) as never,
+      now: Date.now,
+      log: vi.fn(),
+    });
 
     expect(watchingLog.size).toBe(0);
+    expect(api.activities.getAll.mock.calls.length).toBe(reads);
   });
 });
 

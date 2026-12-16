@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { autoSyncIfDue, type AutoSyncDeps } from './auto-sync';
+import { autoSyncIfDue, watchAutoSync, type AutoSyncDeps } from './auto-sync';
 import type { LogEntry } from './log';
 import { ApiError } from './client';
 import { AddonError, msg } from './message';
@@ -150,6 +150,40 @@ describe('autoSyncIfDue', () => {
 
     expect(await autoSyncIfDue(deps)).toBe(true);
     expect(syncDeps.getTransactions).toHaveBeenCalledWith('renewed-u', expect.anything());
+  });
+
+  it('tells its watchers each pass that ran, its log entry written or not, and none it skipped', async () => {
+    const { deps, store } = setup();
+    const watcher = vi.fn();
+    const failing = vi.fn(() => {
+      throw new Error('watcher failed');
+    });
+    const stop = watchAutoSync(watcher);
+    const stopFailing = watchAutoSync(failing);
+    try {
+      expect(await autoSyncIfDue(deps)).toBe(true);
+      expect(watcher).toHaveBeenCalledTimes(1);
+
+      expect(await autoSyncIfDue(deps)).toBe(false);
+      expect(watcher).toHaveBeenCalledTimes(1);
+
+      store.delete('eb-last-auto-sync');
+      const set = deps.storage.set;
+      deps.storage.set = async (k, v) => {
+        if (k === 'eb-sync-log') throw new Error('Storage is full');
+        await set(k, v);
+      };
+      await expect(autoSyncIfDue(deps)).rejects.toThrow('Storage is full');
+      expect(watcher).toHaveBeenCalledTimes(2);
+      expect(store.has('eb-last-auto-sync')).toBe(true);
+    } finally {
+      stop();
+      stopFailing();
+    }
+
+    store.delete('eb-last-auto-sync');
+    await autoSyncIfDue(deps).catch(() => {});
+    expect(watcher).toHaveBeenCalledTimes(2);
   });
 
   it('does not run concurrently with itself', async () => {
