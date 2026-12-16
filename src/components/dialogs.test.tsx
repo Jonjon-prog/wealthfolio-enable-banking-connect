@@ -259,7 +259,7 @@ describe('Edit account dialog: the import start proposed for the chosen account'
     expect(app.suggestImportStart).toHaveBeenCalledWith('wf-2');
     expect(
       screen.getByText(
-        /^Savings already holds 214 transactions, the last one dated .+\. The proposed date is the day after, so nothing is imported twice\.$/,
+        /^Savings already holds 214 transactions imported another way, the last one dated .+\. The proposed date is the day after, to avoid duplicates\.$/,
       ),
     ).toBeTruthy();
   });
@@ -281,7 +281,7 @@ describe('Edit account dialog: the import start proposed for the chosen account'
     await user.selectOptions(screen.getByRole('combobox'), 'wf-1');
 
     await waitFor(() => expect(dateField().value).toBe('2026-10-15'));
-    expect(screen.getByText(/^Checking already holds 1 transaction, dated .+\./)).toBeTruthy();
+    expect(screen.getByText(/^Checking already holds 1 transaction imported another way, dated .+\./)).toBeTruthy();
   });
 
   it.each([
@@ -352,6 +352,19 @@ describe('Edit account dialog: the import start proposed for the chosen account'
     await user.selectOptions(screen.getByRole('combobox'), 'wf-3');
     expect(app.suggestImportStart).toHaveBeenCalledTimes(1);
     expect(dateField().value).toBe('2026-11-20');
+  });
+
+  it('keeps a date typed back to the proposed one, without the sentence, on the next choice', async () => {
+    const { user, app } = await open(ACCOUNT, appWith());
+    await user.selectOptions(screen.getByRole('combobox'), 'wf-2');
+    await waitFor(() => expect(dateField().value).toBe('2026-12-01'));
+    fireEvent.change(dateField(), { target: { value: '2026-11-20' } });
+    fireEvent.change(dateField(), { target: { value: '2026-12-01' } });
+
+    expect(screen.queryByText(SENTENCE)).toBeNull();
+    await user.selectOptions(screen.getByRole('combobox'), 'wf-3');
+    expect(app.suggestImportStart).toHaveBeenCalledTimes(1);
+    expect(dateField().value).toBe('2026-12-01');
   });
 
   it('keeps only the answer for the last choice when an earlier read answers later', async () => {

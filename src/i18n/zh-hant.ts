@@ -217,7 +217,7 @@ export const zhHant = {
     importFromHint:
       '留空即匯入銀行傳回的全部內容。若帳戶中已有以其他方式（例如 CSV）匯入的較早交易，請設定此日期，以免重複匯入。',
     importFromSuggested_other:
-      '{{account}} 中已有 {{count}} 筆交易，最後一筆在 {{date}}。建議日期為其後一天，以免重複匯入。',
+      '{{account}} 中已有 {{count}} 筆以其他方式匯入的交易，最後一筆在 {{date}}。建議日期為其後一天，以免重複。',
     historyHint: '每次同步都會取得銀行允許的全部歷史。變更連結的帳戶只影響之後的匯入：已匯入的交易維持不變。',
     bank: '銀行',
     sharedWith_other: '與其他 {{count}} 個帳戶共用',

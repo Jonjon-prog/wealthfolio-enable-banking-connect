@@ -257,11 +257,11 @@ export const pt = {
     importFromHint:
       'Deixe vazio para importar tudo o que o banco retornar. Preencha quando a conta já tiver transações mais antigas importadas de outro jeito, como um CSV, para que não sejam importadas duas vezes.',
     importFromSuggested_one:
-      '{{account}} já tem {{count}} transação, de {{date}}. A data proposta é o dia seguinte, para que nada seja importado duas vezes.',
+      '{{account}} já tem {{count}} transação importada de outro jeito, de {{date}}. A data proposta é o dia seguinte, para evitar duplicatas.',
     importFromSuggested_many:
-      '{{account}} já tem {{count}} de transações, a última de {{date}}. A data proposta é o dia seguinte, para que nada seja importado duas vezes.',
+      '{{account}} já tem {{count}} de transações importadas de outro jeito, a última de {{date}}. A data proposta é o dia seguinte, para evitar duplicatas.',
     importFromSuggested_other:
-      '{{account}} já tem {{count}} transações, a última de {{date}}. A data proposta é o dia seguinte, para que nada seja importado duas vezes.',
+      '{{account}} já tem {{count}} transações importadas de outro jeito, a última de {{date}}. A data proposta é o dia seguinte, para evitar duplicatas.',
     historyHint:
       'Cada sincronização busca até onde o banco permite. Mudar a conta vinculada só afeta as importações futuras: as transações já importadas ficam onde estão.',
     bank: 'Banco',

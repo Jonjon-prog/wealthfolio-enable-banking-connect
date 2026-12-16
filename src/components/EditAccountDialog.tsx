@@ -17,7 +17,7 @@ export function EditAccountDialog({ app, sessionId, uid }: { app: BankSync; sess
   const [importFrom, setImportFrom] = useState(account?.importFrom ?? '');
   // The start proposed for the Wealthfolio account chosen here, which the field holds until the user changes it.
   const [proposal, setProposal] = useState<ImportStart & { account: string }>();
-  // Each choice and each typed date outdates the read under way: only the read of the last choice may fill the field.
+  // Each choice and each typed date outdate the read under way: only the read of the last choice may fill the field.
   const read = useRef(0);
   // A save can end once this editor is gone, after Cancel and a reopen of the same account: it must not close
   // that one. `closeDialog` covers the short moment before React unmounts an editor the hook moved elsewhere.
@@ -57,6 +57,8 @@ export function EditAccountDialog({ app, sessionId, uid }: { app: BankSync; sess
 
   const type = (value: string) => {
     read.current++;
+    // A typed date is the user's, even one equal to the proposal: no later choice replaces it.
+    setProposal(undefined);
     setImportFrom(value);
   };
 
