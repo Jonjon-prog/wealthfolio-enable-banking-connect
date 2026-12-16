@@ -93,6 +93,14 @@ export interface Failure {
   body: unknown;
 }
 
+/** An activity that came into Wealthfolio another way, such as a CSV, dated as the host returns it. */
+export interface OtherActivity {
+  accountId: string;
+  date: string;
+  activityType: 'DEPOSIT' | 'WITHDRAWAL';
+  amount: string;
+}
+
 export interface DemoWorld {
   credentials: boolean;
   /** Whether the saved credentials were checked, so Settings shows the application without a call. */
@@ -103,6 +111,8 @@ export interface DemoWorld {
   lastAutoSync: number | null;
   log: LogEntry[];
   wfAccounts: WfAccount[];
+  /** Activities Wealthfolio holds from elsewhere, which an import start is proposed after. */
+  otherActivities: OtherActivity[];
   /** By bank account uid. A uid from a later session (`uid-checking-s2`) reads the same list. */
   transactions: Record<string, BankTransaction[]>;
   /** How many of the newest transactions of each bank account are not in Wealthfolio yet. */
@@ -208,6 +218,22 @@ export function baseWorld(): DemoWorld {
         isActive: true,
         isArchived: false,
       },
+      {
+        id: 'wf-savings',
+        name: 'Household budget',
+        accountType: 'CASH',
+        currency: 'EUR',
+        isActive: true,
+        isArchived: false,
+      },
+    ],
+    // A CSV imported into an account no bank feeds yet: linking one proposes to start the day after its last day.
+    otherActivities: [
+      { accountId: 'wf-savings', date: '2026-10-03T00:00:00+00:00', activityType: 'DEPOSIT', amount: '1200.00' },
+      { accountId: 'wf-savings', date: '2026-10-17T00:00:00+00:00', activityType: 'WITHDRAWAL', amount: '86.40' },
+      { accountId: 'wf-savings', date: '2026-11-02T00:00:00+00:00', activityType: 'WITHDRAWAL', amount: '42.15' },
+      { accountId: 'wf-savings', date: '2026-11-30T00:00:00+00:00', activityType: 'WITHDRAWAL', amount: '19.90' },
+      { accountId: 'wf-savings', date: '2026-11-30T00:00:00+00:00', activityType: 'DEPOSIT', amount: '250.00' },
     ],
     transactions: {
       'uid-checking': checking,

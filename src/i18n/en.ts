@@ -240,6 +240,10 @@ export const en = {
     importFrom: 'Import entries booked from',
     importFromHint:
       'Leave empty to import everything the bank returns. Set it when the account already holds older transactions imported another way, such as a CSV, so they are not imported twice.',
+    importFromSuggested_one:
+      '{{account}} already holds {{count}} transaction, dated {{date}}. The proposed date is the day after, so nothing is imported twice.',
+    importFromSuggested_other:
+      '{{account}} already holds {{count}} transactions, the last one dated {{date}}. The proposed date is the day after, so nothing is imported twice.',
     historyHint:
       'Every sync fetches as far back as the bank allows. Changing the linked account only affects future imports: transactions already imported stay where they are.',
     bank: 'Bank',

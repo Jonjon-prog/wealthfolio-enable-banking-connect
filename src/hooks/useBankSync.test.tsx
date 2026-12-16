@@ -125,7 +125,7 @@ function makeCtx(options: { holdFirstConnectionsRead?: boolean; navigation?: obj
       create: vi.fn(async (payload: { name: string }) => ({ id: 'wf-new', name: payload.name })),
     },
     spending: { getContext: vi.fn(async () => null) },
-    activities: { getAll: vi.fn(async () => []) },
+    activities: { getAll: vi.fn(async (): Promise<object[]> => []) },
     toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() },
     logger: { warn: vi.fn() },
     navigation: options.navigation,
@@ -3115,5 +3115,35 @@ describe('useBankSync: an Enable Banking error outside a sync', () => {
         /^Enable Banking refused this application ID and key: .* Check the saved credentials in Settings\. Details: error 401, Unauthorized access$/,
       ),
     );
+  });
+});
+
+describe('useBankSync: the import start proposed for a Wealthfolio account', () => {
+  it('reads the activities of the chosen account and proposes the day after the last one from elsewhere', async () => {
+    const { ctx, api } = makeCtx();
+    const { result } = renderHook(() => useBankSync(ctx, ''));
+    api.activities.getAll.mockResolvedValue([
+      { date: '2026-11-30T00:00:00+00:00', sourceRecordId: undefined },
+      { date: '2026-11-12T00:00:00+00:00', sourceRecordId: 'csv-1' },
+      { date: '2026-12-08T00:00:00+00:00', sourceRecordId: 'addon:enable-banking-connect:ref-1' },
+    ]);
+
+    const proposal = await act(() => result.current.suggestImportStart('wf-2'));
+
+    expect(api.activities.getAll).toHaveBeenCalledWith('wf-2');
+    expect(proposal).toEqual({ count: 2, last: '2026-11-30', suggested: '2026-12-01' });
+  });
+
+  it('proposes nothing, and only warns without details, when the activities cannot be read', async () => {
+    const { ctx, api } = makeCtx();
+    const { result } = renderHook(() => useBankSync(ctx, ''));
+    api.activities.getAll.mockRejectedValue(new Error('Database locked for wf-2'));
+
+    const proposal = await act(() => result.current.suggestImportStart('wf-2'));
+
+    expect(proposal).toBeUndefined();
+    expect(api.logger.warn).toHaveBeenCalledWith('The activities of the chosen account could not be read');
+    expect(api.logger.warn).not.toHaveBeenCalledWith(expect.stringContaining('wf-2'));
+    expect(api.toast.error).not.toHaveBeenCalled();
   });
 });

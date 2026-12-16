@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -45,6 +45,7 @@ function fakeApp(overrides: Partial<BankSync> = {}): BankSync {
     warningFor: () => null,
     wfAccountName: (id: string) => (id === 'wf-1' ? 'Checking' : undefined),
     saveAccount: vi.fn(async () => 'saved'),
+    suggestImportStart: vi.fn(async () => undefined),
     submitReturnUrl: vi.fn(async () => false),
     api: { toast: { success: vi.fn(), info: vi.fn() } },
     ...overrides,
@@ -217,6 +218,169 @@ describe('Edit account dialog', () => {
     expect((screen.getByRole('combobox') as HTMLSelectElement).value).toBe('wf-1');
     expect(screen.getByRole('switch').getAttribute('aria-checked')).toBe('true');
     expect((screen.getByLabelText('Import entries booked from') as HTMLInputElement).value).toBe('2026-12-01');
+  });
+});
+
+describe('Edit account dialog: the import start proposed for the chosen account', () => {
+  type Proposal = { count: number; last: string; suggested: string };
+  const SAVINGS: Proposal = { count: 214, last: '2026-11-30', suggested: '2026-12-01' };
+  const JOINT: Proposal = { count: 1, last: '2026-10-14', suggested: '2026-10-15' };
+  const ACCOUNTS = [
+    { id: 'wf-1', name: 'Checking', isActive: true, isArchived: false },
+    { id: 'wf-2', name: 'Savings', isActive: true, isArchived: false },
+    { id: 'wf-3', name: 'Joint', isActive: true, isArchived: false },
+  ];
+  const byAccount: Record<string, Proposal> = { 'wf-1': JOINT, 'wf-2': SAVINGS, 'wf-3': JOINT };
+
+  /** Reads that answer only when the test resolves them, in the order it chooses. */
+  function heldReads() {
+    const reads: Array<{ accountId: string; answer: (p: Proposal | undefined) => void }> = [];
+    const suggestImportStart = vi.fn(
+      (accountId: string) => new Promise<Proposal | undefined>((resolve) => reads.push({ accountId, answer: resolve })),
+    );
+    return { reads, suggestImportStart };
+  }
+
+  const appWith = (overrides: Partial<BankSync> = {}) =>
+    fakeApp({
+      accounts: ACCOUNTS,
+      wfAccountName: (id: string) => ACCOUNTS.find((a) => a.id === id)?.name,
+      suggestImportStart: vi.fn(async (id: string) => byAccount[id]),
+      ...overrides,
+    } as Partial<BankSync>);
+  const dateField = () => screen.getByLabelText('Import entries booked from') as HTMLInputElement;
+  const SENTENCE = /The proposed date is the day after/;
+
+  it('proposes the day after the last activity from elsewhere, and says why', async () => {
+    const { user, app } = await open(ACCOUNT, appWith());
+    await user.selectOptions(screen.getByRole('combobox'), 'wf-2');
+
+    await waitFor(() => expect(dateField().value).toBe('2026-12-01'));
+    expect(app.suggestImportStart).toHaveBeenCalledWith('wf-2');
+    expect(
+      screen.getByText(
+        /^Savings already holds 214 transactions, the last one dated .+\. The proposed date is the day after, so nothing is imported twice\.$/,
+      ),
+    ).toBeTruthy();
+  });
+
+  it('proposes nothing when the account holds no activity from elsewhere', async () => {
+    const { user, app } = await open(ACCOUNT, appWith({ suggestImportStart: vi.fn(async () => undefined) }));
+    await user.selectOptions(screen.getByRole('combobox'), 'wf-2');
+
+    await waitFor(() => expect(app.suggestImportStart).toHaveBeenCalled());
+    expect(dateField().value).toBe('');
+    expect(screen.queryByText(SENTENCE)).toBeNull();
+  });
+
+  it('proposes one for the account already linked too, once chosen again', async () => {
+    const { user } = await open(ACCOUNT, appWith());
+    expect(dateField().value).toBe('');
+    await user.selectOptions(screen.getByRole('combobox'), 'wf-2');
+    await waitFor(() => expect(dateField().value).toBe('2026-12-01'));
+    await user.selectOptions(screen.getByRole('combobox'), 'wf-1');
+
+    await waitFor(() => expect(dateField().value).toBe('2026-10-15'));
+    expect(screen.getByText(/^Checking already holds 1 transaction, dated .+\./)).toBeTruthy();
+  });
+
+  it.each([
+    ['not linked', ''],
+    ['create a cash account', 'new'],
+  ])('reads nothing for %s', async (_, value) => {
+    const { user, app } = await open(ACCOUNT, appWith());
+    await user.selectOptions(screen.getByRole('combobox'), value);
+
+    expect(app.suggestImportStart).not.toHaveBeenCalled();
+    expect(dateField().value).toBe('');
+  });
+
+  it('never replaces a date saved on this bank account', async () => {
+    const saved = fakeApp().connections.map((c) => ({
+      ...c,
+      accounts: c.accounts.map((a) => ({ ...a, importFrom: '2026-09-01' })),
+    }));
+    const { user, app } = await open(ACCOUNT, appWith({ connections: saved }));
+    await user.selectOptions(screen.getByRole('combobox'), 'wf-2');
+
+    expect(app.suggestImportStart).not.toHaveBeenCalled();
+    expect(dateField().value).toBe('2026-09-01');
+    expect(screen.queryByText(SENTENCE)).toBeNull();
+  });
+
+  it('never replaces a date typed in this dialog', async () => {
+    const { user, app } = await open(ACCOUNT, appWith());
+    fireEvent.change(dateField(), { target: { value: '2026-08-01' } });
+    await user.selectOptions(screen.getByRole('combobox'), 'wf-2');
+
+    expect(app.suggestImportStart).not.toHaveBeenCalled();
+    expect(dateField().value).toBe('2026-08-01');
+  });
+
+  it('keeps a date typed while the read was under way', async () => {
+    const { reads, suggestImportStart } = heldReads();
+    const { user } = await open(ACCOUNT, appWith({ suggestImportStart }));
+    await user.selectOptions(screen.getByRole('combobox'), 'wf-2');
+    fireEvent.change(dateField(), { target: { value: '2026-08-01' } });
+    await act(async () => reads[0].answer(SAVINGS));
+
+    expect(dateField().value).toBe('2026-08-01');
+    expect(screen.queryByText(SENTENCE)).toBeNull();
+  });
+
+  it('follows the next choice while the field still holds the proposed date, and drops it on none', async () => {
+    const { user } = await open(ACCOUNT, appWith());
+    await user.selectOptions(screen.getByRole('combobox'), 'wf-2');
+    await waitFor(() => expect(dateField().value).toBe('2026-12-01'));
+
+    await user.selectOptions(screen.getByRole('combobox'), 'wf-3');
+    await waitFor(() => expect(dateField().value).toBe('2026-10-15'));
+    expect(screen.getByText(/^Joint already holds 1 transaction/)).toBeTruthy();
+
+    await user.selectOptions(screen.getByRole('combobox'), '');
+    expect(dateField().value).toBe('');
+    expect(screen.queryByText(SENTENCE)).toBeNull();
+  });
+
+  it('hides the sentence once the proposed date is changed, and keeps that date on the next choice', async () => {
+    const { user, app } = await open(ACCOUNT, appWith());
+    await user.selectOptions(screen.getByRole('combobox'), 'wf-2');
+    await waitFor(() => expect(dateField().value).toBe('2026-12-01'));
+    fireEvent.change(dateField(), { target: { value: '2026-11-20' } });
+
+    expect(screen.queryByText(SENTENCE)).toBeNull();
+    await user.selectOptions(screen.getByRole('combobox'), 'wf-3');
+    expect(app.suggestImportStart).toHaveBeenCalledTimes(1);
+    expect(dateField().value).toBe('2026-11-20');
+  });
+
+  it('keeps only the answer for the last choice when an earlier read answers later', async () => {
+    const { reads, suggestImportStart } = heldReads();
+    const { user } = await open(ACCOUNT, appWith({ suggestImportStart }));
+    await user.selectOptions(screen.getByRole('combobox'), 'wf-2');
+    await user.selectOptions(screen.getByRole('combobox'), 'wf-3');
+    expect(reads.map((r) => r.accountId)).toEqual(['wf-2', 'wf-3']);
+
+    await act(async () => reads[1].answer(JOINT));
+    await act(async () => reads[0].answer(SAVINGS));
+
+    expect(dateField().value).toBe('2026-10-15');
+    expect(screen.getByText(/^Joint already holds/)).toBeTruthy();
+  });
+
+  it('drops an answer that comes after the dialog closed', async () => {
+    const { reads, suggestImportStart } = heldReads();
+    const { user } = await open(ACCOUNT, appWith({ suggestImportStart }));
+    await user.selectOptions(screen.getByRole('combobox'), 'wf-2');
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+    await act(async () => reads[0].answer(SAVINGS));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Open' }));
+    await screen.findByRole('dialog');
+    expect(dateField().value).toBe('');
+    expect(screen.queryByText(SENTENCE)).toBeNull();
   });
 });
 

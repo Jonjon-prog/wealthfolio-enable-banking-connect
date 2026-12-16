@@ -28,6 +28,7 @@ import {
   type CredentialDeps,
 } from '../lib/credentials';
 import { importedRef, importedRefs, toEntryRows, type EntryRow } from '../lib/entries';
+import { importStartSuggestion, type ImportStart } from '../lib/import-start';
 import { calendarDate } from '../lib/formatting';
 import { signJwt } from '../lib/jwt';
 import { appendLog, loadLog, type LogEntry, type NewLogEntry } from '../lib/log';
@@ -197,6 +198,19 @@ export function useBankSync(ctx: AddonContext, search: string) {
         }
       }
       setStats(next);
+    },
+    [api],
+  );
+
+  /** The import start to propose for a bank account about to feed this Wealthfolio account, if any. */
+  const suggestImportStart = useCallback(
+    async (accountId: string): Promise<ImportStart | undefined> => {
+      try {
+        return importStartSuggestion(await api.activities.getAll(accountId));
+      } catch {
+        api.logger.warn('The activities of the chosen account could not be read');
+        return undefined;
+      }
     },
     [api],
   );
@@ -1183,6 +1197,7 @@ export function useBankSync(ctx: AddonContext, search: string) {
     sync,
     fetchEntries,
     importEntry,
+    suggestImportStart,
     warningFor,
     wfAccountName,
     reload,
