@@ -25,10 +25,32 @@ export interface AutoSyncDeps {
 
 let running = false;
 
+const watchers = new Set<() => void>();
+
+/**
+ * Tells `watcher` each time a pass ends, whether it wrote its log entry or not, so a screen can read again when it
+ * ran and what it imported. Returns the function that stops watching.
+ */
+export function watchAutoSync(watcher: () => void): () => void {
+  watchers.add(watcher);
+  return () => void watchers.delete(watcher);
+}
+
+function tellWatchers() {
+  for (const watcher of watchers) {
+    try {
+      watcher();
+    } catch {
+      // A watcher's failure stops neither the auto sync nor the other watchers.
+    }
+  }
+}
+
 /** Returns true when a sync pass ran. */
 export async function autoSyncIfDue({ storage, createSyncDeps, now, log }: AutoSyncDeps): Promise<boolean> {
   if (running) return false;
   running = true;
+  let ran = false;
   try {
     const settings = await loadSettings(storage);
     const lastRaw = await storage.get(LAST_RUN_KEY);
@@ -38,6 +60,7 @@ export async function autoSyncIfDue({ storage, createSyncDeps, now, log }: AutoS
     const connections = await loadConnections(storage);
     if (autoSyncPause(connections, now())) return false;
 
+    ran = true;
     const syncDeps = await createSyncDeps();
     const outcomes: AccountOutcome[] = [];
     const totals = { imported: 0, duplicates: 0, errors: [] as Wording[] };
@@ -80,5 +103,6 @@ export async function autoSyncIfDue({ storage, createSyncDeps, now, log }: AutoS
     return true;
   } finally {
     running = false;
+    if (ran) tellWatchers();
   }
 }

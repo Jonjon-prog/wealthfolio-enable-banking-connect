@@ -37,6 +37,7 @@ import { importedRef, importedRefs, toEntryRows, type EntryRow } from '../lib/en
 import { importStartSuggestion, type ImportStart } from '../lib/import-start';
 import { calendarDate } from '../lib/formatting';
 import { signJwt } from '../lib/jwt';
+import { watchAutoSync } from '../lib/auto-sync';
 import { appendLog, loadLog, watchLog, type LogEntry, type NewLogEntry } from '../lib/log';
 import { summarizeRun } from '../lib/run-summary';
 import { mapTransactions } from '../lib/mapping';
@@ -359,12 +360,13 @@ export function useBankSync(ctx: AddonContext, search: string) {
   );
 
   // The screen shows the log as this module wrote it last, the auto sync's entries included, without reading it
-  // again. The auto sync writes when it ran and what it imported before its entry: both are read again then.
+  // again.
+  useEffect(() => watchLog((written) => setLog(written)), []);
+
+  // Once an auto sync pass ends, its log entry written or not, when it ran and what it imported are read again.
   useEffect(
     () =>
-      watchLog((written, added) => {
-        setLog(written);
-        if (added.kind !== 'auto') return;
+      watchAutoSync(() => {
         void (async () => {
           try {
             const last = await api.storage.get(LAST_AUTO_KEY);
