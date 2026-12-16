@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { apiProblem, credentialsProblem } from './api-problem';
-import { ApiError, type ApiFailure } from './client';
+import { apiCause, apiProblem, credentialsProblem, problemCause, type FailureCause } from './api-problem';
+import { ApiError, UnreachableError, type ApiFailure } from './client';
 import { AddonError, formatEnglish, msg } from './message';
 
 const failure = (status: number, apiMessage: string, apiCode?: string) =>
@@ -116,5 +116,87 @@ describe('credentialsProblem', () => {
     );
     expect(credentialsProblem(failure(403, 'Access denied'))).toBeUndefined();
     expect(credentialsProblem(failure(400, 'Application does not exist'))).toBeUndefined();
+  });
+});
+
+describe('apiCause', () => {
+  it.each<[string, ApiError, FailureCause | undefined]>([
+    ['a 401', failure(401, 'Unauthorized access'), 'credentials'],
+    ['an unknown application', failure(403, 'application does not exist'), 'credentials'],
+    ['a session code', failure(422, 'whatever', 'CLOSED_SESSION'), 'consent'],
+    ['a session text', failure(400, 'SESSION IS REVOKED'), 'consent'],
+    ['a bank code', failure(400, 'whatever', 'ASPSP_TIMEOUT'), 'bank'],
+    ['a bank text', failure(400, 'error interacting with ASPSP'), 'bank'],
+    ['a 429', failure(429, 'Too Many Requests'), 'rateLimit'],
+    ['a rate limit code', failure(400, 'whatever', 'ASPSP_RATE_LIMIT_EXCEEDED'), 'rateLimit'],
+    ['a rate limit text', failure(400, 'ASPSP rate limit exceeded'), 'rateLimit'],
+    ['a 5xx', failure(503, 'Service Unavailable'), 'unavailable'],
+    ['another 403', failure(403, 'Access denied', 'ACCESS_DENIED'), undefined],
+    ['an unknown answer', failure(418, "I'm a teapot"), undefined],
+  ])('reads %s', (_, error, cause) => {
+    expect(apiCause(error)).toBe(cause);
+  });
+
+  it.each<[string, ApiError, FailureCause]>([
+    [
+      'refused credentials before an expired session',
+      failure(401, 'Session is expired', 'EXPIRED_SESSION'),
+      'credentials',
+    ],
+    [
+      'an expired session before a bank error',
+      failure(400, 'Error interacting with ASPSP', 'EXPIRED_SESSION'),
+      'consent',
+    ],
+    ['a bank error before a 429', failure(429, 'Error interacting with ASPSP'), 'bank'],
+    ['a rate limit before a 5xx', failure(503, 'whatever', 'ASPSP_RATE_LIMIT_EXCEEDED'), 'rateLimit'],
+    ['a session before a 5xx', failure(500, 'No session found matching provided id'), 'consent'],
+  ])('puts %s', (_, error, cause) => {
+    expect(apiCause(error)).toBe(cause);
+  });
+
+  // One classification: each cause words the same explanation as before it had a code.
+  it.each<[FailureCause, ApiError, ReturnType<typeof msg>]>([
+    [
+      'credentials',
+      failure(401, 'x'),
+      msg('errors.apiProblem.credentials', { problem: msg('settings.checkError.refused') }),
+    ],
+    [
+      'credentials',
+      failure(403, 'Application does not exist'),
+      msg('errors.apiProblem.credentials', { problem: msg('settings.checkError.unknownApplication') }),
+    ],
+    ['consent', failure(400, 'x', 'REVOKED_SESSION'), msg('errors.apiProblem.session')],
+    ['bank', failure(400, 'x', 'ASPSP_ERROR'), msg('errors.apiProblem.bankAccount')],
+    ['rateLimit', failure(429, 'x'), msg('errors.apiProblem.rateLimit')],
+    ['unavailable', failure(502, 'x'), msg('errors.apiProblem.unavailable')],
+  ])('gives %s the explanation it had', (cause, error, explanation) => {
+    expect(apiCause(error)).toBe(cause);
+    expect(apiProblem(error, 'account')).toEqual(explained(explanation, error));
+  });
+});
+
+describe('problemCause', () => {
+  it('reads an answer of Enable Banking, and an unknown one as other', () => {
+    expect(problemCause(failure(400, 'x', 'ASPSP_ERROR'))).toBe('bank');
+    expect(problemCause(failure(418, "I'm a teapot"))).toBe('other');
+  });
+
+  it('knows Enable Banking unreached and an unapproved host by their type', () => {
+    expect(problemCause(new UnreachableError(msg('errors.unreachable')))).toBe('unreachable');
+    expect(problemCause(new UnreachableError(msg('hostApproval.request', { host: 'api.enablebanking.com' })))).toBe(
+      'unreachable',
+    );
+  });
+
+  it('never reads the key of a message', () => {
+    expect(problemCause(new AddonError(msg('errors.unreachable')))).toBe('other');
+  });
+
+  it('gives any other error, such as Wealthfolio refusing an import, as other', () => {
+    expect(problemCause(new Error('Import rejected'))).toBe('other');
+    expect(problemCause('boom')).toBe('other');
+    expect(problemCause(new AddonError(msg('errors.tooManyPages', { pages: 50 })))).toBe('other');
   });
 });

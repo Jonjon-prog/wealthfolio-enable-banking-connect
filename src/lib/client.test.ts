@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { ApiError, EnableBankingClient, TransactionsPeriodError, type NetworkLike } from './client';
+import { ApiError, EnableBankingClient, TransactionsPeriodError, UnreachableError, type NetworkLike } from './client';
 import { AddonError, msg } from './message';
 
 const json = (body: unknown, status = 200) => ({ status, headers: {}, body: JSON.stringify(body) });
@@ -203,7 +203,7 @@ describe('EnableBankingClient', () => {
   it('words a host the user has not approved, naming it', async () => {
     const request = vi.fn().mockRejectedValue(new Error("Addon network host 'api.enablebanking.com' is not approved"));
     const error = await new EnableBankingClient({ request }, 's').getApplication().catch((e) => e);
-    expect(error).toBeInstanceOf(AddonError);
+    expect(error).toBeInstanceOf(UnreachableError);
     expect(error.wording).toEqual(msg('hostApproval.request', { host: 'api.enablebanking.com' }));
     expect(error.cause).toBeInstanceOf(Error);
   });
@@ -226,7 +226,7 @@ describe('EnableBankingClient', () => {
   ])('words a call refused without an answer, for %s, naming the host to tick', async (_, failure) => {
     const request = vi.fn().mockRejectedValue(failure);
     const error = await new EnableBankingClient({ request }, 's').listAspsps('FR').catch((e) => e);
-    expect(error).toBeInstanceOf(AddonError);
+    expect(error).toBeInstanceOf(UnreachableError);
     expect(error).not.toBeInstanceOf(ApiError);
     expect(error.wording).toEqual(msg('errors.unreachable'));
     expect(error.message).toContain('api.enablebanking.com');

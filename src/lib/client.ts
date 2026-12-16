@@ -122,6 +122,14 @@ export class TransactionsPeriodError extends ApiError {
   }
 }
 
+/** Enable Banking was not reached, an unapproved host included: Wealthfolio gave no answer of the API. */
+export class UnreachableError extends AddonError {
+  constructor(wording: Message, options?: ErrorOptions) {
+    super(wording, options);
+    this.name = 'UnreachableError';
+  }
+}
+
 export class EnableBankingClient {
   constructor(
     private readonly network: NetworkLike,
@@ -196,7 +204,7 @@ export class EnableBankingClient {
         this.log?.(`Enable Banking ${method} ${routeOf(path)} got no answer: ${hostText}`);
         // Wealthfolio's web server answers a generic `invalid_input` and its desktop app a bare code, so the
         // host's text only reaches the addon when it names an unapproved host.
-        throw new AddonError(unapprovedMessage(e) ?? msg('errors.unreachable'), { cause: e });
+        throw new UnreachableError(unapprovedMessage(e) ?? msg('errors.unreachable'), { cause: e });
       });
 
     if (response.status < 200 || response.status >= 300) {

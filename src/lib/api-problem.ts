@@ -1,4 +1,4 @@
-import { ApiError } from './client';
+import { ApiError, UnreachableError } from './client';
 import { msg, wordingOf, type Message, type Wording } from './message';
 
 /*
@@ -34,20 +34,54 @@ export function credentialsProblem(error: ApiError): Message | undefined {
   return undefined;
 }
 
-function explanation(error: ApiError, context: ApiContext): Message | undefined {
-  const credentials = credentialsProblem(error);
-  if (credentials) return msg('errors.apiProblem.credentials', { problem: credentials });
-  if (matches(error, SESSION_CODES, SESSION_TEXT)) {
-    return context === 'banks' ? msg('errors.apiProblem.sessionOfABank') : msg('errors.apiProblem.session');
-  }
-  if (matches(error, BANK_CODES, BANK_TEXT)) {
-    return context === 'account' ? msg('errors.apiProblem.bankAccount') : msg('errors.apiProblem.bank');
-  }
-  if (error.status === 429 || matches(error, RATE_LIMIT_CODES, RATE_LIMIT_TEXT)) {
-    return msg('errors.apiProblem.rateLimit');
-  }
-  if (error.status >= 500) return msg('errors.apiProblem.unavailable');
+/**
+ * Why a sync failed, as a code stored with the account's last result, never a sentence: an answer of Enable
+ * Banking read by `apiCause`, Enable Banking not reached, a consent the sync found expired, or anything else.
+ */
+export const FAILURE_CAUSES = [
+  'credentials',
+  'consent',
+  'bank',
+  'rateLimit',
+  'unavailable',
+  'unreachable',
+  'other',
+] as const;
+
+export type FailureCause = (typeof FAILURE_CAUSES)[number];
+
+/** What an answer of Enable Banking means, in this order, or undefined for an answer it does not explain. */
+export function apiCause(error: ApiError): FailureCause | undefined {
+  if (credentialsProblem(error)) return 'credentials';
+  if (matches(error, SESSION_CODES, SESSION_TEXT)) return 'consent';
+  if (matches(error, BANK_CODES, BANK_TEXT)) return 'bank';
+  if (error.status === 429 || matches(error, RATE_LIMIT_CODES, RATE_LIMIT_TEXT)) return 'rateLimit';
+  if (error.status >= 500) return 'unavailable';
   return undefined;
+}
+
+/** The cause of a failed call, known by the error's type and fields, never by the key of its message. */
+export function problemCause(error: unknown): FailureCause {
+  if (error instanceof ApiError) return apiCause(error) ?? 'other';
+  if (error instanceof UnreachableError) return 'unreachable';
+  return 'other';
+}
+
+function explanation(error: ApiError, context: ApiContext): Message | undefined {
+  switch (apiCause(error)) {
+    case 'credentials':
+      return msg('errors.apiProblem.credentials', { problem: credentialsProblem(error)! });
+    case 'consent':
+      return context === 'banks' ? msg('errors.apiProblem.sessionOfABank') : msg('errors.apiProblem.session');
+    case 'bank':
+      return context === 'account' ? msg('errors.apiProblem.bankAccount') : msg('errors.apiProblem.bank');
+    case 'rateLimit':
+      return msg('errors.apiProblem.rateLimit');
+    case 'unavailable':
+      return msg('errors.apiProblem.unavailable');
+    default:
+      return undefined;
+  }
 }
 
 /**
