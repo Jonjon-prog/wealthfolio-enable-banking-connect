@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { accountCurrency, accountLabel, buildAccountPayload, currencyLabel } from './accounts';
+import { accountCurrency, accountLabel, buildAccountPayload, currencyLabel, numbersUnnamed } from './accounts';
 import { formatEnglish, msg } from './message';
 
 describe('buildAccountPayload', () => {
@@ -44,6 +44,47 @@ describe('accountLabel', () => {
 
   it('never shows the id an older version stored as the name', () => {
     expect(accountLabel({ uid: 'acc-7f3e', name: 'acc-7f3e' })).toEqual(msg('common.unnamedAccount'));
+  });
+
+  // Two unnamed accounts of one bank: an older id kept as the name, a blank name, a named one between them.
+  const BANK = [
+    { uid: 'acc-7f3e', name: 'acc-7f3e' },
+    { uid: 'u2', name: 'JANE DOE' },
+    { uid: 'u3', name: '' },
+  ];
+
+  it('numbers the accounts a bank gives no name, in the order of the bank, among them only', () => {
+    expect(accountLabel(BANK[0], BANK)).toEqual(msg('common.unnamedAccountNumbered', { number: 1 }));
+    expect(accountLabel(BANK[2], BANK)).toEqual(msg('common.unnamedAccountNumbered', { number: 2 }));
+    expect(formatEnglish(accountLabel(BANK[2], BANK))).toBe('Unnamed account 2');
+  });
+
+  it('leaves a named account, and the only unnamed account of its bank, without a number', () => {
+    expect(accountLabel(BANK[1], BANK)).toBe('JANE DOE');
+    const alone = [BANK[1], { uid: 'u4', name: '' }];
+    expect(accountLabel(alone[1], alone)).toEqual(msg('common.unnamedAccount'));
+  });
+
+  it('gives no number to an account its bank does not list', () => {
+    expect(accountLabel({ uid: 'u9', name: '' }, BANK)).toEqual(msg('common.unnamedAccount'));
+  });
+});
+
+describe('numbersUnnamed', () => {
+  it('tells whether a bank numbers its accounts: two of them or more without a name', () => {
+    expect(
+      numbersUnnamed([
+        { uid: 'u1', name: '' },
+        { uid: 'u2', name: 'u2' },
+      ]),
+    ).toBe(true);
+    expect(
+      numbersUnnamed([
+        { uid: 'u1', name: '' },
+        { uid: 'u2', name: 'JANE DOE' },
+      ]),
+    ).toBe(false);
+    expect(numbersUnnamed([])).toBe(false);
   });
 });
 

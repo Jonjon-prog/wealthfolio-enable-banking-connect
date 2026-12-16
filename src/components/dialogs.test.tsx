@@ -518,4 +518,31 @@ describe('An account the bank gives no name', () => {
     expect(within(dialog).getByText('Unnamed account')).toBeTruthy();
     expect(dialog.textContent).not.toContain('uid-1');
   });
+
+  // Two accounts of one bank without a name: a blank one, then one an older version stored under its id.
+  const twins = () =>
+    fakeApp({
+      connections: [
+        {
+          sessionId: 'session-1',
+          aspsp: { name: 'Demo Bank', country: 'FR' },
+          validUntil: '2027-03-01T00:00:00Z',
+          accounts: [
+            { uid: 'uid-0', name: '', currency: 'EUR' },
+            { uid: 'uid-1', name: 'uid-1', currency: 'EUR', accountId: 'wf-1' },
+          ],
+        },
+      ],
+    } as Partial<BankSync>);
+
+  it('gets its rank among those of its bank in its editor', async () => {
+    await open(ACCOUNT, twins());
+    expect(screen.getByRole('dialog', { name: 'Edit account Unnamed account 2' })).toBeTruthy();
+  });
+
+  it('gets its rank among those of its bank in the bank dialog', async () => {
+    const { dialog } = await open(BANK, twins());
+    expect(within(dialog).getByText('Unnamed account 1')).toBeTruthy();
+    expect(within(dialog).getByText('Unnamed account 2')).toBeTruthy();
+  });
 });

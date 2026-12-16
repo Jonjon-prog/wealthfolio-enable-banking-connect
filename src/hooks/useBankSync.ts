@@ -1126,9 +1126,8 @@ export function useBankSync(ctx: AddonContext, search: string) {
       const failures: AccountFailure[] = [];
 
       for (const c of connectionsRef.current.filter((x) => !scope.sessionId || x.sessionId === scope.sessionId)) {
-        const subset = scope.uid ? { ...c, accounts: c.accounts.filter((a) => a.uid === scope.uid) } : c;
         try {
-          const result = await syncConnection(subset, deps);
+          const result = await syncConnection(c, deps, scope.uid);
           outcomes.push(...result.outcomes);
           result.reports.forEach((r) => {
             imported += r.imported ?? 0;
@@ -1140,7 +1139,7 @@ export function useBankSync(ctx: AddonContext, search: string) {
             }
           });
         } catch (e) {
-          outcomes.push(...refusedBank(subset, e, Date.now()));
+          outcomes.push(...refusedBank(c, e, Date.now(), scope.uid));
           errors.push(wordingOf(e));
         }
       }
@@ -1175,7 +1174,7 @@ export function useBankSync(ctx: AddonContext, search: string) {
             ...r,
             sessionId: c.sessionId,
             bank: c.aspsp.name,
-            accountName: accountLabel(a),
+            accountName: accountLabel(a, c.accounts),
             activity: byRef.get(r.ref),
           }));
         }),

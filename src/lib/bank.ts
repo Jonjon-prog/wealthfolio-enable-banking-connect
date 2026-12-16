@@ -257,7 +257,7 @@ export function goneNotice(
   // `successor` finds none when several could be it, its link changed or it has no name: it is gone only if
   // nothing there may be it.
   if (account && !next.account && !next.connection.accounts.some((a) => maybeSame(a, account)))
-    return msg('changedElsewhere.accountGone', { account: accountLabel(account), bank });
+    return msg('changedElsewhere.accountGone', { account: accountLabel(account, gone.accounts), bank });
   return msg('changedElsewhere.renewed', { bank });
 }
 

@@ -131,7 +131,7 @@ export function EntriesView({ app }: { app: BankSync }) {
           <option value="">{t('entries.allAccounts')}</option>
           {app.connections.flatMap((c) =>
             c.accounts.map((a) => (
-              <option key={a.uid} value={a.uid}>{`${c.aspsp.name} · ${text(accountLabel(a))}`}</option>
+              <option key={a.uid} value={a.uid}>{`${c.aspsp.name} · ${text(accountLabel(a, c.accounts))}`}</option>
             )),
           )}
         </select>

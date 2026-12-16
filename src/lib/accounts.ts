@@ -18,9 +18,23 @@ export function currencyLabel(code: string | undefined): Wording {
 export const isUnnamed = ({ uid, name }: Pick<LinkedAccount, 'uid' | 'name'>) =>
   typeof name !== 'string' || !name.trim() || name === uid;
 
-/** What to show for a bank account: its name, never its id. The translated label is never stored, as the language can change. */
-export function accountLabel(account: Pick<LinkedAccount, 'uid' | 'name'>): Wording {
-  return isUnnamed(account) ? msg('common.unnamedAccount') : account.name;
+type Named = Pick<LinkedAccount, 'uid' | 'name'>;
+
+/** Whether a bank numbers its accounts without a name: two of them or more would otherwise read the same. */
+export const numbersUnnamed = (accounts: readonly Named[]) => accounts.filter(isUnnamed).length > 1;
+
+/**
+ * What to show for a bank account: its name, never its id. Given the accounts of its bank, one of several without
+ * a name gets its rank among them, in the order the bank listed them. Neither the label nor the number is stored:
+ * the language can change, and so can the accounts of a renewed consent.
+ */
+export function accountLabel(account: Named, bankAccounts: readonly Named[] = []): Wording {
+  if (!isUnnamed(account)) return account.name;
+  const unnamed = bankAccounts.filter(isUnnamed);
+  const rank = unnamed.findIndex((a) => a.uid === account.uid);
+  return unnamed.length > 1 && rank >= 0
+    ? msg('common.unnamedAccountNumbered', { number: rank + 1 })
+    : msg('common.unnamedAccount');
 }
 
 export function buildAccountPayload(

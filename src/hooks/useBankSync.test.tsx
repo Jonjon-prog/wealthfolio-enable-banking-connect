@@ -18,10 +18,11 @@ const deleteSession = vi.fn();
 const startAuth = vi.fn();
 const listAspsps = vi.fn();
 const getSession = vi.fn();
+const getTransactions = vi.fn();
 let syncDeps: object = {};
 
 vi.mock('../lib/api-deps', () => ({
-  createClient: async () => ({ createSession, deleteSession, startAuth, listAspsps, getSession }),
+  createClient: async () => ({ createSession, deleteSession, startAuth, listAspsps, getSession, getTransactions }),
   createSyncDeps: async () => syncDeps,
 }));
 
@@ -64,6 +65,8 @@ beforeEach(() => {
   // answers, so the other tests see neither the call nor a change.
   getSession.mockReset();
   getSession.mockImplementation(() => new Promise(() => {}));
+  getTransactions.mockReset();
+  getTransactions.mockResolvedValue([]);
   syncDeps = {};
   createSession.mockResolvedValue({
     session_id: 'sess-1',
@@ -3144,6 +3147,28 @@ describe('useBankSync: an Enable Banking error during a manual sync', () => {
     expect(shown).not.toMatch(/a-1|a-2|cursor-secret|\/accounts|strategy/);
   });
 
+  it('numbers an account without a name among those of its bank when it is synced alone', async () => {
+    const { ctx, api, data } = makeCtx();
+    const unnamed: Connection = {
+      ...BANK_A,
+      accounts: [
+        { uid: 'a-1', name: '', currency: 'EUR', accountId: 'wf-1' },
+        { uid: 'a-2', name: 'a-2', currency: 'EUR', accountId: 'wf-2' },
+      ],
+    };
+    data.set('eb-connections', JSON.stringify([unnamed]));
+    syncDeps = failingSync();
+    const { result } = renderHook(() => useBankSync(ctx, ''));
+    await waitFor(() => expect(result.current.connections).toHaveLength(1));
+
+    await act(() => result.current.sync({ sessionId: 'sess-a', uid: 'a-2' }, 'manual'));
+
+    expect(api.toast.error).toHaveBeenCalledWith(
+      `Could not sync 1 account: Bank A (Unnamed account 2). ${EXPLANATION}`,
+    );
+    expect(stored(data)[0].accounts.map((a) => a.lastResult?.accountId)).toEqual([undefined, 'wf-2']);
+  });
+
   it('shows the translated sentence, with the API text as it came', async () => {
     language = 'fr';
     const { api } = await syncWith([BANK_A]);
@@ -3170,6 +3195,38 @@ describe('useBankSync: an Enable Banking error outside a sync', () => {
         /^Enable Banking refused this application ID and key: .* Check the saved credentials in Settings\. Details: error 401, Unauthorized access$/,
       ),
     );
+  });
+});
+
+describe('useBankSync: the transactions of every bank account', () => {
+  it('numbers the accounts a bank gives no name, as every screen does', async () => {
+    const { ctx, data } = makeCtx();
+    const unnamed: Connection = {
+      ...BANK_A,
+      accounts: [
+        { uid: 'a-1', name: '', currency: 'EUR' },
+        { uid: 'a-2', name: 'a-2', currency: 'EUR' },
+      ],
+    };
+    data.set('eb-connections', JSON.stringify([unnamed]));
+    getTransactions.mockImplementation(async (uid: string) => [
+      {
+        entry_reference: `ref-${uid}`,
+        transaction_amount: { amount: '1.00', currency: 'EUR' },
+        credit_debit_indicator: 'DBIT',
+        // The newest first: one day for each, so the order of the list is known.
+        booking_date: uid === 'a-1' ? '2026-12-02' : '2026-12-01',
+      },
+    ]);
+    const { result } = renderHook(() => useBankSync(ctx, ''));
+    await waitFor(() => expect(result.current.connections).toHaveLength(1));
+
+    const items = await act(() => result.current.fetchEntries(30));
+
+    expect(items.map((i) => [i.accountUid, i.accountName])).toEqual([
+      ['a-1', msg('common.unnamedAccountNumbered', { number: 1 })],
+      ['a-2', msg('common.unnamedAccountNumbered', { number: 2 })],
+    ]);
   });
 });
 

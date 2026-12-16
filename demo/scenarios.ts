@@ -311,7 +311,11 @@ function syncFailing(world: DemoWorld, failure: Failure) {
     ...(body.error && { apiCode: body.error }),
   });
   const error = apiProblem(refused, 'account');
-  const failures = world.connections[0].accounts.map((a) => ({ bank: EXAMPLE_BANK, account: accountLabel(a), error }));
+  const failures = world.connections[0].accounts.map((a) => ({
+    bank: EXAMPLE_BANK,
+    account: accountLabel(a, world.connections[0].accounts),
+    error,
+  }));
   const [last, ...older] = world.log;
   world.log = [
     logEntry(

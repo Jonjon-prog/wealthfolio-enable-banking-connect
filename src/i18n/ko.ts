@@ -15,6 +15,7 @@ export const ko = {
     accounts_other: '계좌 {{count}}개',
     currencyAssumed: '{{currency}} (은행이 통화를 보내지 않아 추정)',
     unnamedAccount: '이름 없는 계좌',
+    unnamedAccountNumbered: '이름 없는 계좌 {{number}}',
   },
   time: {
     never: '없음',

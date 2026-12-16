@@ -168,7 +168,7 @@ export function OverviewView({ app }: { app: BankSync }) {
             c.accounts.map((a) => {
               const pill = tag(a.accountId);
               const st = app.stats[a.uid];
-              const label = text(accountLabel(a));
+              const label = text(accountLabel(a, c.accounts));
               return (
                 <div key={a.uid} className="ebs-account">
                   <div className="ebs-name">

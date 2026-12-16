@@ -116,7 +116,7 @@ export function ManageBankDialog({ app, sessionId }: { app: BankSync; sessionId:
             }}
           >
             <div className="ebs-col" style={{ gap: '0.125rem', minWidth: 0 }}>
-              <strong className="ebs-small">{text(accountLabel(a))}</strong>
+              <strong className="ebs-small">{text(accountLabel(a, connection.accounts))}</strong>
               <span className="ebs-muted" style={{ fontSize: '0.6875rem' }}>
                 <FeedsLabel app={app} accountId={a.accountId} />
               </span>
