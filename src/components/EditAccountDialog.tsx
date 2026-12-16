@@ -3,6 +3,9 @@ import { useEffect, useRef, useState } from 'react';
 import type { BankSync } from '../hooks/useBankSync';
 import { useI18n } from '../i18n';
 import { currencyLabel } from '../lib/accounts';
+import { calendarDate } from '../lib/formatting';
+import type { ImportStart } from '../lib/import-start';
+import { msg } from '../lib/message';
 import { HostDialog, Note, Switch } from './ui';
 
 export function EditAccountDialog({ app, sessionId, uid }: { app: BankSync; sessionId: string; uid: string }) {
@@ -12,6 +15,10 @@ export function EditAccountDialog({ app, sessionId, uid }: { app: BankSync; sess
   const [target, setTarget] = useState(account?.accountId ?? '');
   const [syncEnabled, setSyncEnabled] = useState(account?.syncEnabled !== false);
   const [importFrom, setImportFrom] = useState(account?.importFrom ?? '');
+  // The start proposed for the Wealthfolio account chosen here, which the field holds until the user changes it.
+  const [proposal, setProposal] = useState<ImportStart & { account: string }>();
+  // Each choice and each typed date outdates the read under way: only the read of the last choice may fill the field.
+  const read = useRef(0);
   // A save can end once this editor is gone, after Cancel and a reopen of the same account: it must not close
   // that one. `closeDialog` covers the short moment before React unmounts an editor the hook moved elsewhere.
   const shown = useRef(true);
@@ -31,6 +38,27 @@ export function EditAccountDialog({ app, sessionId, uid }: { app: BankSync; sess
     target !== (account.accountId ?? '') ||
     syncEnabled !== (account.syncEnabled !== false) ||
     importFrom !== (account.importFrom ?? '');
+
+  const proposed = proposal !== undefined && importFrom === proposal.suggested;
+
+  const choose = async (value: string) => {
+    setTarget(value);
+    const current = ++read.current;
+    setProposal(undefined);
+    if (proposed) setImportFrom('');
+    // A date saved on this bank account or typed here is the user's: it is never replaced.
+    const free = !account.importFrom && (importFrom === '' || proposed);
+    if (!free || value === '' || value === 'new') return;
+    const found = await app.suggestImportStart(value);
+    if (!found || current !== read.current || !shown.current) return;
+    setImportFrom(found.suggested);
+    setProposal({ ...found, account: app.wfAccountName(value) ?? '' });
+  };
+
+  const type = (value: string) => {
+    read.current++;
+    setImportFrom(value);
+  };
 
   const save = async () => {
     const outcome = await app.saveAccount(sessionId, uid, {
@@ -53,7 +81,7 @@ export function EditAccountDialog({ app, sessionId, uid }: { app: BankSync; sess
 
       <label className="ebs-col">
         <span className="ebs-label">{t('editAccount.feeds')}</span>
-        <select className="ebs-input" value={target} onChange={(e) => setTarget(e.target.value)}>
+        <select className="ebs-input" value={target} onChange={(e) => void choose(e.target.value)}>
           <option value="">{t('common.notLinked')}</option>
           {app.accounts
             .filter((a) => a.isActive && !a.isArchived)
@@ -80,9 +108,20 @@ export function EditAccountDialog({ app, sessionId, uid }: { app: BankSync; sess
           type="date"
           aria-label={t('editAccount.importFrom')}
           value={importFrom}
-          onChange={(e) => setImportFrom(e.target.value)}
+          onChange={(e) => type(e.target.value)}
         />
         <span className="ebs-small ebs-muted">{t('editAccount.importFromHint')}</span>
+        {proposed && (
+          <span className="ebs-small ebs-muted">
+            {text(
+              msg('editAccount.importFromSuggested', {
+                account: proposal.account,
+                count: proposal.count,
+                date: calendarDate(proposal.last),
+              }),
+            )}
+          </span>
+        )}
       </label>
       <span className="ebs-small ebs-muted">{t('editAccount.historyHint')}</span>
 

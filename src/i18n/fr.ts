@@ -259,6 +259,12 @@ export const fr = {
     importFrom: 'Importer les opérations comptabilisées à partir du',
     importFromHint:
       'Laissez vide pour importer tout ce que renvoie la banque. Renseignez-le quand le compte contient déjà des transactions plus anciennes importées autrement, par exemple depuis un CSV, pour ne pas les importer deux fois.',
+    importFromSuggested_one:
+      '{{account}} contient déjà {{count}} opération, du {{date}}. La date proposée est le lendemain, pour ne rien importer en double.',
+    importFromSuggested_many:
+      '{{account}} contient déjà {{count}} d’opérations, la dernière du {{date}}. La date proposée est le lendemain, pour ne rien importer en double.',
+    importFromSuggested_other:
+      '{{account}} contient déjà {{count}} opérations, la dernière du {{date}}. La date proposée est le lendemain, pour ne rien importer en double.',
     historyHint:
       'Chaque synchronisation remonte aussi loin que la banque le permet. Changer le compte lié n’agit que sur les prochains imports : les transactions déjà importées restent où elles sont.',
     bank: 'Banque',

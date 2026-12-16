@@ -257,6 +257,12 @@ export const es = {
     importFrom: 'Importar movimientos contabilizados desde',
     importFromHint:
       'Déjalo vacío para importar todo lo que devuelva el banco. Indícalo cuando la cuenta ya contenga transacciones anteriores importadas de otra forma, como un CSV, para no importarlas dos veces.',
+    importFromSuggested_one:
+      '{{account}} ya contiene {{count}} transacción, del {{date}}. La fecha propuesta es el día siguiente, para no importar nada dos veces.',
+    importFromSuggested_many:
+      '{{account}} ya contiene {{count}} de transacciones, la última del {{date}}. La fecha propuesta es el día siguiente, para no importar nada dos veces.',
+    importFromSuggested_other:
+      '{{account}} ya contiene {{count}} transacciones, la última del {{date}}. La fecha propuesta es el día siguiente, para no importar nada dos veces.',
     historyHint:
       'Cada sincronización se remonta tan atrás como permita el banco. Cambiar la cuenta vinculada solo afecta a las importaciones futuras: las transacciones ya importadas se quedan donde están.',
     bank: 'Banco',

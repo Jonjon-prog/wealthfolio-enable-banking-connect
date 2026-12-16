@@ -248,6 +248,10 @@ export const de = {
     importFrom: 'Buchungen importieren ab',
     importFromHint:
       'Leer lassen, um alles zu importieren, was die Bank liefert. Setzen Sie ein Datum, wenn das Konto bereits ältere, anders importierte Transaktionen enthält, etwa aus einer CSV, damit sie nicht doppelt importiert werden.',
+    importFromSuggested_one:
+      '{{account}} enthält bereits {{count}} Transaktion vom {{date}}. Das vorgeschlagene Datum ist der Tag danach, damit nichts doppelt importiert wird.',
+    importFromSuggested_other:
+      '{{account}} enthält bereits {{count}} Transaktionen, die letzte vom {{date}}. Das vorgeschlagene Datum ist der Tag danach, damit nichts doppelt importiert wird.',
     historyHint:
       'Jede Synchronisierung reicht so weit zurück, wie die Bank erlaubt. Ein anderes verknüpftes Konto wirkt nur auf künftige Importe: Bereits importierte Transaktionen bleiben, wo sie sind.',
     bank: 'Bank',

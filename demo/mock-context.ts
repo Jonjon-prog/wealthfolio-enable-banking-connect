@@ -184,6 +184,13 @@ export async function createDemoContext(scenario: Scenario): Promise<AddonContex
     ),
   );
 
+  const others = world.otherActivities.map((a, i) => ({
+    ...a,
+    id: `other-activity-${i}`,
+    accountName: accountName(a.accountId),
+    currency: 'EUR',
+  }));
+
   // Wealthfolio skips a row whose source id it already holds and counts it as a duplicate.
   const importActivities = async (rows: ActivityImport[]) => {
     let imported = 0;
@@ -331,7 +338,8 @@ export async function createDemoContext(scenario: Scenario): Promise<AddonContex
       },
     },
     activities: {
-      getAll: async (accountId?: string) => activities.filter((a) => !accountId || a.accountId === accountId),
+      getAll: async (accountId?: string) =>
+        [...activities, ...others].filter((a) => !accountId || a.accountId === accountId),
       checkImport: async (rows: ActivityImport[]) => rows,
       import: importActivities,
     },

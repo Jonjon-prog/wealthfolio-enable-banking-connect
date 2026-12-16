@@ -215,6 +215,8 @@ export const zh = {
     importFrom: '导入此日期起入账的明细',
     importFromHint:
       '留空则导入银行返回的全部内容。如果账户中已有通过其他方式（例如 CSV）导入的较早交易，请设置此日期，以免重复导入。',
+    importFromSuggested_other:
+      '{{account}} 中已有 {{count}} 笔交易，最后一笔在 {{date}}。建议日期为其后一天，以免重复导入。',
     historyHint: '每次同步都会获取银行允许的全部历史。更改关联账户只影响之后的导入：已导入的交易保持不变。',
     bank: '银行',
     sharedWith_other: '与其他 {{count}} 个账户共用',
