@@ -438,6 +438,20 @@ describe('renewConnection with one account per currency', () => {
     const after = [newPocket('n1', 'EUR'), newPocket('n2', '')];
     expect(renew([pocket('o1', 'wf-1', ''), pocket('o2', 'wf-2', 'USD')], after)).toEqual(after);
   });
+
+  it('tells nothing apart by XXX, the code for no currency', () => {
+    const after = [newPocket('n1', 'XXX'), newPocket('n2', 'XXX')];
+    expect(renew([pocket('o1', 'wf-1', 'XXX'), pocket('o2', 'wf-2', 'XXX')], after)).toEqual(after);
+    const usd = pocket('o4', 'wf-4', 'USD');
+    const mixed = [newPocket('n3', 'XXX'), newPocket('n4', 'USD')];
+    expect(renew([pocket('o3', 'wf-3', 'XXX'), usd], mixed)).toEqual([mixed[0], keeps(mixed[1], usd)]);
+  });
+
+  it('leaves unlinked a pocket without a currency, even against an old EUR one', () => {
+    const usd = pocket('o2', 'wf-2', 'USD');
+    const after = [newPocket('n1', ''), newPocket('n2', 'USD')];
+    expect(renew([pocket('o1', 'wf-1', 'EUR'), usd], after)).toEqual([after[0], keeps(after[1], usd)]);
+  });
 });
 
 describe('lastResultOf', () => {
