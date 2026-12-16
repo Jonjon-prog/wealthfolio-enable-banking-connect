@@ -126,31 +126,47 @@ const sameBank = (a: Connection['aspsp'], b: Connection['aspsp']) => a.name === 
 /** Whether two accounts stand for one across a renewal: the same IBAN when both have one, else the same name. */
 const sameAccount = (a: LinkedAccount, b: LinkedAccount) => (a.iban && b.iban ? a.iban === b.iban : a.name === b.name);
 
-/** The account among `accounts` that stands for `account` across a renewal. */
-const matchAccount = (accounts: LinkedAccount[], account: LinkedAccount) =>
-  accounts.find((o) => sameAccount(o, account));
+/**
+ * The old account each renewed one takes over from: only a match that is unique on both sides, as a wrong one
+ * would import a bank account into another's Wealthfolio account. IBANs pair first, so an account without one
+ * does not make its namesake that has one ambiguous. An IBAN found on both sides never falls back to the name.
+ */
+function renewalMatches(before: LinkedAccount[], after: LinkedAccount[]): Map<LinkedAccount, LinkedAccount> {
+  const matches = new Map<LinkedAccount, LinkedAccount>();
+  const sameIban = (a: LinkedAccount, b: LinkedAccount) => !!a.iban && a.iban === b.iban;
+  const pair = (olds: LinkedAccount[], news: LinkedAccount[], same: typeof sameAccount) =>
+    news.forEach((a) => {
+      const candidates = olds.filter((o) => same(o, a));
+      if (candidates.length === 1 && news.filter((n) => same(candidates[0], n)).length === 1)
+        matches.set(a, candidates[0]);
+    });
+  pair(before, after, sameIban);
+  pair(
+    before.filter((o) => !after.some((a) => sameIban(o, a))),
+    after.filter((a) => !before.some((o) => sameIban(o, a))),
+    sameAccount,
+  );
+  return matches;
+}
 
 export function renewConnection(connections: Connection[], fresh: Connection): Connection[] {
   const old = connections.find((c) => sameBank(c.aspsp, fresh.aspsp));
   if (!old) return [...connections, fresh];
 
+  const matches = renewalMatches(old.accounts, fresh.accounts);
   const merged: Connection = {
     ...fresh,
     color: old.color ?? fresh.color,
     accounts: fresh.accounts.map((a) => {
-      const previous = matchAccount(old.accounts, a);
+      const previous = matches.get(a);
       if (!previous) return a;
       const carried: Partial<LinkedAccount> = {};
       CARRIED.forEach((key) => {
         if (previous[key] !== undefined) Object.assign(carried, { [key]: previous[key] });
       });
-      // A failure most likely came from the old consent: the new one has not been tried yet. A success is that
-      // bank account's own only when no other account could be it, on either side.
+      // A failure most likely came from the old consent: the new one has not been tried yet.
       const result: unknown = previous.lastResult;
-      const unique =
-        old.accounts.filter((o) => sameAccount(o, a)).length === 1 &&
-        fresh.accounts.filter((f) => sameAccount(f, previous)).length === 1;
-      if (unique && isObject(result) && typeof result.imported === 'number') carried.lastResult = previous.lastResult;
+      if (isObject(result) && typeof result.imported === 'number') carried.lastResult = previous.lastResult;
       return { ...a, ...carried };
     }),
   };
@@ -219,7 +235,7 @@ export function goneNotice(
   if (!next.connection) return msg('changedElsewhere.removed', { bank });
   const account = gone.accounts.find((a) => a.uid === uid);
   // `successor` finds none when several could be it or its link changed: it is gone only if nothing matches it.
-  if (account && !next.account && !matchAccount(next.connection.accounts, account))
+  if (account && !next.account && !next.connection.accounts.some((a) => sameAccount(a, account)))
     return msg('changedElsewhere.accountGone', { account: account.name, bank });
   return msg('changedElsewhere.renewed', { bank });
 }
