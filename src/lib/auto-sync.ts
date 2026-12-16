@@ -56,12 +56,15 @@ export async function autoSyncIfDue({ storage, createSyncDeps, now, log }: AutoS
     const lastRaw = await storage.get(LAST_RUN_KEY);
     if (!settings.autoSync || !isSyncDue(lastRaw ? Number(lastRaw) : undefined, now(), settings.intervalHours))
       return false;
-    // Paused: nothing to run, and no run recorded, so a bank connected or renewed next syncs at the next check.
+    // Paused: nothing to run, and no run recorded, so a bank that can sync again is not kept waiting by an empty pass.
+    if (autoSyncPause(await loadConnections(storage), now())) return false;
+
+    const syncDeps = await createSyncDeps();
+    // Read again once ready, which may wait on a credentials change: a link saved meanwhile is the one to sync.
     const connections = await loadConnections(storage);
     if (autoSyncPause(connections, now())) return false;
 
     ran = true;
-    const syncDeps = await createSyncDeps();
     const outcomes: AccountOutcome[] = [];
     const totals = { imported: 0, duplicates: 0, errors: [] as Wording[] };
     const failures: AccountFailure[] = [];
