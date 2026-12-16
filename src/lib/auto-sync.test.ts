@@ -152,6 +152,35 @@ describe('autoSyncIfDue', () => {
     expect(syncDeps.getTransactions).toHaveBeenCalledWith('renewed-u', expect.anything());
   });
 
+  it('syncs the list as it stands once ready, a link changed meanwhile included', async () => {
+    const { deps, store, syncDeps } = setup();
+    const relinked = { ...conn('a'), accounts: [{ ...conn('a').accounts[0], accountId: 'wf-new' }] };
+    deps.createSyncDeps = vi.fn(async () => {
+      // The user links the account elsewhere while the auto sync gets ready.
+      store.set('eb-connections', JSON.stringify([relinked]));
+      return syncDeps as never;
+    });
+
+    expect(await autoSyncIfDue(deps)).toBe(true);
+
+    const [saved] = JSON.parse(store.get('eb-connections')!) as Connection[];
+    expect(saved.accounts[0].lastResult).toMatchObject({ accountId: 'wf-new', imported: 0 });
+  });
+
+  it('records no run when the last bank is removed while it gets ready', async () => {
+    const { deps, store, syncDeps } = setup();
+    deps.createSyncDeps = vi.fn(async () => {
+      store.set('eb-connections', JSON.stringify([]));
+      return syncDeps as never;
+    });
+
+    expect(await autoSyncIfDue(deps)).toBe(false);
+
+    expect(syncDeps.getTransactions).not.toHaveBeenCalled();
+    expect(store.has('eb-last-auto-sync')).toBe(false);
+    expect(store.has('eb-sync-log')).toBe(false);
+  });
+
   it('tells its watchers each pass that ran, its log entry written or not, and none it skipped', async () => {
     const { deps, store } = setup();
     const watcher = vi.fn();
