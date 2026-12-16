@@ -87,6 +87,46 @@ describe('autoSyncIfDue', () => {
     expect(saved[1]).toEqual(conn('c'));
   });
 
+  it('records the result of each account, a success and a failure', async () => {
+    const { deps, store, syncDeps } = setup({ connections: [conn('a'), conn('b')] });
+    syncDeps.getTransactions.mockImplementation(async (uid: string) => {
+      if (uid === 'b-u')
+        throw new ApiError({ status: 503, method: 'GET', path: '/accounts/b-u/transactions', apiMessage: '' });
+      return [];
+    });
+
+    await autoSyncIfDue(deps);
+
+    const [a, b] = JSON.parse(store.get('eb-connections')!) as Connection[];
+    expect(a.accounts[0].lastResult).toEqual({ at: expect.any(Number), accountId: 'wf-a', imported: 0 });
+    expect(b.accounts[0].lastResult).toEqual({
+      at: expect.any(Number),
+      accountId: 'wf-b',
+      failure: { cause: 'unavailable', status: 503 },
+    });
+    expect(b.accounts[0]).not.toHaveProperty('lastSyncedOn');
+  });
+
+  it('records a failure on every account of a bank refused before its accounts', async () => {
+    const old: Connection = {
+      ...conn('old', '2026-01-01T00:00:00Z'),
+      accounts: [
+        { uid: 'o1', name: 'A', currency: 'EUR', accountId: 'wf-1', lastSyncedOn: '2025-12-30' },
+        { uid: 'o2', name: 'B', currency: 'EUR' },
+      ],
+    };
+    const { deps, store } = setup({ connections: [old] });
+
+    await autoSyncIfDue(deps);
+
+    const [saved] = JSON.parse(store.get('eb-connections')!) as Connection[];
+    expect(saved.accounts[0]).toEqual({
+      ...old.accounts[0],
+      lastResult: { at: Date.parse('2026-11-27T12:00:00Z'), accountId: 'wf-1', failure: { cause: 'consent' } },
+    });
+    expect(saved.accounts[1]).toEqual(old.accounts[1]);
+  });
+
   it('does not run concurrently with itself', async () => {
     const { deps, syncDeps } = setup();
     await Promise.all([autoSyncIfDue(deps), autoSyncIfDue(deps)]);

@@ -1,4 +1,19 @@
+import type { FailureCause } from './api-problem';
+
 const CONNECTIONS_KEY = 'eb-connections';
+
+/** Why a sync failed, as a code; the status and the API's text only when Enable Banking answered. */
+export interface StoredFailure {
+  cause: FailureCause;
+  status?: number;
+  apiMessage?: string;
+}
+
+/**
+ * What the last sync did for an account: entries imported, or why it failed. It holds for the Wealthfolio
+ * account linked then (`accountId`) and is read through `lastResultOf`, which ignores it once the link changed.
+ */
+export type AccountResult = { at: number; accountId: string } & ({ imported: number } | { failure: StoredFailure });
 
 export interface LinkedAccount {
   uid: string;
@@ -11,6 +26,7 @@ export interface LinkedAccount {
   syncEnabled?: boolean;
   /** First booking date to import (YYYY-MM-DD); older entries stay with whatever was imported before. */
   importFrom?: string;
+  lastResult?: AccountResult;
 }
 
 export interface Connection {

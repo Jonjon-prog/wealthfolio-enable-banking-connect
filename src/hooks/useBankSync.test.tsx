@@ -3147,3 +3147,75 @@ describe('useBankSync: the import start proposed for a Wealthfolio account', () 
     expect(api.toast.error).not.toHaveBeenCalled();
   });
 });
+
+describe('useBankSync: the result a manual sync keeps for each account', () => {
+  const EARLIER = { at: 1, accountId: 'wf-2', imported: 7 };
+  const BOTH: Connection = {
+    ...BANK_A,
+    accounts: [BANK_A.accounts[0], { ...BANK_A.accounts[1], accountId: 'wf-2', lastResult: EARLIER }],
+  };
+  const savingsDown = () => ({
+    ...heldSync().deps,
+    getTransactions: vi.fn(async (uid: string) => {
+      if (uid === 'a-2') {
+        throw new ApiError({
+          status: 429,
+          method: 'GET',
+          path: `/accounts/${uid}/transactions`,
+          apiMessage: 'Too Many Requests',
+        });
+      }
+      return [];
+    }),
+  });
+
+  async function syncing(connections: Connection[], scope: { sessionId?: string; uid?: string }) {
+    const { ctx, api, data } = makeCtx();
+    data.set('eb-connections', JSON.stringify(connections));
+    syncDeps = savingsDown();
+    const { result } = renderHook(() => useBankSync(ctx, ''));
+    await waitFor(() => expect(result.current.connections).toHaveLength(connections.length));
+    await act(() => result.current.sync(scope, 'manual'));
+    return { api, data, result };
+  }
+
+  it('records a success and a failure, and still tells the run as before', async () => {
+    const { api, data, result } = await syncing([BOTH], {});
+
+    const [checking, savings] = stored(data)[0].accounts;
+    expect(checking).toMatchObject({
+      lastSyncedOn: '2026-12-13',
+      lastSyncedAt: SYNCED_AT,
+      lastResult: { at: SYNCED_AT, accountId: 'wf-1', imported: 0 },
+    });
+    expect(savings).toEqual({
+      ...BOTH.accounts[1],
+      lastResult: {
+        at: SYNCED_AT,
+        accountId: 'wf-2',
+        failure: { cause: 'rateLimit', status: 429, apiMessage: 'Too Many Requests' },
+      },
+    });
+    expect(api.toast.error).toHaveBeenCalledTimes(1);
+    expect(api.toast.success).not.toHaveBeenCalled();
+    expect(result.current.connections).toEqual(stored(data));
+  });
+
+  it('records only the account it synced alone', async () => {
+    const { data } = await syncing([BOTH], { sessionId: 'sess-a', uid: 'a-1' });
+
+    const [checking, savings] = stored(data)[0].accounts;
+    expect(checking.lastResult).toEqual({ at: SYNCED_AT, accountId: 'wf-1', imported: 0 });
+    expect(savings).toEqual(BOTH.accounts[1]);
+  });
+
+  it('records a failure on each account of a bank refused before its accounts, in the scope only', async () => {
+    const expired = { ...BOTH, validUntil: '2026-01-01T00:00:00Z' };
+    const { data } = await syncing([expired], { sessionId: 'sess-a', uid: 'a-1' });
+
+    const [checking, savings] = stored(data)[0].accounts;
+    expect(checking.lastResult).toEqual({ at: expect.any(Number), accountId: 'wf-1', failure: { cause: 'consent' } });
+    expect(checking).not.toHaveProperty('lastSyncedOn');
+    expect(savings).toEqual(BOTH.accounts[1]);
+  });
+});

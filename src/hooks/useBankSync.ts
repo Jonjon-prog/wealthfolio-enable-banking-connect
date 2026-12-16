@@ -56,9 +56,10 @@ import {
   failureLine,
   failureMessages,
   recordSyncs,
+  refusedBank,
   syncConnection,
   type AccountFailure,
-  type SyncedAccount,
+  type AccountOutcome,
 } from '../lib/sync';
 import { APP_ID_SECRET, PRIVATE_KEY_SECRET } from '../lib/token';
 
@@ -1070,7 +1071,7 @@ export function useBankSync(ctx: AddonContext, search: string) {
     setBusy(scope.uid ?? scope.sessionId ?? 'all');
     try {
       const deps = await createSyncDeps(api);
-      const synced: SyncedAccount[] = [];
+      const outcomes: AccountOutcome[] = [];
       let imported = 0;
       let duplicates = 0;
       let limited = false;
@@ -1081,7 +1082,7 @@ export function useBankSync(ctx: AddonContext, search: string) {
         const subset = scope.uid ? { ...c, accounts: c.accounts.filter((a) => a.uid === scope.uid) } : c;
         try {
           const result = await syncConnection(subset, deps);
-          synced.push(...result.synced);
+          outcomes.push(...result.outcomes);
           result.reports.forEach((r) => {
             imported += r.imported ?? 0;
             duplicates += r.duplicates ?? 0;
@@ -1092,12 +1093,13 @@ export function useBankSync(ctx: AddonContext, search: string) {
             }
           });
         } catch (e) {
+          outcomes.push(...refusedBank(subset, e, Date.now()));
           errors.push(wordingOf(e));
         }
       }
 
       // Not on the list it started from: a change made while the banks answered stays.
-      const { list } = await updateConnections(api.storage, (current) => recordSyncs(current, synced));
+      const { list } = await updateConnections(api.storage, (current) => recordSyncs(current, outcomes));
       const shown = distinctWordings([...errors, ...failureMessages(failures)]);
       const summary = summarizeRun(kind, { imported, duplicates, limited, errors: shown });
       await record({ at: Date.now(), kind, ...summary });

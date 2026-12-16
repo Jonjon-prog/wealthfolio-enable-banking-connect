@@ -1,6 +1,7 @@
+import { FAILURE_CAUSES, type FailureCause } from './api-problem';
 import { calendarDate, span } from './formatting';
 import { msg, type Wording } from './message';
-import type { Connection, LinkedAccount } from './state';
+import type { AccountResult, Connection, LinkedAccount, StoredFailure } from './state';
 
 // The user picks a bank's color, so these are data, not theme colors. A badge is tinted: the color on a
 // faint fill of itself. The dark theme takes the color lightened here, in sRGB, rather than by color-mix
@@ -116,6 +117,8 @@ export function timeAgo(timestamp: number | undefined, now: number): Wording {
   return span(timestamp - now);
 }
 
+const isObject = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object';
+
 const CARRIED = ['accountId', 'syncEnabled', 'importFrom', 'lastSyncedOn', 'lastSyncedAt'] as const;
 
 const sameBank = (a: Connection['aspsp'], b: Connection['aspsp']) => a.name === b.name && a.country === b.country;
@@ -138,10 +141,36 @@ export function renewConnection(connections: Connection[], fresh: Connection): C
       CARRIED.forEach((key) => {
         if (previous[key] !== undefined) Object.assign(carried, { [key]: previous[key] });
       });
+      // A failure most likely came from the old consent: the new one has not been tried yet.
+      const result: unknown = previous.lastResult;
+      if (isObject(result) && typeof result.imported === 'number') carried.lastResult = previous.lastResult;
       return { ...a, ...carried };
     }),
   };
   return connections.map((c) => (c === old ? merged : c));
+}
+
+/**
+ * The account's last result, if it holds for the Wealthfolio account linked now: a result kept for an earlier
+ * link is ignored. Checks the shape, since storage may hold what another version wrote, and reads a cause it does
+ * not know as `other`.
+ */
+export function lastResultOf(account: LinkedAccount): AccountResult | undefined {
+  const stored: unknown = account.lastResult;
+  if (!isObject(stored) || !account.accountId) return undefined;
+  const { at, accountId, imported, failure } = stored;
+  if (typeof at !== 'number' || accountId !== account.accountId) return undefined;
+  if (typeof imported === 'number') return { at, accountId, imported };
+  if (!isObject(failure)) return undefined;
+  const { cause, status, apiMessage } = failure;
+  const known: StoredFailure = {
+    cause: FAILURE_CAUSES.includes(cause as FailureCause) ? (cause as FailureCause) : 'other',
+  };
+  if (typeof status === 'number') {
+    known.status = status;
+    if (typeof apiMessage === 'string' && apiMessage.trim()) known.apiMessage = apiMessage;
+  }
+  return { at, accountId, failure: known };
 }
 
 export interface Successor {

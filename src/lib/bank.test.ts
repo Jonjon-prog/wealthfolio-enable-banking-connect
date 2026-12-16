@@ -9,6 +9,7 @@ import {
   daysLeft,
   defaultBankColor,
   goneNotice,
+  lastResultOf,
   lighten,
   removeConnection,
   renewConnection,
@@ -20,7 +21,8 @@ import {
   updateAccount,
 } from './bank';
 import { formatEnglish } from './message';
-import type { Connection } from './state';
+import { linkAccount, type AccountResult, type Connection, type LinkedAccount } from './state';
+import { recordSyncs } from './sync';
 
 const conn = (id: string): Connection => ({
   sessionId: id,
@@ -211,6 +213,109 @@ describe('renewConnection', () => {
     const f = fresh();
     f.accounts.forEach((a) => delete a.iban);
     expect(renewConnection([e], f)[0].accounts.find((a) => a.uid === 'n1')!.accountId).toBe('wf-1');
+  });
+
+  it('carries over the last result of a success, and drops a failure that came from the old consent', () => {
+    const e = existing();
+    const success: AccountResult = { at: 9, accountId: 'wf-1', imported: 4 };
+    e.accounts[0].lastResult = success;
+    e.accounts[1].lastResult = {
+      at: 9,
+      accountId: 'wf-2',
+      failure: { cause: 'consent', status: 401, apiMessage: 'x' },
+    };
+
+    const [merged] = renewConnection([e], fresh());
+
+    expect(merged.accounts.find((a) => a.uid === 'n1')!.lastResult).toEqual(success);
+    expect(merged.accounts.find((a) => a.uid === 'n2')).not.toHaveProperty('lastResult');
+    expect(merged.accounts.find((a) => a.uid === 'n2')!.accountId).toBe('wf-2');
+  });
+});
+
+describe('renewConnection with a result another version stored', () => {
+  it('drops a result that is not an object instead of failing', () => {
+    const old = conn('a');
+    (old.accounts[0] as { lastResult?: unknown }).lastResult = 'ok';
+    const [merged] = renewConnection([old], { ...conn('b'), accounts: [{ uid: 'n1', name: 'A', currency: 'EUR' }] });
+    expect(merged.accounts[0]).toEqual({
+      uid: 'n1',
+      name: 'A',
+      currency: 'EUR',
+      accountId: 'wf-1',
+      lastSyncedOn: '2026-11-20',
+    });
+  });
+});
+
+describe('lastResultOf', () => {
+  const account = (lastResult: unknown, accountId: string | undefined = 'wf-1'): LinkedAccount =>
+    ({ uid: 'u1', name: 'A', currency: 'EUR', accountId, lastResult }) as LinkedAccount;
+
+  it('reads a success and a failure of the Wealthfolio account linked now', () => {
+    expect(lastResultOf(account({ at: 5, accountId: 'wf-1', imported: 0 }))).toEqual({
+      at: 5,
+      accountId: 'wf-1',
+      imported: 0,
+    });
+    const failure = { cause: 'rateLimit', status: 429, apiMessage: 'Too Many Requests' };
+    expect(lastResultOf(account({ at: 5, accountId: 'wf-1', failure }))).toEqual({ at: 5, accountId: 'wf-1', failure });
+  });
+
+  it('ignores a result kept for another Wealthfolio account, or for none', () => {
+    expect(lastResultOf(account({ at: 5, accountId: 'wf-1', imported: 2 }, 'wf-9'))).toBeUndefined();
+    const unlinked = { ...account({ at: 5, accountId: 'wf-1', imported: 2 }), accountId: undefined };
+    expect(lastResultOf(unlinked)).toBeUndefined();
+  });
+
+  it('reads a list without results as before', () => {
+    expect(lastResultOf(conn('a').accounts[0])).toBeUndefined();
+  });
+
+  it.each([
+    ['not an object', 'ok'],
+    ['without a time', { accountId: 'wf-1', imported: 1 }],
+    ['without a count or a failure', { at: 5, accountId: 'wf-1' }],
+    ['with a failure that is not an object', { at: 5, accountId: 'wf-1', failure: 'bank' }],
+  ])('ignores a result %s', (_, stored) => {
+    expect(lastResultOf(account(stored))).toBeUndefined();
+  });
+
+  it('reads a cause it does not know, from a newer version, as other, and drops fields of the wrong type', () => {
+    expect(
+      lastResultOf(account({ at: 5, accountId: 'wf-1', failure: { cause: 'newCause', status: '500', apiMessage: 3 } })),
+    ).toEqual({ at: 5, accountId: 'wf-1', failure: { cause: 'other' } });
+  });
+});
+
+describe('the last result through the changes made by older code', () => {
+  const result: AccountResult = { at: 5, accountId: 'wf-1', failure: { cause: 'bank', status: 400, apiMessage: 'x' } };
+  const withResult = (): Connection[] => {
+    const c = conn('a');
+    c.accounts[0].lastResult = result;
+    return [c];
+  };
+  const kept = (list: Connection[]) => list[0].accounts.find((a) => a.uid === 'u1')!.lastResult;
+
+  it.each<[string, (list: Connection[]) => Connection[]]>([
+    ['updateAccount on it', (list) => updateAccount(list, 'a', 'u1', { syncEnabled: false })],
+    ['updateAccount on another account', (list) => updateAccount(list, 'a', 'u2', { accountId: 'wf-2' })],
+    ['setBankColor', (list) => setBankColor(list, 'a', '#2b88db')],
+    ['linkAccount on another account', (list) => list.map((c) => linkAccount(c, 'u2', 'wf-2'))],
+    ['recordSyncs of another account', (list) => recordSyncs(list, [])],
+    [
+      'renewConnection of another bank',
+      (list) => renewConnection(list, { ...conn('b'), aspsp: { name: 'Other', country: 'DE' } }),
+    ],
+  ])('keeps it through %s', (_, change) => {
+    expect(kept(change(withResult()))).toEqual(result);
+    expect(kept(JSON.parse(JSON.stringify(change(withResult()))))).toEqual(result);
+  });
+
+  it('keeps it stored, but ignored, once the account is linked elsewhere', () => {
+    const [bank] = updateAccount(withResult(), 'a', 'u1', { accountId: 'wf-9' });
+    expect(bank.accounts[0].lastResult).toEqual(result);
+    expect(lastResultOf(bank.accounts[0])).toBeUndefined();
   });
 });
 
