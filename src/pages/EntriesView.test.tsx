@@ -99,4 +99,27 @@ describe('EntriesView: the accounts', () => {
     await waitFor(() => expect(screen.getByTitle('Demo Bank · Unnamed account')).toBeTruthy());
     expect(document.body.textContent).not.toContain('acc-7f3e');
   });
+
+  it('numbers the accounts a bank gives no name in the account filter', async () => {
+    const app = {
+      api: { toast: { success: vi.fn(), error: vi.fn() } },
+      connections: [
+        {
+          sessionId: 'session-1',
+          aspsp: { name: 'Demo Bank', country: 'FR' },
+          validUntil: '2027-03-01T00:00:00Z',
+          accounts: [
+            { uid: 'acc-7f3e', name: 'acc-7f3e', currency: 'EUR' },
+            { uid: 'acc-9a1b', name: '', currency: 'EUR' },
+          ],
+        },
+      ],
+      fetchEntries: vi.fn(async () => []),
+    } as unknown as BankSync;
+
+    render(<EntriesView app={app} />);
+
+    expect(await screen.findByRole('option', { name: 'Demo Bank · Unnamed account 1' })).toBeTruthy();
+    expect(screen.getByRole('option', { name: 'Demo Bank · Unnamed account 2' })).toBeTruthy();
+  });
 });

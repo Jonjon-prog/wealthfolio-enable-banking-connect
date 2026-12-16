@@ -789,6 +789,20 @@ describe('goneNotice', () => {
     expect(notice).toBe('Unnamed account is not part of the renewed consent for Bank, so nothing was changed.');
   });
 
+  it('numbers an account without a name as the screens of its bank did', () => {
+    const two: Connection = {
+      ...gone,
+      accounts: [
+        { uid: 'o1', name: '', currency: 'EUR' },
+        { uid: 'o2', name: 'o2', currency: 'EUR' },
+      ],
+    };
+    const without = { ...renewed, accounts: [] };
+    expect(formatEnglish(goneNotice(two, successor([without], two, 'o2'), { uid: 'o2' }))).toBe(
+      'Unnamed account 2 is not part of the renewed consent for Bank, so nothing was changed.',
+    );
+  });
+
   it('asks to check the renewed consent when an account without a name may still be there', () => {
     const unnamed: Connection = { ...gone, accounts: [{ uid: 'o1', name: '', currency: 'EUR' }] };
     const fresh = { ...renewed, accounts: [{ uid: 'n1', name: '', currency: 'EUR' }] };

@@ -91,13 +91,17 @@ export function storedFailure(error: unknown): StoredFailure {
   return failure;
 }
 
-const syncable = (connection: Connection) =>
-  connection.accounts.filter((a): a is typeof a & { accountId: string } => !!a.accountId && a.syncEnabled !== false);
+/** The accounts a sync tries: linked and enabled, and only the account `only` when it is for that one alone. */
+const syncable = (connection: Connection, only?: string) =>
+  connection.accounts.filter(
+    (a): a is typeof a & { accountId: string } =>
+      !!a.accountId && a.syncEnabled !== false && (only === undefined || a.uid === only),
+  );
 
 /** A failure for every account the sync would have tried, when `error` stopped the whole bank before them. */
-export function refusedBank(connection: Connection, error: unknown, at: number): AccountOutcome[] {
+export function refusedBank(connection: Connection, error: unknown, at: number, only?: string): AccountOutcome[] {
   const failure = storedFailure(error);
-  return syncable(connection).map((a) => ({
+  return syncable(connection, only).map((a) => ({
     sessionId: connection.sessionId,
     uid: a.uid,
     result: { at, accountId: a.accountId, failure },
@@ -114,7 +118,11 @@ async function fetchLongestHistory(deps: SyncDeps, uid: string) {
   }
 }
 
-export async function syncConnection(connection: Connection, deps: SyncDeps): Promise<SyncResult> {
+/**
+ * Syncs the accounts of a bank, or only the account `only`. The whole bank is given either way, so that a failure
+ * names an account without a name by its rank among those of its bank.
+ */
+export async function syncConnection(connection: Connection, deps: SyncDeps, only?: string): Promise<SyncResult> {
   const today = deps.today();
   if (Date.parse(connection.validUntil) < Date.parse(today)) {
     throw new ExpiredConsentError(
@@ -126,7 +134,7 @@ export async function syncConnection(connection: Connection, deps: SyncDeps): Pr
   const outcomes: AccountOutcome[] = [];
   const now = deps.now ?? Date.now;
 
-  for (const account of syncable(connection)) {
+  for (const account of syncable(connection, only)) {
     try {
       const { transactions, limited } = await fetchLongestHistory(deps, account.uid);
       const mapped = mapTransactions(account.accountId, transactions, deps.rewrites);
@@ -154,7 +162,7 @@ export async function syncConnection(connection: Connection, deps: SyncDeps): Pr
     } catch (error) {
       const failure: AccountFailure = {
         bank: connection.aspsp.name,
-        account: accountLabel(account),
+        account: accountLabel(account, connection.accounts),
         error: apiProblem(error, 'account'),
       };
       if (error instanceof ApiError) failure.call = `${error.method} ${error.route} (${error.status})`;

@@ -142,7 +142,7 @@ export function AddBankView({ app }: { app: BankSync }) {
               >
                 <div className="ebs-row ebs-between">
                   <div className="ebs-col" style={{ gap: '0.125rem', minWidth: 0 }}>
-                    <strong>{text(accountLabel(a))}</strong>
+                    <strong>{text(accountLabel(a, c.accounts))}</strong>
                     <span className="ebs-muted ebs-small">
                       {c.aspsp.name} · {text(currencyLabel(a.currency))}
                     </span>

@@ -21,6 +21,7 @@ export const ar = {
     accounts_other: '{{count}} حساب',
     currencyAssumed: '{{currency}} (مفترضة، فالبنك لا يرسل العملة)',
     unnamedAccount: 'حساب بلا اسم',
+    unnamedAccountNumbered: 'حساب بلا اسم {{number}}',
   },
   time: {
     never: 'أبدًا',

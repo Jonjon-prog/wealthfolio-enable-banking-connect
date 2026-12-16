@@ -234,6 +234,35 @@ describe('syncConnection', () => {
     expect(failureLine('Sync', failure)).not.toContain('acc-7f3e');
   });
 
+  it('numbers an account without a name among those of its bank, even when it is synced alone', async () => {
+    const unnamed: Connection = {
+      ...connection,
+      accounts: [
+        { uid: 'u1', name: '', currency: 'EUR', accountId: 'wf-1' },
+        { uid: 'u2', name: 'JANE DOE', currency: 'EUR', accountId: 'wf-2' },
+        { uid: 'u3', name: '', currency: 'EUR', accountId: 'wf-3' },
+      ],
+    };
+    const getTransactions = vi.fn(async () => {
+      throw new ApiError({ status: 500, method: 'GET', path: '/accounts/u3/transactions', apiMessage: '' });
+    });
+
+    const { reports, outcomes } = await syncConnection(unnamed, deps({ getTransactions }), 'u3');
+
+    expect(getTransactions).toHaveBeenCalledTimes(1);
+    expect(getTransactions).toHaveBeenCalledWith('u3', expect.anything());
+    expect(outcomes.map((o) => o.uid)).toEqual(['u3']);
+    expect(reports[0].failure!.account).toEqual(msg('common.unnamedAccountNumbered', { number: 2 }));
+    expect(failureMessages([reports[0].failure!]).map(formatEnglish).join(' ')).toContain('Bank (Unnamed account 2)');
+  });
+
+  it('syncs nothing when the account asked for is not linked', async () => {
+    const getTransactions = vi.fn(async () => [tx('a')]);
+    const { reports } = await syncConnection(connection, deps({ getTransactions }), 'u2');
+    expect(reports).toEqual([]);
+    expect(getTransactions).not.toHaveBeenCalled();
+  });
+
   it('refuses to sync an expired consent', async () => {
     const expired = { ...connection, validUntil: '2026-11-01T00:00:00Z' };
     const error = await syncConnection(expired, deps()).catch((e) => e);
@@ -298,6 +327,13 @@ describe('refusedBank', () => {
       { sessionId: 's1', uid: 'u1', result: { at: 42, accountId: 'wf-1', failure: { cause: 'consent' } } },
       { sessionId: 's1', uid: 'u4', result: { at: 42, accountId: 'wf-4', failure: { cause: 'consent' } } },
     ]);
+  });
+
+  it('fails only the account asked for, when the sync was for it alone', () => {
+    expect(refusedBank(bank, new Error('boom'), 42, 'u4')).toEqual([
+      { sessionId: 's1', uid: 'u4', result: { at: 42, accountId: 'wf-4', failure: { cause: 'other' } } },
+    ]);
+    expect(refusedBank(bank, new Error('boom'), 42, 'u3')).toEqual([]);
   });
 
   it('keeps the cause of any other error that stopped the bank', () => {

@@ -79,4 +79,25 @@ describe('AddBankView: the accounts to link', () => {
     expect(screen.getByText('Unnamed account')).toBeTruthy();
     expect(document.body.textContent).not.toContain('acc-7f3e');
   });
+
+  it('numbers the accounts a bank gives no name, as every other screen does', () => {
+    const app = fakeApp({
+      accounts: [],
+      warningFor: () => null,
+      connections: [
+        {
+          sessionId: 'session-1',
+          aspsp: { name: 'Demo Bank', country: 'FR' },
+          validUntil: '2027-03-01T00:00:00Z',
+          accounts: [
+            { uid: 'acc-7f3e', name: 'acc-7f3e', currency: 'EUR' },
+            { uid: 'acc-9a1b', name: '', currency: 'EUR' },
+          ],
+        },
+      ],
+    } as Partial<BankSync>);
+    render(<AddBankView app={app} />);
+    expect(screen.getByText('Unnamed account 1')).toBeTruthy();
+    expect(screen.getByText('Unnamed account 2')).toBeTruthy();
+  });
 });

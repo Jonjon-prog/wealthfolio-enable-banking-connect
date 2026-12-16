@@ -16,6 +16,7 @@ export const ja = {
     accounts_other: '{{count}} 口座',
     currencyAssumed: '{{currency}}（銀行が通貨を送らないため推定）',
     unnamedAccount: '名称未設定の口座',
+    unnamedAccountNumbered: '名称未設定の口座 {{number}}',
   },
   time: {
     never: 'なし',

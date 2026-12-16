@@ -75,7 +75,9 @@ export function EditAccountDialog({ app, sessionId, uid }: { app: BankSync; sess
   return (
     <HostDialog keep={edited} onClose={close}>
       <DialogHeader>
-        <DialogTitle>{text(msg('editAccount.title', { name: accountLabel(account) }))}</DialogTitle>
+        <DialogTitle>
+          {text(msg('editAccount.title', { name: accountLabel(account, connection.accounts) }))}
+        </DialogTitle>
         <DialogDescription>
           {t('editAccount.scope', { currency: text(currencyLabel(account.currency)) })}
         </DialogDescription>

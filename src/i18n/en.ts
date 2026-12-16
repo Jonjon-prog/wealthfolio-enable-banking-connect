@@ -14,6 +14,7 @@ export const en = {
     accounts_other: '{{count}} accounts',
     currencyAssumed: '{{currency}} (assumed, the bank sends no currency)',
     unnamedAccount: 'Unnamed account',
+    unnamedAccountNumbered: 'Unnamed account {{number}}',
     copy: 'Copy',
   },
   time: {
