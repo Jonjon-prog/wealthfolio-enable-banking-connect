@@ -927,6 +927,103 @@ describe('useBankSync: what an auto sync leaves on screen', () => {
     expect(api.logger.warn).toHaveBeenCalledWith('What the auto sync did could not be read back');
   });
 
+  it('keeps a log entry written while the stored log is read', async () => {
+    const { ctx, api, data } = makeCtx();
+    data.set('eb-connections', JSON.stringify([BANK_A]));
+    data.set('eb-settings', JSON.stringify({ ...DEFAULT_SETTINGS, autoSync: true }));
+    // The first read of the log, on load, gets the log as it was and answers late.
+    const get = api.storage.get.getMockImplementation()!;
+    let answerRead: () => void = () => {};
+    let held = true;
+    api.storage.get.mockImplementation(async (key: string) => {
+      if (key !== 'eb-sync-log' || !held) return get(key);
+      held = false;
+      const before = await get(key);
+      await new Promise<void>((resolve) => (answerRead = resolve));
+      return before;
+    });
+    const { result } = renderHook(() => useBankSync(ctx, ''));
+    await waitFor(() => expect(api.storage.get).toHaveBeenCalledWith('eb-sync-log'));
+    const storage = {
+      get: async (k: string) => data.get(k) ?? null,
+      set: async (k: string, v: string) => void data.set(k, v),
+    };
+    await act(() =>
+      autoSyncIfDue({
+        storage,
+        createSyncDeps: async () => ({ ...heldSync().deps, getTransactions: vi.fn(async () => []) }) as never,
+        now: Date.now,
+        log: vi.fn(),
+      }),
+    );
+    expect(result.current.log).toEqual([expect.objectContaining({ kind: 'auto' })]);
+
+    await act(async () => answerRead());
+
+    expect(result.current.log).toEqual([expect.objectContaining({ kind: 'auto' })]);
+  });
+
+  it('keeps the totals an earlier read got when a later one fails', async () => {
+    const { ctx, api, data } = makeCtx();
+    data.set('eb-connections', JSON.stringify([BANK_A]));
+    data.set('eb-settings', JSON.stringify({ ...DEFAULT_SETTINGS, autoSync: true }));
+    const { result } = renderHook(() => useBankSync(ctx, ''));
+    await waitFor(() => expect(result.current.stats['a-1']).toEqual({ imported: 0, recent: 0 }));
+    const row = { date: new Date().toISOString(), sourceRecordId: 'addon:enable-banking-connect:r1' };
+    let answerFirst: () => void = () => {};
+    api.activities.getAll
+      .mockImplementationOnce(() => new Promise((resolve) => (answerFirst = () => resolve([row] as never))))
+      .mockRejectedValueOnce(new Error('Database is locked'));
+    const pass = (at: number) =>
+      autoSyncIfDue({
+        storage: api.storage,
+        createSyncDeps: async () => ({ ...heldSync().deps, getTransactions: vi.fn(async () => []) }) as never,
+        now: () => at,
+        log: vi.fn(),
+      });
+    await act(() => pass(Date.now()));
+    await act(() => pass(Date.now() + 7 * 3_600_000));
+    await waitFor(() => expect(api.logger.warn).toHaveBeenCalledWith('What the auto sync did could not be read back'));
+
+    await act(async () => answerFirst());
+
+    await waitFor(() => expect(result.current.stats['a-1']).toEqual({ imported: 1, recent: 1 }));
+  });
+
+  it('reads the totals again once an account is linked elsewhere, over a read still under way', async () => {
+    const { ctx, api, data } = makeCtx();
+    data.set('eb-connections', JSON.stringify([BANK_A]));
+    data.set('eb-settings', JSON.stringify({ ...DEFAULT_SETTINGS, autoSync: true }));
+    const { result } = renderHook(() => useBankSync(ctx, ''));
+    await waitFor(() => expect(result.current.stats['a-1']).toEqual({ imported: 0, recent: 0 }));
+    const rows = (n: number) =>
+      Array.from({ length: n }, (_, i) => ({
+        date: new Date().toISOString(),
+        sourceRecordId: `addon:enable-banking-connect:r${i}`,
+      }));
+    // The auto sync's read of the former account answers late.
+    let answerFormer: () => void = () => {};
+    api.activities.getAll.mockImplementation((async (accountId: string) =>
+      accountId === 'wf-2' ? rows(2) : []) as never);
+    api.activities.getAll.mockImplementationOnce(
+      () => new Promise((resolve) => (answerFormer = () => resolve(rows(5) as never))),
+    );
+    await act(() =>
+      autoSyncIfDue({
+        storage: api.storage,
+        createSyncDeps: async () => ({ ...heldSync().deps, getTransactions: vi.fn(async () => []) }) as never,
+        now: Date.now,
+        log: vi.fn(),
+      }),
+    );
+
+    await act(() => result.current.saveAccount('sess-a', 'a-1', { accountId: 'wf-2' }));
+    await waitFor(() => expect(result.current.stats['a-1']).toEqual({ imported: 2, recent: 2 }));
+    await act(async () => answerFormer());
+
+    expect(result.current.stats['a-1']).toEqual({ imported: 2, recent: 2 });
+  });
+
   it('keeps the totals of a later read when an earlier one ends after it', async () => {
     const { ctx, api, data } = makeCtx();
     data.set('eb-connections', JSON.stringify([BANK_A]));

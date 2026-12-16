@@ -192,8 +192,10 @@ export function useBankSync(ctx: AddonContext, search: string) {
   // network error, shows its raw message.
   const fail = useCallback((e: unknown) => api.toast.error(text(apiProblem(e, 'other'))), [api, text]);
 
-  // Reads of the totals can overlap, such as an auto sync's and a manual sync's: only the latest one shows.
+  // Reads of the totals can overlap, such as an auto sync's and a manual sync's: a read shows unless a later one
+  // already did, so a later read that fails leaves the earlier one's totals.
   const statsRead = useRef(0);
+  const statsShown = useRef(0);
   const loadStats = useCallback(
     async (list: Connection[]) => {
       const read = ++statsRead.current;
@@ -211,7 +213,9 @@ export function useBankSync(ctx: AddonContext, search: string) {
           };
         }
       }
-      if (read === statsRead.current) setStats(next);
+      if (read < statsShown.current) return;
+      statsShown.current = read;
+      setStats(next);
     },
     [api],
   );
@@ -229,11 +233,20 @@ export function useBankSync(ctx: AddonContext, search: string) {
     [api],
   );
 
+  // A read of the stored log shows only if this module wrote no entry since it started: the list `watchLog` gave
+  // then is newer.
+  const logWrites = useRef(0);
+  const readLog = useCallback(async () => {
+    const writes = logWrites.current;
+    const stored = await loadLog(api.storage);
+    if (writes === logWrites.current) setLog(stored);
+  }, [api]);
+
   const reload = useCallback(async () => {
     await refreshConnections(api.storage);
     setAccounts(await api.accounts.getAll());
     setSettings(await loadSettings(api.storage));
-    setLog(await loadLog(api.storage));
+    await readLog();
     const last = await api.storage.get(LAST_AUTO_KEY);
     setLastAutoRun(last ? Number(last) : undefined);
     setRedirectUrl((await api.storage.get(REDIRECT_KEY)) ?? '');
@@ -243,7 +256,7 @@ export function useBankSync(ctx: AddonContext, search: string) {
     setApplication(await loadApplication(api.storage, appId));
     setSpending(await api.spending.getContext().catch(() => null));
     await loadStats(connectionsRef.current);
-  }, [api, loadStats]);
+  }, [api, loadStats, readLog]);
 
   // Changes asked here and not over yet, by session, with the notice a move of their dialog left them. A change
   // that finds its bank renewed or removed in another tab tells it itself; one that ends without telling it gives
@@ -361,7 +374,14 @@ export function useBankSync(ctx: AddonContext, search: string) {
 
   // The screen shows the log as this module wrote it last, the auto sync's entries included, without reading it
   // again.
-  useEffect(() => watchLog((written) => setLog(written)), []);
+  useEffect(
+    () =>
+      watchLog((written) => {
+        logWrites.current++;
+        setLog(written);
+      }),
+    [],
+  );
 
   // Once an auto sync pass ends, its log entry written or not, when it ran and what it imported are read again,
   // each whatever becomes of the other.
@@ -880,7 +900,7 @@ export function useBankSync(ctx: AddonContext, search: string) {
       const note = bankRefusal(refusal, { sandbox: await isSandbox() });
       if (shownRef.current !== shown) return;
       refuseOnScreen(note);
-      setLog(await loadLog(api.storage));
+      await readLog();
       return;
     }
     const onBank = (c: Connection) => c.aspsp.name === bank.name && c.aspsp.country === bank.country;
@@ -903,10 +923,10 @@ export function useBankSync(ctx: AddonContext, search: string) {
     if (stored.some(onBank)) {
       api.toast.success(text(msg('auth.connected', { bank: bank.name })));
     }
-    setLog(await loadLog(api.storage));
+    await readLog();
     await loadStats(stored);
     return 'connected';
-  }, [api, authStatus, isSandbox, loadStats, refuseOnScreen, text]);
+  }, [api, authStatus, isSandbox, loadStats, readLog, refuseOnScreen, text]);
 
   // The other tab may still be saving the bank or logging the refusal when the user comes back, so storage is
   // read again for a while. Each return reads the bank list once, unless closing the sign-in just did: another
@@ -1008,6 +1028,10 @@ export function useBankSync(ctx: AddonContext, search: string) {
           return tellGone(sessionId, shown, list, { uid, created });
         }
         markWritten(sessionId);
+        // A new link brings the totals of its Wealthfolio account, over a read of the former one still under way.
+        if (accountId) {
+          void loadStats(list).catch(() => api.logger.warn('The totals could not be read again after a new link'));
+        }
         setSpending(await api.spending.getContext().catch(() => null));
         return 'saved';
       } catch (e) {
