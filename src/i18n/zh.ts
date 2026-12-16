@@ -164,8 +164,8 @@ export const zh = {
     search: '搜索银行…',
     list: '列出银行',
     consentUpTo_other: '授权最长 {{count}} 天',
-    consentDefault: '授权 90 天',
-    consentHint: '授权时长遵循各银行自身的上限，最长不超过 90 天。',
+    consentDefault: '授权默认 90 天',
+    consentHint: '插件会向每家银行申请其允许的最长授权期限；如果银行未注明，则申请 90 天。',
     done: '完成，前往概览',
     link: {
       title: '关联您的账户',

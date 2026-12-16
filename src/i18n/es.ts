@@ -195,8 +195,9 @@ export const es = {
     consentUpTo_one: 'consentimiento de hasta {{count}} día',
     consentUpTo_many: 'consentimiento de hasta {{count}} de días',
     consentUpTo_other: 'consentimiento de hasta {{count}} días',
-    consentDefault: 'consentimiento de 90 días',
-    consentHint: 'La duración del consentimiento sigue el límite de cada banco, nunca más de 90 días.',
+    consentDefault: 'consentimiento de 90 días por defecto',
+    consentHint:
+      'El complemento solicita a cada banco el consentimiento más largo que permita, o 90 días si el banco no lo indica.',
     done: 'Listo, ir al resumen',
     link: {
       title: 'Vincula tus cuentas',

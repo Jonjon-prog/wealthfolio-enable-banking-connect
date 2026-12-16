@@ -179,8 +179,8 @@ export const en = {
     list: 'List banks',
     consentUpTo_one: 'consent up to {{count}} day',
     consentUpTo_other: 'consent up to {{count}} days',
-    consentDefault: 'consent 90 days',
-    consentHint: "Consent length follows each bank's own limit, never more than 90 days.",
+    consentDefault: 'consent 90 days by default',
+    consentHint: "The addon asks each bank for the longest consent it allows, or 90 days if the bank doesn't say.",
     done: 'Done, go to overview',
     link: {
       title: 'Link your accounts',

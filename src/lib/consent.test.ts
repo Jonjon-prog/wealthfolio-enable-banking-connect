@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Aspsp } from './client';
+import { daysLeft } from './bank';
 import { awaitsConsentStart, bankConsentMaximum, consentValidUntil, sessionStart, withConsentStart } from './consent';
 import type { Connection } from './state';
 
@@ -7,24 +8,25 @@ const now = Date.parse('2026-11-27T00:00:00Z');
 const DAY = 86_400;
 
 describe('consentValidUntil', () => {
-  it('defaults to 90 days when the bank states no maximum', () => {
-    expect(consentValidUntil(undefined, now).toISOString()).toBe('2027-02-25T00:00:00.000Z');
+  it.each([
+    ['180 days', 180 * DAY, '2027-05-25T23:00:00.000Z'],
+    ['90 days', 90 * DAY, '2027-02-24T23:00:00.000Z'],
+    ['30 days', 30 * DAY, '2026-12-26T23:00:00.000Z'],
+    ['one day', DAY, '2026-11-27T23:00:00.000Z'],
+  ])('asks a bank that allows %s for an hour less', (_label, maximum, expected) => {
+    expect(consentValidUntil(maximum, now).toISOString()).toBe(expected);
   });
 
-  it('caps at the bank maximum when it is shorter than 90 days', () => {
-    expect(consentValidUntil(30 * DAY, now).toISOString()).toBe('2026-12-27T00:00:00.000Z');
+  it('keeps a smaller margin under a maximum shorter than a day', () => {
+    expect(consentValidUntil(3600, now).toISOString()).toBe('2026-11-27T00:57:30.000Z');
   });
 
-  it('never exceeds the preferred 90 days even when the bank allows more', () => {
-    expect(consentValidUntil(180 * DAY, now).toISOString()).toBe('2027-02-25T00:00:00.000Z');
+  it('still counts as the whole maximum in days', () => {
+    expect(daysLeft(consentValidUntil(180 * DAY, now).toISOString(), now)).toBe(180);
   });
 
-  it('honors a custom preference up to the bank maximum', () => {
-    expect(consentValidUntil(180 * DAY, now, 150).toISOString()).toBe('2027-04-26T00:00:00.000Z');
-  });
-
-  it('ignores nonsensical maximums', () => {
-    expect(consentValidUntil(0, now).toISOString()).toBe('2027-02-25T00:00:00.000Z');
+  it.each([undefined, 0, -5])('asks for 90 days when the maximum is %s', (maximum) => {
+    expect(consentValidUntil(maximum, now).toISOString()).toBe('2027-02-25T00:00:00.000Z');
   });
 });
 

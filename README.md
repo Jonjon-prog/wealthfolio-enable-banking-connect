@@ -63,7 +63,7 @@ A self-hosted Wealthfolio served over HTTPS needs no such page: the bank returns
 ## Good to know
 
 - Automatic sync only runs while Wealthfolio is open in a browser tab.
-- Bank consents expire after 90 days at most, or sooner if the bank allows less. The addon counts them down and renewing keeps your setup.
+- Bank consents expire. The addon asks each bank for the longest one it allows, often 180 days, or 90 days if the bank doesn't say. The addon counts them down and renewing keeps your setup.
 - How far back you get depends on your bank.
 
 More in [Using the addon](docs/usage.md).

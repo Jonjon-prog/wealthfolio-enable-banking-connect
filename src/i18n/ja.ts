@@ -166,8 +166,9 @@ export const ja = {
     search: '銀行を検索…',
     list: '銀行を表示',
     consentUpTo_other: '同意は最大 {{count}} 日',
-    consentDefault: '同意は 90 日',
-    consentHint: '同意の期間は各銀行の上限に従い、90 日を超えることはありません。',
+    consentDefault: '同意はデフォルトで 90 日',
+    consentHint:
+      'アドオンは各銀行に、その銀行が許可する最長の期間で同意を求めます。銀行が期間を示していない場合は 90 日です。',
     done: '完了、概要へ',
     link: {
       title: '口座を連携',

@@ -184,8 +184,9 @@ export const de = {
     list: 'Banken anzeigen',
     consentUpTo_one: 'Einwilligung bis zu {{count}} Tag',
     consentUpTo_other: 'Einwilligung bis zu {{count}} Tage',
-    consentDefault: 'Einwilligung 90 Tage',
-    consentHint: 'Die Dauer der Einwilligung folgt dem Limit jeder Bank, höchstens 90 Tage.',
+    consentDefault: 'Einwilligung standardmäßig 90 Tage',
+    consentHint:
+      'Das Add-on fragt bei jeder Bank die längste Einwilligung an, die sie erlaubt, oder 90 Tage, wenn die Bank keine Angabe macht.',
     done: 'Fertig, zur Übersicht',
     link: {
       title: 'Konten verknüpfen',
