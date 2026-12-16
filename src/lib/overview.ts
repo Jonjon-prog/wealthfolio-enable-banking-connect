@@ -1,9 +1,11 @@
+import { accountTitle } from './accounts';
+import type { FailureCause } from './api-problem';
 import { autoSyncPause, consentEnded, consentTone, daysLeft, lastResultOf, lastSync } from './bank';
 import { calendarDate, span } from './formatting';
 import { MAX_ENTRIES, minutesUntilNextSync, type LogEntry } from './log';
-import { msg, type Wording } from './message';
+import { andList, msg, type Message, type Wording } from './message';
 import type { Settings } from './settings';
-import type { Connection, LinkedAccount } from './state';
+import type { Connection, LinkedAccount, StoredFailure } from './state';
 
 /*
  * What the overview shows, derived from the saved state: the status band, each consent, the schedule, the
@@ -18,8 +20,32 @@ export const HISTORY_SHORT = 4;
 
 const syncs = (account: LinkedAccount) => !!account.accountId && account.syncEnabled !== false;
 
+/** What the band's button does after a failure: sync again, renew a bank, or open where the fix is. */
+export type FailureAction =
+  { kind: 'retry' } | { kind: 'renew'; sessionId: string } | { kind: 'settings' } | { kind: 'addons' };
+
+/** The cause the band tells: a sync failure's, or the credentials missing before any account. */
+export type BandCause = FailureCause | 'noCredentials';
+
+export interface BandFailure {
+  cause: BandCause;
+  /** None for too many requests: each line retries its own account. */
+  action?: FailureAction;
+  /** Each different answer Enable Banking gave for that cause, the newest first; none without an answer. */
+  details: Message[];
+}
+
+export interface BandContext {
+  /** Whether the credentials are saved; unknown until read, and then nothing is said of them. */
+  configured?: boolean;
+  /** The auto sync, which tells when a failure is tried again. */
+  schedule?: Schedule;
+  /** Wealthfolio account names by id, to name an account as its line does. */
+  names?: ReadonlyMap<string, string>;
+}
+
 export interface Band {
-  kind: 'none' | 'busy' | 'ok' | 'warn';
+  kind: 'none' | 'busy' | 'ok' | 'warn' | 'fail';
   /** What the user has to see to: each consent expired or ending within 14 days, each bank account not linked. */
   points: number;
   /** A consent expired: a renewal is then the one filled button of the page. */
@@ -30,6 +56,8 @@ export interface Band {
   canSync: boolean;
   title: Wording;
   sentence: Wording;
+  /** The failure the band tells, known during a sync too, so a line knows whether its cause is told there. */
+  failure?: BandFailure;
 }
 
 /** When the accounts last synced, as the band says it: during a sync, it is the previous one. */
@@ -46,7 +74,180 @@ function lastSyncSentence(accounts: LinkedAccount[], now: number, busy: boolean)
   return busy ? msg('overview.band.previousAgo', { when }) : msg('overview.band.syncedAgo', { when });
 }
 
-export function bandState(connections: Connection[], now: number, busy: boolean): Band {
+// The cause that stops the most comes first: every bank, then a bank, then an account.
+const CAUSE_ORDER: readonly FailureCause[] = [
+  'credentials',
+  'unreachable',
+  'unavailable',
+  'consent',
+  'bank',
+  'period',
+  'rateLimit',
+  'other',
+];
+
+/** Causes that stop every bank: the band alone tells them, and no line does. */
+const everyBank = (cause: BandCause) => cause === 'credentials' || cause === 'unreachable' || cause === 'noCredentials';
+
+/** The last result of an account a sync still tries, on a consent that has not ended, when it is a failure. */
+function lastFailure(connection: Connection, account: LinkedAccount, now: number) {
+  if (!syncs(account) || consentEnded(connection, now)) return undefined;
+  const result = lastResultOf(account);
+  return result && 'failure' in result ? result : undefined;
+}
+
+interface Failed {
+  connection: Connection;
+  account: LinkedAccount;
+  failure: StoredFailure;
+  at: number;
+}
+
+function failedAccounts(connections: Connection[], now: number): Failed[] {
+  return connections.flatMap((connection) =>
+    connection.accounts.flatMap((account) => {
+      const result = lastFailure(connection, account, now);
+      return result ? [{ connection, account, failure: result.failure, at: result.at }] : [];
+    }),
+  );
+}
+
+/** What Enable Banking answered, "error 400, Error interacting with ASPSP", or its status alone; none unanswered. */
+function apiAnswer({ status, apiMessage }: StoredFailure): Message | undefined {
+  if (status === undefined) return undefined;
+  return apiMessage
+    ? msg('overview.failure.apiAnswer', { status, text: apiMessage })
+    : msg('overview.failure.apiStatus', { status });
+}
+
+const CAUSE_SENTENCES: Record<Exclude<FailureCause, 'credentials' | 'unreachable'>, Message> = {
+  bank: msg('overview.failure.sentence.bank'),
+  consent: msg('overview.failure.sentence.consent'),
+  rateLimit: msg('overview.failure.sentence.rateLimit'),
+  unavailable: msg('overview.failure.sentence.unavailable'),
+  period: msg('overview.failure.sentence.period'),
+  other: msg('overview.failure.sentence.other'),
+};
+
+const LINE_REASONS: typeof CAUSE_SENTENCES = {
+  bank: msg('overview.failure.line.bank'),
+  consent: msg('overview.failure.line.consent'),
+  rateLimit: msg('overview.failure.line.rateLimit'),
+  unavailable: msg('overview.failure.line.unavailable'),
+  period: msg('overview.failure.line.period'),
+  other: msg('overview.failure.line.other'),
+};
+
+/** When the auto sync tries again, while it runs: none when it is off or paused. */
+function retry(schedule: Schedule | undefined): Message | undefined {
+  if (schedule?.kind !== 'on') return undefined;
+  return schedule.nextMinutes
+    ? msg('overview.failure.retryIn', { when: span(schedule.nextMinutes * 60_000) })
+    : msg('overview.failure.retrySoon');
+}
+
+/** Sentences one after the other, as the language sets them: each is its own key. */
+export const sentences = (first: Message, ...rest: Array<Message | undefined>): Message =>
+  rest.reduce<Message>((all, next) => (next ? msg('common.twoSentences', { first: all, next }) : all), first);
+
+/** The failed accounts of one cause, bank by bank in the list's order, each named as its line names it. */
+function namedByBank(failed: Failed[], names: ReadonlyMap<string, string>) {
+  const banks = new Map<Connection, Wording[]>();
+  for (const { connection, account } of failed) {
+    banks.set(connection, [...(banks.get(connection) ?? []), accountTitle(account, connection.accounts, names)]);
+  }
+  return andList(
+    [...banks].map(([connection, accounts]) =>
+      msg('errors.bankAccounts', { bank: connection.aspsp.name, accounts: andList(accounts) }),
+    ),
+  );
+}
+
+// What the band says of a cause that stops every bank: no account is named, and the action goes where the fix is.
+const EVERY_BANK = {
+  noCredentials: {
+    action: { kind: 'settings' },
+    title: msg('overview.failure.noCredentials.title'),
+    sentence: msg('overview.failure.noCredentials.sentence'),
+  },
+  credentials: {
+    action: { kind: 'settings' },
+    title: msg('overview.failure.credentials.title'),
+    sentence: msg('overview.failure.credentials.sentence'),
+  },
+  unreachable: {
+    action: { kind: 'addons' },
+    title: msg('overview.failure.unreachable.title'),
+    sentence: msg('overview.failure.unreachable.sentence'),
+  },
+} satisfies Record<string, { action: FailureAction; title: Message; sentence: Message }>;
+
+/**
+ * The failure the band tells, if any: the cause that stops the most, its accounts, its one action and what Enable
+ * Banking answered. The accounts another cause stopped are counted; their lines tell why.
+ */
+function bandFailure(
+  connections: Connection[],
+  now: number,
+  { configured, schedule, names = new Map() }: BandContext,
+): { failure: BandFailure; title: Message; sentence: Message } | undefined {
+  const failed = failedAccounts(connections, now);
+  const cause: BandCause | undefined =
+    configured === false ? 'noCredentials' : CAUSE_ORDER.find((c) => failed.some((f) => f.failure.cause === c));
+  if (!cause) return undefined;
+
+  const ofCause = failed.filter((f) => f.failure.cause === cause);
+  const newest = [...ofCause].sort((a, b) => b.at - a.at);
+  const details = [
+    ...new Map(newest.flatMap((f) => apiAnswer(f.failure) ?? []).map((m) => [JSON.stringify(m), m])).values(),
+  ];
+  const othersCount = failed.filter((f) => f.failure.cause !== cause && !everyBank(f.failure.cause)).length;
+  const others = othersCount ? msg('overview.failure.others', { count: othersCount }) : undefined;
+
+  if (cause === 'noCredentials' || cause === 'credentials' || cause === 'unreachable') {
+    const { action, title, sentence } = EVERY_BANK[cause];
+    return { failure: { cause, action, details }, title, sentence: sentences(sentence, others) };
+  }
+  const action: FailureAction | undefined =
+    cause === 'consent'
+      ? { kind: 'renew', sessionId: ofCause[0].connection.sessionId }
+      : cause === 'rateLimit'
+        ? undefined
+        : { kind: 'retry' };
+  return {
+    failure: { cause, ...(action && { action }), details },
+    title: msg('overview.failure.title', { count: ofCause.length, accounts: namedByBank(ofCause, names) }),
+    // A consent does not come back by trying again.
+    sentence: sentences(CAUSE_SENTENCES[cause], cause === 'consent' ? undefined : retry(schedule), others),
+  };
+}
+
+/** Why a bank account did not sync, under its name, unless the band alone tells it (credentials, unreached). */
+export interface LineFailure {
+  reason: Message;
+  /** What Enable Banking answered, only for a cause the band does not tell, where its own details are. */
+  details?: Message;
+}
+
+/** The failure a bank account's line shows, given the cause the band tells. */
+export function lineFailure(
+  connection: Connection,
+  account: LinkedAccount,
+  now: number,
+  told: BandCause | undefined,
+): LineFailure | undefined {
+  const failure = lastFailure(connection, account, now)?.failure;
+  if (!failure || everyBank(failure.cause)) return undefined;
+  const reason = LINE_REASONS[failure.cause as keyof typeof LINE_REASONS];
+  const details = failure.cause === told ? undefined : apiAnswer(failure);
+  return details ? { reason, details } : { reason };
+}
+
+/** Whether a sync found the consent expired or revoked before its end date: its line then says so. */
+export const consentFailed = (connection: Connection, now: number) =>
+  connection.accounts.some((a) => lastFailure(connection, a, now)?.failure.cause === 'consent');
+
+export function bandState(connections: Connection[], now: number, busy: boolean, context: BandContext = {}): Band {
   if (!connections.length) {
     return {
       kind: 'none',
@@ -61,7 +262,8 @@ export function bandState(connections: Connection[], now: number, busy: boolean)
   const points =
     connections.filter((c) => consentTone(daysLeft(c.validUntil, now)) !== 'ok').length +
     accounts.filter((a) => !a.accountId).length;
-  const kind = busy ? 'busy' : points ? 'warn' : 'ok';
+  const failed = bandFailure(connections, now, context);
+  const kind = busy ? 'busy' : failed ? 'fail' : points ? 'warn' : 'ok';
   const renew = connections.find((c) => consentEnded(c, now))?.sessionId;
   return {
     kind,
@@ -72,10 +274,13 @@ export function bandState(connections: Connection[], now: number, busy: boolean)
     title:
       kind === 'busy'
         ? msg('overview.band.syncing')
-        : points
-          ? msg('overview.band.points', { count: points })
-          : msg('overview.band.upToDate'),
-    sentence: lastSyncSentence(accounts, now, busy),
+        : kind === 'fail'
+          ? failed!.title
+          : points
+            ? msg('overview.band.points', { count: points })
+            : msg('overview.band.upToDate'),
+    sentence: kind === 'fail' ? failed!.sentence : lastSyncSentence(accounts, now, busy),
+    ...(failed && { failure: failed.failure }),
   };
 }
 
@@ -115,21 +320,25 @@ export function consentGauge(connection: Connection, now: number): ConsentGauge 
 
 export type Schedule =
   | { kind: 'off' }
-  | { kind: 'paused'; reason: 'noBank' | 'expired' }
+  | { kind: 'paused'; reason: 'noBank' | 'noCredentials' | 'expired' }
   | { kind: 'on'; hours: number; nextMinutes?: number };
 
 /**
- * The auto sync as the band says it: off by the user's choice, paused when no bank is connected or every consent
- * has expired, else on, with the next run when one is due later.
+ * The auto sync as the band says it: off by the user's choice, paused when no bank is connected, the credentials
+ * are known to be missing or every consent has expired, else on, with the next run when one is due later.
  */
 export function scheduleState(
   settings: Pick<Settings, 'autoSync' | 'intervalHours'>,
   lastAutoRun: number | undefined,
   now: number,
   connections: Connection[],
+  configured?: boolean,
 ): Schedule {
   if (!settings.autoSync) return { kind: 'off' };
   const pause = autoSyncPause(connections, now);
+  if (pause === 'noBank') return { kind: 'paused', reason: pause };
+  // The auto sync then waits as for a pause, and records no run until the credentials are saved.
+  if (configured === false) return { kind: 'paused', reason: 'noCredentials' };
   if (pause) return { kind: 'paused', reason: pause };
   const next = minutesUntilNextSync(lastAutoRun, now, settings.intervalHours);
   return next > 0

@@ -126,7 +126,7 @@ const BAND_ICONS = [
   { kind: 'none', Icon: Icons.Building },
 ] as const;
 
-const bandIcon = (band: Band) => (band.kind === 'warn' && band.expired ? 'bad' : band.kind);
+const bandIcon = (band: Band) => (band.kind === 'fail' || (band.kind === 'warn' && band.expired) ? 'bad' : band.kind);
 
 function StatusBand({ app, band }: { app: BankSync; band: Band }) {
   const { t, text } = useI18n();

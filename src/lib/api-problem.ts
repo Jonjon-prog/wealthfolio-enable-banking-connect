@@ -1,4 +1,4 @@
-import { ApiError, UnreachableError } from './client';
+import { ApiError, TransactionsPeriodError, UnreachableError } from './client';
 import { msg, wordingOf, type Message, type Wording } from './message';
 
 /*
@@ -36,7 +36,8 @@ export function credentialsProblem(error: ApiError): Message | undefined {
 
 /**
  * Why a sync failed, as a code stored with the account's last result, never a sentence: an answer of Enable
- * Banking read by `apiCause`, Enable Banking not reached, a consent the sync found expired, or anything else.
+ * Banking read by `apiCause`, a history period the bank refused even at its default, Enable Banking not reached,
+ * a consent the sync found expired, or anything else. A version that does not know a code reads it as `other`.
  */
 export const FAILURE_CAUSES = [
   'credentials',
@@ -44,6 +45,7 @@ export const FAILURE_CAUSES = [
   'bank',
   'rateLimit',
   'unavailable',
+  'period',
   'unreachable',
   'other',
 ] as const;
@@ -53,6 +55,8 @@ export type FailureCause = (typeof FAILURE_CAUSES)[number];
 /** What an answer of Enable Banking means, in this order, or undefined for an answer it does not explain. */
 export function apiCause(error: ApiError): FailureCause | undefined {
   if (credentialsProblem(error)) return 'credentials';
+  // By its type: the client tells a refused period apart when the answer comes.
+  if (error instanceof TransactionsPeriodError) return 'period';
   if (matches(error, SESSION_CODES, SESSION_TEXT)) return 'consent';
   if (matches(error, BANK_CODES, BANK_TEXT)) return 'bank';
   if (error.status === 429 || matches(error, RATE_LIMIT_CODES, RATE_LIMIT_TEXT)) return 'rateLimit';

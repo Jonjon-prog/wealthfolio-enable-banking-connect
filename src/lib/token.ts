@@ -19,6 +19,14 @@ export function withCredentialsLock<T>(operation: () => Promise<T>): Promise<T> 
   return next;
 }
 
+/** No application id or no private key saved: nothing can be asked of Enable Banking until Settings has them. */
+export class MissingCredentialsError extends AddonError {
+  constructor() {
+    super(msg('errors.notConfigured'));
+    this.name = 'MissingCredentialsError';
+  }
+}
+
 export interface TokenDeps {
   secrets: { get(k: string): Promise<string | null>; set(k: string, v: string): Promise<void> };
   storage: { get(k: string): Promise<string | null>; set(k: string, v: string): Promise<void> };
@@ -37,7 +45,7 @@ export function ensureToken({ secrets, storage, sign, now }: TokenDeps) {
       secrets.get(APP_ID_SECRET),
       secrets.get(PRIVATE_KEY_SECRET),
     ]);
-    if (!applicationId || !privateKeyPem) throw new AddonError(msg('errors.notConfigured'));
+    if (!applicationId || !privateKeyPem) throw new MissingCredentialsError();
 
     await secrets.set(
       TOKEN_SECRET,

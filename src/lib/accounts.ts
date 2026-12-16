@@ -37,6 +37,18 @@ export function accountLabel(account: Named, bankAccounts: readonly Named[] = []
     : msg('common.unnamedAccount');
 }
 
+/**
+ * What the overview and the history call an account: the Wealthfolio account it feeds, by its name in `names`
+ * (Wealthfolio account id to name), else the bank account as `accountLabel` gives it.
+ */
+export function accountTitle(
+  account: Named & Pick<LinkedAccount, 'accountId'>,
+  bankAccounts: readonly Named[],
+  names: ReadonlyMap<string, string>,
+): Wording {
+  return (account.accountId && names.get(account.accountId)) || accountLabel(account, bankAccounts);
+}
+
 /** A bank account as its bank gives it, with its currency: "JANE DOE · EUR". */
 export const accountWithCurrency = (
   account: Named & Pick<LinkedAccount, 'currency'>,

@@ -4,14 +4,18 @@ import { formatEnglish, msg } from './message';
 import {
   HISTORY_SHORT,
   bandState,
+  consentFailed,
   consentGauge,
   countryName,
   historyView,
+  lineFailure,
   newImports,
   scheduleState,
+  type Schedule,
 } from './overview';
+import type { FailureCause } from './api-problem';
 import { span } from './formatting';
-import type { Connection, LinkedAccount } from './state';
+import type { Connection, LinkedAccount, StoredFailure } from './state';
 
 const NOW = Date.parse('2099-06-15T12:00:00Z');
 const MINUTE = 60_000;
@@ -122,6 +126,268 @@ describe('bandState', () => {
   });
 });
 
+/** An account whose last sync failed, an hour ago unless said otherwise. */
+const failed = (uid: string, failure: StoredFailure, more: Partial<LinkedAccount> = {}, at = NOW - HOUR) =>
+  account(uid, { lastResult: { at, accountId: `wf-${uid}`, failure }, ...more });
+const BANK_DOWN: StoredFailure = { cause: 'bank', status: 400, apiMessage: 'Error interacting with ASPSP' };
+const failing = (cause: FailureCause): StoredFailure => ({ cause });
+const answer = (status: number, text?: string) =>
+  text ? msg('overview.failure.apiAnswer', { status, text }) : msg('overview.failure.apiStatus', { status });
+const ON: Schedule = { kind: 'on', hours: 6, nextMinutes: 300 };
+const names = new Map([
+  ['wf-1', 'Checking'],
+  ['wf-2', 'Joint'],
+  ['wf-3', 'Card'],
+]);
+
+describe('bandState after a failed sync', () => {
+  const english = (band: { title: unknown; sentence: unknown }) => ({
+    title: formatEnglish(band.title as never),
+    sentence: formatEnglish(band.sentence as never),
+  });
+
+  it('names the bank and each failed account as its line does, and tells the cause with its action', () => {
+    const list = [
+      bank('a', 60 * DAY, [failed('1', BANK_DOWN), failed('2', BANK_DOWN), account('3', { lastSyncedAt: NOW - HOUR })]),
+    ];
+    const band = bandState(list, NOW, false, { names });
+    expect(band).toMatchObject({
+      kind: 'fail',
+      failure: { cause: 'bank', action: { kind: 'retry' }, details: [answer(400, 'Error interacting with ASPSP')] },
+    });
+    expect(english(band)).toEqual({
+      title: 'Could not sync 2 accounts: Bank a (Checking and Joint).',
+      sentence: 'The bank did not answer, or refused the request.',
+    });
+  });
+
+  it('counts the failed accounts one by one, bank by bank, and names an account without a name by its rank', () => {
+    const unnamed = [failed('1', BANK_DOWN, { name: '' }), failed('2', BANK_DOWN, { name: '' })];
+    const list = [bank('a', 60 * DAY, unnamed), bank('b', 60 * DAY, [failed('3', BANK_DOWN)])];
+    expect(english(bandState(list, NOW, false, { names: new Map([['wf-3', 'Card']]) })).title).toBe(
+      'Could not sync 3 accounts: Bank a (Unnamed account 1 and Unnamed account 2) and Bank b (Card).',
+    );
+    expect(english(bandState([list[1]], NOW, false)).title).toBe('Could not sync 1 account: Bank b (Account 3).');
+  });
+
+  it('says when the auto sync tries again, only while it runs, and never for a consent', () => {
+    const list = [bank('a', 60 * DAY, [failed('1', BANK_DOWN)])];
+    const sentence = (schedule: Schedule) => english(bandState(list, NOW, false, { schedule })).sentence;
+    expect(sentence(ON)).toBe('The bank did not answer, or refused the request. Automatic retry in 5 hours.');
+    expect(sentence({ kind: 'on', hours: 6 })).toBe(
+      'The bank did not answer, or refused the request. Automatic retry shortly.',
+    );
+    expect(sentence({ kind: 'off' })).toBe('The bank did not answer, or refused the request.');
+    const revoked = [bank('a', 60 * DAY, [failed('1', failing('consent'))])];
+    expect(english(bandState(revoked, NOW, false, { schedule: ON })).sentence).toBe(
+      'The consent has expired, or was revoked at the bank.',
+    );
+  });
+
+  it.each<[FailureCause, string, string | undefined]>([
+    ['bank', 'The bank did not answer, or refused the request.', 'retry'],
+    ['consent', 'The consent has expired, or was revoked at the bank.', 'renew'],
+    ['rateLimit', 'The bank received too many requests. Try again later.', undefined],
+    ['unavailable', 'Enable Banking is unavailable for now.', 'retry'],
+    ['period', 'The bank refuses the history period asked for, even its default one.', 'retry'],
+    ['other', 'An unexpected error stopped the sync.', 'retry'],
+  ])('tells %s in one sentence, with its one action', (cause, sentence, action) => {
+    const band = bandState([bank('a', 60 * DAY, [failed('1', failing(cause))])], NOW, false);
+    expect(english(band).sentence).toBe(sentence);
+    expect(band.failure?.action?.kind).toBe(action);
+  });
+
+  it('renews the first bank whose consent failed, and leaves the filled button to a consent that has ended', () => {
+    const revoked = [
+      bank('ok', 60 * DAY, [account('1')]),
+      bank('first', 60 * DAY, [failed('2', failing('consent'))]),
+      bank('second', 30 * DAY, [failed('3', failing('consent'))]),
+    ];
+    const band = bandState(revoked, NOW, false);
+    expect(band).toMatchObject({
+      kind: 'fail',
+      expired: false,
+      failure: { action: { kind: 'renew', sessionId: 'first' } },
+    });
+    expect(band.renew).toBeUndefined();
+    expect(bandState([...revoked, bank('ended', -DAY, [account('4')])], NOW, false)).toMatchObject({
+      expired: true,
+      renew: 'ended',
+      failure: { action: { kind: 'renew', sessionId: 'first' } },
+    });
+  });
+
+  it('tells credentials Enable Banking refused without naming any account, and opens the settings', () => {
+    const refused: StoredFailure = { cause: 'credentials', status: 401, apiMessage: 'Unauthorized' };
+    const band = bandState([bank('a', 60 * DAY, [failed('1', refused), failed('2', refused)])], NOW, false, {
+      schedule: ON,
+    });
+    expect(band.failure).toEqual({
+      cause: 'credentials',
+      action: { kind: 'settings' },
+      details: [answer(401, 'Unauthorized')],
+    });
+    expect(english(band)).toEqual({
+      title: 'Enable Banking refuses your credentials',
+      sentence: 'The application id or the private key is no longer accepted. No bank can be synced.',
+    });
+  });
+
+  it('tells Enable Banking unreached, without details since nothing answered, and opens the add-ons', () => {
+    const band = bandState([bank('a', 60 * DAY, [failed('1', failing('unreachable'))])], NOW, false, { schedule: ON });
+    expect(band.failure).toEqual({ cause: 'unreachable', action: { kind: 'addons' }, details: [] });
+    expect(english(band)).toEqual({
+      title: 'Could not reach Enable Banking, or Wealthfolio refused the request.',
+      sentence:
+        'Check your connection, and that api.enablebanking.com is ticked: in Add-ons, choose Enable Banking Connect, then View permissions.',
+    });
+  });
+
+  it('tells credentials missing before any account, once they are known to be', () => {
+    const list = [bank('a', 60 * DAY, [account('1', { lastSyncedAt: NOW - HOUR })])];
+    const band = bandState(list, NOW, false, { configured: false, schedule: ON });
+    expect(band).toMatchObject({
+      kind: 'fail',
+      failure: { cause: 'noCredentials', action: { kind: 'settings' }, details: [] },
+    });
+    expect(english(band)).toEqual({
+      title: 'Enable Banking credentials missing',
+      sentence: 'Save the application id and the private key in Settings. No bank can be synced.',
+    });
+    expect(bandState(list, NOW, false, {}).kind).toBe('ok');
+    expect(bandState(list, NOW, false, { configured: true }).kind).toBe('ok');
+    expect(bandState([], NOW, false, { configured: false }).kind).toBe('none');
+  });
+
+  it('tells the cause that stops the most, and counts the accounts another cause stopped', () => {
+    const order: FailureCause[] = [
+      'credentials',
+      'unreachable',
+      'unavailable',
+      'consent',
+      'bank',
+      'period',
+      'rateLimit',
+      'other',
+    ];
+    for (const [i, cause] of order.entries()) {
+      const accounts = order.slice(i).map((c, j) => failed(String(j + 1), failing(c)));
+      expect(bandState([bank('a', 60 * DAY, accounts)], NOW, false).failure?.cause).toBe(cause);
+    }
+    expect(bandState([bank('a', 60 * DAY, [account('1')])], NOW, false, { configured: false }).failure?.cause).toBe(
+      'noCredentials',
+    );
+  });
+
+  it('says how many other accounts failed, whose lines say why', () => {
+    const list = [
+      bank('a', 60 * DAY, [failed('1', failing('unavailable')), failed('2', failing('rateLimit'))]),
+      bank('b', 60 * DAY, [failed('3', failing('bank'))]),
+    ];
+    expect(english(bandState(list, NOW, false)).sentence).toBe(
+      'Enable Banking is unavailable for now. 2 other accounts could not be synced: their lines say why.',
+    );
+    expect(english(bandState([list[0]], NOW, false, { schedule: ON })).sentence).toBe(
+      'Enable Banking is unavailable for now. Automatic retry in 5 hours. 1 other account could not be synced: its line says why.',
+    );
+    // Credentials missing: every failure the lines show is another one.
+    expect(english(bandState([list[1]], NOW, false, { configured: false })).sentence).toBe(
+      'Save the application id and the private key in Settings. No bank can be synced. 1 other account could not be synced: its line says why.',
+    );
+  });
+
+  it('gives each different answer of its cause once, the newest first, and none without an answer', () => {
+    const list = [
+      bank('a', 60 * DAY, [
+        failed('1', BANK_DOWN, {}, NOW - 2 * HOUR),
+        failed('2', { cause: 'bank', status: 504 }, {}, NOW - HOUR),
+        failed('3', BANK_DOWN, {}, NOW - 3 * HOUR),
+        failed('4', failing('bank')),
+      ]),
+    ];
+    expect(bandState(list, NOW, false).failure?.details).toEqual([
+      answer(504),
+      answer(400, 'Error interacting with ASPSP'),
+    ]);
+    expect(formatEnglish(answer(400, 'Error interacting with ASPSP'))).toBe('error 400, Error interacting with ASPSP');
+    expect(formatEnglish(answer(504))).toBe('error 504');
+  });
+
+  it('leaves out a failure no sync would retry, or that a newer success or another link replaced', () => {
+    const list = [
+      bank('a', 60 * DAY, [
+        failed('1', BANK_DOWN, { syncEnabled: false }),
+        failed('2', BANK_DOWN, { lastSyncedAt: NOW }),
+        account('3', { lastResult: { at: NOW, accountId: 'wf-other', failure: BANK_DOWN } }),
+        account('4', { lastSyncedAt: NOW - HOUR }),
+      ]),
+      // A consent that has ended says so on its own line, and its accounts no longer sync.
+      bank('ended', -DAY, [failed('5', failing('consent'))]),
+    ];
+    expect(bandState(list, NOW, false)).toMatchObject({ kind: 'warn', points: 1 });
+    expect(bandState(list, NOW, false).failure).toBeUndefined();
+  });
+
+  it('says a sync runs whatever failed before, and still knows the cause it would tell', () => {
+    const band = bandState([bank('a', 60 * DAY, [failed('1', BANK_DOWN)])], NOW, true);
+    expect(band.kind).toBe('busy');
+    expect(band.failure?.cause).toBe('bank');
+  });
+
+  it('tells a failure before the points to see to, and still counts them', () => {
+    const band = bandState(
+      [bank('a', 5 * DAY, [failed('1', BANK_DOWN), account('2', { accountId: undefined })])],
+      NOW,
+      false,
+    );
+    expect(band).toMatchObject({ kind: 'fail', points: 2 });
+  });
+});
+
+describe('lineFailure', () => {
+  const line = (failure: StoredFailure, told?: Parameters<typeof lineFailure>[3], more: Partial<Connection> = {}) => {
+    const connection = bank('a', 60 * DAY, [failed('1', failure)], more);
+    return lineFailure(connection, connection.accounts[0], NOW, told);
+  };
+
+  it.each<[FailureCause, string]>([
+    ['bank', 'Not synced: the bank did not answer'],
+    ['consent', 'Not synced: consent expired or revoked'],
+    ['rateLimit', 'Not synced: too many requests'],
+    ['unavailable', 'Not synced: Enable Banking unavailable'],
+    ['period', 'Not synced: history period refused by the bank'],
+    ['other', 'Not synced: unexpected error'],
+  ])('gives the reason of %s under the name', (cause, reason) => {
+    expect(formatEnglish(line(failing(cause), cause)!.reason)).toBe(reason);
+  });
+
+  it('leaves the band alone to tell credentials refused and Enable Banking unreached', () => {
+    expect(line(failing('credentials'))).toBeUndefined();
+    expect(line(failing('unreachable'))).toBeUndefined();
+  });
+
+  it('gives the answer of Enable Banking only for a cause the band does not tell', () => {
+    expect(line(BANK_DOWN, 'bank')).not.toHaveProperty('details');
+    expect(line(BANK_DOWN, 'rateLimit')?.details).toEqual(answer(400, 'Error interacting with ASPSP'));
+    expect(line({ cause: 'bank', status: 400 }, 'noCredentials')?.details).toEqual(answer(400));
+    expect(line(failing('other'), 'bank')).not.toHaveProperty('details');
+  });
+
+  it('shows nothing on a consent that has ended, nor on an account that succeeded or does not sync', () => {
+    expect(line(BANK_DOWN, 'bank', { validUntil: iso(NOW - DAY) })).toBeUndefined();
+    const connection = bank('a', 60 * DAY, [account('1'), failed('2', BANK_DOWN, { syncEnabled: false })]);
+    expect(connection.accounts.map((a) => lineFailure(connection, a, NOW, 'bank'))).toEqual([undefined, undefined]);
+  });
+});
+
+describe('consentFailed', () => {
+  it('is true once a sync found the consent expired or revoked before its end date', () => {
+    expect(consentFailed(bank('a', 60 * DAY, [account('1'), failed('2', failing('consent'))]), NOW)).toBe(true);
+    expect(consentFailed(bank('a', 60 * DAY, [failed('1', BANK_DOWN)]), NOW)).toBe(false);
+    expect(consentFailed(bank('a', -DAY, [failed('1', failing('consent'))]), NOW)).toBe(false);
+  });
+});
+
 describe('consentGauge', () => {
   it('fills the bar with the days left of the whole consent, once its start is known', () => {
     const connection = bank('a', 89 * DAY - HOUR, [], { consentStart: iso(NOW - DAY + HOUR) });
@@ -179,6 +445,13 @@ describe('scheduleState', () => {
     expect(scheduleState(on, undefined, NOW, [])).toEqual({ kind: 'paused', reason: 'noBank' });
     const expired = [bank('a', -DAY, [account('1')]), bank('b', -3 * DAY, [account('2')])];
     expect(scheduleState(on, NOW - HOUR, NOW, expired)).toEqual({ kind: 'paused', reason: 'expired' });
+  });
+
+  it('pauses while the credentials are missing, once that is known, after a missing bank', () => {
+    expect(scheduleState(on, NOW - HOUR, NOW, running, false)).toEqual({ kind: 'paused', reason: 'noCredentials' });
+    expect(scheduleState(on, NOW - HOUR, NOW, [], false)).toEqual({ kind: 'paused', reason: 'noBank' });
+    expect(scheduleState({ ...on, autoSync: false }, NOW - HOUR, NOW, running, false)).toEqual({ kind: 'off' });
+    expect(scheduleState(on, NOW - HOUR, NOW, running, undefined)).toMatchObject({ kind: 'on' });
   });
 
   it('runs while one consent runs, even with nothing linked', () => {

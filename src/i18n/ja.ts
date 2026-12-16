@@ -17,6 +17,7 @@ export const ja = {
     unnamedAccount: '名称未設定の口座',
     unnamedAccountNumbered: '名称未設定の口座 {{number}}',
     accountWithCurrency: '{{account}} · {{currency}}',
+    twoSentences: '{{first}}{{next}}',
   },
   time: {
     never: 'なし',
@@ -35,6 +36,7 @@ export const ja = {
     manualSync: '手動同期',
     manualSyncFailed: '手動同期に失敗しました',
     autoSync: '自動同期',
+    autoSyncFailed: '自動同期に失敗しました',
     bankConnected: '銀行を接続しました',
     bankRemoved: '銀行を削除しました',
     signInFailed: '銀行のサインインに失敗しました',
@@ -44,6 +46,13 @@ export const ja = {
     autoFailed: '{{errors}}（新規: {{imported}}）',
     previousConsentOpen: '{{bank}}、以前の同意を終了できませんでした: {{error}}',
     consentOpen: '{{bank}}、同意を終了できませんでした: {{error}}',
+    byBank: '{{banks}}',
+    bankNotSynced_other: '{{bank}}: {{accounts}} は同期されませんでした。',
+    bankNoneSynced: '{{bank}}: 同期できた口座はありません。',
+    bankNew_other: '{{bank}}: 新規 {{count}} 件。',
+    accountNew_other: '{{account}}: 新規 {{count}} 件。',
+    credentialsRefused: 'Enable Banking がアプリケーションの認証情報を拒否しました。',
+    unreachable: '接続不可: Enable Banking に接続できなかったか、Wealthfolio がリクエストを拒否しました。',
   },
   errors: {
     api: 'Enable Banking がエラー {{status}} を返しました。詳細: {{detail}}',
@@ -146,6 +155,43 @@ export const ja = {
       hint: 'Wealthfolio を開いている間のみ。',
       pausedNoBank: '一時停止中: 接続されている銀行がありません。',
       pausedExpired_other: '一時停止中: 同意の期限が切れています。',
+    },
+    failure: {
+      title_other: '{{count}} 件の口座を同期できませんでした: {{accounts}}。',
+      sentence: {
+        bank: '銀行が応答しなかったか、要求を拒否しました。',
+        consent: '同意の期限が切れたか、銀行で取り消されました。',
+        rateLimit: '銀行へのリクエストが多すぎます。後でもう一度お試しください。',
+        unavailable: 'Enable Banking は現在利用できません。',
+        period: '銀行が要求された履歴の期間を拒否しています。銀行の既定の期間も拒否されました。',
+        other: '予期しないエラーにより同期が中断されました。',
+      },
+      line: {
+        bank: '未同期: 銀行が応答しませんでした',
+        consent: '未同期: 同意の期限切れまたは取り消し',
+        rateLimit: '未同期: リクエストが多すぎます',
+        unavailable: '未同期: Enable Banking を利用できません',
+        period: '未同期: 銀行が期間を拒否しました',
+        other: '未同期: 予期しないエラー',
+      },
+      credentials: {
+        title: 'Enable Banking が認証情報を拒否しています',
+        sentence: 'アプリケーション ID または秘密鍵が受け付けられなくなりました。どの銀行も同期できません。',
+      },
+      unreachable: {
+        title: 'Enable Banking に接続できなかったか、Wealthfolio がリクエストを拒否しました。',
+        sentence:
+          '接続状況と、api.enablebanking.com にチェックが入っているかを確認してください。アドオンで Enable Banking Connect を選び、「権限を表示」を開きます。',
+      },
+      noCredentials: {
+        title: 'Enable Banking の認証情報がありません',
+        sentence: '設定でアプリケーション ID と秘密鍵を保存してください。どの銀行も同期できません。',
+      },
+      retryIn: '{{when}}に自動で再試行します。',
+      retrySoon: 'まもなく自動で再試行します。',
+      others_other: 'ほかに {{count}} 件の口座を同期できませんでした。理由は各行に表示されています。',
+      apiAnswer: 'エラー {{status}}、{{text}}',
+      apiStatus: 'エラー {{status}}',
     },
     history: {
       title: '同期の履歴',

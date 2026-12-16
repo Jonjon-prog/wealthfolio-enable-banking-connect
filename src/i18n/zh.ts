@@ -16,6 +16,7 @@ export const zh = {
     unnamedAccount: '未命名账户',
     unnamedAccountNumbered: '未命名账户 {{number}}',
     accountWithCurrency: '{{account}} · {{currency}}',
+    twoSentences: '{{first}}{{next}}',
   },
   time: {
     never: '从未',
@@ -34,6 +35,7 @@ export const zh = {
     manualSync: '手动同步',
     manualSyncFailed: '手动同步失败',
     autoSync: '自动同步',
+    autoSyncFailed: '自动同步失败',
     bankConnected: '已连接银行',
     bankRemoved: '已移除银行',
     signInFailed: '银行登录失败',
@@ -43,6 +45,13 @@ export const zh = {
     autoFailed: '{{errors}}（新增：{{imported}}）',
     previousConsentOpen: '{{bank}}；之前的授权未关闭：{{error}}',
     consentOpen: '{{bank}}；授权未关闭：{{error}}',
+    byBank: '{{banks}}',
+    bankNotSynced_other: '{{bank}}：{{accounts}} 未同步。',
+    bankNoneSynced: '{{bank}}：没有账户同步成功。',
+    bankNew_other: '{{bank}}：新增 {{count}} 笔。',
+    accountNew_other: '{{account}}：新增 {{count}} 笔。',
+    credentialsRefused: 'Enable Banking 拒绝了应用的凭据。',
+    unreachable: '无法连接：无法连接 Enable Banking，或 Wealthfolio 拒绝了此请求。',
   },
   errors: {
     api: 'Enable Banking 返回了错误 {{status}}。详情：{{detail}}',
@@ -144,6 +153,43 @@ export const zh = {
       hint: '仅在 Wealthfolio 打开时运行。',
       pausedNoBank: '已暂停：未连接银行。',
       pausedExpired_other: '已暂停：授权已过期。',
+    },
+    failure: {
+      title_other: '无法同步 {{count}} 个账户：{{accounts}}。',
+      sentence: {
+        bank: '银行没有响应，或拒绝了请求。',
+        consent: '授权已过期，或已在银行处被撤销。',
+        rateLimit: '银行收到的请求过多。请稍后再试。',
+        unavailable: 'Enable Banking 暂时不可用。',
+        period: '银行拒绝了所请求的历史期间，连其默认期间也被拒绝。',
+        other: '意外错误中断了同步。',
+      },
+      line: {
+        bank: '未同步：银行没有响应',
+        consent: '未同步：授权已过期或被撤销',
+        rateLimit: '未同步：请求过多',
+        unavailable: '未同步：Enable Banking 不可用',
+        period: '未同步：银行拒绝了期间',
+        other: '未同步：意外错误',
+      },
+      credentials: {
+        title: 'Enable Banking 拒绝了您的凭据',
+        sentence: '应用 ID 或私钥已不再被接受。所有银行都无法同步。',
+      },
+      unreachable: {
+        title: '无法连接 Enable Banking，或 Wealthfolio 拒绝了此请求。',
+        sentence:
+          '请检查网络连接，并确认已勾选 api.enablebanking.com：在“插件”中选择 Enable Banking Connect，点击“查看权限”。',
+      },
+      noCredentials: {
+        title: '缺少 Enable Banking 凭据',
+        sentence: '请在设置中保存应用 ID 和私钥。所有银行都无法同步。',
+      },
+      retryIn: '将于{{when}}自动重试。',
+      retrySoon: '即将自动重试。',
+      others_other: '另有 {{count}} 个账户无法同步：原因见各自所在行。',
+      apiAnswer: '错误 {{status}}，{{text}}',
+      apiStatus: '错误 {{status}}',
     },
     history: {
       title: '同步记录',

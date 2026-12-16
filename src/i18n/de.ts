@@ -16,6 +16,7 @@ export const de = {
     unnamedAccount: 'Unbenanntes Konto',
     unnamedAccountNumbered: 'Unbenanntes Konto {{number}}',
     accountWithCurrency: '{{account}} · {{currency}}',
+    twoSentences: '{{first}} {{next}}',
   },
   time: {
     never: 'nie',
@@ -36,6 +37,7 @@ export const de = {
     manualSync: 'Manuelle Synchronisierung',
     manualSyncFailed: 'Manuelle Synchronisierung fehlgeschlagen',
     autoSync: 'Automatische Synchronisierung',
+    autoSyncFailed: 'Automatische Synchronisierung fehlgeschlagen',
     bankConnected: 'Bank verbunden',
     bankRemoved: 'Bank entfernt',
     signInFailed: 'Bankanmeldung fehlgeschlagen',
@@ -45,6 +47,17 @@ export const de = {
     autoFailed: '{{errors}} (neu: {{imported}})',
     previousConsentOpen: '{{bank}}; vorherige Einwilligung nicht beendet: {{error}}',
     consentOpen: '{{bank}}; Einwilligung nicht beendet: {{error}}',
+    byBank: '{{banks}}',
+    bankNotSynced_one: '{{bank}}: {{accounts}} nicht synchronisiert.',
+    bankNotSynced_other: '{{bank}}: {{accounts}} nicht synchronisiert.',
+    bankNoneSynced: '{{bank}}: kein Konto synchronisiert.',
+    bankNew_one: '{{bank}}: {{count}} neu.',
+    bankNew_other: '{{bank}}: {{count}} neu.',
+    accountNew_one: '{{account}}: {{count}} neu.',
+    accountNew_other: '{{account}}: {{count}} neu.',
+    credentialsRefused: 'Enable Banking hat die Zugangsdaten der Anwendung abgelehnt.',
+    unreachable:
+      'Nicht erreichbar: Enable Banking konnte nicht erreicht werden oder Wealthfolio hat die Anfrage abgelehnt.',
   },
   errors: {
     api: 'Enable Banking hat mit Fehler {{status}} geantwortet. Details: {{detail}}',
@@ -161,6 +174,47 @@ export const de = {
       pausedNoBank: 'Pausiert: keine Bank verbunden.',
       pausedExpired_one: 'Pausiert: Einwilligung abgelaufen.',
       pausedExpired_other: 'Pausiert: Einwilligungen abgelaufen.',
+    },
+    failure: {
+      title_one: '{{count}} Konto konnte nicht synchronisiert werden: {{accounts}}.',
+      title_other: '{{count}} Konten konnten nicht synchronisiert werden: {{accounts}}.',
+      sentence: {
+        bank: 'Die Bank hat nicht geantwortet oder die Anfrage abgelehnt.',
+        consent: 'Die Einwilligung ist abgelaufen oder wurde bei der Bank widerrufen.',
+        rateLimit: 'Die Bank hat zu viele Anfragen erhalten. Versuchen Sie es später erneut.',
+        unavailable: 'Enable Banking ist derzeit nicht verfügbar.',
+        period: 'Die Bank lehnt den angefragten Verlaufszeitraum ab, selbst ihren Standardzeitraum.',
+        other: 'Ein unerwarteter Fehler hat die Synchronisierung unterbrochen.',
+      },
+      line: {
+        bank: 'Nicht synchronisiert: Die Bank hat nicht geantwortet',
+        consent: 'Nicht synchronisiert: Einwilligung abgelaufen oder widerrufen',
+        rateLimit: 'Nicht synchronisiert: zu viele Anfragen',
+        unavailable: 'Nicht synchronisiert: Enable Banking nicht verfügbar',
+        period: 'Nicht synchronisiert: Zeitraum von der Bank abgelehnt',
+        other: 'Nicht synchronisiert: unerwarteter Fehler',
+      },
+      credentials: {
+        title: 'Enable Banking lehnt Ihre Zugangsdaten ab',
+        sentence:
+          'Die Anwendungs-ID oder der private Schlüssel wird nicht mehr akzeptiert. Keine Bank kann synchronisiert werden.',
+      },
+      unreachable: {
+        title: 'Enable Banking ist nicht erreichbar oder Wealthfolio hat die Anfrage abgelehnt.',
+        sentence:
+          'Prüfen Sie Ihre Verbindung und ob api.enablebanking.com angehakt ist: Öffnen Sie Erweiterungen, wählen Sie Enable Banking Connect, dann Berechtigungen anzeigen.',
+      },
+      noCredentials: {
+        title: 'Enable-Banking-Zugangsdaten fehlen',
+        sentence:
+          'Speichern Sie die Anwendungs-ID und den privaten Schlüssel in den Einstellungen. Keine Bank kann synchronisiert werden.',
+      },
+      retryIn: 'Automatischer neuer Versuch {{when}}.',
+      retrySoon: 'Automatischer neuer Versuch in Kürze.',
+      others_one: '{{count}} weiteres Konto konnte nicht synchronisiert werden: Seine Zeile sagt, warum.',
+      others_other: '{{count}} weitere Konten konnten nicht synchronisiert werden: Ihre Zeilen sagen, warum.',
+      apiAnswer: 'Fehler {{status}}, {{text}}',
+      apiStatus: 'Fehler {{status}}',
     },
     history: {
       title: 'Synchronisierungsverlauf',

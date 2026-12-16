@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { apiCause, apiProblem, credentialsProblem, problemCause, type FailureCause } from './api-problem';
-import { ApiError, UnreachableError, type ApiFailure } from './client';
+import { ApiError, TransactionsPeriodError, UnreachableError, type ApiFailure } from './client';
 import { AddonError, formatEnglish, msg } from './message';
 
 const failure = (status: number, apiMessage: string, apiCode?: string) =>
@@ -188,6 +188,18 @@ describe('problemCause', () => {
     expect(problemCause(new UnreachableError(msg('hostApproval.request', { host: 'api.enablebanking.com' })))).toBe(
       'unreachable',
     );
+  });
+
+  it('knows a period the bank refused by its type, whatever the status and the text say', () => {
+    const refused = {
+      status: 422,
+      method: 'GET',
+      path: '/accounts/u/transactions',
+      apiMessage: 'Wrong transactions period requested',
+    } as const;
+    expect(problemCause(new TransactionsPeriodError(refused))).toBe('period');
+    expect(apiCause(new TransactionsPeriodError(refused))).toBe('period');
+    expect(problemCause(new ApiError(refused))).toBe('other');
   });
 
   it('never reads the key of a message', () => {
