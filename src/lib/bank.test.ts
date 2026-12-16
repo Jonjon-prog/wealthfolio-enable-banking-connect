@@ -249,6 +249,31 @@ describe('renewConnection with a result another version stored', () => {
   });
 });
 
+const linked = (uid: string, accountId: string, more: Partial<LinkedAccount> = {}): LinkedAccount => ({
+  uid,
+  name: 'Compte',
+  currency: 'EUR',
+  accountId,
+  syncEnabled: false,
+  importFrom: '2026-10-01',
+  lastSyncedOn: '2026-11-26',
+  lastSyncedAt: 9,
+  lastResult: { at: 9, accountId, imported: 4 },
+  ...more,
+});
+const arriving = (uid: string, more: Partial<LinkedAccount> = {}): LinkedAccount => ({
+  uid,
+  name: 'Compte',
+  currency: 'EUR',
+  ...more,
+});
+const keeps = (account: LinkedAccount, previous: LinkedAccount): LinkedAccount => ({
+  ...previous,
+  uid: account.uid,
+});
+const renew = (before: LinkedAccount[], after: LinkedAccount[]) =>
+  renewConnection([{ ...conn('old'), accounts: before }], { ...conn('new'), accounts: after })[0].accounts;
+
 describe('renewConnection with two accounts it cannot tell apart', () => {
   it('carries no result when two accounts share a name and have no IBAN', () => {
     const old: Connection = {
@@ -295,31 +320,6 @@ describe('renewConnection with two accounts it cannot tell apart', () => {
     expect(merged.accounts[1]).not.toHaveProperty('lastResult');
     expect(merged.accounts[2].lastResult).toEqual({ at: 9, accountId: 'wf-3', imported: 0 });
   });
-
-  const linked = (uid: string, accountId: string, more: Partial<LinkedAccount> = {}): LinkedAccount => ({
-    uid,
-    name: 'Compte',
-    currency: 'EUR',
-    accountId,
-    syncEnabled: false,
-    importFrom: '2026-10-01',
-    lastSyncedOn: '2026-11-26',
-    lastSyncedAt: 9,
-    lastResult: { at: 9, accountId, imported: 4 },
-    ...more,
-  });
-  const arriving = (uid: string, more: Partial<LinkedAccount> = {}): LinkedAccount => ({
-    uid,
-    name: 'Compte',
-    currency: 'EUR',
-    ...more,
-  });
-  const keeps = (account: LinkedAccount, previous: LinkedAccount): LinkedAccount => ({
-    ...previous,
-    uid: account.uid,
-  });
-  const renew = (before: LinkedAccount[], after: LinkedAccount[]) =>
-    renewConnection([{ ...conn('old'), accounts: before }], { ...conn('new'), accounts: after })[0].accounts;
 
   it('gives the link to neither of two new accounts that could be the old one', () => {
     const after = [arriving('n1'), arriving('n2')];
@@ -382,6 +382,61 @@ describe('renewConnection with two accounts it cannot tell apart', () => {
       connections: [{ ...conn('new'), accounts }],
     });
     expect(progress).toMatchObject({ mode: 'guide', linkedAccounts: 0, steps: { 3: { reason: 'toLink' } } });
+  });
+});
+
+describe('renewConnection with one account per currency', () => {
+  const iban = 'FR76A';
+  const pocket = (uid: string, accountId: string, currency: string) => linked(uid, accountId, { iban, currency });
+  const newPocket = (uid: string, currency: string) => arriving(uid, { iban, currency });
+
+  it('gives each pocket of a multi-currency account its link back', () => {
+    const eur = pocket('o1', 'wf-1', 'EUR');
+    const usd = pocket('o2', 'wf-2', 'USD');
+    const after = [newPocket('n1', 'USD'), newPocket('n2', 'EUR')];
+    expect(renew([eur, usd], after)).toEqual([keeps(after[0], usd), keeps(after[1], eur)]);
+  });
+
+  it('links the pocket whose currency is unique and leaves two in the same currency unlinked', () => {
+    const usd = pocket('o3', 'wf-3', 'USD');
+    const after = [newPocket('n1', 'EUR'), newPocket('n2', 'EUR'), newPocket('n3', 'USD')];
+    expect(renew([pocket('o1', 'wf-1', 'EUR'), pocket('o2', 'wf-2', 'EUR'), usd], after)).toEqual([
+      after[0],
+      after[1],
+      keeps(after[2], usd),
+    ]);
+  });
+
+  it('keeps the links of the pockets it knew and leaves a new currency unlinked', () => {
+    const eur = pocket('o1', 'wf-1', 'EUR');
+    const usd = pocket('o2', 'wf-2', 'USD');
+    const after = [newPocket('n1', 'EUR'), newPocket('n2', 'GBP'), newPocket('n3', 'USD')];
+    expect(renew([eur, usd], after)).toEqual([keeps(after[0], eur), after[1], keeps(after[2], usd)]);
+  });
+
+  it('keeps the link of an account unique by its IBAN whose currency changed', () => {
+    const eur = pocket('o1', 'wf-1', 'EUR');
+    const after = [newPocket('n1', 'USD')];
+    expect(renew([eur], after)).toEqual([{ ...keeps(after[0], eur), currency: 'USD' }]);
+  });
+
+  it('tells apart two accounts without an IBAN under one name by their currency', () => {
+    const eur = linked('o1', 'wf-1');
+    const usd = linked('o2', 'wf-2', { currency: 'USD' });
+    const after = [arriving('n1', { currency: 'USD' }), arriving('n2')];
+    expect(renew([eur, usd], after)).toEqual([keeps(after[0], usd), keeps(after[1], eur)]);
+  });
+
+  it('links neither of two accounts without an IBAN under one name in the same currency', () => {
+    const after = [arriving('n1', { currency: 'USD' }), arriving('n2', { currency: 'USD' })];
+    expect(
+      renew([linked('o1', 'wf-1', { currency: 'USD' }), linked('o2', 'wf-2', { currency: 'USD' })], after),
+    ).toEqual(after);
+  });
+
+  it('tells nothing apart by a currency missing on one side', () => {
+    const after = [newPocket('n1', 'EUR'), newPocket('n2', '')];
+    expect(renew([pocket('o1', 'wf-1', ''), pocket('o2', 'wf-2', 'USD')], after)).toEqual(after);
   });
 });
 
