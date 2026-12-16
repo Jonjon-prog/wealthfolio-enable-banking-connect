@@ -37,7 +37,7 @@ describe('a bank that refuses the requested period', () => {
     expect(getTransactions).toHaveBeenCalledTimes(2);
     expect(result.reports[0]).toMatchObject({ uid: 'u', limited: true });
     expect(result.reports[0].failure).toBeUndefined();
-    expect(result.synced[0].lastSyncedOn).toBe('2026-11-27');
+    expect(result.outcomes[0].lastSyncedOn).toBe('2026-11-27');
   });
 
   it('reports the error when even the bank default is refused', async () => {
@@ -48,7 +48,14 @@ describe('a bank that refuses the requested period', () => {
     expect(formatEnglish(result.reports[0].failure!.error)).toBe(
       'Enable Banking answered with error 422. Details: Wrong transactions period requested',
     );
-    expect(result.synced).toEqual([]);
+    expect(result.outcomes.map((o) => o.result)).toEqual([
+      {
+        at: expect.any(Number),
+        accountId: 'wf',
+        failure: { cause: 'other', status: 422, apiMessage: 'Wrong transactions period requested' },
+      },
+    ]);
+    expect(result.outcomes[0]).not.toHaveProperty('lastSyncedOn');
   });
 
   it('does not retry other failures', async () => {

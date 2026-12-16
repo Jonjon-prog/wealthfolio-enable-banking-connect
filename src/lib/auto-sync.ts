@@ -6,10 +6,11 @@ import {
   failureLine,
   failureMessages,
   recordSyncs,
+  refusedBank,
   syncConnection,
   type AccountFailure,
+  type AccountOutcome,
   type SyncDeps,
-  type SyncedAccount,
 } from './sync';
 
 const LAST_RUN_KEY = 'eb-last-auto-sync';
@@ -35,7 +36,7 @@ export async function autoSyncIfDue({ storage, createSyncDeps, now, log }: AutoS
 
     const syncDeps = await createSyncDeps();
     const connections = await loadConnections(storage);
-    const synced: SyncedAccount[] = [];
+    const outcomes: AccountOutcome[] = [];
     const totals = { imported: 0, duplicates: 0, errors: [] as Wording[] };
     const failures: AccountFailure[] = [];
 
@@ -50,8 +51,9 @@ export async function autoSyncIfDue({ storage, createSyncDeps, now, log }: AutoS
             log(failureLine('Auto sync', r.failure));
           }
         });
-        synced.push(...result.synced);
+        outcomes.push(...result.outcomes);
       } catch (error) {
+        outcomes.push(...refusedBank(connection, error, now()));
         const reason = wordingOf(error);
         totals.errors.push(reason);
         log(`Auto sync skipped ${connection.aspsp.name}: ${formatEnglish(reason)}`);
@@ -61,7 +63,7 @@ export async function autoSyncIfDue({ storage, createSyncDeps, now, log }: AutoS
     totals.errors.push(...failureMessages(failures));
 
     // Not on the list read above: a change made while the banks answered stays.
-    await updateConnections(storage, (list) => recordSyncs(list, synced));
+    await updateConnections(storage, (list) => recordSyncs(list, outcomes));
     await storage.set(LAST_RUN_KEY, String(now()));
     await appendLog(storage, {
       at: now(),

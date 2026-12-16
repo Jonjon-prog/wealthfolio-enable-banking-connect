@@ -1,9 +1,19 @@
 import type { ActivityImport } from '@wealthfolio/addon-sdk';
 import { describe, expect, it, vi } from 'vitest';
-import { ApiError } from './client';
-import { formatEnglish, msg } from './message';
-import { failureMessages, recordSyncs, syncConnection, type SyncDeps, type SyncedAccount } from './sync';
-import type { Connection } from './state';
+import { ApiError, UnreachableError } from './client';
+import { AddonError, formatEnglish, msg } from './message';
+import {
+  ExpiredConsentError,
+  failureCause,
+  failureMessages,
+  recordSyncs,
+  refusedBank,
+  storedFailure,
+  syncConnection,
+  type AccountOutcome,
+  type SyncDeps,
+} from './sync';
+import type { AccountResult, Connection } from './state';
 
 const connection: Connection = {
   sessionId: 's1',
@@ -29,6 +39,7 @@ function deps(overrides: Partial<SyncDeps> = {}): SyncDeps {
     checkImport: vi.fn(async (rows) => rows),
     importActivities: vi.fn(async (rows) => ({ summary: { imported: rows.length, duplicates: 0, skipped: 0 } })),
     today: () => '2026-11-27',
+    now: () => 1_800_000_000_000,
     ...overrides,
   };
 }
@@ -102,8 +113,13 @@ describe('syncConnection', () => {
 
     expect(d.checkImport).toHaveBeenCalledOnce();
     expect(d.importActivities).toHaveBeenCalledOnce();
-    expect(result.synced).toEqual([
-      { sessionId: 's1', uid: 'u1', accountId: 'wf-1', lastSyncedOn: '2026-11-27', lastSyncedAt: expect.any(Number) },
+    expect(result.outcomes).toEqual([
+      {
+        sessionId: 's1',
+        uid: 'u1',
+        lastSyncedOn: '2026-11-27',
+        result: { at: 1_800_000_000_000, accountId: 'wf-1', imported: 2 },
+      },
     ]);
     expect(result.reports).toEqual([{ uid: 'u1', fetched: 2, imported: 2, duplicates: 0 }]);
   });
@@ -119,8 +135,53 @@ describe('syncConnection', () => {
 
     const result = await syncConnection(twoLinked, d);
 
-    expect(result.synced).toEqual([expect.objectContaining({ uid: 'u2', lastSyncedOn: '2026-11-27' })]);
+    expect(result.outcomes).toEqual([
+      {
+        sessionId: 's1',
+        uid: 'u1',
+        result: { at: 1_800_000_000_000, accountId: 'wf-u1', failure: { cause: 'other' } },
+      },
+      expect.objectContaining({
+        uid: 'u2',
+        lastSyncedOn: '2026-11-27',
+        result: expect.objectContaining({ imported: 1 }),
+      }),
+    ]);
     expect(result.reports[0]).toEqual({ uid: 'u1', failure: { bank: 'Bank', account: 'Checking', error: 'boom' } });
+  });
+
+  it('gives an account that imported nothing new a result of 0', async () => {
+    const { outcomes } = await syncConnection(connection, deps({ getTransactions: vi.fn(async () => []) }));
+    expect(outcomes[0].result).toEqual({ at: 1_800_000_000_000, accountId: 'wf-1', imported: 0 });
+  });
+
+  it('keeps the cause of a failed account, with the status and the text Enable Banking answered', async () => {
+    const d = deps({
+      getTransactions: vi.fn(async () => {
+        throw new ApiError({
+          status: 400,
+          method: 'GET',
+          path: '/accounts/u1/transactions?transaction_status=BOOK&continuation_key=cursor-secret',
+          apiMessage: 'Error interacting with ASPSP',
+          apiCode: 'ASPSP_ERROR',
+        });
+      }),
+    });
+
+    const { outcomes } = await syncConnection(connection, d);
+
+    expect(outcomes).toEqual([
+      {
+        sessionId: 's1',
+        uid: 'u1',
+        result: {
+          at: 1_800_000_000_000,
+          accountId: 'wf-1',
+          failure: { cause: 'bank', status: 400, apiMessage: 'Error interacting with ASPSP' },
+        },
+      },
+    ]);
+    expect(JSON.stringify(outcomes[0].result)).not.toMatch(/u1|cursor-secret|\/accounts|GET|s1/);
   });
 
   it('names the bank and the account of a failure, explains it and keeps the call for a log', async () => {
@@ -152,9 +213,75 @@ describe('syncConnection', () => {
 
   it('refuses to sync an expired consent', async () => {
     const expired = { ...connection, validUntil: '2026-11-01T00:00:00Z' };
-    await expect(syncConnection(expired, deps())).rejects.toThrow(
-      `Bank consent for ${connection.aspsp.name} expired on 2026-11-01; reconnect it`,
-    );
+    const error = await syncConnection(expired, deps()).catch((e) => e);
+    expect(error).toBeInstanceOf(ExpiredConsentError);
+    expect(error.message).toBe(`Bank consent for ${connection.aspsp.name} expired on 2026-11-01; reconnect it`);
+    expect(failureCause(error)).toBe('consent');
+  });
+});
+
+describe('storedFailure', () => {
+  const answer = (status: number, apiMessage: string, apiCode?: string) =>
+    new ApiError({ status, method: 'GET', path: '/accounts/acc-secret/transactions', apiMessage, apiCode });
+
+  it('keeps the cause, the status and the text of an answer of Enable Banking', () => {
+    expect(storedFailure(answer(429, 'Too Many Requests'))).toEqual({
+      cause: 'rateLimit',
+      status: 429,
+      apiMessage: 'Too Many Requests',
+    });
+    expect(storedFailure(answer(418, "I'm a teapot"))).toEqual({
+      cause: 'other',
+      status: 418,
+      apiMessage: "I'm a teapot",
+    });
+  });
+
+  it.each(['', '  \n'])('keeps the status alone of an answer with no text (%j)', (text) => {
+    expect(storedFailure(answer(503, text))).toEqual({ cause: 'unavailable', status: 503 });
+  });
+
+  it('cuts a long text to 200 characters, without splitting one', () => {
+    const long = '€'.repeat(150) + '😀'.repeat(100);
+    const { apiMessage } = storedFailure(answer(502, long));
+    expect(Array.from(apiMessage!)).toHaveLength(200);
+    expect(apiMessage!.endsWith('…')).toBe(true);
+    expect(apiMessage!.startsWith('€'.repeat(150) + '😀')).toBe(true);
+    expect(storedFailure(answer(502, 'x'.repeat(200))).apiMessage).toBe('x'.repeat(200));
+  });
+
+  it('keeps only the cause when Enable Banking did not answer', () => {
+    expect(storedFailure(new UnreachableError(msg('errors.unreachable')))).toEqual({ cause: 'unreachable' });
+    expect(storedFailure(new Error('Import rejected'))).toEqual({ cause: 'other' });
+    expect(storedFailure(new AddonError(msg('errors.tooManyPages', { pages: 50 })))).toEqual({ cause: 'other' });
+  });
+});
+
+describe('refusedBank', () => {
+  const bank: Connection = {
+    ...connection,
+    accounts: [
+      { uid: 'u1', name: 'Checking', currency: 'EUR', accountId: 'wf-1' },
+      { uid: 'u2', name: 'Savings', currency: 'EUR' },
+      { uid: 'u3', name: 'Joint', currency: 'EUR', accountId: 'wf-3', syncEnabled: false },
+      { uid: 'u4', name: 'Card', currency: 'EUR', accountId: 'wf-4', syncEnabled: true },
+    ],
+  };
+
+  it('fails every linked and enabled account of a bank refused before its accounts', async () => {
+    const error = await syncConnection({ ...bank, validUntil: '2026-11-01T00:00:00Z' }, deps()).catch((e) => e);
+
+    expect(refusedBank(bank, error, 42)).toEqual([
+      { sessionId: 's1', uid: 'u1', result: { at: 42, accountId: 'wf-1', failure: { cause: 'consent' } } },
+      { sessionId: 's1', uid: 'u4', result: { at: 42, accountId: 'wf-4', failure: { cause: 'consent' } } },
+    ]);
+  });
+
+  it('keeps the cause of any other error that stopped the bank', () => {
+    expect(refusedBank(bank, new Error('boom'), 42).map((o) => o.result)).toEqual([
+      { at: 42, accountId: 'wf-1', failure: { cause: 'other' } },
+      { at: 42, accountId: 'wf-4', failure: { cause: 'other' } },
+    ]);
   });
 });
 
@@ -212,12 +339,16 @@ describe('recordSyncs', () => {
     validUntil: '2027-06-01T00:00:00Z',
     accounts,
   });
-  const done = (sessionId: string, uid: string, accountId: string): SyncedAccount => ({
+  const done = (sessionId: string, uid: string, accountId: string, imported = 3): AccountOutcome => ({
     sessionId,
     uid,
-    accountId,
     lastSyncedOn: '2026-11-27',
-    lastSyncedAt: 1_700_000_000_000,
+    result: { at: 1_700_000_000_000, accountId, imported },
+  });
+  const failed = (sessionId: string, uid: string, accountId: string): AccountOutcome => ({
+    sessionId,
+    uid,
+    result: { at: 1_700_000_000_000, accountId, failure: { cause: 'consent', status: 401, apiMessage: 'x' } },
   });
 
   it('records a sync on the accounts it synced, and on no other', () => {
@@ -234,6 +365,55 @@ describe('recordSyncs', () => {
     expect(recorded.accounts[1]).toEqual(list[0].accounts[1]);
   });
 
+  it('records the result of each account, a success and a failure', () => {
+    const earlier: AccountResult = { at: 1, accountId: 'wf-2', imported: 5 };
+    const list = [
+      bank('s1', [
+        { uid: 'u1', name: 'A', currency: 'EUR', accountId: 'wf-1' },
+        {
+          uid: 'u2',
+          name: 'B',
+          currency: 'EUR',
+          accountId: 'wf-2',
+          lastSyncedOn: '2026-11-20',
+          lastSyncedAt: 1,
+          lastResult: earlier,
+        },
+      ]),
+    ];
+
+    const [recorded] = recordSyncs(list, [done('s1', 'u1', 'wf-1', 0), failed('s1', 'u2', 'wf-2')]);
+
+    expect(recorded.accounts[0].lastResult).toEqual({ at: 1_700_000_000_000, accountId: 'wf-1', imported: 0 });
+    expect(recorded.accounts[1]).toEqual({
+      ...list[0].accounts[1],
+      lastResult: {
+        at: 1_700_000_000_000,
+        accountId: 'wf-2',
+        failure: { cause: 'consent', status: 401, apiMessage: 'x' },
+      },
+    });
+  });
+
+  it('drops the previous failure on a success', () => {
+    const list = [
+      bank('s1', [
+        {
+          uid: 'u1',
+          name: 'A',
+          currency: 'EUR',
+          accountId: 'wf-1',
+          lastResult: { at: 1, accountId: 'wf-1', failure: { cause: 'bank', status: 400 } },
+        },
+      ]),
+    ];
+
+    const [recorded] = recordSyncs(list, [done('s1', 'u1', 'wf-1')]);
+
+    expect(recorded.accounts[0].lastResult).toEqual({ at: 1_700_000_000_000, accountId: 'wf-1', imported: 3 });
+    expect(recorded.accounts[0].lastResult).not.toHaveProperty('failure');
+  });
+
   it('applies to the list as it is when the sync ends, not as it was when it started', () => {
     // During the sync, s1 was removed, s3 connected, and u2 of s2 linked.
     const now = [
@@ -244,10 +424,11 @@ describe('recordSyncs', () => {
       bank('s3', [{ uid: 'u1', name: 'A', currency: 'EUR', accountId: 'wf-5' }]),
     ];
 
-    const recorded = recordSyncs(now, [done('s1', 'u1', 'wf-1'), done('s2', 'u1', 'wf-3')]);
+    const recorded = recordSyncs(now, [done('s1', 'u1', 'wf-1'), failed('s1', 'u2', 'wf-2'), done('s2', 'u1', 'wf-3')]);
 
     expect(recorded.map((c) => c.sessionId)).toEqual(['s2', 's3']);
     expect(recorded[0].accounts[0].lastSyncedOn).toBe('2026-11-27');
+    expect(recorded[0].accounts[0].lastResult).toEqual({ at: 1_700_000_000_000, accountId: 'wf-3', imported: 3 });
     expect(recorded[0].accounts[1]).toEqual(now[0].accounts[1]);
     expect(recorded[1]).toEqual(now[1]);
   });
@@ -261,7 +442,7 @@ describe('recordSyncs', () => {
       ]),
     ];
 
-    const recorded = recordSyncs(now, [done('s1', 'u1', 'wf-1'), done('s1', 'u2', 'wf-2')]);
+    const recorded = recordSyncs(now, [done('s1', 'u1', 'wf-1'), failed('s1', 'u2', 'wf-2')]);
 
     expect(recorded).toEqual(now);
   });

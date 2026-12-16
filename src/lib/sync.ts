@@ -1,12 +1,12 @@
 import type { ActivityImport } from '@wealthfolio/addon-sdk';
 import { legacyRefs } from './entries';
 import { mapTransactions, type BankTransaction } from './mapping';
-import { apiProblem } from './api-problem';
+import { apiProblem, problemCause, type FailureCause } from './api-problem';
 import { ApiError, TransactionsPeriodError, type TransactionsOptions } from './client';
 import { calendarDate } from './formatting';
 import { AddonError, formatEnglish, msg, type Message, type Wording } from './message';
 import type { Rewrite } from './rewrite';
-import type { Connection } from './state';
+import type { AccountResult, Connection, StoredFailure } from './state';
 
 export interface SyncDeps {
   getTransactions(uid: string, options: TransactionsOptions): Promise<BankTransaction[]>;
@@ -40,19 +40,66 @@ export interface AccountFailure {
   call?: string;
 }
 
-/** An account a sync went through, to record on the list once the sync ends. */
-export interface SyncedAccount {
+/**
+ * What a sync did for an account, to record on the list once the sync ends: its result, for the Wealthfolio
+ * account it was linked to, and the day of a success.
+ */
+export interface AccountOutcome {
   sessionId: string;
   uid: string;
-  /** The Wealthfolio account it imported into. */
-  accountId: string;
-  lastSyncedOn: string;
-  lastSyncedAt: number;
+  result: AccountResult;
+  /** Set on a success only: a failure leaves the last successful sync as it was. */
+  lastSyncedOn?: string;
 }
 
 export interface SyncResult {
-  synced: SyncedAccount[];
+  outcomes: AccountOutcome[];
   reports: AccountReport[];
+}
+
+/** A consent past its end date: the sync refuses the whole bank before asking for any account. */
+export class ExpiredConsentError extends AddonError {
+  constructor(wording: Message) {
+    super(wording);
+    this.name = 'ExpiredConsentError';
+  }
+}
+
+// The API's text is shown under "Details" one day: enough to read it, not a whole page a proxy sent instead.
+const MAX_STORED_TEXT = 200;
+
+function clip(text: string): string {
+  const chars = Array.from(text);
+  return chars.length > MAX_STORED_TEXT ? chars.slice(0, MAX_STORED_TEXT - 1).join('') + '…' : text;
+}
+
+/** Why a sync failed, known by the error's type and fields. */
+export function failureCause(error: unknown): FailureCause {
+  return error instanceof ExpiredConsentError ? 'consent' : problemCause(error);
+}
+
+/** What a failure leaves on the account: its cause, and the status and the text Enable Banking answered, if any. */
+export function storedFailure(error: unknown): StoredFailure {
+  const failure: StoredFailure = { cause: failureCause(error) };
+  if (error instanceof ApiError) {
+    failure.status = error.status;
+    const text = error.apiMessage.trim();
+    if (text) failure.apiMessage = clip(text);
+  }
+  return failure;
+}
+
+const syncable = (connection: Connection) =>
+  connection.accounts.filter((a): a is typeof a & { accountId: string } => !!a.accountId && a.syncEnabled !== false);
+
+/** A failure for every account the sync would have tried, when `error` stopped the whole bank before them. */
+export function refusedBank(connection: Connection, error: unknown, at: number): AccountOutcome[] {
+  const failure = storedFailure(error);
+  return syncable(connection).map((a) => ({
+    sessionId: connection.sessionId,
+    uid: a.uid,
+    result: { at, accountId: a.accountId, failure },
+  }));
 }
 
 async function fetchLongestHistory(deps: SyncDeps, uid: string) {
@@ -68,16 +115,16 @@ async function fetchLongestHistory(deps: SyncDeps, uid: string) {
 export async function syncConnection(connection: Connection, deps: SyncDeps): Promise<SyncResult> {
   const today = deps.today();
   if (Date.parse(connection.validUntil) < Date.parse(today)) {
-    throw new AddonError(
+    throw new ExpiredConsentError(
       msg('errors.consentExpired', { bank: connection.aspsp.name, date: calendarDate(connection.validUntil) }),
     );
   }
 
   const reports: AccountReport[] = [];
-  const synced: SyncedAccount[] = [];
+  const outcomes: AccountOutcome[] = [];
+  const now = deps.now ?? Date.now;
 
-  for (const account of connection.accounts) {
-    if (!account.accountId || account.syncEnabled === false) continue;
+  for (const account of syncable(connection)) {
     try {
       const { transactions, limited } = await fetchLongestHistory(deps, account.uid);
       const mapped = mapTransactions(account.accountId, transactions, deps.rewrites);
@@ -96,12 +143,11 @@ export async function syncConnection(connection: Connection, deps: SyncDeps): Pr
         ...(limited && { limited }),
         ...(rows.length < mapped.length && { beforeStart: mapped.length - rows.length }),
       });
-      synced.push({
+      outcomes.push({
         sessionId: connection.sessionId,
         uid: account.uid,
-        accountId: account.accountId,
+        result: { at: now(), accountId: account.accountId, imported: summary.imported },
         lastSyncedOn: today,
-        lastSyncedAt: (deps.now ?? Date.now)(),
       });
     } catch (error) {
       const failure: AccountFailure = {
@@ -111,10 +157,15 @@ export async function syncConnection(connection: Connection, deps: SyncDeps): Pr
       };
       if (error instanceof ApiError) failure.call = `${error.method} ${error.route} (${error.status})`;
       reports.push({ uid: account.uid, failure });
+      outcomes.push({
+        sessionId: connection.sessionId,
+        uid: account.uid,
+        result: { at: now(), accountId: account.accountId, failure: storedFailure(error) },
+      });
     }
   }
 
-  return { synced, reports };
+  return { outcomes, reports };
 }
 
 /**
@@ -147,15 +198,19 @@ export function failureLine(run: string, { bank, account, error, call }: Account
 
 /**
  * Records finished syncs on the list as it is when they end: a bank removed meanwhile stays removed, one added
- * stays, and an account linked elsewhere meanwhile does not show as synced, since its new Wealthfolio account
- * was not.
+ * stays, and an account linked elsewhere meanwhile gets no result, since its new Wealthfolio account was not
+ * synced. A result replaces the previous one; only a success moves the last sync.
  */
-export function recordSyncs(connections: Connection[], synced: SyncedAccount[]): Connection[] {
+export function recordSyncs(connections: Connection[], outcomes: AccountOutcome[]): Connection[] {
   return connections.map((c) => ({
     ...c,
     accounts: c.accounts.map((a) => {
-      const done = synced.find((s) => s.sessionId === c.sessionId && s.uid === a.uid && s.accountId === a.accountId);
-      return done ? { ...a, lastSyncedOn: done.lastSyncedOn, lastSyncedAt: done.lastSyncedAt } : a;
+      const done = outcomes.find(
+        (o) => o.sessionId === c.sessionId && o.uid === a.uid && o.result.accountId === a.accountId,
+      );
+      if (!done) return a;
+      const synced = 'imported' in done.result && { lastSyncedOn: done.lastSyncedOn, lastSyncedAt: done.result.at };
+      return { ...a, ...synced, lastResult: done.result };
     }),
   }));
 }
