@@ -233,6 +233,23 @@ describe('bandState after a failed sync', () => {
     });
   });
 
+  it('forgets credentials refused before Enable Banking accepted the saved ones, and tells a refusal after', () => {
+    const refused: StoredFailure = { cause: 'credentials', status: 401, apiMessage: 'Unauthorized' };
+    const list = [bank('a', 60 * DAY, [failed('1', refused), failed('2', BANK_DOWN)])];
+
+    const checkedSince = bandState(list, NOW, false, { credentialsCheckedAt: NOW - HOUR / 2 });
+    expect(checkedSince.failure?.cause).toBe('bank');
+    expect(english(checkedSince).title).toBe('Could not sync 1 account: Bank a (Account 2).');
+
+    const checkedBefore = bandState(list, NOW, false, { credentialsCheckedAt: NOW - 2 * HOUR });
+    expect(checkedBefore.failure?.cause).toBe('credentials');
+
+    const onlyRefused = [bank('a', 60 * DAY, [failed('1', refused, { lastSyncedAt: NOW - DAY })])];
+    expect(bandState(onlyRefused, NOW, false, { credentialsCheckedAt: NOW - HOUR / 2 })).toMatchObject({
+      kind: 'ok',
+    });
+  });
+
   it('tells Enable Banking unreached, without details since nothing answered, and opens the add-ons', () => {
     const band = bandState([bank('a', 60 * DAY, [failed('1', failing('unreachable'))])], NOW, false, { schedule: ON });
     expect(band.failure).toEqual({ cause: 'unreachable', action: { kind: 'addons' }, details: [] });

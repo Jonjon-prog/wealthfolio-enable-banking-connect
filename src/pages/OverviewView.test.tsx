@@ -336,6 +336,22 @@ describe('OverviewView: a failed sync', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
+  it('forgets credentials refused once Settings checked the saved ones', () => {
+    const refused = [failing('u1', 'credentials', { status: 401, apiMessage: 'Unauthorized' })];
+    const checked = {
+      kid: 'app-id',
+      name: 'My app',
+      environment: 'SANDBOX',
+      active: true,
+      redirectUrls: [],
+      checkedOn: '2026-12-11',
+      checkedAt: NOW - 60_000,
+    };
+    render(<OverviewView app={failedApp(refused, { application: checked })} />);
+
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
   it('keeps the Details of a line that is not syncing while another one does', () => {
     const accounts = [failing('u1', 'bank', ASPSP), failing('u2', 'bank', ASPSP)];
     render(<OverviewView app={failedApp(accounts, { busy: 'u1' })} />);

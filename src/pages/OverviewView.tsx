@@ -27,6 +27,7 @@ export function OverviewView({ app }: { app: BankSync }) {
     configured: app.configured,
     schedule,
     names: app.accountNames,
+    credentialsCheckedAt: app.application?.checkedAt,
   });
 
   return (
