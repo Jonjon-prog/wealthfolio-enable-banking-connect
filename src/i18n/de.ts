@@ -55,6 +55,8 @@ export const de = {
     accountNew_one: '{{account}}: {{count}} neu.',
     accountNew_other: '{{account}}: {{count}} neu.',
     credentialsRefused: 'Enable Banking hat die Zugangsdaten der Anwendung abgelehnt.',
+    hostNotApproved:
+      'Wealthfolio hat die Anfragen blockiert: api.enablebanking.com ist für dieses Add-on nicht freigegeben.',
     unreachable:
       'Nicht erreichbar: Enable Banking konnte nicht erreicht werden oder Wealthfolio hat die Anfrage abgelehnt.',
   },
@@ -88,6 +90,10 @@ export const de = {
     forBank: '{{bank}}: {{error}}',
   },
   hostApproval: {
+    blocked:
+      'Wealthfolio blockiert die Anfragen an Enable Banking, weil {{host}} für dieses Add-on nicht freigegeben ist. Öffnen Sie in den Wealthfolio-Einstellungen Erweiterungen, wählen Sie Enable Banking Connect, dann Berechtigungen anzeigen, und setzen Sie das Häkchen bei {{host}}.',
+    blockedSignIn:
+      'Wealthfolio kann die Anmeldeseite Ihrer Bank nicht öffnen, weil {{host}} für dieses Add-on nicht freigegeben ist. Öffnen Sie in den Wealthfolio-Einstellungen Erweiterungen, wählen Sie Enable Banking Connect, dann Berechtigungen anzeigen, und setzen Sie das Häkchen bei {{host}}.',
     request:
       'Wealthfolio hat diese Anfrage blockiert, weil {{host}} für dieses Add-on nicht freigegeben ist. Öffnen Sie in den Wealthfolio-Einstellungen Erweiterungen, wählen Sie Enable Banking Connect, dann Berechtigungen anzeigen, setzen Sie das Häkchen bei {{host}} und versuchen Sie es erneut.',
     page: 'Wealthfolio hat diese Seite blockiert, weil {{host}} für dieses Add-on nicht freigegeben ist. Öffnen Sie in den Wealthfolio-Einstellungen Erweiterungen, wählen Sie Enable Banking Connect, dann Berechtigungen anzeigen, setzen Sie das Häkchen bei {{host}} und öffnen Sie die Seite erneut.',
@@ -174,6 +180,7 @@ export const de = {
       hint: 'Nur solange Wealthfolio geöffnet ist.',
       pausedNoBank: 'Pausiert: keine Bank verbunden.',
       pausedNoCredentials: 'Pausiert: Enable-Banking-Zugangsdaten fehlen.',
+      pausedHostNotApproved: 'Pausiert: api.enablebanking.com nicht freigegeben.',
       pausedExpired_one: 'Pausiert: Einwilligung abgelaufen.',
       pausedExpired_other: 'Pausiert: Einwilligungen abgelaufen.',
     },
@@ -200,6 +207,15 @@ export const de = {
         title: 'Enable Banking lehnt Ihre Zugangsdaten ab',
         sentence:
           'Die Anwendungs-ID oder der private Schlüssel wird nicht mehr akzeptiert. Keine Bank kann synchronisiert werden.',
+      },
+      hostNotApproved: {
+        title: 'Wealthfolio blockiert die Anfragen an Enable Banking',
+        sentence:
+          'Setzen Sie das Häkchen bei api.enablebanking.com: Öffnen Sie Erweiterungen, wählen Sie Enable Banking Connect, dann Berechtigungen anzeigen. Keine Bank kann synchronisiert werden.',
+      },
+      unreachableApproved: {
+        title: 'Enable Banking ist nicht erreichbar',
+        sentence: 'Prüfen Sie Ihre Verbindung.',
       },
       unreachable: {
         title: 'Enable Banking ist nicht erreichbar oder Wealthfolio hat die Anfrage abgelehnt.',

@@ -6,7 +6,7 @@ import type { BankSync } from '../hooks/useBankSync';
 import { useI18n } from '../i18n';
 import { AuthHandoff } from '../components/AuthHandoff';
 import { accountLabel, currencyLabel, numbersUnnamed } from '../lib/accounts';
-import { BankMark, Note } from '../components/ui';
+import { BankMark, HostWarnings, Note } from '../components/ui';
 
 const COUNTRIES = [
   'AT',
@@ -67,6 +67,8 @@ export function AddBankView({ app }: { app: BankSync }) {
           {t('common.backToOverview')}
         </button>
       </div>
+
+      <HostWarnings app={app} signIn />
 
       {(!app.configured || !app.redirectUrl) && (
         <Note tone="warn">

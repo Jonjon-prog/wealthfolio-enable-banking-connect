@@ -61,6 +61,7 @@ function appWith(over: Partial<BankSync> = {}): BankSync {
     wfAccountName: (id?: string) => (id === 'wf1' ? 'Current account' : undefined),
     accountNames: new Map([['wf1', 'Current account']]),
     api: { navigation: { navigate: vi.fn(async () => {}) } },
+    openAddons: vi.fn(async () => {}),
     setView: vi.fn(),
     setDialog: vi.fn(),
     sync: vi.fn(),
@@ -293,7 +294,40 @@ describe('OverviewView: a failed sync', () => {
     expect(details()).toHaveLength(0);
     fireEvent.click(screen.getByRole('button', { name: 'Open Add-ons' }));
 
-    expect(app.api.navigation.navigate).toHaveBeenCalledWith('/settings/addons');
+    expect(app.openAddons).toHaveBeenCalled();
+  });
+
+  it('offers Retry for Enable Banking unreached once the host is known to be approved', () => {
+    const app = failedApp([failing('u1', 'unreachable')], { apiHost: { approved: true, readAt: NOW } });
+    render(<OverviewView app={app} />);
+
+    expect(screen.getByRole('alert').textContent).toContain('Could not reach Enable Banking');
+    expect(screen.queryByRole('button', { name: 'Open Add-ons' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(app.sync).toHaveBeenCalledWith({}, 'manual');
+  });
+
+  it('tells a host known to be unapproved before any sync, pauses the schedule and keeps every line from syncing', () => {
+    const app = failedApp([synced('u1')], {
+      apiHost: { approved: false, readAt: NOW },
+      settings: { ...DEFAULT_SETTINGS, autoSync: true },
+    });
+    render(<OverviewView app={app} />);
+
+    expect(screen.getByRole('alert').textContent).toContain('Wealthfolio blocks the requests to Enable Banking');
+    expect(screen.getByText('Paused: api.enablebanking.com not approved.')).toBeTruthy();
+    expect(filled()).toEqual(['Open Add-ons']);
+    expect((screen.getByRole('button', { name: 'Sync Current account' }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Open Add-ons' }));
+    expect(app.openAddons).toHaveBeenCalled();
+  });
+
+  it('shows no band for a refusal of the host recorded before the addon loaded with it approved', () => {
+    const app = failedApp([failing('u1', 'hostNotApproved')], { apiHost: { approved: true, readAt: NOW } });
+    render(<OverviewView app={app} />);
+
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(filled()).toEqual(['Sync']);
   });
 
   it('tells missing credentials, pauses the schedule and keeps every line from syncing', () => {

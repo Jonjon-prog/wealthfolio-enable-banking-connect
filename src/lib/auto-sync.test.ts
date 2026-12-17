@@ -346,6 +346,32 @@ describe('autoSyncIfDue', () => {
     expect(watcher).not.toHaveBeenCalled();
   });
 
+  it('waits while api.enablebanking.com is known to be unapproved: no run, no log entry, no call', async () => {
+    const { deps, store } = setup({ lastRun: Date.parse('2026-11-27T00:00:00Z') });
+    deps.apiHostBlocked = vi.fn(async () => true);
+    const watcher = vi.fn();
+    const stop = watchAutoSync(watcher);
+    try {
+      expect(await autoSyncIfDue(deps)).toBe(false);
+    } finally {
+      stop();
+    }
+
+    expect(deps.createSyncDeps).not.toHaveBeenCalled();
+    expect(store.get('eb-last-auto-sync')).toBe(String(Date.parse('2026-11-27T00:00:00Z')));
+    expect(store.has('eb-sync-log')).toBe(false);
+    expect(watcher).not.toHaveBeenCalled();
+  });
+
+  it('syncs once the host is approved, or while the approvals are unknown', async () => {
+    for (const blocked of [false, undefined]) {
+      const { deps, store } = setup();
+      deps.apiHostBlocked = blocked === undefined ? undefined : vi.fn(async () => blocked);
+      expect(await autoSyncIfDue(deps)).toBe(true);
+      expect(store.has('eb-last-auto-sync')).toBe(true);
+    }
+  });
+
   it('still fails when Wealthfolio cannot get the sync ready for another reason', async () => {
     const { deps, store } = setup();
     deps.createSyncDeps = vi.fn(async () => Promise.reject(new Error('Unknown addon host API method')));

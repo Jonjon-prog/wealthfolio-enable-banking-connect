@@ -30,6 +30,7 @@ function everyBankStopped(outcomes: AccountOutcome[]): Message | undefined {
   const causes = new Set(outcomes.map((o) => failedFor(o.result)));
   if (causes.size !== 1) return undefined;
   if (causes.has('credentials')) return msg('log.credentialsRefused');
+  if (causes.has('hostNotApproved')) return msg('log.hostNotApproved');
   if (causes.has('unreachable')) return msg('log.unreachable');
   return undefined;
 }

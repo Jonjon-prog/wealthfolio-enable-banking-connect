@@ -2,6 +2,7 @@ import { accountTitle } from './accounts';
 import type { FailureCause } from './api-problem';
 import { autoSyncPause, consentEnded, consentTone, daysLeft, lastResultOf, lastSync } from './bank';
 import { calendarDate, span } from './formatting';
+import type { HostStatus } from './host-approval';
 import { MAX_ENTRIES, minutesUntilNextSync, type LogEntry } from './log';
 import { andList, msg, type Message, type Wording } from './message';
 import type { Settings } from './settings';
@@ -24,7 +25,10 @@ const syncs = (account: LinkedAccount) => !!account.accountId && account.syncEna
 export type FailureAction =
   { kind: 'retry' } | { kind: 'renew'; sessionId: string } | { kind: 'settings' } | { kind: 'addons' };
 
-/** The cause the band tells: a sync failure's, or the credentials missing before any account. */
+/**
+ * The cause the band tells: a sync failure's, or one known before any sync: the credentials missing, or, under its
+ * sync cause `hostNotApproved`, api.enablebanking.com known to be unapproved.
+ */
 export type BandCause = FailureCause | 'noCredentials';
 
 export interface BandFailure {
@@ -44,6 +48,11 @@ export interface BandContext {
   names?: ReadonlyMap<string, string>;
   /** When Enable Banking last accepted the saved credentials, in a check of Settings: a refusal before it is over. */
   credentialsCheckedAt?: number;
+  /**
+   * Whether api.enablebanking.com was approved when the addon loaded; unknown on an older Wealthfolio. Unapproved,
+   * it is told before any sync; approved, a refusal of the host recorded before is over.
+   */
+  apiHost?: HostStatus;
 }
 
 export interface Band {
@@ -79,6 +88,7 @@ function lastSyncSentence(accounts: LinkedAccount[], now: number, busy: boolean)
 // The cause that stops the most comes first: every bank, then a bank, then an account.
 const CAUSE_ORDER: readonly FailureCause[] = [
   'credentials',
+  'hostNotApproved',
   'unreachable',
   'unavailable',
   'consent',
@@ -89,7 +99,9 @@ const CAUSE_ORDER: readonly FailureCause[] = [
 ];
 
 /** Causes that stop every bank: the band alone tells them, and no line does. */
-const everyBank = (cause: BandCause) => cause === 'credentials' || cause === 'unreachable' || cause === 'noCredentials';
+type EveryBankCause = 'credentials' | 'hostNotApproved' | 'unreachable' | 'noCredentials';
+const EVERY_BANK_CAUSES: readonly BandCause[] = ['credentials', 'hostNotApproved', 'unreachable', 'noCredentials'];
+const everyBank = (cause: BandCause): cause is EveryBankCause => EVERY_BANK_CAUSES.includes(cause);
 
 /** The last result of an account a sync still tries, on a consent that has not ended, when it is a failure. */
 function lastFailure(connection: Connection, account: LinkedAccount, now: number) {
@@ -122,7 +134,7 @@ function apiAnswer({ status, apiMessage }: StoredFailure): Message | undefined {
     : msg('overview.failure.apiStatus', { status });
 }
 
-const CAUSE_SENTENCES: Record<Exclude<FailureCause, 'credentials' | 'unreachable'>, Message> = {
+const CAUSE_SENTENCES: Record<Exclude<FailureCause, EveryBankCause>, Message> = {
   bank: msg('overview.failure.sentence.bank'),
   consent: msg('overview.failure.sentence.consent'),
   rateLimit: msg('overview.failure.sentence.rateLimit'),
@@ -177,6 +189,11 @@ const EVERY_BANK = {
     title: msg('overview.failure.credentials.title'),
     sentence: msg('overview.failure.credentials.sentence'),
   },
+  hostNotApproved: {
+    action: { kind: 'addons' },
+    title: msg('overview.failure.hostNotApproved.title'),
+    sentence: msg('overview.failure.hostNotApproved.sentence'),
+  },
   unreachable: {
     action: { kind: 'addons' },
     title: msg('overview.failure.unreachable.title'),
@@ -191,13 +208,21 @@ const EVERY_BANK = {
 function bandFailure(
   connections: Connection[],
   now: number,
-  { configured, schedule, names = new Map(), credentialsCheckedAt = -Infinity }: BandContext,
+  { configured, schedule, names = new Map(), credentialsCheckedAt = -Infinity, apiHost }: BandContext,
 ): { failure: BandFailure; title: Message; sentence: Message } | undefined {
+  const approvedAt = apiHost?.approved ? apiHost.readAt : -Infinity;
   const failed = failedAccounts(connections, now).filter(
-    (f) => f.failure.cause !== 'credentials' || f.at >= credentialsCheckedAt,
+    (f) =>
+      (f.failure.cause !== 'credentials' || f.at >= credentialsCheckedAt) &&
+      (f.failure.cause !== 'hostNotApproved' || f.at >= approvedAt),
   );
+  // The host first: without it, the credentials cannot even be checked.
   const cause: BandCause | undefined =
-    configured === false ? 'noCredentials' : CAUSE_ORDER.find((c) => failed.some((f) => f.failure.cause === c));
+    apiHost?.approved === false
+      ? 'hostNotApproved'
+      : configured === false
+        ? 'noCredentials'
+        : CAUSE_ORDER.find((c) => failed.some((f) => f.failure.cause === c));
   if (!cause) return undefined;
 
   const ofCause = failed.filter((f) => f.failure.cause === cause);
@@ -208,7 +233,15 @@ function bandFailure(
   const othersCount = failed.filter((f) => f.failure.cause !== cause && !everyBank(f.failure.cause)).length;
   const others = othersCount ? msg('overview.failure.others', { count: othersCount }) : undefined;
 
-  if (cause === 'noCredentials' || cause === 'credentials' || cause === 'unreachable') {
+  // The host approved, nothing but the network is left to blame: no add-ons to open, and the auto sync tries again.
+  if (cause === 'unreachable' && apiHost?.approved) {
+    return {
+      failure: { cause, action: { kind: 'retry' }, details },
+      title: msg('overview.failure.unreachableApproved.title'),
+      sentence: sentences(msg('overview.failure.unreachableApproved.sentence'), retry(schedule), others),
+    };
+  }
+  if (everyBank(cause)) {
     const { action, title, sentence } = EVERY_BANK[cause];
     return { failure: { cause, action, details }, title, sentence: sentences(sentence, others) };
   }
@@ -242,7 +275,7 @@ export function lineFailure(
 ): LineFailure | undefined {
   const failure = lastFailure(connection, account, now)?.failure;
   if (!failure || everyBank(failure.cause)) return undefined;
-  const reason = LINE_REASONS[failure.cause as keyof typeof LINE_REASONS];
+  const reason = LINE_REASONS[failure.cause];
   const details = failure.cause === told ? undefined : apiAnswer(failure);
   return details ? { reason, details } : { reason };
 }
@@ -324,12 +357,13 @@ export function consentGauge(connection: Connection, now: number): ConsentGauge 
 
 export type Schedule =
   | { kind: 'off' }
-  | { kind: 'paused'; reason: 'noBank' | 'noCredentials' | 'expired' }
+  | { kind: 'paused'; reason: 'noBank' | 'hostNotApproved' | 'noCredentials' | 'expired' }
   | { kind: 'on'; hours: number; nextMinutes?: number };
 
 /**
- * The auto sync as the band says it: off by the user's choice, paused when no bank is connected, the credentials
- * are known to be missing or every consent has expired, else on, with the next run when one is due later.
+ * The auto sync as the band says it: off by the user's choice, paused when no bank is connected, api.enablebanking.com
+ * is known to be unapproved, the credentials are known to be missing or every consent has expired, else on, with the
+ * next run when one is due later.
  */
 export function scheduleState(
   settings: Pick<Settings, 'autoSync' | 'intervalHours'>,
@@ -337,10 +371,13 @@ export function scheduleState(
   now: number,
   connections: Connection[],
   configured?: boolean,
+  apiHost?: HostStatus,
 ): Schedule {
   if (!settings.autoSync) return { kind: 'off' };
   const pause = autoSyncPause(connections, now);
   if (pause === 'noBank') return { kind: 'paused', reason: pause };
+  // The auto sync then waits too, without a run, until Wealthfolio reloads the addon with the host approved.
+  if (apiHost?.approved === false) return { kind: 'paused', reason: 'hostNotApproved' };
   // The auto sync then waits as for a pause, and records no run until the credentials are saved.
   if (configured === false) return { kind: 'paused', reason: 'noCredentials' };
   if (pause) return { kind: 'paused', reason: pause };

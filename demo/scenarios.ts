@@ -1,4 +1,4 @@
-import { ApiError, TransactionsPeriodError, UnreachableError } from '../src/lib/client';
+import { ApiError, HostNotApprovedError, TransactionsPeriodError, UnreachableError } from '../src/lib/client';
 import type { LogEntry } from '../src/lib/log';
 import { formatEnglish, msg, type Message } from '../src/lib/message';
 import type { BankTransaction } from '../src/lib/mapping';
@@ -124,9 +124,15 @@ export interface DemoWorld {
   authHost: string;
   /**
    * Wealthfolio refuses every API call, as when `api.enablebanking.com` is left unticked: with its generic text,
-   * as the web server and the desktop app hand it to the addon, or with the exact text naming the host.
+   * as the web server of 3.13 hands it to the addon, with the exact text naming the host, as the desktop app of
+   * 3.13 does, or with the code `ADDON_HOST_NOT_APPROVED` and a translated text naming none, as since #3021.
    */
-  apiUnapproved: false | 'generic' | 'exact';
+  apiUnapproved: false | 'generic' | 'exact' | 'coded';
+  /**
+   * What `network.getApprovedHosts` answers: the hosts the user ticked, or null for a Wealthfolio without the
+   * method, which rejects it as unknown.
+   */
+  approvedHosts: string[] | null;
   /** Answers a request with an error before the regular mock does. */
   fail?: (request: ApiRequest) => Failure | undefined;
   /** Answers a request only after this many milliseconds, as a slow bank does. */
@@ -256,6 +262,7 @@ export function baseWorld(): DemoWorld {
     host: 'redirect-code',
     authHost: 'example.com',
     apiUnapproved: false,
+    approvedHosts: null,
     pending: {},
   };
 }
@@ -396,6 +403,14 @@ const isTransactions = ({ method, path }: ApiRequest) =>
   method === 'GET' && /^\/accounts\/[^/]+\/transactions$/.test(path);
 
 export const DEFAULT_SCENARIO = 'connected';
+
+/** Every host of the manifest, as a user who ticked them all. */
+const ALL_HOSTS = [
+  'api.enablebanking.com',
+  'enablebanking.com',
+  'tilisy-sandbox.enablebanking.com',
+  'tilisy.enablebanking.com',
+];
 
 export const SCENARIOS: Scenario[] = [
   {
@@ -871,6 +886,37 @@ export const SCENARIOS: Scenario[] = [
       connected(world);
       world.checked = false;
       world.apiUnapproved = 'exact';
+    },
+  },
+  {
+    id: 'api-host-coded',
+    title: 'API host not approved, newer Wealthfolio',
+    description:
+      'A Wealthfolio that tells which hosts are approved: only enablebanking.com is ticked. The band says Wealthfolio blocks the requests before any sync, the schedule is paused and no line can sync. Settings and Add a bank warn before any call, Add a bank of the sign-in host too. Check now: the refusal comes with its code and names api.enablebanking.com.',
+    apply(world) {
+      connected(world);
+      world.apiUnapproved = 'coded';
+      world.approvedHosts = ['enablebanking.com'];
+    },
+  },
+  {
+    id: 'api-host-approved-after-refusal',
+    title: 'API host approved after a refusal',
+    description:
+      'The last sync was refused for an unapproved host; the user then ticked every host, and Wealthfolio reloaded the addon. The refusal is still stored on each account, but the band no longer shows it: Sync works.',
+    apply(world) {
+      failing(world, new HostNotApprovedError('api.enablebanking.com'));
+      world.approvedHosts = ALL_HOSTS;
+    },
+  },
+  {
+    id: 'sync-unreachable-approved',
+    title: 'Sync failed: Enable Banking unreached, host approved',
+    description:
+      'Every host is known to be ticked, so only the network is left to blame: the band says to check the connection, tells when the auto sync tries again, and offers Retry rather than the add-ons.',
+    apply(world) {
+      failing(world, new UnreachableError(msg('errors.unreachable')));
+      world.approvedHosts = ALL_HOSTS;
     },
   },
   {

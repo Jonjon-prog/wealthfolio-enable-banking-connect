@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { apiCause, apiProblem, credentialsProblem, problemCause, type FailureCause } from './api-problem';
-import { ApiError, TransactionsPeriodError, UnreachableError, type ApiFailure } from './client';
+import { ApiError, HostNotApprovedError, TransactionsPeriodError, UnreachableError, type ApiFailure } from './client';
 import { AddonError, formatEnglish, msg } from './message';
 
 const failure = (status: number, apiMessage: string, apiCode?: string) =>
@@ -183,11 +183,12 @@ describe('problemCause', () => {
     expect(problemCause(failure(418, "I'm a teapot"))).toBe('other');
   });
 
-  it('knows Enable Banking unreached and an unapproved host by their type', () => {
+  it('knows Enable Banking unreached and an unapproved host by their type, never by their message', () => {
     expect(problemCause(new UnreachableError(msg('errors.unreachable')))).toBe('unreachable');
     expect(problemCause(new UnreachableError(msg('hostApproval.request', { host: 'api.enablebanking.com' })))).toBe(
       'unreachable',
     );
+    expect(problemCause(new HostNotApprovedError('api.enablebanking.com'))).toBe('hostNotApproved');
   });
 
   it('knows a period the bank refused by its type, whatever the status and the text say', () => {

@@ -569,6 +569,11 @@ describe('lastResultOf', () => {
     expect(lastResultOf(account({ at: 5, accountId: 'wf-1', failure }))).toEqual({ at: 5, accountId: 'wf-1', failure });
   });
 
+  it('reads a host left unapproved as its own cause', () => {
+    const failure = { cause: 'hostNotApproved' };
+    expect(lastResultOf(account({ at: 5, accountId: 'wf-1', failure }))).toEqual({ at: 5, accountId: 'wf-1', failure });
+  });
+
   it('reads a cause it does not know, from a newer version, as other, and drops fields of the wrong type', () => {
     expect(
       lastResultOf(account({ at: 5, accountId: 'wf-1', failure: { cause: 'newCause', status: '500', apiMessage: 3 } })),

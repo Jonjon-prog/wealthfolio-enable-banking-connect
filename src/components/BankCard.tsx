@@ -270,7 +270,9 @@ function AccountLine({
         <button
           className={`ebs-btn ebs-btn-ghost ebs-ib${spinning ? ' ebs-spinning' : ''}`}
           aria-label={t('overview.account.sync', { account: title })}
-          disabled={paused || expired || app.busy !== null || app.configured === false}
+          disabled={
+            paused || expired || app.busy !== null || app.configured === false || app.apiHost?.approved === false
+          }
           onClick={() => app.sync({ sessionId, uid: account.uid }, 'manual')}
         >
           <Icons.RefreshCw className={spinning ? 'ebs-spin' : undefined} />

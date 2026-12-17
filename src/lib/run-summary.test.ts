@@ -103,6 +103,9 @@ describe('summarizeRun', () => {
     expect(summarizeRun({ kind: 'auto', outcomes: every('unreachable') }).detail).toBe(
       'Unreachable: Enable Banking could not be reached, or Wealthfolio refused the request.',
     );
+    expect(summarizeRun({ kind: 'auto', outcomes: every('hostNotApproved') }).detail).toBe(
+      'Wealthfolio blocked the requests: api.enablebanking.com is not approved for this addon.',
+    );
     expect(summarizeRun({ kind: 'auto', outcomes: [...every('unreachable'), done(demo, '5', 1)] }).detail).toBe(
       'Example Bank: Checking not synced.\nDemo Credit Union: Savings not synced. JANE DOE 5: 1 new.',
     );

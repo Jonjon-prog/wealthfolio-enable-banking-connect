@@ -1,6 +1,6 @@
 import type { ActivityImport } from '@wealthfolio/addon-sdk';
 import { describe, expect, it, vi } from 'vitest';
-import { ApiError, UnreachableError } from './client';
+import { ApiError, HostNotApprovedError, UnreachableError } from './client';
 import { AddonError, formatEnglish, msg } from './message';
 import {
   ExpiredConsentError,
@@ -305,6 +305,7 @@ describe('storedFailure', () => {
 
   it('keeps only the cause when Enable Banking did not answer', () => {
     expect(storedFailure(new UnreachableError(msg('errors.unreachable')))).toEqual({ cause: 'unreachable' });
+    expect(storedFailure(new HostNotApprovedError('api.enablebanking.com'))).toEqual({ cause: 'hostNotApproved' });
     expect(storedFailure(new Error('Import rejected'))).toEqual({ cause: 'other' });
     expect(storedFailure(new AddonError(msg('errors.tooManyPages', { pages: 50 })))).toEqual({ cause: 'other' });
   });

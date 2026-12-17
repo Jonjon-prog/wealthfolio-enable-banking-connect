@@ -97,7 +97,7 @@ function hostStop(reason: string, restart: boolean, step: Step): Message {
 // A host the user has not approved is named, with where to tick it, instead of the host's own text.
 // The paste or the restart stays on screen as before: the sentence says to open the page again.
 function refused(error: unknown, url: string, mode: ReturnMode, step: Step = 'wait'): OpenOutcome {
-  const message = unapprovedMessage(error, url);
+  const message = unapprovedMessage(error, { page: url });
   return message ? manual({ message, tone: 'alert' }) : stopped(messageOf(error), mode, step);
 }
 
@@ -182,7 +182,7 @@ export async function openPage(
     return 'opened';
   } catch (e) {
     if (DECLINED.test(messageOf(e))) return 'declined';
-    const unapproved = unapprovedMessage(e, url);
+    const unapproved = unapprovedMessage(e, { page: url });
     return unapproved ? { unapproved } : 'manual';
   }
 }

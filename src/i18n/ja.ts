@@ -51,6 +51,8 @@ export const ja = {
     bankNew_other: '{{bank}}: 新規 {{count}} 件。',
     accountNew_other: '{{account}}: 新規 {{count}} 件。',
     credentialsRefused: 'Enable Banking がアプリケーションの認証情報を拒否しました。',
+    hostNotApproved:
+      'api.enablebanking.com がこのアドオンで承認されていないため、Wealthfolio がリクエストをブロックしました。',
     unreachable: '接続不可: Enable Banking に接続できなかったか、Wealthfolio がリクエストを拒否しました。',
   },
   errors: {
@@ -80,6 +82,10 @@ export const ja = {
     forBank: '{{bank}}: {{error}}',
   },
   hostApproval: {
+    blocked:
+      '{{host}} がこのアドオンで承認されていないため、Wealthfolio が Enable Banking へのリクエストをブロックしています。Wealthfolio の設定でアドオンを開き、Enable Banking Connect を選んで「権限を表示」を開き、{{host}} にチェックを入れてください。',
+    blockedSignIn:
+      '{{host}} がこのアドオンで承認されていないため、Wealthfolio は銀行のサインインページを開けません。Wealthfolio の設定でアドオンを開き、Enable Banking Connect を選んで「権限を表示」を開き、{{host}} にチェックを入れてください。',
     request:
       '{{host}} がこのアドオンで承認されていないため、Wealthfolio がこのリクエストをブロックしました。Wealthfolio の設定でアドオンを開き、Enable Banking Connect を選んで「権限を表示」を開き、{{host}} にチェックを入れてからもう一度お試しください。',
     page: '{{host}} がこのアドオンで承認されていないため、Wealthfolio がこのページをブロックしました。Wealthfolio の設定でアドオンを開き、Enable Banking Connect を選んで「権限を表示」を開き、{{host}} にチェックを入れてからページをもう一度開いてください。',
@@ -156,6 +162,7 @@ export const ja = {
       hint: 'Wealthfolio を開いている間のみ。',
       pausedNoBank: '一時停止中: 接続されている銀行がありません。',
       pausedNoCredentials: '一時停止中: Enable Banking の認証情報がありません。',
+      pausedHostNotApproved: '一時停止中: api.enablebanking.com が承認されていません。',
       pausedExpired_other: '一時停止中: 同意の期限が切れています。',
     },
     failure: {
@@ -179,6 +186,15 @@ export const ja = {
       credentials: {
         title: 'Enable Banking が認証情報を拒否しています',
         sentence: 'アプリケーション ID または秘密鍵が受け付けられなくなりました。どの銀行も同期できません。',
+      },
+      hostNotApproved: {
+        title: 'Wealthfolio が Enable Banking へのリクエストをブロックしています',
+        sentence:
+          'api.enablebanking.com にチェックを入れてください。アドオンで Enable Banking Connect を選び、「権限を表示」を開きます。どの銀行も同期できません。',
+      },
+      unreachableApproved: {
+        title: 'Enable Banking に接続できませんでした',
+        sentence: '接続状況を確認してください。',
       },
       unreachable: {
         title: 'Enable Banking に接続できなかったか、Wealthfolio がリクエストを拒否しました。',
