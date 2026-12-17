@@ -1,8 +1,9 @@
 import { Dialog, DialogContent } from '@wealthfolio/ui';
-import type { CSSProperties, ReactNode } from 'react';
+import { useState, type CSSProperties, type ReactNode } from 'react';
 import type { BankSync } from '../hooks/useBankSync';
 import { useI18n } from '../i18n';
 import { bankTint } from '../lib/bank';
+import type { Message } from '../lib/message';
 
 /** A bank's tinted badge; the stylesheet picks the light or dark tint from the custom properties. */
 export function BankMark({ initials, color, style }: { initials: string; color: string; style?: CSSProperties }) {
@@ -60,4 +61,24 @@ export function FeedsLabel({ app, accountId }: { app: Pick<BankSync, 'wfAccountN
   if (!accountId) return <>{t('common.notLinkedInline')}</>;
   const account = app.wfAccountName(accountId);
   return <>{account ? t('common.feeds', { account }) : t('common.feedsUnnamed')}</>;
+}
+
+/** A failure's details: what Enable Banking answered, folded under a button. */
+export function Details({ details }: { details: Message[] }) {
+  const { t, text } = useI18n();
+  const [open, setOpen] = useState(false);
+  if (!details.length) return null;
+  return (
+    <span className="ebs-det">
+      <button className="ebs-link" aria-expanded={open} onClick={() => setOpen(!open)}>
+        {t('overview.failure.details')}
+      </button>
+      {open &&
+        details.map((detail) => (
+          <code key={JSON.stringify(detail)} className="ebs-api">
+            {text(detail)}
+          </code>
+        ))}
+    </span>
+  );
 }

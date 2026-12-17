@@ -85,6 +85,13 @@ export const STYLES = `
 .ebs-auto{display:inline-flex;align-items:center;gap:.5rem;margin-inline-end:.25rem;color:var(--muted-foreground);font-size:.8125rem}
 .ebs-led{flex:none;width:.5rem;height:.5rem;border:1.5px solid var(--success);border-radius:9999px;background-color:var(--success);transition:background-color .2s,border-color .2s}
 .ebs-auto.off .ebs-led{border-color:var(--muted-foreground);background-color:transparent}
+.ebs-band.fail{padding-block:.625rem;border-color:color-mix(in oklab,var(--destructive-subtle-foreground) 12%,transparent);background-color:color-mix(in oklab,var(--destructive-subtle) 60%,var(--card));color:var(--destructive-subtle-foreground)}
+.ebs-band.fail .ebs-band-m{flex-direction:column;align-items:flex-start}
+.ebs-band.fail .ebs-band-m span{color:inherit}
+.ebs-band.fail .ebs-band-m>span:not(.ebs-det){opacity:.9}
+.ebs-det{display:flex;flex-wrap:wrap;align-items:baseline;gap:.125rem .625rem}
+.ebs-det .ebs-link{padding-inline:0;color:inherit}
+.ebs-api{padding:.125rem .375rem;border-radius:calc(var(--radius) - .25rem);background-color:color-mix(in oklab,currentColor 10%,transparent);font-family:var(--font-mono);font-size:.75rem;overflow-wrap:anywhere}
 .ebs-ov-grid{display:grid;grid-template-columns:minmax(0,1fr);align-items:start;gap:1rem}
 .ebs-ov-col{display:flex;flex-direction:column;gap:1rem;min-width:0}
 .ebs-bank{overflow:hidden}
@@ -147,7 +154,7 @@ export const STYLES = `
 .ebs-hist-h{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:baseline;gap:0 .5rem}
 .ebs-hist-h strong{font-size:.8125rem;font-weight:500}
 .ebs-when{color:var(--muted-foreground);font-size:.75rem;white-space:nowrap}
-.ebs-hist-d{color:var(--muted-foreground);font-size:.8125rem;overflow-wrap:anywhere}
+.ebs-hist-d{color:var(--muted-foreground);font-size:.8125rem;overflow-wrap:anywhere;white-space:pre-line}
 .ebs-hist .in{animation:ebs-in .4s cubic-bezier(.2,0,0,1) backwards}
 .ebs-hist .out{animation:ebs-out .4s cubic-bezier(.2,0,0,1) forwards}
 .ebs-hist .more{animation:ebs-fade .22s ease-out both}

@@ -141,6 +141,8 @@ export const de = {
       expiredSince_one: 'Seit {{count}} Tag abgelaufen',
       expiredSince_other: 'Seit {{count}} Tagen abgelaufen',
       renew: 'Erneuern',
+      failed: 'Einwilligung abgelaufen oder widerrufen',
+      failedNote: 'Bis zur Erneuerung wird nichts importiert.',
     },
     account: {
       transactions_one: '{{number}} Transaktion',
@@ -171,6 +173,7 @@ export const de = {
       hours_other: '{{count}} Stunden',
       hint: 'Nur solange Wealthfolio geöffnet ist.',
       pausedNoBank: 'Pausiert: keine Bank verbunden.',
+      pausedNoCredentials: 'Pausiert: Enable-Banking-Zugangsdaten fehlen.',
       pausedExpired_one: 'Pausiert: Einwilligung abgelaufen.',
       pausedExpired_other: 'Pausiert: Einwilligungen abgelaufen.',
     },
@@ -214,6 +217,9 @@ export const de = {
       others_other: '{{count}} weitere Konten konnten nicht synchronisiert werden: Ihre Zeilen sagen, warum.',
       apiAnswer: 'Fehler {{status}}, {{text}}',
       apiStatus: 'Fehler {{status}}',
+      details: 'Details',
+      retry: 'Erneut versuchen',
+      openAddons: 'Erweiterungen öffnen',
     },
     history: {
       title: 'Synchronisierungsverlauf',

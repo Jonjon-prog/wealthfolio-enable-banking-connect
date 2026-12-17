@@ -1,18 +1,26 @@
 import { Icons, useNumberFormatting } from '@wealthfolio/ui';
 import type { BankSync } from '../hooks/useBankSync';
 import { useI18n } from '../i18n';
-import { accountLabel, accountWithCurrency } from '../lib/accounts';
+import { accountTitle, accountWithCurrency } from '../lib/accounts';
 import { bankInitials, consentTone, daysLeft, defaultBankColor } from '../lib/bank';
 import { calendarDate } from '../lib/formatting';
 import { msg } from '../lib/message';
-import { consentGauge, countryName } from '../lib/overview';
+import { consentFailed, consentGauge, countryName, lineFailure, type BandCause } from '../lib/overview';
 import type { Connection, LinkedAccount } from '../lib/state';
-import { BankMark } from './ui';
+import { BankMark, Details } from './ui';
 
 /** What a sync just imported, by bank account, and the accounts whose total comes back after it. */
 export interface Flash {
   imported: ReadonlyMap<string, number>;
   back: ReadonlySet<string>;
+}
+
+/** Opens a bank's dialog and its sign-in in one click, which the dialog then shows. */
+export function renewBank(app: BankSync, sessionId: string) {
+  const connection = app.connections.find((c) => c.sessionId === sessionId);
+  if (!connection) return;
+  app.setDialog({ kind: 'bank', sessionId });
+  void app.connect(connection.aspsp);
 }
 
 /** Whether a sync under way covers this bank account: all of them, its bank, or this one alone. */
@@ -26,6 +34,7 @@ export function BankCard({
   index,
   flash,
   filledRenew,
+  told,
 }: {
   app: BankSync;
   connection: Connection;
@@ -33,6 +42,8 @@ export function BankCard({
   flash: Flash;
   /** Whether this bank's Renew is the page's one filled button. */
   filledRenew: boolean;
+  /** The failure cause the band tells: a line shows its own details only for another one. */
+  told?: BandCause;
 }) {
   const { t, language } = useI18n();
   const { sessionId, aspsp, accounts } = connection;
@@ -72,6 +83,7 @@ export function BankCard({
             connection={connection}
             account={account}
             expired={expired}
+            told={told}
             imported={flash.imported.get(account.uid)}
             back={flash.back.has(account.uid)}
           />
@@ -85,11 +97,29 @@ function ConsentLine({ app, connection, filled }: { app: BankSync; connection: C
   const { t, text } = useI18n();
   const gauge = consentGauge(connection, app.now);
   const date = calendarDate(gauge.until);
-  // One click opens the bank's dialog and its sign-in, which the dialog then shows.
-  const renew = () => {
-    app.setDialog({ kind: 'bank', sessionId: connection.sessionId });
-    void app.connect(connection.aspsp);
-  };
+  const renew = () => renewBank(app, connection.sessionId);
+  // Expired or revoked before its end date, as a sync found: no days are left to count, whatever the date says.
+  const failed = gauge.tone !== 'expired' && consentFailed(connection, app.now);
+
+  if (failed) {
+    return (
+      <div className="ebs-line bad">
+        <div className="ebs-line-l">
+          <Icons.AlertTriangle className="ebs-wi" />
+          <div>
+            <strong>{t('overview.consent.failed')}</strong>
+            <span>{t('overview.consent.failedNote')}</span>
+          </div>
+        </div>
+        <div className="ebs-line-r">
+          <button className="ebs-btn ebs-btn-sm" onClick={renew}>
+            {t('overview.consent.renew')}
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   const renewClass = {
     ok: 'ebs-link',
     soon: 'ebs-btn ebs-btn-sm',
@@ -148,6 +178,7 @@ function AccountLine({
   connection,
   account,
   expired,
+  told,
   imported,
   back,
 }: {
@@ -155,6 +186,7 @@ function AccountLine({
   connection: Connection;
   account: LinkedAccount;
   expired: boolean;
+  told: BandCause | undefined;
   imported: number | undefined;
   back: boolean;
 }) {
@@ -191,18 +223,22 @@ function AccountLine({
     );
   }
 
-  const title = app.wfAccountName(account.accountId) ?? text(accountLabel(account, connection.accounts));
+  const title = text(accountTitle(account, connection.accounts, app.accountNames));
   const paused = account.syncEnabled === false;
   const untracked = !!app.warningFor(account.accountId);
   const total = app.stats[account.uid]?.imported;
   const spinning = syncing(app.busy, connection, account) && !paused && !expired;
+  // A line syncing again no longer says why it failed: the sync under way tells what comes of it.
+  const failure = spinning ? undefined : lineFailure(connection, account, app.now, told);
 
   return (
-    <li className="ebs-line ebs-acct">
+    <li className={`ebs-line ebs-acct${failure ? ' bad' : ''}`}>
       <div className="ebs-line-l">
+        {failure && <Icons.XCircle className="ebs-wi" />}
         <div>
           <strong>{title}</strong>
-          <span>{line}</span>
+          <span>{failure ? text(failure.reason) : line}</span>
+          {failure?.details && <Details details={[failure.details]} />}
         </div>
       </div>
       {imported !== undefined ? (
@@ -234,7 +270,7 @@ function AccountLine({
         <button
           className={`ebs-btn ebs-btn-ghost ebs-ib${spinning ? ' ebs-spinning' : ''}`}
           aria-label={t('overview.account.sync', { account: title })}
-          disabled={paused || expired || app.busy !== null}
+          disabled={paused || expired || app.busy !== null || app.configured === false}
           onClick={() => app.sync({ sessionId, uid: account.uid }, 'manual')}
         >
           <Icons.RefreshCw className={spinning ? 'ebs-spin' : undefined} />

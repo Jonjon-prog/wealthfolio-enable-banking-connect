@@ -126,6 +126,8 @@ export const ja = {
       daysLeftOf_other: '{{total}} 日中 残り {{count}} 日',
       expiredSince_other: '期限切れから {{count}} 日',
       renew: '更新',
+      failed: '同意の期限切れまたは取り消し',
+      failedNote: '更新するまで何もインポートされません。',
     },
     account: {
       transactions_other: '{{number}} 件の取引',
@@ -153,6 +155,7 @@ export const ja = {
       hours_other: '{{count}} 時間',
       hint: 'Wealthfolio を開いている間のみ。',
       pausedNoBank: '一時停止中: 接続されている銀行がありません。',
+      pausedNoCredentials: '一時停止中: Enable Banking の認証情報がありません。',
       pausedExpired_other: '一時停止中: 同意の期限が切れています。',
     },
     failure: {
@@ -191,6 +194,9 @@ export const ja = {
       others_other: 'ほかに {{count}} 件の口座を同期できませんでした。理由は各行に表示されています。',
       apiAnswer: 'エラー {{status}}、{{text}}',
       apiStatus: 'エラー {{status}}',
+      details: '詳細',
+      retry: '再試行',
+      openAddons: 'アドオンを開く',
     },
     history: {
       title: '同期の履歴',

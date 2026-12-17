@@ -137,6 +137,8 @@ export const en = {
       expiredSince_one: 'Expired {{count}} day ago',
       expiredSince_other: 'Expired {{count}} days ago',
       renew: 'Renew',
+      failed: 'Consent expired or revoked',
+      failedNote: 'Nothing is imported until it is renewed.',
     },
     account: {
       transactions_one: '{{number}} transaction',
@@ -166,6 +168,7 @@ export const en = {
       hours_other: '{{count}} hours',
       hint: 'Only while Wealthfolio is open.',
       pausedNoBank: 'Paused: no bank connected.',
+      pausedNoCredentials: 'Paused: Enable Banking credentials missing.',
       pausedExpired_one: 'Paused: consent expired.',
       pausedExpired_other: 'Paused: consents expired.',
     },
@@ -207,6 +210,9 @@ export const en = {
       others_other: '{{count}} other accounts could not be synced: their lines say why.',
       apiAnswer: 'error {{status}}, {{text}}',
       apiStatus: 'error {{status}}',
+      details: 'Details',
+      retry: 'Retry',
+      openAddons: 'Open Add-ons',
     },
     history: {
       title: 'Sync history',
