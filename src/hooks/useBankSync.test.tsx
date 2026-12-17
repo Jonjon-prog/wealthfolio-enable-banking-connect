@@ -8,6 +8,7 @@ import { translate } from '../i18n/format';
 import { autoSyncIfDue } from '../lib/auto-sync';
 import { ApiError, UnreachableError } from '../lib/client';
 import { msg } from '../lib/message';
+import { consentGauge } from '../lib/overview';
 import { cancelPending, savePending } from '../lib/pending';
 import { DEFAULT_SETTINGS } from '../lib/settings';
 import { MissingCredentialsError } from '../lib/token';
@@ -3846,6 +3847,42 @@ describe('useBankSync: when each consent started', () => {
     await waitFor(() => expect(api.toast.success).toHaveBeenCalledTimes(1));
     expect(stored(data).map((c) => c.sessionId)).toEqual(['start-renew-new']);
     expect(stored(data)[0].consentStart! >= before).toBe(true);
+  });
+
+  // The screen's clock ticks every 30 seconds, and not at all while the computer sleeps: only `Date` is faked, and
+  // moved without a tick.
+  it.each([
+    ['a bank is connected', []],
+    ['a consent is renewed', [unstarted('start-stale-old', { aspsp: DEMO, validUntil: '2026-12-22T10:00:00Z' })]],
+  ])('shows the bar and the whole days as soon as %s, between two ticks of the clock', async (_, before) => {
+    const DAY = 86_400_000;
+    const HOUR = 3_600_000;
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2026-12-17T10:00:00Z') });
+    try {
+      const { ctx, api, data } = makeCtx();
+      data.set('eb-connections', JSON.stringify(before));
+      const { result } = renderHook(() => useBankSync(ctx, ''));
+      await waitFor(() => expect(result.current.configured).toBe(true));
+      await waitFor(() => expect(result.current.connections).toHaveLength(before.length));
+
+      const back = Date.now() + 2 * HOUR;
+      vi.setSystemTime(back);
+      createSession.mockResolvedValue({
+        session_id: 'start-stale-new',
+        access: { valid_until: new Date(back + 90 * DAY - HOUR).toISOString() },
+        accounts: [{ uid: 'uid-1', name: 'JANE DOE', currency: 'EUR' }],
+      });
+      await savePending(api.storage, 's', DEMO);
+      await act(() => result.current.submitReturnUrl('?code=c&state=s'));
+
+      await waitFor(() => expect(result.current.connections.map((c) => c.sessionId)).toEqual(['start-stale-new']));
+      expect(consentGauge(result.current.connections[0], result.current.now)).toMatchObject({
+        days: 90,
+        bar: { fraction: 1, total: 90 },
+      });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('asks Enable Banking once for a bank connected before, and keeps the date it gives', async () => {

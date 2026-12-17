@@ -371,6 +371,8 @@ export function useBankSync(ctx: AddonContext, search: string) {
         const shown = connectionsRef.current;
         connectionsRef.current = list;
         setConnections(list);
+        // The tick can be far behind, after a sleep for instance, and a new consent is measured against now.
+        setNow(Date.now());
         follow(shown, list, stored);
         askConsentStarts(list);
       }),
