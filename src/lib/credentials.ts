@@ -26,6 +26,8 @@ export interface CheckedApplication {
   redirectUrls: string[];
   /** The local day of the check, `YYYY-MM-DD`. */
   checkedOn: string;
+  /** When Enable Banking accepted them, in milliseconds: a refusal before it is over. Older versions saved none. */
+  checkedAt?: number;
 }
 
 /** The id and, when the user gave a new one, the key to check. Without a key, the saved one is used. */
@@ -115,6 +117,7 @@ export async function checkCredentials(deps: CredentialDeps, candidate: Candidat
         active: found.active !== false,
         redirectUrls: Array.isArray(found.redirect_urls) ? found.redirect_urls.map(String) : [],
         checkedOn: localDay(new Date(now * 1000)),
+        checkedAt: now * 1000,
       },
     };
   } catch (e) {
@@ -164,7 +167,8 @@ const isApplication = (value: unknown): value is CheckedApplication => {
     typeof a.active === 'boolean' &&
     Array.isArray(a.redirectUrls) &&
     a.redirectUrls.every((u) => typeof u === 'string') &&
-    typeof a.checkedOn === 'string'
+    typeof a.checkedOn === 'string' &&
+    (a.checkedAt === undefined || typeof a.checkedAt === 'number')
   );
 };
 

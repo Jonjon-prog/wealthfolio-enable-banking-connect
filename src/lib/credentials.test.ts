@@ -85,6 +85,7 @@ describe('checkCredentials', () => {
         active: true,
         redirectUrls: ['https://example.com/wf-callback'],
         checkedOn: '2026-12-11',
+        checkedAt: NOW * 1000,
       },
     });
     expect(d.sign).toHaveBeenCalledWith({
@@ -287,6 +288,7 @@ const CHECKED: CheckedApplication = {
   active: true,
   redirectUrls: [],
   checkedOn: '2026-12-11',
+  checkedAt: NOW * 1000,
 };
 
 describe('storeCredentials', () => {
@@ -437,11 +439,21 @@ describe('the application summary', () => {
     await expect(loadApplication(d.storage, null)).resolves.toBeUndefined();
   });
 
-  it.each(['not json', '{"kid":1}', '[]', 'null'])('ignores a damaged summary: %s', async (raw) => {
+  it('reads a summary an older version saved, without the time of its check', async () => {
     const { d, storage } = deps(async () => reply(200, APPLICATION));
-    storage.set('eb-application', raw);
-    await expect(loadApplication(d.storage, NEW_ID)).resolves.toBeUndefined();
+    const { checkedAt: _, ...older } = CHECKED;
+    storage.set('eb-application', JSON.stringify(older));
+    await expect(loadApplication(d.storage, NEW_ID)).resolves.toEqual(older);
   });
+
+  it.each(['not json', '{"kid":1}', '[]', 'null', JSON.stringify({ ...CHECKED, checkedAt: 'today' })])(
+    'ignores a damaged summary: %s',
+    async (raw) => {
+      const { d, storage } = deps(async () => reply(200, APPLICATION));
+      storage.set('eb-application', raw);
+      await expect(loadApplication(d.storage, NEW_ID)).resolves.toBeUndefined();
+    },
+  );
 });
 
 describe('candidateFrom', () => {

@@ -42,6 +42,8 @@ export interface BandContext {
   schedule?: Schedule;
   /** Wealthfolio account names by id, to name an account as its line does. */
   names?: ReadonlyMap<string, string>;
+  /** When Enable Banking last accepted the saved credentials, in a check of Settings: a refusal before it is over. */
+  credentialsCheckedAt?: number;
 }
 
 export interface Band {
@@ -189,9 +191,11 @@ const EVERY_BANK = {
 function bandFailure(
   connections: Connection[],
   now: number,
-  { configured, schedule, names = new Map() }: BandContext,
+  { configured, schedule, names = new Map(), credentialsCheckedAt = -Infinity }: BandContext,
 ): { failure: BandFailure; title: Message; sentence: Message } | undefined {
-  const failed = failedAccounts(connections, now);
+  const failed = failedAccounts(connections, now).filter(
+    (f) => f.failure.cause !== 'credentials' || f.at >= credentialsCheckedAt,
+  );
   const cause: BandCause | undefined =
     configured === false ? 'noCredentials' : CAUSE_ORDER.find((c) => failed.some((f) => f.failure.cause === c));
   if (!cause) return undefined;
