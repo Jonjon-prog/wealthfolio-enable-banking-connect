@@ -69,6 +69,8 @@ const HOST_VARIABLES = new Set([
   'segmented-thumb',
   'segmented-thumb-image',
   'segmented-thumb-shadow',
+  // The monospace font of the theme, which Cupertino replaces.
+  'font-mono',
   ...['success', 'warning', 'destructive', 'info'].flatMap((s) => [
     s,
     `${s}-foreground`,

@@ -124,6 +124,8 @@ export const zh = {
       daysLeftOf_other: '共 {{total}} 天，剩余 {{count}} 天',
       expiredSince_other: '已过期 {{count}} 天',
       renew: '续期',
+      failed: '授权已过期或被撤销',
+      failedNote: '续期前不会导入任何内容。',
     },
     account: {
       transactions_other: '{{number}} 笔交易',
@@ -151,6 +153,7 @@ export const zh = {
       hours_other: '{{count}} 小时',
       hint: '仅在 Wealthfolio 打开时运行。',
       pausedNoBank: '已暂停：未连接银行。',
+      pausedNoCredentials: '已暂停：缺少 Enable Banking 凭据。',
       pausedExpired_other: '已暂停：授权已过期。',
     },
     failure: {
@@ -189,6 +192,9 @@ export const zh = {
       others_other: '另有 {{count}} 个账户无法同步：原因见各自所在行。',
       apiAnswer: '错误 {{status}}，{{text}}',
       apiStatus: '错误 {{status}}',
+      details: '详情',
+      retry: '重试',
+      openAddons: '打开插件',
     },
     history: {
       title: '同步记录',

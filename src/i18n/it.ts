@@ -153,6 +153,8 @@ export const it = {
       expiredSince_many: 'Scaduto da {{count}} di giorni',
       expiredSince_other: 'Scaduto da {{count}} giorni',
       renew: 'Rinnova',
+      failed: 'Consenso scaduto o revocato',
+      failedNote: 'Non viene importato nulla finché non viene rinnovato.',
     },
     account: {
       transactions_one: '{{number}} transazione',
@@ -184,6 +186,7 @@ export const it = {
       hours_other: '{{count}} ore',
       hint: 'Solo mentre Wealthfolio è aperto.',
       pausedNoBank: 'In pausa: nessuna banca collegata.',
+      pausedNoCredentials: 'In pausa: credenziali di Enable Banking mancanti.',
       pausedExpired_one: 'In pausa: consenso scaduto.',
       pausedExpired_many: 'In pausa: consensi scaduti.',
       pausedExpired_other: 'In pausa: consensi scaduti.',
@@ -229,6 +232,9 @@ export const it = {
       others_other: 'Altri {{count}} conti non sono stati sincronizzati: le loro righe dicono perché.',
       apiAnswer: 'errore {{status}}, {{text}}',
       apiStatus: 'errore {{status}}',
+      details: 'Dettagli',
+      retry: 'Riprova',
+      openAddons: 'Apri gli add-on',
     },
     history: {
       title: 'Cronologia di sincronizzazione',

@@ -151,6 +151,8 @@ export const fr = {
       expiredSince_many: 'Expiré depuis {{count}} de jours',
       expiredSince_other: 'Expiré depuis {{count}} jours',
       renew: 'Renouveler',
+      failed: 'Consentement expiré ou révoqué',
+      failedNote: 'Plus rien n’est importé tant qu’il n’est pas renouvelé.',
     },
     account: {
       transactions_one: '{{number}} transaction',
@@ -182,6 +184,7 @@ export const fr = {
       hours_other: '{{count}} heures',
       hint: 'Seulement quand Wealthfolio est ouvert.',
       pausedNoBank: 'En pause : aucune banque connectée.',
+      pausedNoCredentials: 'En pause : identifiants Enable Banking manquants.',
       pausedExpired_one: 'En pause : consentement expiré.',
       pausedExpired_many: 'En pause : consentements expirés.',
       pausedExpired_other: 'En pause : consentements expirés.',
@@ -228,6 +231,9 @@ export const fr = {
       others_other: '{{count}} autres comptes n’ont pas pu être synchronisés : leur ligne dit pourquoi.',
       apiAnswer: 'erreur {{status}}, {{text}}',
       apiStatus: 'erreur {{status}}',
+      details: 'Détails',
+      retry: 'Réessayer',
+      openAddons: 'Ouvrir les extensions',
     },
     history: {
       title: 'Historique de synchronisation',

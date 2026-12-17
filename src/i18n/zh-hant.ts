@@ -125,6 +125,8 @@ export const zhHant = {
       daysLeftOf_other: '共 {{total}} 天，剩餘 {{count}} 天',
       expiredSince_other: '已過期 {{count}} 天',
       renew: '續期',
+      failed: '授權已到期或被撤銷',
+      failedNote: '續期前不會匯入任何內容。',
     },
     account: {
       transactions_other: '{{number}} 筆交易',
@@ -152,6 +154,7 @@ export const zhHant = {
       hours_other: '{{count}} 小時',
       hint: '僅在 Wealthfolio 開啟時執行。',
       pausedNoBank: '已暫停：未連線銀行。',
+      pausedNoCredentials: '已暫停：缺少 Enable Banking 憑證。',
       pausedExpired_other: '已暫停：授權已過期。',
     },
     failure: {
@@ -190,6 +193,9 @@ export const zhHant = {
       others_other: '另有 {{count}} 個帳戶無法同步：原因見各自所在列。',
       apiAnswer: '錯誤 {{status}}，{{text}}',
       apiStatus: '錯誤 {{status}}',
+      details: '詳細資料',
+      retry: '重試',
+      openAddons: '開啟擴充功能',
     },
     history: {
       title: '同步紀錄',

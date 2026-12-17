@@ -125,6 +125,8 @@ export const ko = {
       daysLeftOf_other: '{{total}}일 중 {{count}}일 남음',
       expiredSince_other: '만료된 지 {{count}}일',
       renew: '갱신',
+      failed: '동의 만료 또는 취소',
+      failedNote: '갱신할 때까지 아무것도 가져오지 않습니다.',
     },
     account: {
       transactions_other: '거래 {{number}}건',
@@ -152,6 +154,7 @@ export const ko = {
       hours_other: '{{count}}시간',
       hint: 'Wealthfolio가 열려 있는 동안에만.',
       pausedNoBank: '일시 중지됨: 연결된 은행이 없습니다.',
+      pausedNoCredentials: '일시 중지됨: Enable Banking 인증 정보가 없습니다.',
       pausedExpired_other: '일시 중지됨: 동의가 만료되었습니다.',
     },
     failure: {
@@ -190,6 +193,9 @@ export const ko = {
       others_other: '다른 계좌 {{count}}개를 동기화할 수 없습니다. 각 줄에 이유가 표시됩니다.',
       apiAnswer: '오류 {{status}}, {{text}}',
       apiStatus: '오류 {{status}}',
+      details: '세부정보',
+      retry: '다시 시도',
+      openAddons: '애드온 열기',
     },
     history: {
       title: '동기화 기록',

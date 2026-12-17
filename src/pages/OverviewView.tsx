@@ -1,13 +1,13 @@
 import { Icons } from '@wealthfolio/ui';
 import { useEffect, useRef, useState } from 'react';
-import { BankCard, type Flash } from '../components/BankCard';
-import { Switch } from '../components/ui';
+import { BankCard, renewBank, type Flash } from '../components/BankCard';
+import { Details, Switch } from '../components/ui';
 import type { BankSync } from '../hooks/useBankSync';
 import { useI18n } from '../i18n';
 import { timeAgo } from '../lib/bank';
 import { span } from '../lib/formatting';
 import { logWording, type LogEntry } from '../lib/log';
-import { bandState, historyView, newImports, scheduleState, type Band } from '../lib/overview';
+import { bandState, historyView, newImports, scheduleState, type Band, type Schedule } from '../lib/overview';
 import { MIN_INTERVAL_HOURS } from '../lib/settings';
 
 const INTERVALS = [MIN_INTERVAL_HOURS, 24];
@@ -22,7 +22,12 @@ export function OverviewView({ app }: { app: BankSync }) {
   const { t } = useI18n();
   const { connections } = app;
   const flash = useFlash(connections);
-  const band = bandState(connections, app.now, app.busy !== null);
+  const schedule = scheduleState(app.settings, app.lastAutoRun, app.now, connections, app.configured);
+  const band = bandState(connections, app.now, app.busy !== null, {
+    configured: app.configured,
+    schedule,
+    names: app.accountNames,
+  });
 
   return (
     <div className="ebs-ov">
@@ -44,7 +49,7 @@ export function OverviewView({ app }: { app: BankSync }) {
           </div>
         </header>
 
-        <StatusBand app={app} band={band} />
+        <StatusBand app={app} band={band} schedule={schedule} />
 
         <div className="ebs-ov-grid">
           <div className="ebs-ov-col">
@@ -56,6 +61,7 @@ export function OverviewView({ app }: { app: BankSync }) {
                 index={i}
                 flash={flash}
                 filledRenew={band.renew === c.sessionId}
+                told={band.failure?.cause}
               />
             ))}
             {connections.length ? (
@@ -68,7 +74,7 @@ export function OverviewView({ app }: { app: BankSync }) {
             )}
           </div>
           <aside className="ebs-ov-col">
-            <ScheduleCard app={app} />
+            <ScheduleCard app={app} schedule={schedule} />
             <HistoryCard app={app} />
           </aside>
         </div>
@@ -122,32 +128,67 @@ const BAND_ICONS = [
   { kind: 'ok', Icon: Icons.CheckCircle },
   { kind: 'warn', Icon: Icons.AlertTriangle },
   { kind: 'bad', Icon: Icons.AlertTriangle },
+  { kind: 'failed', Icon: Icons.XCircle },
+  { kind: 'blocked', Icon: Icons.ShieldAlert },
+  { kind: 'locked', Icon: Icons.Lock },
   { kind: 'busy', Icon: Icons.Clock },
   { kind: 'none', Icon: Icons.Building },
 ] as const;
 
-const bandIcon = (band: Band) => (band.kind === 'fail' || (band.kind === 'warn' && band.expired) ? 'bad' : band.kind);
+function bandIcon(band: Band) {
+  if (band.kind === 'fail') {
+    const cause = band.failure!.cause;
+    if (cause === 'unreachable') return 'blocked';
+    return cause === 'credentials' || cause === 'noCredentials' ? 'locked' : 'failed';
+  }
+  return band.kind === 'warn' && band.expired ? 'bad' : band.kind;
+}
 
-function StatusBand({ app, band }: { app: BankSync; band: Band }) {
+function StatusBand({ app, band, schedule }: { app: BankSync; band: Band; schedule: Schedule }) {
   const { t, text } = useI18n();
-  const { connections, settings, now } = app;
-  const schedule = scheduleState(settings, app.lastAutoRun, now, connections);
   const icon = bandIcon(band);
+  const failure = band.kind === 'fail' ? band.failure : undefined;
   // A consent expired: the Renew of the first one is the page's filled button, and the band's own stays outlined.
   const filled = !band.expired && band.kind !== 'none';
+  const buttonClass = `ebs-btn ebs-btn-sm ebs-band-btn${filled ? ' ebs-btn-primary' : ''}`;
+
+  const action = () => {
+    const todo = failure?.action;
+    if (!todo) return null;
+    if (todo.kind === 'retry') {
+      return (
+        <button className={buttonClass} disabled={!band.canSync} onClick={() => app.sync({}, 'manual')}>
+          <Icons.RefreshCw />
+          {t('overview.failure.retry')}
+        </button>
+      );
+    }
+    const [label, go] =
+      todo.kind === 'renew'
+        ? [t('overview.consent.renew'), () => renewBank(app, todo.sessionId)]
+        : todo.kind === 'settings'
+          ? [t('addBank.openSettings'), () => app.setView('settings')]
+          : [t('overview.failure.openAddons'), () => void app.api.navigation.navigate('/settings/addons')];
+    return (
+      <button className={buttonClass} onClick={go}>
+        {label}
+      </button>
+    );
+  };
 
   return (
-    <section className={`ebs-panel ebs-band ${icon}`}>
+    <section className={`ebs-panel ebs-band ${icon}${failure ? ' fail' : ''}`}>
       <span className="ebs-band-ic">
         {BAND_ICONS.map(({ kind, Icon }) => (
           <Icon key={kind} className={`${kind}${kind === icon ? ' on' : ''}`} />
         ))}
       </span>
-      <div className="ebs-band-m" role="status">
+      <div className="ebs-band-m" role={failure ? 'alert' : 'status'}>
         <strong>{text(band.title)}</strong>
         <span>{text(band.sentence)}</span>
+        {failure && <Details details={failure.details} />}
       </div>
-      {band.kind !== 'none' && (
+      {band.kind !== 'none' && !failure && (
         <span className={`ebs-auto${schedule.kind === 'on' ? '' : ' off'}`}>
           <i className="ebs-led" />
           {schedule.kind === 'off'
@@ -162,14 +203,18 @@ function StatusBand({ app, band }: { app: BankSync; band: Band }) {
                 : t('overview.auto.every', { count: schedule.hours })}
         </span>
       )}
-      <button
-        className={`ebs-btn ebs-btn-sm ebs-band-btn${filled ? ' ebs-btn-primary' : ''}`}
-        disabled={band.kind === 'busy' || !band.canSync}
-        onClick={() => app.sync({}, 'manual')}
-      >
-        <Icons.RefreshCw className={band.kind === 'busy' ? 'ebs-spin' : undefined} />
-        {band.kind === 'busy' ? t('overview.band.syncBusy') : t('overview.band.sync')}
-      </button>
+      {failure ? (
+        action()
+      ) : (
+        <button
+          className={buttonClass}
+          disabled={band.kind === 'busy' || !band.canSync}
+          onClick={() => app.sync({}, 'manual')}
+        >
+          <Icons.RefreshCw className={band.kind === 'busy' ? 'ebs-spin' : undefined} />
+          {band.kind === 'busy' ? t('overview.band.syncBusy') : t('overview.band.sync')}
+        </button>
+      )}
     </section>
   );
 }
@@ -208,10 +253,9 @@ function EmptyCard({ app }: { app: BankSync }) {
   );
 }
 
-function ScheduleCard({ app }: { app: BankSync }) {
+function ScheduleCard({ app, schedule }: { app: BankSync; schedule: Schedule }) {
   const { t } = useI18n();
   const { settings, connections } = app;
-  const schedule = scheduleState(settings, app.lastAutoRun, app.now, connections);
   return (
     <section className="ebs-panel">
       <div className="ebs-ph">
@@ -242,7 +286,9 @@ function ScheduleCard({ app }: { app: BankSync }) {
           <p className="ebs-pnote paused">
             {schedule.reason === 'noBank'
               ? t('overview.schedule.pausedNoBank')
-              : t('overview.schedule.pausedExpired', { count: connections.length })}
+              : schedule.reason === 'noCredentials'
+                ? t('overview.schedule.pausedNoCredentials')
+                : t('overview.schedule.pausedExpired', { count: connections.length })}
           </p>
         ) : (
           <p className="ebs-pnote">{t('overview.schedule.hint')}</p>

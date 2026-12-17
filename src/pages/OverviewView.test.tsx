@@ -4,7 +4,8 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { BankSync } from '../hooks/useBankSync';
 import type { LogEntry } from '../lib/log';
 import { DEFAULT_SETTINGS } from '../lib/settings';
-import type { Connection, LinkedAccount } from '../lib/state';
+import type { FailureCause } from '../lib/api-problem';
+import type { Connection, LinkedAccount, StoredFailure } from '../lib/state';
 import { installTestI18n } from '../test-utils/i18n';
 import { OverviewView } from './OverviewView';
 
@@ -58,6 +59,8 @@ function appWith(over: Partial<BankSync> = {}): BankSync {
     redirectUrl: 'https://example.test/return',
     warningFor: () => null,
     wfAccountName: (id?: string) => (id === 'wf1' ? 'Current account' : undefined),
+    accountNames: new Map([['wf1', 'Current account']]),
+    api: { navigation: { navigate: vi.fn(async () => {}) } },
     setView: vi.fn(),
     setDialog: vi.fn(),
     sync: vi.fn(),
@@ -71,7 +74,7 @@ function appWith(over: Partial<BankSync> = {}): BankSync {
 const filled = () =>
   [...document.querySelectorAll('button.ebs-btn-primary')].map((b) => b.getAttribute('aria-label') ?? b.textContent);
 
-const bandButton = () => document.querySelector<HTMLButtonElement>('.ebs-band button')!;
+const bandButton = () => document.querySelector<HTMLButtonElement>('.ebs-band-btn');
 
 describe('OverviewView: the accounts', () => {
   it('calls an account the bank gives no name an unnamed account, never by its id', () => {
@@ -140,13 +143,13 @@ describe('OverviewView: the status band and its buttons', () => {
     const { rerender } = render(<OverviewView app={appWith({ connections })} />);
 
     expect(filled()).toEqual(['Renew']);
-    expect(bandButton().textContent).toBe('Sync');
+    expect(bandButton()!.textContent).toBe('Sync');
 
     rerender(<OverviewView app={appWith({ connections, busy: 'all' })} />);
 
     expect(filled()).toEqual(['Renew']);
-    expect(bandButton().textContent).toBe('Syncing…');
-    expect(bandButton().disabled).toBe(true);
+    expect(bandButton()!.textContent).toBe('Syncing…');
+    expect(bandButton()!.disabled).toBe(true);
   });
 
   it('fills the Renew of the first expired consent only, and outlines the others', () => {
@@ -165,7 +168,7 @@ describe('OverviewView: the status band and its buttons', () => {
   it('disables Sync only when nothing can sync', () => {
     render(<OverviewView app={appWith({ connections: [bank({ accounts: [account({ syncEnabled: false })] })] })} />);
 
-    expect(bandButton().disabled).toBe(true);
+    expect(bandButton()!.disabled).toBe(true);
   });
 
   it('opens the bank dialog and its sign-in at once with Renew', () => {
@@ -176,6 +179,161 @@ describe('OverviewView: the status band and its buttons', () => {
 
     expect(app.setDialog).toHaveBeenCalledWith({ kind: 'bank', sessionId: 'session-1' });
     expect(app.connect).toHaveBeenCalledWith({ name: 'Example Bank', country: 'FR' });
+  });
+});
+
+describe('OverviewView: a failed sync', () => {
+  const NAMES = new Map([
+    ['wf1', 'Current account'],
+    ['wf2', 'Joint account'],
+    ['wf3', 'Card account'],
+  ]);
+  /** A linked account whose last sync failed for `cause`, with what Enable Banking answered, if anything. */
+  const failing = (uid: string, cause: FailureCause, answer: Omit<StoredFailure, 'cause'> = {}): LinkedAccount =>
+    account({
+      uid,
+      accountId: `wf${uid.slice(1)}`,
+      lastResult: { at: NOW - 3_600_000, accountId: `wf${uid.slice(1)}`, failure: { cause, ...answer } },
+    });
+  const synced = (uid: string) => account({ uid, accountId: `wf${uid.slice(1)}` });
+  const ASPSP = { status: 400, apiMessage: 'Error interacting with ASPSP' };
+  const failedApp = (accounts: LinkedAccount[], over: Partial<BankSync> = {}) =>
+    appWith({ connections: [bank({ accounts })], accountNames: NAMES, ...over });
+  const details = () => screen.queryAllByRole('button', { name: 'Details' });
+
+  it('tells the accounts and their cause in an alert, with Retry as the one filled button', () => {
+    const app = failedApp([failing('u1', 'bank', ASPSP), failing('u2', 'bank', ASPSP), synced('u3')]);
+    render(<OverviewView app={app} />);
+
+    const alert = screen.getByRole('alert');
+    expect(alert.textContent).toContain('Could not sync 2 accounts: Example Bank (Current account and Joint account).');
+    expect(alert.textContent).toContain('The bank did not answer, or refused the request.');
+    expect(filled()).toEqual(['Retry']);
+    expect(document.querySelector('.ebs-band .ebs-auto')).toBeNull();
+    expect(screen.getAllByText('Not synced: the bank did not answer')).toHaveLength(2);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(app.sync).toHaveBeenCalledWith({}, 'manual');
+  });
+
+  it('folds what Enable Banking answered under Details, in the band only for the cause it tells', () => {
+    render(<OverviewView app={failedApp([failing('u1', 'bank', ASPSP), synced('u2')])} />);
+
+    expect(details()).toHaveLength(1);
+    const [toggle] = details();
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(screen.queryByText('error 400, Error interacting with ASPSP')).toBeNull();
+
+    fireEvent.click(toggle);
+
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(screen.getByText('error 400, Error interacting with ASPSP').tagName).toBe('CODE');
+  });
+
+  it('gives a line its own Details for a cause the band does not tell, and counts it in the band', () => {
+    const app = failedApp([
+      failing('u1', 'bank', ASPSP),
+      failing('u2', 'rateLimit', { status: 429, apiMessage: 'Rate limit exceeded' }),
+      synced('u3'),
+    ]);
+    render(<OverviewView app={app} />);
+
+    expect(screen.getByRole('alert').textContent).toContain('1 other account could not be synced: its line says why.');
+    const line = screen.getByText('Not synced: too many requests').closest('li')!;
+    expect(details()).toHaveLength(2);
+
+    fireEvent.click(line.querySelector('button[aria-expanded]')!);
+
+    expect(line.querySelector('code')!.textContent).toBe('error 429, Rate limit exceeded');
+  });
+
+  it('has no band button for too many requests: each line retries its own account', () => {
+    render(<OverviewView app={failedApp([failing('u1', 'rateLimit'), synced('u2')])} />);
+
+    expect(screen.getByRole('alert').textContent).toContain('The bank received too many requests. Try again later.');
+    expect(bandButton()).toBeNull();
+    expect(filled()).toEqual([]);
+    expect((screen.getByRole('button', { name: 'Sync Current account' }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('renews the bank from the band, its consent line in alert with an outlined Renew', () => {
+    const app = failedApp([failing('u1', 'consent', { status: 422, apiMessage: 'Session is expired' })]);
+    render(<OverviewView app={app} />);
+
+    expect(screen.getByText('Consent expired or revoked')).toBeTruthy();
+    expect(screen.getByText('Nothing is imported until it is renewed.')).toBeTruthy();
+    expect(document.querySelector('.ebs-gauge')).toBeNull();
+    expect(filled()).toEqual(['Renew']);
+    const [band, line] = screen.getAllByRole('button', { name: 'Renew' });
+    expect(band.className).toContain('ebs-band-btn');
+    expect(line.className).toMatch(/^ebs-btn ebs-btn-sm$/);
+
+    fireEvent.click(band);
+
+    expect(app.setDialog).toHaveBeenCalledWith({ kind: 'bank', sessionId: 'session-1' });
+    expect(app.connect).toHaveBeenCalledWith({ name: 'Example Bank', country: 'FR' });
+  });
+
+  it('sends refused credentials to the settings, without a line of its own', () => {
+    const app = failedApp([failing('u1', 'credentials', { status: 401, apiMessage: 'Unauthorized' })]);
+    render(<OverviewView app={app} />);
+
+    expect(screen.getByRole('alert').textContent).toContain('Enable Banking refuses your credentials');
+    expect(screen.queryByText(/^Not synced/)).toBeNull();
+    expect(filled()).toEqual(['Open settings']);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Open settings' }));
+    expect(app.setView).toHaveBeenCalledWith('settings');
+  });
+
+  it('sends an unreached Enable Banking to the add-ons, with no Details since nothing answered', () => {
+    const app = failedApp([failing('u1', 'unreachable')]);
+    render(<OverviewView app={app} />);
+
+    expect(details()).toHaveLength(0);
+    fireEvent.click(screen.getByRole('button', { name: 'Open Add-ons' }));
+
+    expect(app.api.navigation.navigate).toHaveBeenCalledWith('/settings/addons');
+  });
+
+  it('tells missing credentials, pauses the schedule and keeps every line from syncing', () => {
+    const app = failedApp([synced('u1')], { configured: false, settings: { ...DEFAULT_SETTINGS, autoSync: true } });
+    render(<OverviewView app={app} />);
+
+    expect(screen.getByRole('alert').textContent).toContain('Enable Banking credentials missing');
+    expect(screen.getByText('Paused: Enable Banking credentials missing.')).toBeTruthy();
+    expect(filled()).toEqual(['Open settings']);
+    expect((screen.getByRole('button', { name: 'Sync Current account' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('says nothing of the credentials before they are read', () => {
+    render(<OverviewView app={failedApp([synced('u1')], { configured: undefined })} />);
+
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(filled()).toEqual(['Sync']);
+  });
+
+  it('outlines the band button while the Renew of an expired consent is the filled one', () => {
+    const connections = [
+      bank({ validUntil: iso(NOW - 3 * DAY) }),
+      bank({
+        sessionId: 'session-2',
+        aspsp: { name: 'Demo Credit Union', country: 'DE' },
+        accounts: [failing('u2', 'bank', ASPSP)],
+      }),
+    ];
+    render(<OverviewView app={appWith({ connections, accountNames: NAMES })} />);
+
+    expect(bandButton()!.textContent).toBe('Retry');
+    expect(filled()).toEqual(['Renew']);
+  });
+
+  it('shows a line syncing again, not failed, and keeps its own Details for later', () => {
+    const accounts = [failing('u1', 'bank', ASPSP), synced('u2')];
+    render(<OverviewView app={failedApp(accounts, { busy: 'u1' })} />);
+
+    expect(screen.queryByText('Not synced: the bank did not answer')).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 });
 

@@ -151,6 +151,8 @@ export const es = {
       expiredSince_many: 'Caducado hace {{count}} de días',
       expiredSince_other: 'Caducado hace {{count}} días',
       renew: 'Renovar',
+      failed: 'Consentimiento caducado o revocado',
+      failedNote: 'No se importa nada hasta que se renueve.',
     },
     account: {
       transactions_one: '{{number}} transacción',
@@ -182,6 +184,7 @@ export const es = {
       hours_other: '{{count}} horas',
       hint: 'Solo mientras Wealthfolio esté abierto.',
       pausedNoBank: 'En pausa: ningún banco conectado.',
+      pausedNoCredentials: 'En pausa: faltan las credenciales de Enable Banking.',
       pausedExpired_one: 'En pausa: consentimiento caducado.',
       pausedExpired_many: 'En pausa: consentimientos caducados.',
       pausedExpired_other: 'En pausa: consentimientos caducados.',
@@ -227,6 +230,9 @@ export const es = {
       others_other: '{{count}} cuentas más no se pudieron sincronizar: sus líneas dicen por qué.',
       apiAnswer: 'error {{status}}, {{text}}',
       apiStatus: 'error {{status}}',
+      details: 'Detalles',
+      retry: 'Reintentar',
+      openAddons: 'Abrir complementos',
     },
     history: {
       title: 'Historial de sincronización',

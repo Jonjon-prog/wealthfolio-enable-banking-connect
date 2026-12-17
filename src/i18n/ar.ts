@@ -185,6 +185,8 @@ export const ar = {
       expiredSince_many: 'انتهت منذ {{count}} يومًا',
       expiredSince_other: 'انتهت منذ {{count}} يوم',
       renew: 'تجديد',
+      failed: 'انتهت الموافقة أو أُلغيت',
+      failedNote: 'لا يُستورد شيء حتى تُجدَّد.',
     },
     account: {
       transactions_zero: 'لا معاملات',
@@ -222,6 +224,7 @@ export const ar = {
       hours_other: '{{count}} ساعة',
       hint: 'فقط ما دام Wealthfolio مفتوحًا.',
       pausedNoBank: 'متوقفة مؤقتًا: لا يوجد بنك مربوط.',
+      pausedNoCredentials: 'متوقفة مؤقتًا: بيانات اعتماد Enable Banking مفقودة.',
       pausedExpired_zero: 'متوقفة مؤقتًا: انتهت الموافقات.',
       pausedExpired_one: 'متوقفة مؤقتًا: انتهت الموافقة.',
       pausedExpired_two: 'متوقفة مؤقتًا: انتهت الموافقتان.',
@@ -275,6 +278,9 @@ export const ar = {
       others_other: 'تعذّرت مزامنة {{count}} حساب آخر: توضح أسطرها السبب.',
       apiAnswer: 'الخطأ {{status}}، {{text}}',
       apiStatus: 'الخطأ {{status}}',
+      details: 'التفاصيل',
+      retry: 'إعادة المحاولة',
+      openAddons: 'فتح الإضافات',
     },
     history: {
       title: 'سجل المزامنة',
