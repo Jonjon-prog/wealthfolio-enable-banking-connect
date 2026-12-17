@@ -59,6 +59,7 @@ function deps(response: () => Promise<Awaited<ReturnType<NetworkLike['request']>
     network: { request },
     sign: vi.fn(async ({ applicationId, privateKeyPem }) => `jwt(${applicationId},${privateKeyPem})`),
     now: () => NOW,
+    clock: () => NOW * 1000,
   };
   return { d, secrets, storage, request, sent };
 }
@@ -72,6 +73,20 @@ const untouched = (secrets: Map<string, string>, storage: Map<string, string>) =
 };
 
 describe('checkCredentials', () => {
+  it('dates the check when Enable Banking accepts it, to the millisecond, and signs with the time before', async () => {
+    let answered = false;
+    const { d } = deps(async () => {
+      answered = true;
+      return reply(200, APPLICATION);
+    });
+    d.clock = () => NOW * 1000 + (answered ? 700 : 300);
+
+    const result = await checkCredentials(d, { appId: NEW_ID, privateKey: 'NEW-PEM' });
+
+    expect(result).toMatchObject({ application: { checkedAt: NOW * 1000 + 700 } });
+    expect(d.sign).toHaveBeenCalledWith(expect.objectContaining({ now: NOW }));
+  });
+
   it('asks GET /application with a token signed by the candidate id and key, under its own secret', async () => {
     const { d, request, sent } = deps(async () => reply(200, APPLICATION));
 

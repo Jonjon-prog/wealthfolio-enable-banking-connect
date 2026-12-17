@@ -695,6 +695,7 @@ export function useBankSync(ctx: AddonContext, search: string) {
     log: (message) => api.logger.warn(message),
     sign: signJwt,
     now: () => Math.floor(Date.now() / 1000),
+    clock: () => Date.now(),
   });
 
   /**
