@@ -52,8 +52,10 @@ export interface CredentialDeps {
   /** Receives the host's own text when the check gets no answer. */
   log?(message: string): void;
   sign(options: SignJwtOptions): Promise<string>;
-  /** Seconds since the epoch. */
+  /** Seconds since the epoch, for the token. */
   now(): number;
+  /** Milliseconds since the epoch, as a sync dates its results, for the moment Enable Banking accepts a check. */
+  clock(): number;
 }
 
 export type CheckResult = { application: CheckedApplication } | { problem: Wording };
@@ -117,7 +119,7 @@ export async function checkCredentials(deps: CredentialDeps, candidate: Candidat
         active: found.active !== false,
         redirectUrls: Array.isArray(found.redirect_urls) ? found.redirect_urls.map(String) : [],
         checkedOn: localDay(new Date(now * 1000)),
-        checkedAt: now * 1000,
+        checkedAt: deps.clock(),
       },
     };
   } catch (e) {
