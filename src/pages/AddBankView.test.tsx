@@ -122,3 +122,34 @@ describe('AddBankView: the accounts to link', () => {
     expect(screen.queryByText(/gives no name/)).toBeNull();
   });
 });
+
+describe('AddBankView: a host left unapproved', () => {
+  const API = /Wealthfolio blocks the requests to Enable Banking because api\.enablebanking\.com is not approved/;
+  const SIGN_IN = /cannot open your bank's sign-in page because tilisy\.enablebanking\.com is not approved/;
+  const PRODUCTION = { environment: 'PRODUCTION' } as BankSync['application'];
+
+  it('warns of each host the step needs before anything is asked, with the add-ons one click away', async () => {
+    const app = fakeApp({
+      approvals: { hosts: [], readAt: 1 },
+      application: PRODUCTION,
+      openAddons: vi.fn(async () => {}),
+    });
+    render(<AddBankView app={app} />);
+
+    expect(screen.getByText(API)).toBeTruthy();
+    expect(screen.getByText(SIGN_IN)).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: 'Open Add-ons' }));
+    expect(app.openAddons).toHaveBeenCalled();
+  });
+
+  it('says nothing once the hosts are approved, or while the approvals are unknown', () => {
+    const approved = { hosts: ['api.enablebanking.com', 'tilisy.enablebanking.com'], readAt: 1 };
+    render(<AddBankView app={fakeApp({ approvals: approved, application: PRODUCTION })} />);
+    expect(screen.queryByText(API)).toBeNull();
+    expect(screen.queryByText(SIGN_IN)).toBeNull();
+    cleanup();
+
+    render(<AddBankView app={fakeApp({ approvals: undefined, application: PRODUCTION })} />);
+    expect(screen.queryByRole('button', { name: 'Open Add-ons' })).toBeNull();
+  });
+});

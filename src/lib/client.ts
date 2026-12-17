@@ -1,8 +1,8 @@
 import type { BankTransaction as Transaction } from './mapping';
-import { unapprovedMessage } from './host-approval';
+import { API_HOST, unapprovedHost } from './host-approval';
 import { AddonError, msg, type Message } from './message';
 
-const BASE_URL = 'https://api.enablebanking.com';
+const BASE_URL = `https://${API_HOST}`;
 const MAX_PAGES = 50;
 const MAX_LOGGED_TEXT = 200;
 
@@ -136,6 +136,17 @@ export class UnreachableError extends AddonError {
   }
 }
 
+/** Wealthfolio refused the call because the user has not approved `host` for the addon: nothing was sent. */
+export class HostNotApprovedError extends UnreachableError {
+  constructor(
+    readonly host: string,
+    options?: ErrorOptions,
+  ) {
+    super(msg('hostApproval.request', { host }), options);
+    this.name = 'HostNotApprovedError';
+  }
+}
+
 export class EnableBankingClient {
   constructor(
     private readonly network: NetworkLike,
@@ -199,9 +210,10 @@ export class EnableBankingClient {
   }
 
   private async call<R>(method: 'GET' | 'POST' | 'DELETE', path: string, body?: unknown): Promise<R> {
+    const url = `${BASE_URL}${path}`;
     const response = await this.network
       .request({
-        url: `${BASE_URL}${path}`,
+        url,
         method,
         headers: { Accept: 'application/json', ...(body ? { 'Content-Type': 'application/json' } : {}) },
         body: body ? JSON.stringify(body) : undefined,
@@ -210,11 +222,16 @@ export class EnableBankingClient {
       })
       .catch((e: unknown) => {
         // The route alone: the path can hold an account uid or a session id, and the host text is not ours to size.
-        const hostText = (e instanceof Error ? e.message : String(e)).slice(0, MAX_LOGGED_TEXT);
+        // Since Wealthfolio #3021 its text is translated: its code, when it has one, says what it is.
+        const code = typeof e === 'object' && e !== null ? (e as { code?: unknown }).code : undefined;
+        const text = e instanceof Error ? e.message : String(e);
+        const hostText = (typeof code === 'string' ? `${code}, ${text}` : text).slice(0, MAX_LOGGED_TEXT);
         this.log?.(`Enable Banking ${method} ${routeOf(path)} got no answer: ${hostText}`);
-        // Wealthfolio's web server answers a generic `invalid_input` and its desktop app a bare code, so the
-        // host's text only reaches the addon when it names an unapproved host.
-        throw new UnreachableError(unapprovedMessage(e) ?? msg('errors.unreachable'), { cause: e });
+        // Only an unapproved host is told apart: Wealthfolio keeps its other reasons from the addon.
+        const host = unapprovedHost(e, { request: url });
+        throw host
+          ? new HostNotApprovedError(host, { cause: e })
+          : new UnreachableError(msg('errors.unreachable'), { cause: e });
       });
 
     if (response.status < 200 || response.status >= 300) {

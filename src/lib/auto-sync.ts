@@ -14,6 +14,8 @@ export interface AutoSyncDeps {
   createSyncDeps(): Promise<SyncDeps>;
   now(): number;
   log(message: string): void;
+  /** Whether api.enablebanking.com is known to be unapproved; false or absent when approved or unknown. Never throws. */
+  apiHostBlocked?(): Promise<boolean>;
 }
 
 let running = false;
@@ -49,7 +51,13 @@ async function accountNames(deps: SyncDeps): Promise<ReadonlyMap<string, string>
 }
 
 /** Returns true when a sync pass ran. */
-export async function autoSyncIfDue({ storage, createSyncDeps, now, log }: AutoSyncDeps): Promise<boolean> {
+export async function autoSyncIfDue({
+  storage,
+  createSyncDeps,
+  now,
+  log,
+  apiHostBlocked,
+}: AutoSyncDeps): Promise<boolean> {
   if (running) return false;
   running = true;
   let ran = false;
@@ -60,6 +68,9 @@ export async function autoSyncIfDue({ storage, createSyncDeps, now, log }: AutoS
       return false;
     // Paused: nothing to run, and no run recorded, so a bank that can sync again is not kept waiting by an empty pass.
     if (autoSyncPause(await loadConnections(storage), now())) return false;
+    // Every call would be refused, a state the overview tells: wait as for a pause. Wealthfolio reloads the addon once
+    // the host is approved, and the pass then runs at once, since no run was recorded meanwhile.
+    if (await apiHostBlocked?.()) return false;
 
     let syncDeps: SyncDeps;
     try {

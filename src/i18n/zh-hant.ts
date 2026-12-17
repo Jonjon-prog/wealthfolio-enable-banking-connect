@@ -51,6 +51,7 @@ export const zhHant = {
     bankNew_other: '{{bank}}：新增 {{count}} 筆。',
     accountNew_other: '{{account}}：新增 {{count}} 筆。',
     credentialsRefused: 'Enable Banking 拒絕了應用程式的憑證。',
+    hostNotApproved: '由於此附加元件尚未核准 api.enablebanking.com，Wealthfolio 攔截了請求。',
     unreachable: '無法連線：無法連線至 Enable Banking，或 Wealthfolio 拒絕了此請求。',
   },
   errors: {
@@ -79,6 +80,10 @@ export const zhHant = {
     forBank: '{{bank}}：{{error}}',
   },
   hostApproval: {
+    blocked:
+      '由於此附加元件尚未核准 {{host}}，Wealthfolio 正在攔截傳送至 Enable Banking 的請求。請在 Wealthfolio 的設定中開啟「擴充功能」，選擇 Enable Banking Connect，點選「查看權限」，然後勾選 {{host}}。',
+    blockedSignIn:
+      '由於此附加元件尚未核准 {{host}}，Wealthfolio 無法開啟您銀行的登入頁面。請在 Wealthfolio 的設定中開啟「擴充功能」，選擇 Enable Banking Connect，點選「查看權限」，然後勾選 {{host}}。',
     request:
       '由於此附加元件尚未核准 {{host}}，Wealthfolio 已攔截此請求。請在 Wealthfolio 的設定中開啟「擴充功能」，選擇 Enable Banking Connect，點選「查看權限」，勾選 {{host}} 後重試。',
     page: '由於此附加元件尚未核准 {{host}}，Wealthfolio 已攔截此頁面。請在 Wealthfolio 的設定中開啟「擴充功能」，選擇 Enable Banking Connect，點選「查看權限」，勾選 {{host}} 後重新開啟該頁面。',
@@ -155,6 +160,7 @@ export const zhHant = {
       hint: '僅在 Wealthfolio 開啟時執行。',
       pausedNoBank: '已暫停：未連線銀行。',
       pausedNoCredentials: '已暫停：缺少 Enable Banking 憑證。',
+      pausedHostNotApproved: '已暫停：未核准 api.enablebanking.com。',
       pausedExpired_other: '已暫停：授權已過期。',
     },
     failure: {
@@ -178,6 +184,15 @@ export const zhHant = {
       credentials: {
         title: 'Enable Banking 拒絕了您的憑證',
         sentence: '應用程式 ID 或私密金鑰已不再被接受。所有銀行都無法同步。',
+      },
+      hostNotApproved: {
+        title: 'Wealthfolio 正在攔截傳送至 Enable Banking 的請求',
+        sentence:
+          '請勾選 api.enablebanking.com：在「擴充功能」中選擇 Enable Banking Connect，點選「查看權限」。所有銀行都無法同步。',
+      },
+      unreachableApproved: {
+        title: '無法連線至 Enable Banking',
+        sentence: '請檢查網路連線。',
       },
       unreachable: {
         title: '無法連線至 Enable Banking，或 Wealthfolio 拒絕了此請求。',

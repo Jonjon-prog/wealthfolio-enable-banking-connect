@@ -60,6 +60,8 @@ export const it = {
     accountNew_many: '{{account}}: {{count}} di nuove.',
     accountNew_other: '{{account}}: {{count}} nuove.',
     credentialsRefused: 'Enable Banking ha rifiutato le credenziali dell’applicazione.',
+    hostNotApproved:
+      'Wealthfolio ha bloccato le richieste: api.enablebanking.com non è approvato per questo componente aggiuntivo.',
     unreachable:
       'Irraggiungibile: impossibile raggiungere Enable Banking, oppure Wealthfolio ha rifiutato la richiesta.',
   },
@@ -93,6 +95,10 @@ export const it = {
     forBank: '{{bank}}: {{error}}',
   },
   hostApproval: {
+    blocked:
+      'Wealthfolio blocca le richieste a Enable Banking perché {{host}} non è approvato per questo componente aggiuntivo. Nelle impostazioni di Wealthfolio apri Add-on, scegli Enable Banking Connect, poi Visualizza permessi, e spunta {{host}}.',
+    blockedSignIn:
+      'Wealthfolio non può aprire la pagina di accesso della tua banca perché {{host}} non è approvato per questo componente aggiuntivo. Nelle impostazioni di Wealthfolio apri Add-on, scegli Enable Banking Connect, poi Visualizza permessi, e spunta {{host}}.',
     request:
       'Wealthfolio ha bloccato questa richiesta perché {{host}} non è approvato per questo componente aggiuntivo. Nelle impostazioni di Wealthfolio apri Add-on, scegli Enable Banking Connect, poi Visualizza permessi, spunta {{host}} e riprova.',
     page: 'Wealthfolio ha bloccato questa pagina perché {{host}} non è approvato per questo componente aggiuntivo. Nelle impostazioni di Wealthfolio apri Add-on, scegli Enable Banking Connect, poi Visualizza permessi, spunta {{host}} e riapri la pagina.',
@@ -187,6 +193,7 @@ export const it = {
       hint: 'Solo mentre Wealthfolio è aperto.',
       pausedNoBank: 'In pausa: nessuna banca collegata.',
       pausedNoCredentials: 'In pausa: credenziali di Enable Banking mancanti.',
+      pausedHostNotApproved: 'In pausa: api.enablebanking.com non approvato.',
       pausedExpired_one: 'In pausa: consenso scaduto.',
       pausedExpired_many: 'In pausa: consensi scaduti.',
       pausedExpired_other: 'In pausa: consensi scaduti.',
@@ -214,6 +221,15 @@ export const it = {
       credentials: {
         title: 'Enable Banking rifiuta le tue credenziali',
         sentence: 'L’ID applicazione o la chiave privata non è più accettato. Nessuna banca può essere sincronizzata.',
+      },
+      hostNotApproved: {
+        title: 'Wealthfolio blocca le richieste a Enable Banking',
+        sentence:
+          'Spunta api.enablebanking.com: in Add-on scegli Enable Banking Connect, poi Visualizza permessi. Nessuna banca può essere sincronizzata.',
+      },
+      unreachableApproved: {
+        title: 'Impossibile raggiungere Enable Banking',
+        sentence: 'Controlla la connessione.',
       },
       unreachable: {
         title: 'Impossibile raggiungere Enable Banking, oppure Wealthfolio ha rifiutato la richiesta.',

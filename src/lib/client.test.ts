@@ -1,5 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
-import { ApiError, EnableBankingClient, TransactionsPeriodError, UnreachableError, type NetworkLike } from './client';
+import {
+  ApiError,
+  EnableBankingClient,
+  HostNotApprovedError,
+  TransactionsPeriodError,
+  UnreachableError,
+  type NetworkLike,
+} from './client';
 import { AddonError, msg } from './message';
 
 const json = (body: unknown, status = 200) => ({ status, headers: {}, body: JSON.stringify(body) });
@@ -216,12 +223,20 @@ describe('EnableBankingClient', () => {
     expect(typeof error.apiMessage).toBe('string');
   });
 
-  it('words a host the user has not approved, naming it', async () => {
-    const request = vi.fn().mockRejectedValue(new Error("Addon network host 'api.enablebanking.com' is not approved"));
+  it.each([
+    [
+      'with its code, in a text that names no host',
+      Object.assign(new Error("This add-on's network host is not approved."), { code: 'ADDON_HOST_NOT_APPROVED' }),
+    ],
+    ['by the text of an older Wealthfolio', new Error("Addon network host 'api.enablebanking.com' is not approved")],
+  ])('words a host the user has not approved, refused %s, naming it', async (_, refusal) => {
+    const request = vi.fn().mockRejectedValue(refusal);
     const error = await new EnableBankingClient({ request }, 's').getApplication().catch((e) => e);
+    expect(error).toBeInstanceOf(HostNotApprovedError);
     expect(error).toBeInstanceOf(UnreachableError);
+    expect(error.host).toBe('api.enablebanking.com');
     expect(error.wording).toEqual(msg('hostApproval.request', { host: 'api.enablebanking.com' }));
-    expect(error.cause).toBeInstanceOf(Error);
+    expect(error.cause).toBe(refusal);
   });
 
   it('logs the exact refusal too, without the sentence', async () => {
@@ -230,6 +245,16 @@ describe('EnableBankingClient', () => {
     await new EnableBankingClient({ request }, 's', log).getApplication().catch(() => {});
     expect(log).toHaveBeenCalledWith(
       "Enable Banking GET /application got no answer: Addon network host 'api.enablebanking.com' is not approved",
+    );
+  });
+
+  it('logs the code of a refusal before its translated text', async () => {
+    const log = vi.fn();
+    const refusal = Object.assign(new Error('Hôte non autorisé.'), { code: 'ADDON_HOST_NOT_APPROVED' });
+    const request = vi.fn().mockRejectedValue(refusal);
+    await new EnableBankingClient({ request }, 's', log).getApplication().catch(() => {});
+    expect(log).toHaveBeenCalledWith(
+      'Enable Banking GET /application got no answer: ADDON_HOST_NOT_APPROVED, Hôte non autorisé.',
     );
   });
 
@@ -244,6 +269,7 @@ describe('EnableBankingClient', () => {
     const error = await new EnableBankingClient({ request }, 's').listAspsps('FR').catch((e) => e);
     expect(error).toBeInstanceOf(UnreachableError);
     expect(error).not.toBeInstanceOf(ApiError);
+    expect(error).not.toBeInstanceOf(HostNotApprovedError);
     expect(error.wording).toEqual(msg('errors.unreachable'));
     expect(error.message).toContain('api.enablebanking.com');
     expect(error.message).not.toContain(String(failure));

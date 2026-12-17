@@ -50,6 +50,7 @@ export const ko = {
     bankNew_other: '{{bank}}: 신규 {{count}}건.',
     accountNew_other: '{{account}}: 신규 {{count}}건.',
     credentialsRefused: 'Enable Banking이 애플리케이션 인증 정보를 거부했습니다.',
+    hostNotApproved: 'api.enablebanking.com이 이 애드온에 승인되지 않아 Wealthfolio가 요청을 차단했습니다.',
     unreachable: '연결 불가: Enable Banking에 연결할 수 없거나 Wealthfolio가 요청을 거부했습니다.',
   },
   errors: {
@@ -79,6 +80,10 @@ export const ko = {
     forBank: '{{bank}}: {{error}}',
   },
   hostApproval: {
+    blocked:
+      '{{host}}이(가) 이 애드온에 승인되지 않아 Wealthfolio가 Enable Banking으로 가는 요청을 차단하고 있습니다. Wealthfolio 설정에서 애드온을 열고 Enable Banking Connect를 선택한 다음 권한 보기에서 {{host}}을(를) 체크하세요.',
+    blockedSignIn:
+      '{{host}}이(가) 이 애드온에 승인되지 않아 Wealthfolio가 은행 로그인 페이지를 열 수 없습니다. Wealthfolio 설정에서 애드온을 열고 Enable Banking Connect를 선택한 다음 권한 보기에서 {{host}}을(를) 체크하세요.',
     request:
       '{{host}}이(가) 이 애드온에 승인되지 않아 Wealthfolio가 이 요청을 차단했습니다. Wealthfolio 설정에서 애드온을 열고 Enable Banking Connect를 선택한 다음 권한 보기에서 {{host}}을(를) 체크하고 다시 시도하세요.',
     page: '{{host}}이(가) 이 애드온에 승인되지 않아 Wealthfolio가 이 페이지를 차단했습니다. Wealthfolio 설정에서 애드온을 열고 Enable Banking Connect를 선택한 다음 권한 보기에서 {{host}}을(를) 체크하고 페이지를 다시 여세요.',
@@ -155,6 +160,7 @@ export const ko = {
       hint: 'Wealthfolio가 열려 있는 동안에만.',
       pausedNoBank: '일시 중지됨: 연결된 은행이 없습니다.',
       pausedNoCredentials: '일시 중지됨: Enable Banking 인증 정보가 없습니다.',
+      pausedHostNotApproved: '일시 중지됨: api.enablebanking.com이 승인되지 않았습니다.',
       pausedExpired_other: '일시 중지됨: 동의가 만료되었습니다.',
     },
     failure: {
@@ -178,6 +184,15 @@ export const ko = {
       credentials: {
         title: 'Enable Banking이 인증 정보를 거부합니다',
         sentence: '애플리케이션 ID 또는 개인 키가 더 이상 허용되지 않습니다. 어떤 은행도 동기화할 수 없습니다.',
+      },
+      hostNotApproved: {
+        title: 'Wealthfolio가 Enable Banking으로 가는 요청을 차단하고 있습니다',
+        sentence:
+          'api.enablebanking.com을 체크하세요. 애드온에서 Enable Banking Connect를 선택한 다음 권한 보기를 여세요. 어떤 은행도 동기화할 수 없습니다.',
+      },
+      unreachableApproved: {
+        title: 'Enable Banking에 연결할 수 없습니다',
+        sentence: '연결 상태를 확인하세요.',
       },
       unreachable: {
         title: 'Enable Banking에 연결할 수 없거나 Wealthfolio가 요청을 거부했습니다.',

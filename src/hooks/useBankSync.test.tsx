@@ -8,7 +8,7 @@ import { translate } from '../i18n/format';
 import { autoSyncIfDue } from '../lib/auto-sync';
 import { ApiError, UnreachableError } from '../lib/client';
 import { msg } from '../lib/message';
-import { consentGauge } from '../lib/overview';
+import { bandState, consentGauge } from '../lib/overview';
 import { cancelPending, savePending } from '../lib/pending';
 import { DEFAULT_SETTINGS } from '../lib/settings';
 import { MissingCredentialsError } from '../lib/token';
@@ -106,7 +106,9 @@ afterEach(cleanup);
  * is called, as a slow host would, so a read and a write can overlap. `holdFirstConnectionsRead` does it for
  * the first read, the mount load's, released by `release()`.
  */
-function makeCtx(options: { holdFirstConnectionsRead?: boolean; navigation?: object } = {}) {
+function makeCtx(
+  options: { holdFirstConnectionsRead?: boolean; navigation?: object; getApprovedHosts?: () => Promise<unknown> } = {},
+) {
   const data = new Map<string, string>();
   let hold: Promise<void> | undefined;
   const holdConnectionsRead = () => {
@@ -150,6 +152,7 @@ function makeCtx(options: { holdFirstConnectionsRead?: boolean; navigation?: obj
         sent.push(secrets.get(req.auth.secretKey));
         return await network.reply();
       }),
+      ...(options.getApprovedHosts && { getApprovedHosts: options.getApprovedHosts }),
     },
     accounts: {
       getAll: vi.fn(async (): Promise<object[]> => []),
@@ -1723,6 +1726,92 @@ describe('useBankSync: the return address', () => {
 
     expect(result.current.authUrl).toBe('https://tilisy.enablebanking.com/ais/start?sessionid=b');
     expect(result.current.authStatus).toBe('waiting');
+    expect(api.toast.error).not.toHaveBeenCalled();
+  });
+});
+
+describe('useBankSync: the approved hosts', () => {
+  const REFUSED_AT = Date.parse('2026-12-13T08:00:00Z');
+  /** Bank A, whose last sync Wealthfolio refused for an unapproved host. */
+  const refusedBank = (): Connection => ({
+    ...BANK_A,
+    accounts: [
+      {
+        ...BANK_A.accounts[0],
+        lastResult: { at: REFUSED_AT, accountId: 'wf-1', failure: { cause: 'hostNotApproved' } },
+      },
+      BANK_A.accounts[1],
+    ],
+  });
+
+  it('reads them once, on load, and tells whether api.enablebanking.com is approved', async () => {
+    const getApprovedHosts = vi.fn(async () => ['api.enablebanking.com', 'tilisy.enablebanking.com']);
+    const { ctx } = makeCtx({ getApprovedHosts });
+
+    const { result, rerender } = renderHook(() => useBankSync(ctx, ''));
+
+    await waitFor(() => expect(result.current.apiHost).toMatchObject({ approved: true }));
+    expect(result.current.approvals?.hosts).toEqual(['api.enablebanking.com', 'tilisy.enablebanking.com']);
+    rerender();
+    await act(() => result.current.reload());
+    expect(getApprovedHosts).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['none is approved', [], false],
+    ['a wildcard covers it', ['*.enablebanking.com'], true],
+  ])('tells the host, when %s', async (_, hosts, approved) => {
+    const { ctx } = makeCtx({ getApprovedHosts: async () => hosts });
+    const { result } = renderHook(() => useBankSync(ctx, ''));
+    await waitFor(() => expect(result.current.apiHost).toMatchObject({ approved }));
+  });
+
+  it.each([
+    [
+      'an older Wealthfolio rejects the method',
+      () => Promise.reject(new Error("Unknown addon host API method 'network.getApprovedHosts'")),
+    ],
+    ['the host fails to answer', () => Promise.reject(new Error('Addon host call failed'))],
+    ['the method is missing', undefined],
+  ])('leaves them unknown, saying nothing, when %s', async (_, getApprovedHosts) => {
+    const { ctx, api } = makeCtx({ getApprovedHosts });
+    const { result } = renderHook(() => useBankSync(ctx, ''));
+    await waitFor(() => expect(result.current.configured).toBe(true));
+    await act(async () => {});
+    expect(result.current.approvals).toBeUndefined();
+    expect(result.current.apiHost).toBeUndefined();
+    expect(api.toast.error).not.toHaveBeenCalled();
+  });
+
+  it('clears the band of a refusal once the addon reloads with the host approved, and keeps it while unknown', async () => {
+    const approved = makeCtx({ getApprovedHosts: async () => ['api.enablebanking.com'] });
+    approved.data.set('eb-connections', JSON.stringify([refusedBank()]));
+    const { result } = renderHook(() => useBankSync(approved.ctx, ''));
+    await waitFor(() => expect(result.current.connections).toHaveLength(1));
+    await waitFor(() => expect(result.current.apiHost).toBeDefined());
+    const band = bandState(result.current.connections, REFUSED_AT + 60_000, false, { apiHost: result.current.apiHost });
+    expect(band.failure).toBeUndefined();
+
+    const unknown = makeCtx();
+    unknown.data.set('eb-connections', JSON.stringify([refusedBank()]));
+    const older = renderHook(() => useBankSync(unknown.ctx, ''));
+    await waitFor(() => expect(older.result.current.connections).toHaveLength(1));
+    const kept = bandState(older.result.current.connections, REFUSED_AT + 60_000, false, {
+      apiHost: older.result.current.apiHost,
+    });
+    expect(kept.failure?.cause).toBe('hostNotApproved');
+  });
+
+  it('opens the add-ons page, and only logs a refusal to open it', async () => {
+    const navigate = vi.fn(async () => Promise.reject(new Error('Navigation failed')));
+    const { ctx, api } = makeCtx({ navigation: { navigate } });
+    const { result } = renderHook(() => useBankSync(ctx, ''));
+    await waitFor(() => expect(result.current.configured).toBe(true));
+
+    await act(() => result.current.openAddons());
+
+    expect(navigate).toHaveBeenCalledWith('/settings/addons');
+    expect(api.logger.warn).toHaveBeenCalledWith('Could not open the add-ons page: Navigation failed');
     expect(api.toast.error).not.toHaveBeenCalled();
   });
 });

@@ -36,6 +36,7 @@ import {
 import { importedRef, importedRefs, toEntryRows, type EntryRow } from '../lib/entries';
 import { importStartSuggestion, type ImportStart } from '../lib/import-start';
 import { calendarDate } from '../lib/formatting';
+import { API_HOST, approvedHostsOnce, hostStatus, type HostApprovals } from '../lib/host-approval';
 import { signJwt } from '../lib/jwt';
 import { watchAutoSync } from '../lib/auto-sync';
 import { appendLog, loadLog, watchLog, type LogEntry, type NewLogEntry } from '../lib/log';
@@ -155,6 +156,8 @@ export function useBankSync(ctx: AddonContext, search: string) {
   const [redirectUrl, setRedirectUrl] = useState('');
   /** The address the host expects the bank to return to; none on a host without `getRedirectUri`. */
   const [hostRedirectUri, setHostRedirectUri] = useState<string>();
+  /** The hosts the user approved, read once the module loaded; unknown on an older host. */
+  const [approvals, setApprovals] = useState<HostApprovals>();
   const [stats, setStats] = useState<Record<string, AccountStats>>({});
   const [busy, setBusy] = useState<string | null>(null);
   const [authUrl, setAuthUrl] = useState<string>();
@@ -412,6 +415,26 @@ export function useBankSync(ctx: AddonContext, search: string) {
   useEffect(() => {
     void hostRedirectUriOnce();
   }, [hostRedirectUriOnce]);
+
+  // Read once per loaded module, shared with the auto sync: Wealthfolio reloads the addon when approvals change.
+  useEffect(() => {
+    let live = true;
+    void approvedHostsOnce(api.network).then((read) => {
+      if (live && read) setApprovals(read);
+    });
+    return () => {
+      live = false;
+    };
+  }, [api]);
+
+  /** Wealthfolio's add-ons page, where the user ticks a host; a refusal to open it only goes to the log. */
+  const openAddons = useCallback(async () => {
+    try {
+      await api.navigation.navigate('/settings/addons');
+    } catch (e) {
+      api.logger.warn(`Could not open the add-ons page: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  }, [api]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- loads from the host API on mount, setState runs after awaiting it
@@ -1267,6 +1290,8 @@ export function useBankSync(ctx: AddonContext, search: string) {
     }
   };
 
+  const apiHost = hostStatus(approvals, API_HOST);
+
   const warningFor = (accountId?: string) => (accountId ? spendingWarning(spending, accountId) : null);
   const wfAccountName = (accountId?: string) => accounts.find((a) => a.id === accountId)?.name;
 
@@ -1289,6 +1314,9 @@ export function useBankSync(ctx: AddonContext, search: string) {
     application,
     redirectUrl,
     hostRedirectUri,
+    approvals,
+    apiHost,
+    openAddons,
     stats,
     busy,
     authUrl,

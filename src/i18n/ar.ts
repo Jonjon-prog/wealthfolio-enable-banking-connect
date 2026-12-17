@@ -71,6 +71,7 @@ export const ar = {
     accountNew_many: '{{account}}: {{count}} معاملة جديدة.',
     accountNew_other: '{{account}}: {{count}} معاملة جديدة.',
     credentialsRefused: 'رفض Enable Banking بيانات اعتماد التطبيق.',
+    hostNotApproved: 'حظر Wealthfolio الطلبات: api.enablebanking.com غير معتمد لهذه الإضافة.',
     unreachable: 'تعذّر الوصول: تعذّر الوصول إلى Enable Banking، أو رفض Wealthfolio الطلب.',
   },
   errors: {
@@ -104,6 +105,10 @@ export const ar = {
     forBank: '{{bank}}: {{error}}',
   },
   hostApproval: {
+    blocked:
+      'يحظر Wealthfolio الطلبات إلى Enable Banking لأن {{host}} غير معتمد لهذه الإضافة. في إعدادات Wealthfolio افتح الإضافات، واختر Enable Banking Connect، ثم عرض الأذونات، وحدّد {{host}}.',
+    blockedSignIn:
+      'لا يستطيع Wealthfolio فتح صفحة تسجيل الدخول إلى بنكك لأن {{host}} غير معتمد لهذه الإضافة. في إعدادات Wealthfolio افتح الإضافات، واختر Enable Banking Connect، ثم عرض الأذونات، وحدّد {{host}}.',
     request:
       'حظر Wealthfolio هذا الطلب لأن {{host}} غير معتمد لهذه الإضافة. في إعدادات Wealthfolio افتح الإضافات، واختر Enable Banking Connect، ثم عرض الأذونات، وحدّد {{host}} وأعد المحاولة.',
     page: 'حظر Wealthfolio هذه الصفحة لأن {{host}} غير معتمد لهذه الإضافة. في إعدادات Wealthfolio افتح الإضافات، واختر Enable Banking Connect، ثم عرض الأذونات، وحدّد {{host}} ثم افتح الصفحة من جديد.',
@@ -225,6 +230,7 @@ export const ar = {
       hint: 'فقط ما دام Wealthfolio مفتوحًا.',
       pausedNoBank: 'متوقفة مؤقتًا: لا يوجد بنك مربوط.',
       pausedNoCredentials: 'متوقفة مؤقتًا: بيانات اعتماد Enable Banking مفقودة.',
+      pausedHostNotApproved: 'متوقفة مؤقتًا: api.enablebanking.com غير معتمد.',
       pausedExpired_zero: 'متوقفة مؤقتًا: انتهت الموافقات.',
       pausedExpired_one: 'متوقفة مؤقتًا: انتهت الموافقة.',
       pausedExpired_two: 'متوقفة مؤقتًا: انتهت الموافقتان.',
@@ -258,6 +264,15 @@ export const ar = {
       credentials: {
         title: 'يرفض Enable Banking بيانات اعتمادك',
         sentence: 'لم يعد معرّف التطبيق أو المفتاح الخاص مقبولًا. لا يمكن مزامنة أي بنك.',
+      },
+      hostNotApproved: {
+        title: 'يحظر Wealthfolio الطلبات إلى Enable Banking',
+        sentence:
+          'حدّد api.enablebanking.com: في الإضافات اختر Enable Banking Connect، ثم عرض الأذونات. لا يمكن مزامنة أي بنك.',
+      },
+      unreachableApproved: {
+        title: 'تعذّر الوصول إلى Enable Banking',
+        sentence: 'تحقّق من اتصالك.',
       },
       unreachable: {
         title: 'تعذّر الوصول إلى Enable Banking، أو رفض Wealthfolio الطلب.',

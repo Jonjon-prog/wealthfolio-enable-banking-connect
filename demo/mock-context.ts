@@ -239,6 +239,15 @@ export async function createDemoContext(scenario: Scenario): Promise<AddonContex
     // the exact wording (crates/core/src/addons/network.rs) never reaches an addon today.
     if (world.apiUnapproved === 'generic') throw new Error('Check your input and try again.');
     if (world.apiUnapproved === 'exact') throw new Error("Addon network host 'api.enablebanking.com' is not approved");
+    // Since Wealthfolio #3021: a code, and the host's translated text, which names no host.
+    if (world.apiUnapproved === 'coded') {
+      throw Object.assign(
+        new Error(
+          "This add-on's network host is not approved. If the add-on settings list it, approve it there; otherwise, contact the add-on's developer.",
+        ),
+        { code: 'ADDON_HOST_NOT_APPROVED' },
+      );
+    }
     const failure = world.fail?.({ method, path, params });
     if (failure) return reply(failure.status, failure.body);
     const wait = world.delayMs?.({ method, path, params });
@@ -368,7 +377,11 @@ export async function createDemoContext(scenario: Scenario): Promise<AddonContex
       // New accounts start untracked in Wealthfolio, so the list stays as the scenario set it.
       getContext: async () => ({ ...world.spending, excludedCategoryIds: [] }),
     },
-    network: { request },
+    network: {
+      request,
+      getApprovedHosts: async () =>
+        world.approvedHosts ?? Promise.reject(new Error("Unknown addon host API method 'network.getApprovedHosts'")),
+    },
     toast: toastApi,
     logger: {
       error: console.error,

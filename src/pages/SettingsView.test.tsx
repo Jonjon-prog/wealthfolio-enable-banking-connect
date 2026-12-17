@@ -435,3 +435,25 @@ describe('SettingsView: the Control Panel button', () => {
     expect(copyField()!.value).toBe(PANEL);
   });
 });
+
+describe('SettingsView: a host left unapproved', () => {
+  const API = /Wealthfolio blocks the requests to Enable Banking because api\.enablebanking\.com is not approved/;
+
+  it('warns that the credentials cannot be checked, with the add-ons one click away', async () => {
+    const app = fakeApp({ approvals: { hosts: [], readAt: 1 }, openAddons: vi.fn(async () => {}) });
+    render(<SettingsView app={app} />);
+
+    expect(screen.getByText(API)).toBeTruthy();
+    expect(screen.queryByText(/sign-in page/)).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Open Add-ons' }));
+    expect(app.openAddons).toHaveBeenCalled();
+  });
+
+  it('says nothing once the host is approved, or while the approvals are unknown', () => {
+    render(<SettingsView app={fakeApp({ approvals: { hosts: ['api.enablebanking.com'], readAt: 1 } })} />);
+    expect(screen.queryByText(API)).toBeNull();
+    cleanup();
+    render(<SettingsView app={fakeApp()} />);
+    expect(screen.queryByText(API)).toBeNull();
+  });
+});

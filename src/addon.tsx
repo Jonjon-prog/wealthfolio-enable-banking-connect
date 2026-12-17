@@ -4,6 +4,7 @@ import { resources } from './i18n';
 import { createSyncDeps } from './lib/api-deps';
 import { ADDON_ID } from './lib/addon-id';
 import { autoSyncIfDue } from './lib/auto-sync';
+import { API_HOST, approvedHostsOnce, hostStatus } from './lib/host-approval';
 import { BankSyncApp } from './pages/BankSyncApp';
 
 const AUTO_SYNC_CHECK_MS = 15 * 60_000;
@@ -32,6 +33,10 @@ const enable: AddonEnableFunction = (ctx) => {
       createSyncDeps: () => createSyncDeps(ctx.api),
       now: Date.now,
       log: (message) => ctx.api.logger.warn(message),
+      apiHostBlocked: async () => {
+        const approvals = await approvedHostsOnce(ctx.api.network);
+        return hostStatus(approvals, API_HOST)?.approved === false;
+      },
     }).catch((error) => ctx.api.logger.error(`Auto sync failed: ${error instanceof Error ? error.message : error}`));
 
   void runAutoSync();

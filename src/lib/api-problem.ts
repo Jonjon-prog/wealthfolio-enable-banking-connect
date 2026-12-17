@@ -1,4 +1,4 @@
-import { ApiError, TransactionsPeriodError, UnreachableError } from './client';
+import { ApiError, HostNotApprovedError, TransactionsPeriodError, UnreachableError } from './client';
 import { msg, wordingOf, type Message, type Wording } from './message';
 
 /*
@@ -36,8 +36,9 @@ export function credentialsProblem(error: ApiError): Message | undefined {
 
 /**
  * Why a sync failed, as a code stored with the account's last result, never a sentence: an answer of Enable
- * Banking read by `apiCause`, a history period the bank refused even at its default, Enable Banking not reached,
- * a consent the sync found expired, or anything else. A version that does not know a code reads it as `other`.
+ * Banking read by `apiCause`, a history period the bank refused even at its default, a host the user has not
+ * approved, Enable Banking not reached, a consent the sync found expired, or anything else. A version that does not
+ * know a code reads it as `other`.
  */
 export const FAILURE_CAUSES = [
   'credentials',
@@ -46,6 +47,7 @@ export const FAILURE_CAUSES = [
   'rateLimit',
   'unavailable',
   'period',
+  'hostNotApproved',
   'unreachable',
   'other',
 ] as const;
@@ -67,6 +69,7 @@ export function apiCause(error: ApiError): FailureCause | undefined {
 /** The cause of a failed call, known by the error's type and fields, never by the key of its message. */
 export function problemCause(error: unknown): FailureCause {
   if (error instanceof ApiError) return apiCause(error) ?? 'other';
+  if (error instanceof HostNotApprovedError) return 'hostNotApproved';
   if (error instanceof UnreachableError) return 'unreachable';
   return 'other';
 }

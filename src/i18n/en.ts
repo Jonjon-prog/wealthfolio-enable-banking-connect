@@ -54,6 +54,7 @@ export const en = {
     accountNew_one: '{{account}}: {{count}} new.',
     accountNew_other: '{{account}}: {{count}} new.',
     credentialsRefused: 'Enable Banking refused the application credentials.',
+    hostNotApproved: 'Wealthfolio blocked the requests: api.enablebanking.com is not approved for this addon.',
     unreachable: 'Unreachable: Enable Banking could not be reached, or Wealthfolio refused the request.',
   },
   errors: {
@@ -84,6 +85,10 @@ export const en = {
     forBank: '{{bank}}: {{error}}',
   },
   hostApproval: {
+    blocked:
+      "Wealthfolio blocks the requests to Enable Banking because {{host}} is not approved for this addon. In Wealthfolio's Settings, open Add-ons, choose Enable Banking Connect, then View permissions, and tick {{host}}.",
+    blockedSignIn:
+      "Wealthfolio cannot open your bank's sign-in page because {{host}} is not approved for this addon. In Wealthfolio's Settings, open Add-ons, choose Enable Banking Connect, then View permissions, and tick {{host}}.",
     request:
       "Wealthfolio blocked this request because {{host}} is not approved for this addon. In Wealthfolio's Settings, open Add-ons, choose Enable Banking Connect, then View permissions, tick {{host}} and try again.",
     page: "Wealthfolio blocked this page because {{host}} is not approved for this addon. In Wealthfolio's Settings, open Add-ons, choose Enable Banking Connect, then View permissions, tick {{host}} and open the page again.",
@@ -169,6 +174,7 @@ export const en = {
       hint: 'Only while Wealthfolio is open.',
       pausedNoBank: 'Paused: no bank connected.',
       pausedNoCredentials: 'Paused: Enable Banking credentials missing.',
+      pausedHostNotApproved: 'Paused: api.enablebanking.com not approved.',
       pausedExpired_one: 'Paused: consent expired.',
       pausedExpired_other: 'Paused: consents expired.',
     },
@@ -194,6 +200,15 @@ export const en = {
       credentials: {
         title: 'Enable Banking refuses your credentials',
         sentence: 'The application id or the private key is no longer accepted. No bank can be synced.',
+      },
+      hostNotApproved: {
+        title: 'Wealthfolio blocks the requests to Enable Banking',
+        sentence:
+          'Tick api.enablebanking.com: in Add-ons, choose Enable Banking Connect, then View permissions. No bank can be synced.',
+      },
+      unreachableApproved: {
+        title: 'Could not reach Enable Banking',
+        sentence: 'Check your connection.',
       },
       unreachable: {
         title: 'Could not reach Enable Banking, or Wealthfolio refused the request.',

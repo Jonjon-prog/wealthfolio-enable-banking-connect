@@ -3,7 +3,7 @@ import type { BankSync } from '../hooks/useBankSync';
 import { useI18n } from '../i18n';
 import { ADDON_ID } from '../lib/addon-id';
 import { CopyField } from '../components/CopyField';
-import { Note } from '../components/ui';
+import { HostWarnings, Note } from '../components/ui';
 import { candidateFrom } from '../lib/credentials';
 import { calendarDate } from '../lib/formatting';
 import { msg, type Message, type Wording } from '../lib/message';
@@ -202,6 +202,7 @@ function CredentialsCard({ app }: { app: BankSync }) {
     <div className="ebs-card" style={{ maxWidth: '47.5rem' }}>
       <strong style={{ fontSize: '0.9375rem' }}>{t('settings.credentials')}</strong>
       {status.tone === 'ok' ? <Note tone="ok">{status.text}</Note> : <span className="ebs-muted">{status.text}</span>}
+      <HostWarnings app={app} />
       {application && !application.active && <Note tone="warn">{t('settings.inactive')}</Note>}
       {undeclared && <Note tone="warn">{t('settings.redirectNotDeclared')}</Note>}
       {problem && <Note tone="bad">{text(problem)}</Note>}

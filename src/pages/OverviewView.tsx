@@ -22,9 +22,10 @@ export function OverviewView({ app }: { app: BankSync }) {
   const { t } = useI18n();
   const { connections } = app;
   const flash = useFlash(connections);
-  const schedule = scheduleState(app.settings, app.lastAutoRun, app.now, connections, app.configured);
+  const schedule = scheduleState(app.settings, app.lastAutoRun, app.now, connections, app.configured, app.apiHost);
   const band = bandState(connections, app.now, app.busy !== null, {
     configured: app.configured,
+    apiHost: app.apiHost,
     schedule,
     names: app.accountNames,
     credentialsCheckedAt: app.application?.checkedAt,
@@ -139,7 +140,7 @@ const BAND_ICONS = [
 function bandIcon(band: Band) {
   if (band.kind === 'fail') {
     const cause = band.failure!.cause;
-    if (cause === 'unreachable') return 'blocked';
+    if (cause === 'unreachable' || cause === 'hostNotApproved') return 'blocked';
     return cause === 'credentials' || cause === 'noCredentials' ? 'locked' : 'failed';
   }
   return band.kind === 'warn' && band.expired ? 'bad' : band.kind;
@@ -169,7 +170,7 @@ function StatusBand({ app, band, schedule }: { app: BankSync; band: Band; schedu
         ? [t('overview.consent.renew'), () => renewBank(app, todo.sessionId)]
         : todo.kind === 'settings'
           ? [t('addBank.openSettings'), () => app.setView('settings')]
-          : [t('overview.failure.openAddons'), () => void app.api.navigation.navigate('/settings/addons')];
+          : [t('overview.failure.openAddons'), () => void app.openAddons()];
     return (
       <button className={buttonClass} onClick={go}>
         {label}
@@ -287,9 +288,11 @@ function ScheduleCard({ app, schedule }: { app: BankSync; schedule: Schedule }) 
           <p className="ebs-pnote paused">
             {schedule.reason === 'noBank'
               ? t('overview.schedule.pausedNoBank')
-              : schedule.reason === 'noCredentials'
-                ? t('overview.schedule.pausedNoCredentials')
-                : t('overview.schedule.pausedExpired', { count: connections.length })}
+              : schedule.reason === 'hostNotApproved'
+                ? t('overview.schedule.pausedHostNotApproved')
+                : schedule.reason === 'noCredentials'
+                  ? t('overview.schedule.pausedNoCredentials')
+                  : t('overview.schedule.pausedExpired', { count: connections.length })}
           </p>
         ) : (
           <p className="ebs-pnote">{t('overview.schedule.hint')}</p>

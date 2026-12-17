@@ -3,6 +3,7 @@ import { useState, type CSSProperties, type ReactNode } from 'react';
 import type { BankSync } from '../hooks/useBankSync';
 import { useI18n } from '../i18n';
 import { bankTint } from '../lib/bank';
+import { hostWarnings } from '../lib/host-approval';
 import type { Message } from '../lib/message';
 
 /** A bank's tinted badge; the stylesheet picks the light or dark tint from the custom properties. */
@@ -80,5 +81,33 @@ export function Details({ details }: { details: Message[] }) {
           </code>
         ))}
     </span>
+  );
+}
+
+/**
+ * Each host the page needs that the user is known not to have approved, before anything is asked, with Wealthfolio's
+ * add-ons page one click away. `signIn`: the page opens the bank's sign-in page too.
+ */
+export function HostWarnings({
+  app,
+  signIn = false,
+}: {
+  app: Pick<BankSync, 'approvals' | 'application' | 'openAddons'>;
+  signIn?: boolean;
+}) {
+  const { t, text } = useI18n();
+  const warnings = hostWarnings(app.approvals, app.application?.environment, signIn);
+  if (!warnings.length) return null;
+  return (
+    <Note tone="warn">
+      <span className="ebs-col" style={{ gap: '0.5rem', alignItems: 'flex-start' }}>
+        {warnings.map((warning) => (
+          <span key={JSON.stringify(warning)}>{text(warning)}</span>
+        ))}
+        <button className="ebs-btn" onClick={() => void app.openAddons()}>
+          {t('overview.failure.openAddons')}
+        </button>
+      </span>
+    </Note>
   );
 }

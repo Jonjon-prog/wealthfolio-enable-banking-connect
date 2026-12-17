@@ -50,6 +50,7 @@ export const zh = {
     bankNew_other: '{{bank}}：新增 {{count}} 笔。',
     accountNew_other: '{{account}}：新增 {{count}} 笔。',
     credentialsRefused: 'Enable Banking 拒绝了应用的凭据。',
+    hostNotApproved: '由于此插件尚未批准 api.enablebanking.com，Wealthfolio 拦截了请求。',
     unreachable: '无法连接：无法连接 Enable Banking，或 Wealthfolio 拒绝了此请求。',
   },
   errors: {
@@ -78,6 +79,10 @@ export const zh = {
     forBank: '{{bank}}：{{error}}',
   },
   hostApproval: {
+    blocked:
+      '由于此插件尚未批准 {{host}}，Wealthfolio 正在拦截发往 Enable Banking 的请求。请在 Wealthfolio 的设置中打开“插件”，选择 Enable Banking Connect，点击“查看权限”，然后勾选 {{host}}。',
+    blockedSignIn:
+      '由于此插件尚未批准 {{host}}，Wealthfolio 无法打开您银行的登录页面。请在 Wealthfolio 的设置中打开“插件”，选择 Enable Banking Connect，点击“查看权限”，然后勾选 {{host}}。',
     request:
       '由于此插件尚未批准 {{host}}，Wealthfolio 已拦截此请求。请在 Wealthfolio 的设置中打开“插件”，选择 Enable Banking Connect，点击“查看权限”，勾选 {{host}} 后重试。',
     page: '由于此插件尚未批准 {{host}}，Wealthfolio 已拦截此页面。请在 Wealthfolio 的设置中打开“插件”，选择 Enable Banking Connect，点击“查看权限”，勾选 {{host}} 后重新打开该页面。',
@@ -154,6 +159,7 @@ export const zh = {
       hint: '仅在 Wealthfolio 打开时运行。',
       pausedNoBank: '已暂停：未连接银行。',
       pausedNoCredentials: '已暂停：缺少 Enable Banking 凭据。',
+      pausedHostNotApproved: '已暂停：未批准 api.enablebanking.com。',
       pausedExpired_other: '已暂停：授权已过期。',
     },
     failure: {
@@ -177,6 +183,15 @@ export const zh = {
       credentials: {
         title: 'Enable Banking 拒绝了您的凭据',
         sentence: '应用 ID 或私钥已不再被接受。所有银行都无法同步。',
+      },
+      hostNotApproved: {
+        title: 'Wealthfolio 正在拦截发往 Enable Banking 的请求',
+        sentence:
+          '请勾选 api.enablebanking.com：在“插件”中选择 Enable Banking Connect，点击“查看权限”。所有银行都无法同步。',
+      },
+      unreachableApproved: {
+        title: '无法连接 Enable Banking',
+        sentence: '请检查网络连接。',
       },
       unreachable: {
         title: '无法连接 Enable Banking，或 Wealthfolio 拒绝了此请求。',

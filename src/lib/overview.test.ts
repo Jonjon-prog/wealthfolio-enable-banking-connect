@@ -260,6 +260,61 @@ describe('bandState after a failed sync', () => {
     });
   });
 
+  it('tells a host left unapproved, naming no account, and opens the add-ons', () => {
+    const band = bandState([bank('a', 60 * DAY, [failed('1', failing('hostNotApproved'))])], NOW, false, {
+      schedule: ON,
+    });
+    expect(band).toMatchObject({
+      kind: 'fail',
+      failure: { cause: 'hostNotApproved', action: { kind: 'addons' }, details: [] },
+    });
+    expect(english(band)).toEqual({
+      title: 'Wealthfolio blocks the requests to Enable Banking',
+      sentence:
+        'Tick api.enablebanking.com: in Add-ons, choose Enable Banking Connect, then View permissions. No bank can be synced.',
+    });
+  });
+
+  it('forgets a host refused before the approvals said it is approved, and tells a refusal after', () => {
+    const list = [bank('a', 60 * DAY, [failed('1', failing('hostNotApproved')), failed('2', BANK_DOWN)])];
+    const approvedSince = { approved: true, readAt: NOW - HOUR / 2 };
+    expect(bandState(list, NOW, false, { apiHost: approvedSince }).failure?.cause).toBe('bank');
+    const approvedBefore = { approved: true, readAt: NOW - 2 * HOUR };
+    expect(bandState(list, NOW, false, { apiHost: approvedBefore }).failure?.cause).toBe('hostNotApproved');
+    // Unknown approvals, as on an older Wealthfolio: the refusal stays until a sync succeeds.
+    expect(bandState(list, NOW, false, {}).failure?.cause).toBe('hostNotApproved');
+
+    const onlyRefused = [bank('a', 60 * DAY, [failed('1', failing('hostNotApproved'), { lastSyncedAt: NOW - DAY })])];
+    expect(bandState(onlyRefused, NOW, false, { apiHost: approvedSince })).toMatchObject({ kind: 'ok' });
+  });
+
+  it('keeps a network failure recorded before the host was approved: only a sync tells it is over', () => {
+    const list = [bank('a', 60 * DAY, [failed('1', failing('unreachable'))])];
+    const band = bandState(list, NOW, false, { apiHost: { approved: true, readAt: NOW }, schedule: ON });
+    expect(band.failure).toEqual({ cause: 'unreachable', action: { kind: 'retry' }, details: [] });
+    expect(english(band)).toEqual({
+      title: 'Could not reach Enable Banking',
+      sentence: 'Check your connection. Automatic retry in 5 hours.',
+    });
+    // Approvals unknown or the host refused: the host may be why, so the band still sends to the add-ons.
+    for (const apiHost of [undefined, { approved: false, readAt: NOW }]) {
+      expect(bandState(list, NOW, false, { apiHost }).failure?.action).toEqual({ kind: 'addons' });
+    }
+  });
+
+  it('tells a host known to be unapproved before any sync, ahead of missing credentials', () => {
+    const list = [bank('a', 60 * DAY, [account('1', { lastSyncedAt: NOW - HOUR })])];
+    const blocked = { approved: false, readAt: NOW };
+    const band = bandState(list, NOW, false, { apiHost: blocked, configured: false });
+    expect(band).toMatchObject({
+      kind: 'fail',
+      failure: { cause: 'hostNotApproved', action: { kind: 'addons' }, details: [] },
+    });
+    expect(english(band).title).toBe('Wealthfolio blocks the requests to Enable Banking');
+    expect(bandState(list, NOW, false, { apiHost: { approved: true, readAt: NOW } }).kind).toBe('ok');
+    expect(bandState([], NOW, false, { apiHost: blocked }).kind).toBe('none');
+  });
+
   it('tells credentials missing before any account, once they are known to be', () => {
     const list = [bank('a', 60 * DAY, [account('1', { lastSyncedAt: NOW - HOUR })])];
     const band = bandState(list, NOW, false, { configured: false, schedule: ON });
@@ -279,6 +334,7 @@ describe('bandState after a failed sync', () => {
   it('tells the cause that stops the most, and counts the accounts another cause stopped', () => {
     const order: FailureCause[] = [
       'credentials',
+      'hostNotApproved',
       'unreachable',
       'unavailable',
       'consent',
@@ -381,6 +437,7 @@ describe('lineFailure', () => {
   it('leaves the band alone to tell credentials refused and Enable Banking unreached', () => {
     expect(line(failing('credentials'))).toBeUndefined();
     expect(line(failing('unreachable'))).toBeUndefined();
+    expect(line(failing('hostNotApproved'))).toBeUndefined();
   });
 
   it('gives the answer of Enable Banking only for a cause the band does not tell', () => {
@@ -479,6 +536,19 @@ describe('scheduleState', () => {
     expect(scheduleState(on, NOW - HOUR, NOW, [], false)).toEqual({ kind: 'paused', reason: 'noBank' });
     expect(scheduleState({ ...on, autoSync: false }, NOW - HOUR, NOW, running, false)).toEqual({ kind: 'off' });
     expect(scheduleState(on, NOW - HOUR, NOW, running, undefined)).toMatchObject({ kind: 'on' });
+  });
+
+  it('pauses while the host is known to be unapproved, after a missing bank and before missing credentials', () => {
+    const blocked = { approved: false, readAt: NOW };
+    expect(scheduleState(on, NOW - HOUR, NOW, running, false, blocked)).toEqual({
+      kind: 'paused',
+      reason: 'hostNotApproved',
+    });
+    expect(scheduleState(on, NOW - HOUR, NOW, [], true, blocked)).toEqual({ kind: 'paused', reason: 'noBank' });
+    expect(scheduleState({ ...on, autoSync: false }, NOW - HOUR, NOW, running, true, blocked)).toEqual({ kind: 'off' });
+    expect(scheduleState(on, NOW - HOUR, NOW, running, true, { approved: true, readAt: NOW })).toMatchObject({
+      kind: 'on',
+    });
   });
 
   it('runs while one consent runs, even with nothing linked', () => {
