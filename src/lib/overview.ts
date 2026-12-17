@@ -304,8 +304,8 @@ export type ConsentGauge =
     };
 
 /**
- * A consent as its bank card shows it. The bar needs the start: a start not yet known, not a date, or not before
- * now and the end gives the days alone. An expired consent shows an empty bar, start or not.
+ * A consent as its bank card shows it. The bar needs the start: a start not yet known, not a date, after now or
+ * not before the end gives the days alone. An expired consent shows an empty bar, start or not.
  */
 export function consentGauge(connection: Connection, now: number): ConsentGauge {
   const { validUntil: until } = connection;
@@ -317,7 +317,7 @@ export function consentGauge(connection: Connection, now: number): ConsentGauge 
     return since >= DAY_MS ? { tone, until, daysSince: Math.floor(since / DAY_MS) } : { tone, until };
   }
   const start = Date.parse(connection.consentStart ?? '');
-  if (!(start < now && start < end)) return { tone, days, until };
+  if (!(start <= now && start < end)) return { tone, days, until };
   const total = Math.max(1, Math.round((end - start) / DAY_MS));
   return { tone, days, until, bar: { fraction: Math.min(1, days / total), total } };
 }

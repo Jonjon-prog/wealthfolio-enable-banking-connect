@@ -416,6 +416,16 @@ describe('consentGauge', () => {
     });
   });
 
+  it('draws the bar of a consent that starts at this very moment', () => {
+    const connection = bank('a', 90 * DAY - HOUR, [], { consentStart: iso(NOW) });
+    expect(consentGauge(connection, NOW)).toEqual({
+      tone: 'ok',
+      days: 90,
+      until: connection.validUntil,
+      bar: { fraction: 1, total: 90 },
+    });
+  });
+
   it('warns within 14 days', () => {
     const connection = bank('a', 6 * DAY - HOUR, [], { consentStart: iso(NOW - 84 * DAY) });
     expect(consentGauge(connection, NOW)).toMatchObject({ tone: 'soon', days: 6, bar: { total: 90 } });
