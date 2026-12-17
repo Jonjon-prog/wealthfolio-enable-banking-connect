@@ -1,11 +1,11 @@
-import { ApiError } from '../src/lib/client';
+import { ApiError, TransactionsPeriodError, UnreachableError } from '../src/lib/client';
 import type { LogEntry } from '../src/lib/log';
 import { formatEnglish, msg, type Message } from '../src/lib/message';
 import type { BankTransaction } from '../src/lib/mapping';
 import type { PendingAspsp } from '../src/lib/pending';
 import { summarizeRun } from '../src/lib/run-summary';
-import type { Connection, StoredFailure } from '../src/lib/state';
-import { storedFailure } from '../src/lib/sync';
+import type { Connection } from '../src/lib/state';
+import { recordSyncs, storedFailure, type AccountOutcome } from '../src/lib/sync';
 
 /*
  * Every bank, account, amount, code and error body here is made up. The error
@@ -307,40 +307,89 @@ const apiError = (status: number, message: string, error?: string): Failure => (
   body: { code: status, message, ...(error && { error }) },
 });
 
-/** The log entry autoSyncIfDue writes when every account it tried failed with `failure`. */
-function failedAutoSync(world: DemoWorld, at: number, failure: StoredFailure): LogEntry {
-  const { connections } = world;
-  const outcomes = connections.flatMap((c) =>
-    c.accounts.flatMap((a) =>
-      a.accountId && a.syncEnabled !== false
-        ? [{ sessionId: c.sessionId, uid: a.uid, result: { at, accountId: a.accountId, failure } }]
-        : [],
-    ),
+/** The names the user gave the Wealthfolio accounts Example Bank feeds, which the overview shows. */
+const OWN_NAMES: Record<string, string> = {
+  'wf-checking': 'Current account',
+  'wf-joint': 'Joint account',
+  'wf-card': 'Card account',
+};
+
+/** Example Bank connected with its three accounts, each linked to a Wealthfolio account the user named. */
+function threeAccounts(world: DemoWorld) {
+  connected(world);
+  const [bank] = world.connections;
+  const { lastSyncedOn, lastSyncedAt } = bank.accounts[0];
+  bank.accounts.push({ ...pick(CARD), accountId: 'wf-card', lastSyncedOn, lastSyncedAt });
+  world.wfAccounts = [
+    ...world.wfAccounts.map((a) => ({ ...a, name: OWN_NAMES[a.id] ?? a.name })),
+    { ...world.wfAccounts[0], id: 'wf-card', name: OWN_NAMES['wf-card'] },
+  ];
+  world.sessionAccounts = [CHECKING, JOINT, CARD];
+  world.spending.accountIds.push('wf-card');
+}
+
+/** The error a sync meets when Enable Banking answers `failure` for the account `uid`. */
+function syncError({ status, body }: Failure, uid: string): ApiError {
+  const { message, error } = body as { message: string; error?: string };
+  const fields = {
+    status,
+    method: 'GET' as const,
+    path: `/accounts/${uid}/transactions`,
+    apiMessage: message,
+    ...(error && { apiCode: error }),
+  };
+  // As the client tells it (src/lib/client.ts): a refused period has its own type.
+  return status === 422 && /transactions period/i.test(message)
+    ? new TransactionsPeriodError(fields)
+    : new ApiError(fields);
+}
+
+/**
+ * The last auto sync failed for each account `failures` names, with that answer or error, and synced the others;
+ * a failed account last synced the run before. Each new sync meets the same answers, and the log tells the run
+ * as autoSyncIfDue does.
+ */
+function lastRunFailed(world: DemoWorld, failures: Record<string, Failure | Error>) {
+  const [last, ...older] = world.log;
+  const { at } = last;
+  const before = synced(at - 6 * HOUR);
+  world.connections = world.connections.map((c) => ({
+    ...c,
+    accounts: c.accounts.map((a) => (failures[a.uid] && a.lastSyncedAt ? { ...a, ...before } : a)),
+  }));
+  const outcomes = world.connections.flatMap((c) =>
+    c.accounts.flatMap((a): AccountOutcome[] => {
+      if (!a.accountId || a.syncEnabled === false) return [];
+      const failure = failures[a.uid];
+      if (!failure) {
+        const result = { at, accountId: a.accountId, imported: 0 };
+        return [{ sessionId: c.sessionId, uid: a.uid, result, lastSyncedOn: synced(at).lastSyncedOn }];
+      }
+      const error = failure instanceof Error ? failure : syncError(failure, a.uid);
+      return [
+        { sessionId: c.sessionId, uid: a.uid, result: { at, accountId: a.accountId, failure: storedFailure(error) } },
+      ];
+    }),
   );
+  world.connections = recordSyncs(world.connections, outcomes);
+  world.fail = (request) => {
+    const failure = isTransactions(request) ? failures[request.path.split('/')[2]] : undefined;
+    return failure instanceof Error ? undefined : failure;
+  };
   const { ok, title, detail } = summarizeRun({
     kind: 'auto',
     totals: { imported: 0, duplicates: 0, limited: false },
-    connections,
+    connections: world.connections,
     outcomes,
     names: new Map(world.wfAccounts.map((a) => [a.id, a.name])),
   });
-  return logEntry(at, 'auto', ok, title, detail);
+  world.log = [logEntry(at, 'auto', ok, title, detail), ...older];
 }
 
-/** Connected, every transactions call answers `failure`, and the last auto sync logged it as autoSyncIfDue does. */
-function syncFailing(world: DemoWorld, failure: Failure) {
-  connected(world);
-  world.fail = (request) => (isTransactions(request) ? failure : undefined);
-  const { status, body } = failure as { status: number; body: { message: string; error?: string } };
-  const refused = new ApiError({
-    status,
-    method: 'GET',
-    path: '/accounts/demo/transactions',
-    apiMessage: body.message,
-    ...(body.error && { apiCode: body.error }),
-  });
-  const [last, ...older] = world.log;
-  world.log = [failedAutoSync(world, last.at, storedFailure(refused)), ...older];
+/** Example Bank with its three accounts, the last auto sync failed with `failure` for each account in `uids`. */
+function failing(world: DemoWorld, failure: Failure | Error, uids = ['uid-checking', 'uid-joint', 'uid-card']) {
+  threeAccounts(world);
+  lastRunFailed(world, Object.fromEntries(uids.map((uid) => [uid, failure])));
 }
 
 const isTransactions = ({ method, path }: ApiRequest) =>
@@ -547,20 +596,117 @@ export const SCENARIOS: Scenario[] = [
   },
   {
     id: 'sync-bank-error',
-    title: 'Sync error from the bank',
+    title: 'Sync failed: the bank did not answer',
     description:
-      'Connected, but the transactions call answers 400 "Error interacting with ASPSP" for every account: the last auto sync logged it. Click Sync: one toast names the bank and both accounts, says what to do and ends with the API text. Or open All transactions.',
+      'The last auto sync got 400 "Error interacting with ASPSP" for Current account and Joint account; Card account synced. The band names both, says why, offers Retry and folds the API answer under Details; each line says why. Retry meets the same answer.',
     apply(world) {
-      syncFailing(world, apiError(400, 'Error interacting with ASPSP', 'ASPSP_ERROR'));
+      failing(world, apiError(400, 'Error interacting with ASPSP', 'ASPSP_ERROR'), ['uid-checking', 'uid-joint']);
+    },
+  },
+  {
+    id: 'sync-consent-revoked',
+    title: 'Sync failed: consent revoked',
+    description:
+      'Enable Banking answers 422 "Session is expired" for every account, long before the consent end date: the band offers Renew, filled, and the consent line becomes an alert with an outlined Renew.',
+    apply(world) {
+      failing(world, apiError(422, 'Session is expired', 'EXPIRED_SESSION'));
+    },
+  },
+  {
+    id: 'sync-rate-limit',
+    title: 'Sync failed: too many requests',
+    description:
+      'The bank answers 429 for two accounts of three. The band has no button: each line retries its own account.',
+    apply(world) {
+      failing(world, apiError(429, 'Rate limit exceeded', 'ASPSP_RATE_LIMIT_EXCEEDED'), ['uid-checking', 'uid-joint']);
+    },
+  },
+  {
+    id: 'sync-unavailable',
+    title: 'Sync failed: Enable Banking unavailable',
+    description: 'Enable Banking answers 502 "Bad Gateway" for every account. Retry meets the same answer.',
+    apply(world) {
+      failing(world, apiError(502, 'Bad Gateway'));
     },
   },
   {
     id: 'sync-credentials-refused',
-    title: 'Sync error: credentials refused',
+    title: 'Sync failed: credentials refused',
     description:
-      'Connected, but the transactions call answers 401, as for a key that does not match the id: the last auto sync logged it. Click Sync: the toast explains it as Settings does and points there.',
+      'Enable Banking answers 401 for every account, as for a key that does not match the id. The band names no account and opens Settings; the lines say nothing of it.',
     apply(world) {
-      syncFailing(world, apiError(401, 'Unauthorized access', 'UNAUTHORIZED_ACCESS'));
+      failing(world, apiError(401, 'Unauthorized access', 'UNAUTHORIZED_ACCESS'));
+    },
+  },
+  {
+    id: 'sync-unreachable',
+    title: 'Sync failed: Enable Banking unreached',
+    description:
+      'Wealthfolio refused every call, as when api.enablebanking.com is left unticked. The band has no Details, since nothing answered, and opens the add-ons page of Wealthfolio.',
+    apply(world) {
+      failing(world, new UnreachableError(msg('errors.unreachable')));
+      world.apiUnapproved = 'generic';
+    },
+  },
+  {
+    id: 'sync-period-refused',
+    title: 'Sync failed: history period refused',
+    description:
+      'The bank refuses the longest history and then its default one, with 422 "transactions period", for every account.',
+    apply(world) {
+      failing(world, apiError(422, 'Wrong transactions period requested'));
+    },
+  },
+  {
+    id: 'sync-other',
+    title: 'Sync failed: unexpected answer',
+    description:
+      'Enable Banking answers 400 with a text the addon does not know, for Card account only. The band offers Retry and shows the answer under Details.',
+    apply(world) {
+      failing(world, apiError(400, 'Invalid date range'), ['uid-card']);
+    },
+  },
+  {
+    id: 'sync-two-causes',
+    title: 'Sync failed for two causes',
+    description:
+      'The bank did not answer for Current account and refused Joint account for too many requests. The band tells the first cause and counts the other account; its line has its own Details.',
+    apply(world) {
+      threeAccounts(world);
+      lastRunFailed(world, {
+        'uid-checking': apiError(400, 'Error interacting with ASPSP', 'ASPSP_ERROR'),
+        'uid-joint': apiError(429, 'Rate limit exceeded', 'ASPSP_RATE_LIMIT_EXCEEDED'),
+      });
+    },
+  },
+  {
+    id: 'sync-no-credentials',
+    title: 'Credentials missing',
+    description:
+      'A bank is connected but the credentials are no longer saved: the band says so and opens Settings, the auto sync is paused and no line can sync.',
+    apply(world) {
+      threeAccounts(world);
+      world.credentials = false;
+      world.checked = false;
+    },
+  },
+  {
+    id: 'sync-unnamed-failed',
+    title: 'Sync failed for accounts without a name',
+    description:
+      'The bank names neither account, and the second feeds a Wealthfolio account removed since: the band and the history name it "Unnamed account 2", by its rank in the bank.',
+    apply(world) {
+      connected(world);
+      const [first, second] = UNNAMED;
+      const { lastSyncedOn, lastSyncedAt } = world.connections[0].accounts[0];
+      world.connections[0].accounts = [
+        { ...first, accountId: 'wf-checking', lastSyncedOn, lastSyncedAt },
+        { ...second, accountId: 'wf-removed', lastSyncedOn, lastSyncedAt },
+      ];
+      world.transactions['uid-unnamed-a'] = world.transactions['uid-checking'];
+      world.transactions['uid-unnamed-b'] = world.transactions['uid-joint'];
+      const failure = apiError(400, 'Error interacting with ASPSP', 'ASPSP_ERROR');
+      lastRunFailed(world, { 'uid-unnamed-a': failure, 'uid-unnamed-b': failure });
     },
   },
   {
@@ -586,12 +732,9 @@ export const SCENARIOS: Scenario[] = [
       const now = Date.now();
       const connection = exampleBank(now - 3 * DAY, now - 4 * DAY);
       world.connections = [connection];
-      world.lastAutoSync = now - 2 * HOUR;
-      // As autoSyncIfDue logs a connection whose consent has ended (src/lib/sync.ts).
-      world.log = [
-        failedAutoSync(world, now - 2 * HOUR, { cause: 'consent' }),
-        ...world.log.map((entry) => ({ ...entry, at: entry.at - 4 * DAY })),
-      ];
+      // The auto sync waits once every consent has ended: its last run came before the end.
+      world.log = world.log.map((entry) => ({ ...entry, at: entry.at - 4 * DAY }));
+      world.lastAutoSync = world.log[0].at;
     },
   },
   {
