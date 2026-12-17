@@ -11,6 +11,7 @@ import {
   refusedBank,
   storedFailure,
   syncConnection,
+  unexplained,
   type AccountOutcome,
   type SyncDeps,
 } from './sync';
@@ -306,6 +307,16 @@ describe('storedFailure', () => {
     expect(storedFailure(new UnreachableError(msg('errors.unreachable')))).toEqual({ cause: 'unreachable' });
     expect(storedFailure(new Error('Import rejected'))).toEqual({ cause: 'other' });
     expect(storedFailure(new AddonError(msg('errors.tooManyPages', { pages: 50 })))).toEqual({ cause: 'other' });
+  });
+});
+
+describe('unexplained', () => {
+  it('is an unexpected error without an answer of Enable Banking, whose text nothing keeps', () => {
+    expect(unexplained({ cause: 'other' })).toBe(true);
+    expect(unexplained({ cause: 'other', status: 418 })).toBe(false);
+    expect(unexplained({ cause: 'other', status: 418, apiMessage: 'Teapot' })).toBe(false);
+    expect(unexplained({ cause: 'bank' })).toBe(false);
+    expect(unexplained({ cause: 'unreachable' })).toBe(false);
   });
 });
 

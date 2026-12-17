@@ -43,7 +43,6 @@ export const zhHant = {
     counts: '新增：{{imported}}，已在 Wealthfolio 中：{{duplicates}}',
     countsLimited:
       '新增：{{imported}}，已在 Wealthfolio 中：{{duplicates}}。銀行限制了可回溯的時間範圍，因此未取得最早的交易。',
-    autoFailed: '{{errors}}（新增：{{imported}}）',
     previousConsentOpen: '{{bank}}；先前的授權未關閉：{{error}}',
     consentOpen: '{{bank}}；授權未關閉：{{error}}',
     byBank: '{{banks}}',

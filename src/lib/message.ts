@@ -108,17 +108,6 @@ export function formatEnglish(wording: Wording): string {
   return render(wording, (key, options) => translate(ENGLISH, FALLBACK_LANGUAGE, key, options), ENGLISH_FORMAT);
 }
 
-/** The wordings without repeats, in order: one cause that hits every account is told once. */
-export function distinctWordings(wordings: readonly Wording[]): Wording[] {
-  const seen = new Set<string>();
-  return wordings.filter((w) => {
-    const key = JSON.stringify(w);
-    if (seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  });
-}
-
 /** An error the addon words itself, shown translated; `message` holds the English text. */
 export class AddonError extends Error {
   constructor(

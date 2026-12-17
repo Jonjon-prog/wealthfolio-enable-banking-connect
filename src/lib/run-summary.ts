@@ -1,7 +1,7 @@
 import { accountTitle } from './accounts';
 import type { FailureCause } from './api-problem';
 import type { NewLogEntry } from './log';
-import { andList, inLines, msg, type Message, type Wording } from './message';
+import { andList, inLines, msg, type Message } from './message';
 import { sentences } from './overview';
 import type { AccountResult, Connection, LinkedAccount } from './state';
 import type { AccountOutcome } from './sync';
@@ -91,20 +91,6 @@ export function summarizeRun({
   return {
     ok,
     title: kind === 'auto' ? msg('log.autoSync') : msg('log.manualSync'),
-    detail: totals.limited ? msg('log.countsLimited', counts) : msg('log.counts', counts),
-  };
-}
-
-/** The entry the manual sync wrote before failures were told account by account. */
-export function summarizeTotals(
-  totals: RunTotals & { errors: Wording[] },
-): Pick<NewLogEntry, 'ok'> & { title: Message; detail: Message } {
-  const ok = totals.errors.length === 0;
-  if (!ok) return { ok, title: msg('log.manualSyncFailed'), detail: msg('sync.errors', { errors: totals.errors }) };
-  const counts = { imported: totals.imported, duplicates: totals.duplicates };
-  return {
-    ok,
-    title: msg('log.manualSync'),
     detail: totals.limited ? msg('log.countsLimited', counts) : msg('log.counts', counts),
   };
 }

@@ -1,9 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 import { autoSyncIfDue, watchAutoSync, type AutoSyncDeps } from './auto-sync';
 import type { LogEntry } from './log';
-import { ApiError } from './client';
-import { AddonError, msg } from './message';
+import { ApiError, TransactionsPeriodError, UnreachableError } from './client';
+import { msg } from './message';
 import { DEFAULT_SETTINGS } from './settings';
+import { MissingCredentialsError } from './token';
 import type { Connection } from './state';
 
 const conn = (id: string, validUntil = '2027-06-01T00:00:00Z'): Connection => ({
@@ -244,20 +245,43 @@ describe('autoSyncIfDue', () => {
     });
   });
 
-  it('puts the error messages in the log entry so a failure can be diagnosed', async () => {
-    const { deps, store, syncDeps } = setup();
-    syncDeps.getTransactions.mockRejectedValue(new Error('Enable Banking GET /accounts failed (429): rate limited'));
+  it('writes a failed pass under its own title, bank by bank, with the names of the Wealthfolio accounts', async () => {
+    const twoAccounts = conn('Example Bank');
+    twoAccounts.accounts.push({ uid: 'b2', name: 'JANE DOE', currency: 'EUR', accountId: 'wf-joint' });
+    const { deps, store, syncDeps } = setup({ connections: [twoAccounts, conn('Demo')] });
+    const withNames = { ...syncDeps, accountNames: vi.fn(async () => new Map([['wf-joint', 'Joint account']])) };
+    deps.createSyncDeps = vi.fn(async () => withNames as never);
+    syncDeps.getTransactions.mockImplementation(async (uid: string) => {
+      if (uid === 'b2')
+        throw new ApiError({ status: 503, method: 'GET', path: `/accounts/${uid}/transactions`, apiMessage: '' });
+      return [];
+    });
 
     await autoSyncIfDue(deps);
 
     const [entry] = JSON.parse(store.get('eb-sync-log')!) as LogEntry[];
-    expect(entry.ok).toBe(false);
-    expect(entry.detail).toBe(
-      'Could not sync 1 account: a (A). Enable Banking GET /accounts failed (429): rate limited (new: 0)',
-    );
+    expect(entry).toMatchObject({
+      kind: 'auto',
+      ok: false,
+      title: 'Auto sync failed',
+      detail: 'Example Bank: Joint account not synced. A: 0 new.\nDemo: 0 new.',
+    });
+    expect(entry.wording?.title).toEqual(msg('log.autoSyncFailed'));
   });
 
-  it('names the bank and the account, explains the answer and keeps the call, its ids and cursor aside', async () => {
+  it('names its accounts as the bank does when Wealthfolio cannot tell their names', async () => {
+    const { deps, store, syncDeps } = setup();
+    const withNames = { ...syncDeps, accountNames: vi.fn(async () => Promise.reject(new Error('host down'))) };
+    deps.createSyncDeps = vi.fn(async () => withNames as never);
+    syncDeps.getTransactions.mockRejectedValue(new Error('boom'));
+
+    expect(await autoSyncIfDue(deps)).toBe(true);
+
+    const [entry] = JSON.parse(store.get('eb-sync-log')!) as LogEntry[];
+    expect(entry.detail).toBe('a: no account synced.');
+  });
+
+  it('keeps the call, its ids and cursor out of the log, and gives logger.warn the explained failure', async () => {
     const { deps, store, syncDeps } = setup({ connections: [conn('BoursoBank')] });
     syncDeps.getTransactions.mockRejectedValue(
       new ApiError({
@@ -271,64 +295,62 @@ describe('autoSyncIfDue', () => {
     await autoSyncIfDue(deps);
 
     const [entry] = JSON.parse(store.get('eb-sync-log')!) as LogEntry[];
-    expect(entry.detail).toBe(
-      'Could not sync 1 account: BoursoBank (A). The bank did not answer Enable Banking, or refused the request. It may be unavailable for a while, or its consent may have been replaced by another connection to the same bank. Try again later; if it keeps failing, renew the consent for this bank. Details: error 400, Error interacting with ASPSP (new: 0)',
-    );
+    expect(entry.detail).toBe('BoursoBank: no account synced.');
     expect(store.get('eb-sync-log')).not.toMatch(/BoursoBank-u|cursor-secret|\/accounts/);
     expect(deps.log).toHaveBeenCalledWith(
       'Auto sync failed for BoursoBank, A: The bank did not answer Enable Banking, or refused the request. It may be unavailable for a while, or its consent may have been replaced by another connection to the same bank. Try again later; if it keeps failing, renew the consent for this bank. Details: error 400, Error interacting with ASPSP [GET /accounts/{id}/transactions (400)]',
     );
   });
 
-  it('logs one error when every account of a bank fails for the same reason', async () => {
-    const twoAccounts = conn('a');
-    twoAccounts.accounts.push({ uid: 'a-u2', name: 'B', currency: 'EUR', accountId: 'wf-a2' });
-    const { deps, syncDeps, store } = setup({ connections: [twoAccounts] });
-    syncDeps.getTransactions.mockRejectedValue(new Error('Addon network host is not allowed'));
+  it('tells once a cause that stopped every bank', async () => {
+    const { deps, syncDeps, store } = setup({ connections: [conn('a'), conn('b')] });
+    syncDeps.getTransactions.mockRejectedValue(new UnreachableError(msg('errors.unreachable')));
 
     await autoSyncIfDue(deps);
 
     const [entry] = JSON.parse(store.get('eb-sync-log')!) as LogEntry[];
-    expect(entry.detail.match(/not allowed/g)).toHaveLength(1);
+    expect(entry.wording?.detail).toEqual(msg('log.unreachable'));
   });
 
-  it('tells one cause once and names every bank and account it stopped', async () => {
-    const wording = msg('errors.unreachable');
-    const { deps, syncDeps, store } = setup({ connections: [conn('a'), conn('b')] });
-    syncDeps.getTransactions.mockRejectedValue(new AddonError(wording));
+  it('says when a bank gave a shorter history than asked', async () => {
+    const { deps, store, syncDeps } = setup();
+    syncDeps.getTransactions.mockRejectedValueOnce(
+      new TransactionsPeriodError({
+        status: 422,
+        method: 'GET',
+        path: '/accounts/a-u/transactions',
+        apiMessage: 'Wrong period',
+      }),
+    );
 
     await autoSyncIfDue(deps);
 
     const [entry] = JSON.parse(store.get('eb-sync-log')!) as LogEntry[];
-    const accounts = [
-      msg('errors.bankAccounts', { bank: 'a', accounts: ['A'] }),
-      msg('errors.bankAccounts', { bank: 'b', accounts: ['A'] }),
-    ];
-    expect(entry.wording?.detail).toEqual(
-      msg('log.autoFailed', {
-        errors: [msg('errors.syncFailed', { count: 2, accounts, problem: wording })],
-        imported: 0,
-      }),
-    );
+    expect(entry).toMatchObject({ ok: true, title: 'Auto sync' });
+    expect(entry.wording?.detail).toEqual(msg('log.countsLimited', { imported: 0, duplicates: 0 }));
   });
 
-  it('keeps the bank name when only one bank got no answer', async () => {
-    const wording = msg('errors.unreachable');
-    const { deps, syncDeps, store } = setup({ connections: [conn('a'), conn('b')] });
-    syncDeps.getTransactions.mockImplementation(async (uid: string) => {
-      if (uid === 'a-u') throw new AddonError(wording);
-      return [];
-    });
+  it('waits while the credentials are missing: no run, no log entry, no error', async () => {
+    const { deps, store } = setup();
+    deps.createSyncDeps = vi.fn(async () => Promise.reject(new MissingCredentialsError()));
+    const watcher = vi.fn();
+    const stop = watchAutoSync(watcher);
+    try {
+      expect(await autoSyncIfDue(deps)).toBe(false);
+    } finally {
+      stop();
+    }
 
-    await autoSyncIfDue(deps);
+    expect(store.has('eb-last-auto-sync')).toBe(false);
+    expect(store.has('eb-sync-log')).toBe(false);
+    expect(watcher).not.toHaveBeenCalled();
+  });
 
-    const [entry] = JSON.parse(store.get('eb-sync-log')!) as LogEntry[];
-    const accounts = [msg('errors.bankAccounts', { bank: 'a', accounts: ['A'] })];
-    expect(entry.wording?.detail).toEqual(
-      msg('log.autoFailed', {
-        errors: [msg('errors.syncFailed', { count: 1, accounts, problem: wording })],
-        imported: 0,
-      }),
-    );
+  it('still fails when Wealthfolio cannot get the sync ready for another reason', async () => {
+    const { deps, store } = setup();
+    deps.createSyncDeps = vi.fn(async () => Promise.reject(new Error('Unknown addon host API method')));
+
+    await expect(autoSyncIfDue(deps)).rejects.toThrow('Unknown addon host API method');
+    expect(store.has('eb-last-auto-sync')).toBe(false);
   });
 });

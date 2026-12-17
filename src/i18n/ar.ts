@@ -48,7 +48,6 @@ export const ar = {
     counts: 'جديدة: {{imported}}، موجودة في Wealthfolio: {{duplicates}}',
     countsLimited:
       'جديدة: {{imported}}، موجودة في Wealthfolio: {{duplicates}}. يحدّ البنك من المدى الذي يرجع إليه، لذا لم تُجلب أقدم المعاملات.',
-    autoFailed: '{{errors}} (جديدة: {{imported}})',
     previousConsentOpen: '{{bank}}؛ لم تُغلق الموافقة السابقة: {{error}}',
     consentOpen: '{{bank}}؛ لم تُغلق الموافقة: {{error}}',
     byBank: '{{banks}}',
