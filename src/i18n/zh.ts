@@ -42,7 +42,6 @@ export const zh = {
     counts: '新增：{{imported}}，已在 Wealthfolio 中：{{duplicates}}',
     countsLimited:
       '新增：{{imported}}，已在 Wealthfolio 中：{{duplicates}}。银行限制了可追溯的时间范围，因此未获取最早的交易。',
-    autoFailed: '{{errors}}（新增：{{imported}}）',
     previousConsentOpen: '{{bank}}；之前的授权未关闭：{{error}}',
     consentOpen: '{{bank}}；授权未关闭：{{error}}',
     byBank: '{{banks}}',

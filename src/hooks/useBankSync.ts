@@ -1,7 +1,7 @@
 import type { Account, ActivityDetails, AddonContext } from '@wealthfolio/addon-sdk';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useI18n } from '../i18n';
-import { accountLabel, buildAccountPayload } from '../lib/accounts';
+import { accountLabel, accountTitle, buildAccountPayload } from '../lib/accounts';
 import { apiProblem } from '../lib/api-problem';
 import { createClient, createSyncDeps } from '../lib/api-deps';
 import { parseCallback, searchFromPasted, type Grant, type Refusal } from '../lib/auth-callback';
@@ -39,9 +39,9 @@ import { calendarDate } from '../lib/formatting';
 import { signJwt } from '../lib/jwt';
 import { watchAutoSync } from '../lib/auto-sync';
 import { appendLog, loadLog, watchLog, type LogEntry, type NewLogEntry } from '../lib/log';
-import { summarizeTotals } from '../lib/run-summary';
+import { summarizeRun, type Run } from '../lib/run-summary';
 import { mapTransactions } from '../lib/mapping';
-import { AddonError, distinctWordings, msg, wordingOf, type Message, type Wording } from '../lib/message';
+import { AddonError, msg, wordingOf, type Message, type Wording } from '../lib/message';
 import { hostNavigation, openAuthPage, readHostRedirectUri, returnMode, type ReturnMode } from '../lib/navigation';
 import {
   answerSpent,
@@ -65,10 +65,12 @@ import {
   recordSyncs,
   refusedBank,
   syncConnection,
+  unexplained,
   type AccountFailure,
   type AccountOutcome,
+  type SyncDeps,
 } from '../lib/sync';
-import { APP_ID_SECRET, PRIVATE_KEY_SECRET } from '../lib/token';
+import { APP_ID_SECRET, MissingCredentialsError, PRIVATE_KEY_SECRET } from '../lib/token';
 
 const REDIRECT_KEY = 'eb-redirect-url';
 const LAST_AUTO_KEY = 'eb-last-auto-sync';
@@ -138,11 +140,14 @@ export function useBankSync(ctx: AddonContext, search: string) {
   );
   const [connections, setConnections] = useState<Connection[]>([]);
   const [accounts, setAccounts] = useState<Account[]>([]);
+  /** The names of the Wealthfolio accounts by id: an account linked to one is named after it. */
+  const accountNames = useMemo(() => new Map(accounts.map((a) => [a.id, a.name])), [accounts]);
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
   const [spending, setSpending] = useState<SpendingContextLike | null>(null);
   const [log, setLog] = useState<LogEntry[]>([]);
   const [lastAutoRun, setLastAutoRun] = useState<number>();
-  const [configured, setConfigured] = useState(false);
+  /** Whether both credentials are saved; unknown until they are read. */
+  const [configured, setConfigured] = useState<boolean>();
   /** The saved application id: not a secret, Enable Banking puts it in the key's file name. */
   const [savedAppId, setSavedAppId] = useState<string>();
   /** What the last successful check learned about the saved application. */
@@ -1149,43 +1154,65 @@ export function useBankSync(ctx: AddonContext, search: string) {
       });
     });
 
-  const sync = async (scope: { sessionId?: string; uid?: string }, kind: LogEntry['kind']) => {
+  const sync = async (scope: { sessionId?: string; uid?: string }, kind: Run['kind']) => {
     setBusy(scope.uid ?? scope.sessionId ?? 'all');
     try {
-      const deps = await createSyncDeps(api);
+      let deps: SyncDeps;
+      try {
+        deps = await createSyncDeps(api);
+      } catch (e) {
+        // Missing credentials are a state the overview tells, with the way to Settings: no toast on top of it.
+        if (e instanceof MissingCredentialsError) setConfigured(false);
+        else fail(e);
+        await writeLog({ at: Date.now(), kind, ok: false, title: msg('log.manualSyncFailed'), detail: wordingOf(e) });
+        return;
+      }
+      const names = accountNames;
       const outcomes: AccountOutcome[] = [];
-      let imported = 0;
-      let duplicates = 0;
-      let limited = false;
-      const errors: Wording[] = [];
-      const failures: AccountFailure[] = [];
+      const totals = { imported: 0, duplicates: 0, limited: false };
+      // Failures the overview cannot explain, each account named as its line names it.
+      const toasted: AccountFailure[] = [];
+      const synced = connectionsRef.current.filter((x) => !scope.sessionId || x.sessionId === scope.sessionId);
 
-      for (const c of connectionsRef.current.filter((x) => !scope.sessionId || x.sessionId === scope.sessionId)) {
+      for (const c of synced) {
+        const title = (uid: string) => {
+          const account = c.accounts.find((a) => a.uid === uid)!;
+          return accountTitle(account, c.accounts, names);
+        };
         try {
           const result = await syncConnection(c, deps, scope.uid);
           outcomes.push(...result.outcomes);
           result.reports.forEach((r) => {
-            imported += r.imported ?? 0;
-            duplicates += r.duplicates ?? 0;
-            limited ||= r.limited === true;
-            if (r.failure) {
-              failures.push(r.failure);
-              api.logger.warn(failureLine('Sync', r.failure));
+            totals.imported += r.imported ?? 0;
+            totals.duplicates += r.duplicates ?? 0;
+            totals.limited ||= r.limited === true;
+            if (!r.failure) return;
+            api.logger.warn(failureLine('Sync', r.failure));
+            const outcome = result.outcomes.find((o) => o.uid === r.uid);
+            if (outcome && 'failure' in outcome.result && unexplained(outcome.result.failure)) {
+              toasted.push({ ...r.failure, account: title(r.uid) });
             }
           });
         } catch (e) {
-          outcomes.push(...refusedBank(c, e, Date.now(), scope.uid));
-          errors.push(wordingOf(e));
+          const refused = refusedBank(c, e, Date.now(), scope.uid);
+          outcomes.push(...refused);
+          for (const { uid, result } of refused) {
+            if ('failure' in result && unexplained(result.failure)) {
+              toasted.push({ bank: c.aspsp.name, account: title(uid), error: wordingOf(e) });
+            }
+          }
         }
       }
 
       // Not on the list it started from: a change made while the banks answered stays.
       const { list } = await updateConnections(api.storage, (current) => recordSyncs(current, outcomes));
-      const shown = distinctWordings([...errors, ...failureMessages(failures)]);
-      const summary = summarizeTotals({ imported, duplicates, limited, errors: shown });
+      const summary = summarizeRun({ kind, totals, connections: synced, outcomes, names });
       await writeLog({ at: Date.now(), kind, ...summary });
-      if (shown.length) api.toast.error(text(msg('sync.errors', { errors: shown })));
-      else api.toast.success(text(limited ? summary.detail : msg('sync.imported', { count: imported })));
+      // The overview tells every other failure, by its cause, on the band and on the account's line.
+      if (toasted.length) api.toast.error(text(msg('sync.errors', { errors: failureMessages(toasted) })));
+      else if (summary.ok) {
+        api.toast.success(text(totals.limited ? summary.detail : msg('sync.imported', { count: totals.imported })));
+      }
       await loadStats(list);
     } catch (e) {
       fail(e);
@@ -1249,6 +1276,7 @@ export function useBankSync(ctx: AddonContext, search: string) {
     closeDialog,
     connections,
     accounts,
+    accountNames,
     settings,
     updateSettings,
     log,

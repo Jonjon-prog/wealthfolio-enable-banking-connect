@@ -1,13 +1,11 @@
-import { accountLabel } from '../src/lib/accounts';
-import { apiProblem } from '../src/lib/api-problem';
 import { ApiError } from '../src/lib/client';
-import { calendarDate } from '../src/lib/formatting';
 import type { LogEntry } from '../src/lib/log';
 import { formatEnglish, msg, type Message } from '../src/lib/message';
 import type { BankTransaction } from '../src/lib/mapping';
 import type { PendingAspsp } from '../src/lib/pending';
-import type { Connection } from '../src/lib/state';
-import { failureMessages } from '../src/lib/sync';
+import { summarizeRun } from '../src/lib/run-summary';
+import type { Connection, StoredFailure } from '../src/lib/state';
+import { storedFailure } from '../src/lib/sync';
 
 /*
  * Every bank, account, amount, code and error body here is made up. The error
@@ -309,6 +307,26 @@ const apiError = (status: number, message: string, error?: string): Failure => (
   body: { code: status, message, ...(error && { error }) },
 });
 
+/** The log entry autoSyncIfDue writes when every account it tried failed with `failure`. */
+function failedAutoSync(world: DemoWorld, at: number, failure: StoredFailure): LogEntry {
+  const { connections } = world;
+  const outcomes = connections.flatMap((c) =>
+    c.accounts.flatMap((a) =>
+      a.accountId && a.syncEnabled !== false
+        ? [{ sessionId: c.sessionId, uid: a.uid, result: { at, accountId: a.accountId, failure } }]
+        : [],
+    ),
+  );
+  const { ok, title, detail } = summarizeRun({
+    kind: 'auto',
+    totals: { imported: 0, duplicates: 0, limited: false },
+    connections,
+    outcomes,
+    names: new Map(world.wfAccounts.map((a) => [a.id, a.name])),
+  });
+  return logEntry(at, 'auto', ok, title, detail);
+}
+
 /** Connected, every transactions call answers `failure`, and the last auto sync logged it as autoSyncIfDue does. */
 function syncFailing(world: DemoWorld, failure: Failure) {
   connected(world);
@@ -321,23 +339,8 @@ function syncFailing(world: DemoWorld, failure: Failure) {
     apiMessage: body.message,
     ...(body.error && { apiCode: body.error }),
   });
-  const error = apiProblem(refused, 'account');
-  const failures = world.connections[0].accounts.map((a) => ({
-    bank: EXAMPLE_BANK,
-    account: accountLabel(a, world.connections[0].accounts),
-    error,
-  }));
   const [last, ...older] = world.log;
-  world.log = [
-    logEntry(
-      last.at,
-      'auto',
-      false,
-      msg('log.autoSync'),
-      msg('log.autoFailed', { errors: failureMessages(failures), imported: 0 }),
-    ),
-    ...older,
-  ];
+  world.log = [failedAutoSync(world, last.at, storedFailure(refused)), ...older];
 }
 
 const isTransactions = ({ method, path }: ApiRequest) =>
@@ -585,18 +588,8 @@ export const SCENARIOS: Scenario[] = [
       world.connections = [connection];
       world.lastAutoSync = now - 2 * HOUR;
       // As autoSyncIfDue logs a connection whose consent has ended (src/lib/sync.ts).
-      const expired = msg('errors.consentExpired', {
-        bank: connection.aspsp.name,
-        date: calendarDate(connection.validUntil),
-      });
       world.log = [
-        logEntry(
-          now - 2 * HOUR,
-          'auto',
-          false,
-          msg('log.autoSync'),
-          msg('log.autoFailed', { errors: [expired], imported: 0 }),
-        ),
+        failedAutoSync(world, now - 2 * HOUR, { cause: 'consent' }),
         ...world.log.map((entry) => ({ ...entry, at: entry.at - 4 * DAY })),
       ];
     },

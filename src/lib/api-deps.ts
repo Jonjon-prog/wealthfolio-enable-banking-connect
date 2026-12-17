@@ -26,5 +26,6 @@ export async function createSyncDeps(api: Api): Promise<SyncDeps> {
     importActivities: (rows) => api.activities.import(rows),
     today: () => new Date().toISOString().slice(0, 10),
     rewrites: settings.rewrites,
+    accountNames: async () => new Map((await api.accounts.getAll()).map((a) => [a.id, a.name])),
   };
 }

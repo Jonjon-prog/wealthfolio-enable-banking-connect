@@ -43,7 +43,6 @@ export const en = {
     counts: 'New: {{imported}}, already in Wealthfolio: {{duplicates}}',
     countsLimited:
       'New: {{imported}}, already in Wealthfolio: {{duplicates}}. The bank limits how far back it goes, so the oldest transactions were not fetched.',
-    autoFailed: '{{errors}} (new: {{imported}})',
     previousConsentOpen: '{{bank}}; previous consent not closed: {{error}}',
     consentOpen: '{{bank}}; consent not closed: {{error}}',
     byBank: '{{banks}}',

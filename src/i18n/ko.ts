@@ -42,7 +42,6 @@ export const ko = {
     counts: '신규: {{imported}}, Wealthfolio에 이미 있음: {{duplicates}}',
     countsLimited:
       '신규: {{imported}}, Wealthfolio에 이미 있음: {{duplicates}}. 은행이 조회 가능한 기간을 제한하여 가장 오래된 거래는 가져오지 못했습니다.',
-    autoFailed: '{{errors}} (신규: {{imported}})',
     previousConsentOpen: '{{bank}}; 이전 동의를 종료하지 못함: {{error}}',
     consentOpen: '{{bank}}; 동의를 종료하지 못함: {{error}}',
     byBank: '{{banks}}',

@@ -20,6 +20,8 @@ export interface SyncDeps {
   today(): string;
   now?(): number;
   rewrites?: Rewrite[];
+  /** The names of the Wealthfolio accounts by id, for the log: the names the overview shows. */
+  accountNames?(): Promise<ReadonlyMap<string, string>>;
 }
 
 export interface AccountReport {
@@ -90,6 +92,12 @@ export function storedFailure(error: unknown): StoredFailure {
   }
   return failure;
 }
+
+/**
+ * A failure the overview cannot explain: an unexpected error that got no answer from Enable Banking, such as a
+ * host error, whose text no result keeps. Only a toast can tell it.
+ */
+export const unexplained = (failure: StoredFailure) => failure.cause === 'other' && failure.status === undefined;
 
 /** The accounts a sync tries: linked and enabled, and only the account `only` when it is for that one alone. */
 const syncable = (connection: Connection, only?: string) =>

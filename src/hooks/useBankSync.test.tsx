@@ -10,6 +10,7 @@ import { ApiError, UnreachableError } from '../lib/client';
 import { msg } from '../lib/message';
 import { cancelPending, savePending } from '../lib/pending';
 import { DEFAULT_SETTINGS } from '../lib/settings';
+import { MissingCredentialsError } from '../lib/token';
 import type { Connection } from '../lib/state';
 import { installTestI18n } from '../test-utils/i18n';
 import { useBankSync, type BankSync, type Dialog } from './useBankSync';
@@ -24,7 +25,10 @@ let syncDeps: object = {};
 
 vi.mock('../lib/api-deps', () => ({
   createClient: async () => ({ createSession, deleteSession, startAuth, listAspsps, getSession, getTransactions }),
-  createSyncDeps: async () => syncDeps,
+  createSyncDeps: async () => {
+    if (syncDeps instanceof Error) throw syncDeps;
+    return syncDeps;
+  },
 }));
 
 // The watchers of the bank list still subscribed, so a test sees the hook stop watching.
@@ -3483,35 +3487,51 @@ describe('useBankSync: an Enable Banking error during a manual sync', () => {
     return { api, data };
   }
 
-  it('names the bank and the account, and explains what to do', async () => {
-    const { api } = await syncWith([BANK_A]);
+  const NAMES = [
+    { id: 'wf-1', name: 'Main account' },
+    { id: 'wf-2', name: 'Joint account' },
+  ];
+  const lastEntry = (data: Map<string, string>) =>
+    (JSON.parse(data.get('eb-sync-log')!) as Array<{ ok: boolean; title: string; detail: string }>)[0];
 
-    expect(api.toast.error).toHaveBeenCalledWith(`Could not sync 1 account: Bank A (Checking). ${EXPLANATION}`);
+  it('tells a failure the overview shows in the log, account by account, without a toast', async () => {
+    const { ctx, api, data } = makeCtx();
+    api.accounts.getAll.mockResolvedValue(NAMES);
+    data.set('eb-connections', JSON.stringify([BOTH_LINKED]));
+    syncDeps = {
+      ...failingSync(),
+      getTransactions: vi.fn(async (uid: string) => {
+        if (uid === 'a-2') throw aspspError(uid);
+        return [];
+      }),
+    };
+    const { result } = renderHook(() => useBankSync(ctx, ''));
+    await waitFor(() => expect(result.current.accountNames.get('wf-2')).toBe('Joint account'));
+
+    await act(() => result.current.sync({}, 'manual'));
+
+    expect(api.toast.error).not.toHaveBeenCalled();
+    expect(api.toast.success).not.toHaveBeenCalled();
+    expect(lastEntry(data)).toMatchObject({
+      ok: false,
+      title: 'Manual sync failed',
+      detail: 'Bank A: Joint account not synced. Main account: 0 new.',
+    });
     expect(api.logger.warn).toHaveBeenCalledWith(
-      `Sync failed for Bank A, Checking: ${EXPLANATION} [GET /accounts/{id}/transactions (400)]`,
+      `Sync failed for Bank A, Savings: ${EXPLANATION} [GET /accounts/{id}/transactions (400)]`,
     );
-  });
-
-  it('tells two accounts of one bank stopped by one cause in one sentence', async () => {
-    const { api, data } = await syncWith([BOTH_LINKED]);
-
-    expect(api.toast.error).toHaveBeenCalledTimes(1);
-    expect(api.toast.error).toHaveBeenCalledWith(
-      `Could not sync 2 accounts: Bank A (Checking; Savings). ${EXPLANATION}`,
-    );
-    const [entry] = JSON.parse(data.get('eb-sync-log')!) as Array<{ detail: string }>;
-    expect(entry.detail).toBe(`Could not sync 2 accounts: Bank A (Checking; Savings). ${EXPLANATION}`);
   });
 
   it('shows and logs no account id, no path and no pagination cursor', async () => {
     const { api, data } = await syncWith([BOTH_LINKED]);
 
     const shown = JSON.stringify(api.toast.error.mock.calls) + data.get('eb-sync-log');
+    expect(lastEntry(data).detail).toBe('Bank A: no account synced.');
     expect(shown).not.toMatch(/a-1|a-2|cursor-secret|\/accounts|strategy/);
   });
 
   it('numbers an account without a name among those of its bank when it is synced alone', async () => {
-    const { ctx, api, data } = makeCtx();
+    const { ctx, data } = makeCtx();
     const unnamed: Connection = {
       ...BANK_A,
       accounts: [
@@ -3526,20 +3546,95 @@ describe('useBankSync: an Enable Banking error during a manual sync', () => {
 
     await act(() => result.current.sync({ sessionId: 'sess-a', uid: 'a-2' }, 'manual'));
 
-    expect(api.toast.error).toHaveBeenCalledWith(
-      `Could not sync 1 account: Bank A (Unnamed account 2). ${EXPLANATION}`,
-    );
+    expect(lastEntry(data).detail).toBe('Bank A: Unnamed account 2 not synced.');
     expect(stored(data)[0].accounts.map((a) => a.lastResult?.accountId)).toEqual([undefined, 'wf-2']);
   });
 
-  it('shows the translated sentence, with the API text as it came', async () => {
+  it('tells in a toast an unexpected error no answer explains, naming the account as the overview does', async () => {
     language = 'fr';
-    const { api } = await syncWith([BANK_A]);
+    const { ctx, api, data } = makeCtx();
+    api.accounts.getAll.mockResolvedValue(NAMES);
+    data.set('eb-connections', JSON.stringify([BANK_A]));
+    syncDeps = { ...failingSync(), getTransactions: vi.fn(async () => Promise.reject(new Error('Too many pages'))) };
+    const { result } = renderHook(() => useBankSync(ctx, ''));
+    await waitFor(() => expect(result.current.accountNames.size).toBe(2));
 
+    await act(() => result.current.sync({}, 'manual'));
+
+    expect(api.toast.error).toHaveBeenCalledTimes(1);
     const [[toast]] = api.toast.error.mock.calls;
-    expect(toast).toContain('Bank A (Checking)');
-    expect(toast).toContain('Error interacting with ASPSP');
+    expect(toast).toContain('Bank A (Main account)');
+    expect(toast).toContain('Too many pages');
     expect(toast).not.toContain('Could not sync');
+  });
+
+  it('tells no toast for an answer of Enable Banking the overview shows, even an unexpected one', async () => {
+    const { ctx, api, data } = makeCtx();
+    data.set('eb-connections', JSON.stringify([BANK_A]));
+    syncDeps = {
+      ...failingSync(),
+      getTransactions: vi.fn(async (uid: string) =>
+        Promise.reject(new ApiError({ status: 418, method: 'GET', path: `/accounts/${uid}`, apiMessage: 'Teapot' })),
+      ),
+    };
+    const { result } = renderHook(() => useBankSync(ctx, ''));
+    await waitFor(() => expect(result.current.connections).toHaveLength(1));
+
+    await act(() => result.current.sync({}, 'manual'));
+
+    expect(stored(data)[0].accounts[0].lastResult).toMatchObject({ failure: { cause: 'other', status: 418 } });
+    expect(api.toast.error).not.toHaveBeenCalled();
+  });
+});
+
+describe('useBankSync: a manual sync that cannot start', () => {
+  const lastEntry = (data: Map<string, string>) =>
+    (JSON.parse(data.get('eb-sync-log')!) as Array<{ ok: boolean; title: string; detail: string }>)[0];
+
+  it('knows the credentials are missing only once it has read them', async () => {
+    const { ctx, secrets } = makeCtx();
+    secrets.delete('eb-private-key');
+    const { result } = renderHook(() => useBankSync(ctx, ''));
+
+    expect(result.current.configured).toBeUndefined();
+    await waitFor(() => expect(result.current.configured).toBe(false));
+  });
+
+  it('shows the credentials missing, logs the failed sync, and leaves the toast to the overview', async () => {
+    const { ctx, api, data } = makeCtx();
+    data.set('eb-connections', JSON.stringify([BANK_A]));
+    const { result } = renderHook(() => useBankSync(ctx, ''));
+    await waitFor(() => expect(result.current.configured).toBe(true));
+    syncDeps = new MissingCredentialsError();
+
+    await act(() => result.current.sync({}, 'manual'));
+
+    expect(result.current.configured).toBe(false);
+    expect(api.toast.error).not.toHaveBeenCalled();
+    expect(lastEntry(data)).toMatchObject({
+      ok: false,
+      title: 'Manual sync failed',
+      detail: 'Enable Banking credentials are not configured',
+    });
+    expect(result.current.busy).toBeNull();
+  });
+
+  it('logs and tells a sync Wealthfolio could not get ready', async () => {
+    const { ctx, api, data } = makeCtx();
+    data.set('eb-connections', JSON.stringify([BANK_A]));
+    const { result } = renderHook(() => useBankSync(ctx, ''));
+    await waitFor(() => expect(result.current.connections).toHaveLength(1));
+    syncDeps = new Error('Unknown addon host API method');
+
+    await act(() => result.current.sync({}, 'manual'));
+
+    expect(api.toast.error).toHaveBeenCalledWith('Unknown addon host API method');
+    expect(lastEntry(data)).toMatchObject({
+      ok: false,
+      title: 'Manual sync failed',
+      detail: 'Unknown addon host API method',
+    });
+    expect(result.current.configured).toBe(true);
   });
 });
 
@@ -3654,7 +3749,7 @@ describe('useBankSync: the result a manual sync keeps for each account', () => {
     return { api, data, result };
   }
 
-  it('records a success and a failure, and still tells the run as before', async () => {
+  it('records a success and a failure, and leaves the failure to the overview and the log', async () => {
     const { api, data, result } = await syncing([BOTH], {});
 
     const [checking, savings] = stored(data)[0].accounts;
@@ -3671,7 +3766,7 @@ describe('useBankSync: the result a manual sync keeps for each account', () => {
         failure: { cause: 'rateLimit', status: 429, apiMessage: 'Too Many Requests' },
       },
     });
-    expect(api.toast.error).toHaveBeenCalledTimes(1);
+    expect(api.toast.error).not.toHaveBeenCalled();
     expect(api.toast.success).not.toHaveBeenCalled();
     expect(result.current.connections).toEqual(stored(data));
   });

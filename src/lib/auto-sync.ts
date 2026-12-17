@@ -1,18 +1,11 @@
 import { autoSyncPause } from './bank';
 import { appendLog } from './log';
-import { distinctWordings, formatEnglish, msg, wordingOf, type Wording } from './message';
+import { formatEnglish, wordingOf } from './message';
+import { summarizeRun } from './run-summary';
 import { isSyncDue, loadSettings } from './settings';
 import { loadConnections, updateConnections } from './state';
-import {
-  failureLine,
-  failureMessages,
-  recordSyncs,
-  refusedBank,
-  syncConnection,
-  type AccountFailure,
-  type AccountOutcome,
-  type SyncDeps,
-} from './sync';
+import { failureLine, recordSyncs, refusedBank, syncConnection, type AccountOutcome, type SyncDeps } from './sync';
+import { MissingCredentialsError } from './token';
 
 const LAST_RUN_KEY = 'eb-last-auto-sync';
 
@@ -46,6 +39,15 @@ function tellWatchers() {
   }
 }
 
+/** The names of the Wealthfolio accounts; without them, the log names an account as the bank does. */
+async function accountNames(deps: SyncDeps): Promise<ReadonlyMap<string, string>> {
+  try {
+    return (await deps.accountNames?.()) ?? new Map();
+  } catch {
+    return new Map();
+  }
+}
+
 /** Returns true when a sync pass ran. */
 export async function autoSyncIfDue({ storage, createSyncDeps, now, log }: AutoSyncDeps): Promise<boolean> {
   if (running) return false;
@@ -59,15 +61,21 @@ export async function autoSyncIfDue({ storage, createSyncDeps, now, log }: AutoS
     // Paused: nothing to run, and no run recorded, so a bank that can sync again is not kept waiting by an empty pass.
     if (autoSyncPause(await loadConnections(storage), now())) return false;
 
-    const syncDeps = await createSyncDeps();
+    let syncDeps: SyncDeps;
+    try {
+      syncDeps = await createSyncDeps();
+    } catch (error) {
+      // Missing credentials are a state the overview tells: the auto sync waits as for a pause, without a run.
+      if (error instanceof MissingCredentialsError) return false;
+      throw error;
+    }
     // Read again once ready, which may wait on a credentials change: a link saved meanwhile is the one to sync.
     const connections = await loadConnections(storage);
     if (autoSyncPause(connections, now())) return false;
 
     ran = true;
     const outcomes: AccountOutcome[] = [];
-    const totals = { imported: 0, duplicates: 0, errors: [] as Wording[] };
-    const failures: AccountFailure[] = [];
+    const totals = { imported: 0, duplicates: 0, limited: false };
 
     for (const connection of connections) {
       try {
@@ -75,33 +83,24 @@ export async function autoSyncIfDue({ storage, createSyncDeps, now, log }: AutoS
         result.reports.forEach((r) => {
           totals.imported += r.imported ?? 0;
           totals.duplicates += r.duplicates ?? 0;
-          if (r.failure) {
-            failures.push(r.failure);
-            log(failureLine('Auto sync', r.failure));
-          }
+          totals.limited ||= r.limited === true;
+          if (r.failure) log(failureLine('Auto sync', r.failure));
         });
         outcomes.push(...result.outcomes);
       } catch (error) {
         outcomes.push(...refusedBank(connection, error, now()));
-        const reason = wordingOf(error);
-        totals.errors.push(reason);
-        log(`Auto sync skipped ${connection.aspsp.name}: ${formatEnglish(reason)}`);
+        log(`Auto sync skipped ${connection.aspsp.name}: ${formatEnglish(wordingOf(error))}`);
       }
     }
-
-    totals.errors.push(...failureMessages(failures));
 
     // Not on the list read above: a change made while the banks answered stays.
     await updateConnections(storage, (list) => recordSyncs(list, outcomes));
     await storage.set(LAST_RUN_KEY, String(now()));
+    const names = await accountNames(syncDeps);
     await appendLog(storage, {
       at: now(),
       kind: 'auto',
-      ok: totals.errors.length === 0,
-      title: msg('log.autoSync'),
-      detail: totals.errors.length
-        ? msg('log.autoFailed', { errors: distinctWordings(totals.errors), imported: totals.imported })
-        : msg('log.counts', { imported: totals.imported, duplicates: totals.duplicates }),
+      ...summarizeRun({ kind: 'auto', totals, connections, outcomes, names }),
     });
     return true;
   } finally {

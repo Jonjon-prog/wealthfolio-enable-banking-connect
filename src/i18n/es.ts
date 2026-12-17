@@ -45,7 +45,6 @@ export const es = {
     counts: 'Nuevas: {{imported}}, ya en Wealthfolio: {{duplicates}}',
     countsLimited:
       'Nuevas: {{imported}}, ya en Wealthfolio: {{duplicates}}. El banco limita hasta dónde se remonta, así que no se obtuvieron las transacciones más antiguas.',
-    autoFailed: '{{errors}} (nuevas: {{imported}})',
     previousConsentOpen: '{{bank}}; consentimiento anterior sin cerrar: {{error}}',
     consentOpen: '{{bank}}; consentimiento sin cerrar: {{error}}',
     byBank: '{{banks}}',

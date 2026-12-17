@@ -135,7 +135,7 @@ function CredentialsCard({ app }: { app: BankSync }) {
     savedAppId: app.savedAppId,
     keyTyped: !!privateKey.trim(),
     pem: validKey?.pem ?? null,
-    keySaved: app.configured,
+    keySaved: app.configured === true,
   });
 
   const editId = (value: string) => {

@@ -1,17 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Translate } from '../i18n';
 import { calendarDate, ENGLISH_FORMAT, relativeTime, type FormatSettings } from './formatting';
-import {
-  AddonError,
-  andList,
-  distinctWordings,
-  formatEnglish,
-  inLines,
-  isKnown,
-  msg,
-  render,
-  wordingOf,
-} from './message';
+import { AddonError, andList, formatEnglish, inLines, isKnown, msg, render, wordingOf } from './message';
 
 // Stands in for another language: proves a message goes through `t`, not through its English text.
 const marked: Translate = (key, options) =>
@@ -165,20 +155,5 @@ describe('wordingOf', () => {
     expect(wordingOf(new AddonError(msg('auth.unknownState')))).toEqual({ key: 'auth.unknownState' });
     expect(wordingOf(new Error('Unknown addon host API method'))).toBe('Unknown addon host API method');
     expect(wordingOf('offline')).toBe('offline');
-  });
-});
-
-describe('distinctWordings', () => {
-  it('keeps one of each identical wording, in order, so one cause is not told once per account', () => {
-    const blocked = msg('hostApproval.request', { host: 'api.enablebanking.com' });
-    expect(
-      distinctWordings([blocked, 'offline', { ...blocked, params: { host: 'api.enablebanking.com' } }, 'offline']),
-    ).toEqual([blocked, 'offline']);
-  });
-
-  it('keeps wordings that differ by a parameter', () => {
-    const a = msg('errors.forBank', { bank: 'A', error: 'x' });
-    const b = msg('errors.forBank', { bank: 'B', error: 'x' });
-    expect(distinctWordings([a, b])).toEqual([a, b]);
   });
 });

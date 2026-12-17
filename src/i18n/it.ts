@@ -46,7 +46,6 @@ export const it = {
     counts: 'Nuove: {{imported}}, già in Wealthfolio: {{duplicates}}',
     countsLimited:
       'Nuove: {{imported}}, già in Wealthfolio: {{duplicates}}. La banca limita quanto indietro si può andare, quindi le transazioni più vecchie non sono state recuperate.',
-    autoFailed: '{{errors}} (nuove: {{imported}})',
     previousConsentOpen: '{{bank}}; consenso precedente non chiuso: {{error}}',
     consentOpen: '{{bank}}; consenso non chiuso: {{error}}',
     byBank: '{{banks}}',

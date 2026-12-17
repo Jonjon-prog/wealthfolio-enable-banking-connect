@@ -7,7 +7,7 @@ export type ConnectReason = 'noCredentials' | 'notChecked' | 'undeclared' | 'ina
 export type BankReason = 'noBank' | 'noAccounts' | 'toLink';
 
 export interface SetupInput {
-  configured: boolean;
+  configured?: boolean;
   application: CheckedApplication | undefined;
   redirectUrl: string;
   connections: Connection[];

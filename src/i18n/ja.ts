@@ -43,7 +43,6 @@ export const ja = {
     counts: '新規: {{imported}}、Wealthfolio に既存: {{duplicates}}',
     countsLimited:
       '新規: {{imported}}、Wealthfolio に既存: {{duplicates}}。銀行が遡れる期間を制限しているため、古い取引は取得されませんでした。',
-    autoFailed: '{{errors}}（新規: {{imported}}）',
     previousConsentOpen: '{{bank}}、以前の同意を終了できませんでした: {{error}}',
     consentOpen: '{{bank}}、同意を終了できませんでした: {{error}}',
     byBank: '{{banks}}',
