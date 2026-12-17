@@ -328,10 +328,10 @@ describe('bandState after a failed sync', () => {
     expect(bandState(list, NOW, false).failure).toBeUndefined();
   });
 
-  it('says a sync runs whatever failed before, and still knows the cause it would tell', () => {
+  it('says a sync runs whatever failed before, and tells no cause meanwhile, so each line keeps its Details', () => {
     const band = bandState([bank('a', 60 * DAY, [failed('1', BANK_DOWN)])], NOW, true);
     expect(band.kind).toBe('busy');
-    expect(band.failure?.cause).toBe('bank');
+    expect(band.failure).toBeUndefined();
   });
 
   it('tells a failure before the points to see to, and still counts them', () => {

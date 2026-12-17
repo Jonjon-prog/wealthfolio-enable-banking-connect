@@ -335,6 +335,15 @@ describe('OverviewView: a failed sync', () => {
     expect(screen.queryByText('Not synced: the bank did not answer')).toBeNull();
     expect(screen.queryByRole('alert')).toBeNull();
   });
+
+  it('keeps the Details of a line that is not syncing while another one does', () => {
+    const accounts = [failing('u1', 'bank', ASPSP), failing('u2', 'bank', ASPSP)];
+    render(<OverviewView app={failedApp(accounts, { busy: 'u1' })} />);
+
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getAllByText('Not synced: the bank did not answer')).toHaveLength(1);
+    expect(details()).toHaveLength(1);
+  });
 });
 
 describe('OverviewView: the history', () => {

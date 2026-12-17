@@ -56,7 +56,7 @@ export interface Band {
   canSync: boolean;
   title: Wording;
   sentence: Wording;
-  /** The failure the band tells, known during a sync too, so a line knows whether its cause is told there. */
+  /** The failure the band tells, only while it tells it: during a sync, a line not syncing keeps its own Details. */
   failure?: BandFailure;
 }
 
@@ -280,7 +280,7 @@ export function bandState(connections: Connection[], now: number, busy: boolean,
             ? msg('overview.band.points', { count: points })
             : msg('overview.band.upToDate'),
     sentence: kind === 'fail' ? failed!.sentence : lastSyncSentence(accounts, now, busy),
-    ...(failed && { failure: failed.failure }),
+    ...(kind === 'fail' && { failure: failed!.failure }),
   };
 }
 
