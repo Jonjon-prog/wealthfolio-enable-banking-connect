@@ -28,6 +28,7 @@ export const ko = {
     disabled: '지출이 꺼져 있습니다. 설정 → 지출 트래커에서 켜세요.',
     untracked: '이 계좌는 지출에서 추적되지 않아 거래가 투자에 표시됩니다. 설정 → 지출 트래커에서 켜세요.',
     open: '지출 트래커 열기',
+    saveAndOpen: '저장하고 지출 트래커 열기',
   },
   sync: {
     imported_other: '새 거래 {{count}}건을 가져왔습니다',

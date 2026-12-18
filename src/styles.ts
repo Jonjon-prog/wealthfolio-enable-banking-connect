@@ -18,7 +18,6 @@ export const STYLES = `
 .ebs-btn-primary,.ebs-tab[aria-selected=true]{background-color:var(--primary);background-image:var(--button-image);border-color:var(--button-border);box-shadow:var(--button-shadow);color:var(--primary-foreground) !important;font-weight:var(--button-weight)}
 .ebs-btn-primary:enabled:hover,.ebs-tab[aria-selected=true]:hover{background-color:color-mix(in oklab,var(--primary) 90%,transparent)}
 .ebs-btn-primary:disabled{background-image:none;box-shadow:none}
-.ebs-btn-outline{border-color:var(--foreground);background:transparent}
 .ebs-btn-danger{border-color:var(--destructive);background:transparent;color:var(--destructive-subtle-foreground)}
 .ebs-pill{display:inline-flex;align-items:center;border-radius:var(--badge-radius);padding:.3125rem .625rem;font-size:.6875rem;font-weight:500;white-space:nowrap}
 .ebs-ok{background:var(--success-subtle);color:var(--success-subtle-foreground)}

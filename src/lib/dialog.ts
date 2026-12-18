@@ -32,6 +32,11 @@ export function closedTo(open: Dialog, expected: Open): Dialog {
   return open && sameDialog(open, expected) ? back(open) : open;
 }
 
+/** The dialog to show once `expected` sends the user to another page of Wealthfolio: none, Manage bank included. */
+export function closedAll(open: Dialog, expected: Open): Dialog {
+  return sameDialog(open, expected) ? null : open;
+}
+
 /** The same dialog on what took over from the session it showed, or none once nothing did. */
 export function dialogOn(open: Open, next: Successor): Dialog {
   const sessionId = next.connection?.sessionId;

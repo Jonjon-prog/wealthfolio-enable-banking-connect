@@ -29,6 +29,7 @@ export const de = {
     untracked:
       'Dieses Konto wird in Ausgaben nicht erfasst, daher erscheinen seine Transaktionen unter Investitionen. Aktivieren Sie es unter Einstellungen → Ausgaben-Tracker.',
     open: 'Ausgaben-Tracker öffnen',
+    saveAndOpen: 'Speichern und Ausgaben-Tracker öffnen',
   },
   sync: {
     imported_one: '{{count}} neue Transaktion importiert',

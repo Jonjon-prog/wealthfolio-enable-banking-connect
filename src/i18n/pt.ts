@@ -30,6 +30,7 @@ export const pt = {
     untracked:
       'Esta conta não é acompanhada em Gastos, então suas transações aparecem em Investimentos. Ative em Configurações → Controle de gastos.',
     open: 'Abrir Controle de gastos',
+    saveAndOpen: 'Salvar e abrir Controle de gastos',
   },
   sync: {
     imported_one: '{{count}} nova transação importada',

@@ -116,8 +116,9 @@ export function EditAccountDialog({
     setImportFrom(value);
   };
 
-  const save = async () => {
-    const outcome = await app.saveAccount(
+  // Not saved: a failure keeps the draft; a bank changed in another tab already moved or closed the dialog.
+  const store = async () =>
+    (await app.saveAccount(
       sessionId,
       uid,
       ignoring
@@ -128,9 +129,18 @@ export function EditAccountDialog({
             importFrom: importFrom || undefined,
             ...(creating && { name: name.trim() }),
           },
-    );
-    // Not saved: a failure keeps the draft; a bank changed in another tab already moved or closed the dialog.
-    if (outcome === 'saved' && shown.current) close();
+    )) === 'saved' && shown.current;
+
+  const save = async () => {
+    if (await store()) close();
+  };
+
+  // Leaves for Wealthfolio's Spending tracker, saving a change first so the account chosen is not lost: the dialog
+  // and Manage bank behind it close, and the user comes back to the overview.
+  const openSpending = async () => {
+    if (edited && !(await store())) return;
+    app.leaveDialog({ kind: 'account', sessionId, uid, ...(from && { from }) });
+    void app.openSpending();
   };
 
   const title = linked ? t('common.editAccount') : t('editAccount.link');
@@ -201,12 +211,8 @@ export function EditAccountDialog({
         {chosen && warning && (
           <>
             <Note tone="warn">{text(warning)}</Note>
-            <button
-              className="ebs-btn ebs-btn-outline"
-              style={{ alignSelf: 'flex-start' }}
-              onClick={() => void app.openSpending()}
-            >
-              {t('spending.open')}
+            <button className="ebs-btn ebs-btn-sm" style={{ alignSelf: 'flex-start' }} onClick={openSpending}>
+              {edited ? t('spending.saveAndOpen') : t('spending.open')}
             </button>
           </>
         )}

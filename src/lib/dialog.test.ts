@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Connection } from './state';
-import { closedTo, dialogOn, sameDialog, type Dialog } from './dialog';
+import { closedAll, closedTo, dialogOn, sameDialog, type Dialog } from './dialog';
 
 const bank = (sessionId: string, uids: string[] = ['u1']): Connection => ({
   sessionId,
@@ -50,6 +50,20 @@ describe('closedTo', () => {
     expect(closedTo(other, fromBank)).toBe(other);
     expect(closedTo(manage, fromBank)).toBe(manage);
     expect(closedTo(null, fromBank)).toBeNull();
+  });
+});
+
+describe('closedAll', () => {
+  it('closes the dialog shown and Manage bank behind it, as the user leaves the page', () => {
+    expect(closedAll(fromBank, fromBank)).toBeNull();
+    expect(closedAll(fromLine, fromLine)).toBeNull();
+  });
+
+  it('leaves another dialog shown as it is', () => {
+    const other: Dialog = { kind: 'account', sessionId: 's2', uid: 'u1', from: 'bank' };
+    expect(closedAll(other, fromBank)).toBe(other);
+    expect(closedAll(manage, fromBank)).toBe(manage);
+    expect(closedAll(null, fromBank)).toBeNull();
   });
 });
 

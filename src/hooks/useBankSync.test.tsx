@@ -1206,6 +1206,17 @@ describe('useBankSync: a change on a bank another tab renewed or removed', () =>
     expect(result.current.dialog).toBeNull();
   });
 
+  it('closes a dialog and Manage bank behind it when the user leaves for another page, only while it shows', async () => {
+    const fromBank = { kind: 'account', sessionId: 'sess-a', uid: 'a-1', from: 'bank' } as const;
+    const { result } = await showing(fromBank);
+
+    act(() => result.current.leaveDialog({ kind: 'account', sessionId: 'sess-a', uid: 'a-2' }));
+    expect(result.current.dialog).toEqual(fromBank);
+
+    act(() => result.current.leaveDialog(fromBank));
+    expect(result.current.dialog).toBeNull();
+  });
+
   it('keeps an account dialog opened from Manage bank on its way back there once another tab renewed the bank', async () => {
     const { result, data } = await showing({ kind: 'account', sessionId: 'sess-a', uid: 'a-1', from: 'bank' });
     data.set('eb-connections', JSON.stringify([RENEWED]));

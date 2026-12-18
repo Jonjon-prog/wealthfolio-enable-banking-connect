@@ -28,6 +28,7 @@ export const en = {
     untracked:
       'This account is not tracked by Spending, so its transactions show under Investments. Turn it on in Settings → Spending tracker.',
     open: 'Open Spending tracker',
+    saveAndOpen: 'Save and open Spending tracker',
   },
   sync: {
     imported_one: 'Imported {{count}} new transaction',

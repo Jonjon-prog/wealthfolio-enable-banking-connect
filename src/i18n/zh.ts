@@ -28,6 +28,7 @@ export const zh = {
     disabled: '支出已停用：请在“设置 → 支出跟踪器”中启用。',
     untracked: '此账户未在支出中跟踪，因此其交易显示在投资中。请在“设置 → 支出跟踪器”中启用。',
     open: '打开支出跟踪器',
+    saveAndOpen: '保存并打开支出跟踪器',
   },
   sync: {
     imported_other: '已导入 {{count}} 笔新交易',

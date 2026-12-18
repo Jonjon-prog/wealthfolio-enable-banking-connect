@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { BankSync, Dialog } from '../hooks/useBankSync';
 import { en } from '../i18n/en';
-import { closedTo } from '../lib/dialog';
+import { closedAll, closedTo } from '../lib/dialog';
 import { msg } from '../lib/message';
 import { installTestI18n } from '../test-utils/i18n';
 import { OpenDialog } from './OpenDialog';
@@ -68,7 +68,8 @@ function fakeApp(overrides: Partial<BankSync> = {}): BankSync {
 function Harness({ app, first }: { app: BankSync; first: Exclude<Dialog, null> }) {
   const [dialog, setDialog] = useState<Dialog>(null);
   const closeDialog = (expected: Exclude<Dialog, null>) => setDialog((open) => closedTo(open, expected));
-  const wired = { ...app, dialog, setDialog, closeDialog } as BankSync;
+  const leaveDialog = (expected: Exclude<Dialog, null>) => setDialog((open) => closedAll(open, expected));
+  const wired = { ...app, dialog, setDialog, closeDialog, leaveDialog } as BankSync;
   return (
     <>
       <button onClick={() => setDialog(first)}>Open</button>
@@ -132,20 +133,77 @@ async function clickOutside(user: ReturnType<typeof userEvent.setup>) {
   await user.click(backdrop!);
 }
 
-describe('Edit account dialog', () => {
-  it('opens the Spending tracker from the warning', async () => {
+describe('Account dialog: the Spending tracker', () => {
+  const untracked = (id?: string) => (id === 'wf-2' ? msg('spending.untracked') : null);
+
+  it('opens it and closes, as the user leaves the page, when nothing changed', async () => {
     const openSpending = vi.fn(async () => {});
-    const { user } = await open(ACCOUNT, fakeApp({ warningFor: () => msg('spending.untracked'), openSpending }));
+    const { user, app } = await open(ACCOUNT, fakeApp({ warningFor: () => msg('spending.untracked'), openSpending }));
 
     const button = screen.getByRole('button', { name: 'Open Spending tracker' });
-    expect(button.classList.contains('ebs-btn-outline')).toBe(true);
+    expect(button.className).toBe('ebs-btn ebs-btn-sm');
     expect(button.querySelector('svg')).toBeNull();
     await user.click(button);
     expect(openSpending).toHaveBeenCalledTimes(1);
-    expect(screen.getByRole('dialog')).toBeTruthy();
+    expect(app.saveAccount).not.toHaveBeenCalled();
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 
-  it('offers it as well when Spending is off for all of Wealthfolio', async () => {
+  it('closes Manage bank as well when opened from there', async () => {
+    const openSpending = vi.fn(async () => {});
+    const { user } = await open(BANK, fakeApp({ warningFor: () => msg('spending.untracked'), openSpending }));
+    await user.click(screen.getByRole('button', { name: 'Edit JANE DOE' }));
+    await screen.findByRole('dialog', { name: 'Edit account' });
+
+    await user.click(screen.getByRole('button', { name: 'Open Spending tracker' }));
+    expect(openSpending).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it('saves a change first, under a label that says so, then opens it', async () => {
+    const openSpending = vi.fn(async () => {});
+    const { user, app } = await open(ACCOUNT, fakeApp({ warningFor: untracked, openSpending }));
+    await pick(user, 'Savings');
+
+    expect(screen.queryByRole('button', { name: 'Open Spending tracker' })).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Save and open Spending tracker' }));
+    expect(app.saveAccount).toHaveBeenCalledExactlyOnceWith('session-1', 'uid-1', {
+      accountId: 'wf-2',
+      syncEnabled: true,
+      importFrom: undefined,
+    });
+    expect(openSpending).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(app.saveAccount).mock.invocationCallOrder[0]).toBeLessThan(
+      openSpending.mock.invocationCallOrder[0],
+    );
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it('counts a paused sync as a change too', async () => {
+    const { user } = await open(ACCOUNT, fakeApp({ warningFor: () => msg('spending.untracked') }));
+    await user.click(screen.getByRole('switch', { name: 'Sync this account' }));
+    expect(screen.getByRole('button', { name: 'Save and open Spending tracker' })).toBeTruthy();
+  });
+
+  it('stays with the draft and opens nothing when the save fails', async () => {
+    const openSpending = vi.fn(async () => {});
+    const saveAccount = vi.fn(async () => 'failed');
+    const { user } = await open(
+      ACCOUNT,
+      fakeApp({ warningFor: untracked, openSpending, saveAccount } as Partial<BankSync>),
+    );
+    await pick(user, 'Savings');
+
+    await user.click(screen.getByRole('button', { name: 'Save and open Spending tracker' }));
+    expect(saveAccount).toHaveBeenCalledTimes(1);
+    expect(openSpending).not.toHaveBeenCalled();
+    expect(screen.getByRole('dialog', { name: 'Edit account' })).toBeTruthy();
+    expect(menuText()).toBe('Savings');
+  });
+});
+
+describe('Edit account dialog', () => {
+  it('offers the Spending tracker as well when Spending is off for all of Wealthfolio', async () => {
     await open(ACCOUNT, fakeApp({ warningFor: () => msg('spending.disabled'), openSpending: vi.fn(async () => {}) }));
 
     expect(screen.getByRole('button', { name: 'Open Spending tracker' })).toBeTruthy();
@@ -579,9 +637,10 @@ describe('Manage bank dialog: the state of each account', () => {
       expect.stringContaining('Not imported'),
     ]);
     expect(within(rows[0]).getByRole('button', { name: 'Edit JANE DOE' })).toBeTruthy();
-    expect(within(rows[1]).getByRole('button', { name: 'Link SAVINGS to a Wealthfolio account' }).textContent).toBe(
-      'Link',
-    );
+    const link = within(rows[1]).getByRole('button', { name: 'Link SAVINGS to a Wealthfolio account' });
+    expect(link.textContent).toBe('Link');
+    expect(link.className).toBe('ebs-btn ebs-btn-sm');
+    expect(link.querySelector('svg')).not.toBeNull();
     expect(within(rows[2]).getByRole('button', { name: 'Link SHARES to a Wealthfolio account' }).textContent).toBe(
       'Link',
     );
@@ -827,11 +886,11 @@ describe('Account dialog: link or edit in one dialog', () => {
     expect(screen.getByText('Tracked in Spending.')).toBeTruthy();
 
     await pick(user, 'Savings');
-    expect(screen.getByRole('button', { name: 'Open Spending tracker' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Save and open Spending tracker' })).toBeTruthy();
     expect(screen.queryByText('Tracked in Spending.')).toBeNull();
 
     await pick(user, 'Create a Wealthfolio account');
-    expect(screen.queryByRole('button', { name: 'Open Spending tracker' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Spending tracker$/ })).toBeNull();
   });
 
   it('says what the switch does', async () => {
