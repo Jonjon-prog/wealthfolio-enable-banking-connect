@@ -40,7 +40,7 @@ const enable: AddonEnableFunction = (ctx) => {
     }).catch((error) => ctx.api.logger.error(`Auto sync failed: ${error instanceof Error ? error.message : error}`));
 
   void runAutoSync();
-  const timer = setInterval(runAutoSync, AUTO_SYNC_CHECK_MS);
+  const timer = setInterval(() => void runAutoSync(), AUTO_SYNC_CHECK_MS);
 
   ctx.onDisable(() => {
     clearInterval(timer);

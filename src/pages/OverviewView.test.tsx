@@ -554,7 +554,9 @@ describe('OverviewView: what a sync just imported', () => {
     expect(screen.getByText('+3 · imported just now')).toBeTruthy();
     expect(screen.queryByText('12 transactions')).toBeNull();
 
-    act(() => vi.advanceTimersByTime(4_000));
+    act(() => {
+      vi.advanceTimersByTime(4_000);
+    });
 
     expect(screen.queryByText('+3 · imported just now')).toBeNull();
     expect(screen.getByText('12 transactions')).toBeTruthy();
@@ -566,9 +568,13 @@ describe('OverviewView: what a sync just imported', () => {
     const { rerender } = render(<OverviewView app={appWith({ connections: [synced(NOW - DAY, 2)], stats })} />);
     rerender(<OverviewView app={appWith({ connections: [synced(NOW - 500, 3)], stats })} />);
 
-    act(() => vi.advanceTimersByTime(1_000));
+    act(() => {
+      vi.advanceTimersByTime(1_000);
+    });
     rerender(<OverviewView app={appWith({ connections: [synced(NOW - 500, 3)], stats })} />);
-    act(() => vi.advanceTimersByTime(3_000));
+    act(() => {
+      vi.advanceTimersByTime(3_000);
+    });
 
     expect(screen.queryByText('+3 · imported just now')).toBeNull();
     expect(screen.getByText('12 transactions')).toBeTruthy();
@@ -589,19 +595,25 @@ describe('OverviewView: what two syncs in a row imported', () => {
 
     const newA = result('u1', 'wf1', NOW - 500, 3);
     rerender(<OverviewView app={appWith({ connections: twoAccounts(newA, oldB), stats })} />);
-    act(() => vi.advanceTimersByTime(2_000));
+    act(() => {
+      vi.advanceTimersByTime(2_000);
+    });
     const newB = result('u2', 'wf2', NOW + 1_500, 5);
     rerender(<OverviewView app={appWith({ connections: twoAccounts(newA, newB), stats })} />);
 
     expect(screen.getByText('+3 · imported just now')).toBeTruthy();
     expect(screen.getByText('+5 · imported just now')).toBeTruthy();
 
-    act(() => vi.advanceTimersByTime(2_000));
+    act(() => {
+      vi.advanceTimersByTime(2_000);
+    });
     expect(screen.queryByText('+3 · imported just now')).toBeNull();
     expect(screen.getByText('12 transactions')).toBeTruthy();
     expect(screen.getByText('+5 · imported just now')).toBeTruthy();
 
-    act(() => vi.advanceTimersByTime(2_000));
+    act(() => {
+      vi.advanceTimersByTime(2_000);
+    });
     expect(screen.queryByText('+5 · imported just now')).toBeNull();
     expect(screen.getByText('40 transactions')).toBeTruthy();
   });

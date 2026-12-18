@@ -29,7 +29,7 @@ const root = createRoot(document.getElementById('root')!);
 if (!scenario) {
   root.render(<DemoPanel current={id} />);
 } else {
-  createDemoContext(scenario).then((ctx) => {
+  void createDemoContext(scenario).then((ctx) => {
     root.render(
       <>
         <DirectionProvider direction={direction(language)}>
