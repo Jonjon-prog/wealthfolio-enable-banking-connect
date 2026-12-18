@@ -662,6 +662,16 @@ describe('Manage bank dialog', () => {
     expect(submitReturnUrl).toHaveBeenCalledTimes(1);
   });
 
+  it('keeps a pasted return address through the removal and Keep it', async () => {
+    const { user } = await open(BANK, { ...pending(), removeBank: vi.fn(async () => {}) } as BankSync);
+    const label = 'Address the bank returned to';
+    await user.type(screen.getByRole('textbox', { name: label }), 'https://return.example/cb');
+    await user.click(screen.getByRole('button', { name: 'Remove…' }));
+    await user.click(await screen.findByRole('button', { name: 'Keep it' }));
+    await screen.findByRole('dialog', { name: 'Manage bank' });
+    expect((screen.getByRole('textbox', { name: label }) as HTMLInputElement).value).toBe('https://return.example/cb');
+  });
+
   it('closes on Escape again once the bank answer came back on its own', async () => {
     const { user, rerender } = await open(BANK, pending());
     await user.type(screen.getByRole('textbox', { name: 'Address the bank returned to' }), 'x');
