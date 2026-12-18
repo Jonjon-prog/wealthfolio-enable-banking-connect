@@ -667,12 +667,12 @@ export const SCENARIOS: Scenario[] = [
     },
   },
   {
-    id: 'sync-consent-revoked',
-    title: 'Sync failed: consent revoked',
+    id: 'sync-session-closed',
+    title: 'Sync failed: session closed',
     description:
-      'Enable Banking answers 422 "Session is expired" for every account, long before the consent end date: the band offers Renew, filled, and the consent line becomes an alert with an outlined Renew.',
+      'Enable Banking answers 401 "Session is closed" for every account, long before the consent end date, as it does once the session was closed: a consent to renew, not refused credentials. The band offers Renew, filled, and the consent line becomes an alert with an outlined Renew.',
     apply(world) {
-      failing(world, apiError(422, 'Session is expired', 'EXPIRED_SESSION'));
+      failing(world, apiError(401, 'Session is closed'));
     },
   },
   {

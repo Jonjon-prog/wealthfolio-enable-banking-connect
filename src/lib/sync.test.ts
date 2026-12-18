@@ -2,6 +2,8 @@ import type { ActivityImport } from '@wealthfolio/addon-sdk';
 import { describe, expect, it, vi } from 'vitest';
 import { ApiError, HostNotApprovedError, UnreachableError } from './client';
 import { AddonError, formatEnglish, msg } from './message';
+import { bandState, consentFailed, lineFailure } from './overview';
+import { summarizeRun } from './run-summary';
 import {
   ExpiredConsentError,
   failureCause,
@@ -587,5 +589,68 @@ describe('recordSyncs', () => {
     const recorded = recordSyncs(now, [done('s1', 'u1', 'wf-1'), failed('s1', 'u2', 'wf-2')]);
 
     expect(recorded).toEqual(now);
+  });
+});
+
+describe('a session Enable Banking closed', () => {
+  const closed = () =>
+    new ApiError({
+      status: 401,
+      method: 'GET',
+      path: '/accounts/u1/transactions?transaction_status=BOOK',
+      apiMessage: 'Session is closed',
+    });
+  const other: Connection = {
+    sessionId: 's2',
+    aspsp: { name: 'Other bank', country: 'FR' },
+    validUntil: '2027-06-01T00:00:00Z',
+    accounts: [{ uid: 'v1', name: 'Card', currency: 'EUR', accountId: 'wf-9' }],
+  };
+  const later = 1_800_000_000_000 + 60_000;
+
+  async function synced() {
+    const first = await syncConnection(
+      connection,
+      deps({
+        getTransactions: vi.fn(async () => {
+          throw closed();
+        }),
+      }),
+    );
+    const second = await syncConnection(other, deps());
+    const list = recordSyncs([connection, other], [...first.outcomes, ...second.outcomes]);
+    return { list, outcomes: first.outcomes };
+  }
+
+  it('fails its bank for its consent, even in a 401, and keeps what Enable Banking answered', async () => {
+    const { outcomes } = await synced();
+    expect(outcomes[0].result).toMatchObject({
+      failure: { cause: 'consent', status: 401, apiMessage: 'Session is closed' },
+    });
+  });
+
+  it('offers to renew that bank alone, even after Enable Banking accepted the credentials again', async () => {
+    const { list } = await synced();
+    const band = bandState(list, later, false, { configured: true, credentialsCheckedAt: later });
+    expect(band.failure).toMatchObject({ cause: 'consent', action: { kind: 'renew', sessionId: 's1' } });
+    expect(consentFailed(list[0], later)).toBe(true);
+    expect(consentFailed(list[1], later)).toBe(false);
+    expect(lineFailure(list[0], list[0].accounts[0], later, band.failure?.cause)).toEqual({
+      reason: msg('overview.failure.line.consent'),
+    });
+    expect(lineFailure(list[1], list[1].accounts[0], later, band.failure?.cause)).toBeUndefined();
+  });
+
+  it('tells the log which bank failed, not that the credentials were refused', async () => {
+    const { outcomes } = await synced();
+    const summary = summarizeRun({
+      kind: 'auto',
+      totals: { imported: 0, duplicates: 0, limited: false },
+      connections: [connection],
+      outcomes,
+      names: new Map(),
+    });
+    expect(formatEnglish(summary.title)).toBe('Auto sync failed');
+    expect(formatEnglish(summary.detail)).toBe('Bank: no account synced.');
   });
 });
