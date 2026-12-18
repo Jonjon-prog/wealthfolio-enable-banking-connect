@@ -28,6 +28,7 @@ export const pt = {
     disabled: 'Gastos está desativado: ative em Configurações → Controle de gastos.',
     untracked:
       'Esta conta não é acompanhada em Gastos, então suas transações aparecem em Investimentos. Ative em Configurações → Controle de gastos.',
+    open: 'Abrir Controle de gastos',
   },
   sync: {
     imported_one: '{{count}} nova transação importada',
@@ -166,6 +167,7 @@ export const pt = {
       transactions_other: '{{number}} transações',
       justImported: '+{{number}} · importado agora',
       sync: 'Sincronizar {{account}}',
+      openSpending: 'Abrir Controle de gastos do Wealthfolio, para {{account}}',
       edit: 'Editar {{account}}',
       unlinked: 'Nenhuma conta do Wealthfolio · suas transações não são importadas',
       link: 'Vincular',

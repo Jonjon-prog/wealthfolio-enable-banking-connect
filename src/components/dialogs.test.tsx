@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { BankSync, Dialog } from '../hooks/useBankSync';
+import { msg } from '../lib/message';
 import { installTestI18n } from '../test-utils/i18n';
 import { OpenDialog } from './OpenDialog';
 
@@ -89,6 +90,29 @@ async function clickOutside(user: ReturnType<typeof userEvent.setup>) {
 }
 
 describe('Edit account dialog', () => {
+  it('opens the Spending tracker from the warning', async () => {
+    const openSpending = vi.fn(async () => {});
+    const { user } = await open(ACCOUNT, fakeApp({ warningFor: () => msg('spending.untracked'), openSpending }));
+
+    const button = screen.getByRole('button', { name: 'Open Spending tracker' });
+    expect(button.classList.contains('ebs-btn-outline')).toBe(true);
+    expect(button.querySelector('svg')).toBeNull();
+    await user.click(button);
+    expect(openSpending).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('dialog')).toBeTruthy();
+  });
+
+  it('offers it as well when Spending is off for all of Wealthfolio', async () => {
+    await open(ACCOUNT, fakeApp({ warningFor: () => msg('spending.disabled'), openSpending: vi.fn(async () => {}) }));
+
+    expect(screen.getByRole('button', { name: 'Open Spending tracker' })).toBeTruthy();
+  });
+
+  it('has no such button without a warning', async () => {
+    await open(ACCOUNT);
+    expect(screen.queryByRole('button', { name: 'Open Spending tracker' })).toBeNull();
+  });
+
   it('is named by its visible title', async () => {
     await open(ACCOUNT);
     expect(screen.getByRole('dialog', { name: 'Edit account JANE DOE' })).toBeTruthy();

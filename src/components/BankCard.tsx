@@ -263,7 +263,18 @@ function AccountLine({
               {t('overview.tag.paused')}
             </span>
           )}
-          {untracked && <span className="ebs-badge outline">{t('overview.tag.untracked')}</span>}
+          {untracked && (
+            <>
+              <span className="ebs-badge outline">{t('overview.tag.untracked')}</span>
+              <button
+                className="ebs-btn ebs-btn-outline ebs-btn-sm"
+                aria-label={t('overview.account.openSpending', { account: title })}
+                onClick={() => void app.openSpending()}
+              >
+                {t('spending.open')}
+              </button>
+            </>
+          )}
         </span>
       )}
       <span className="ebs-act">

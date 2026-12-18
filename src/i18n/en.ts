@@ -26,6 +26,7 @@ export const en = {
     disabled: 'Spending is disabled: enable it in Settings → Spending tracker.',
     untracked:
       'This account is not tracked by Spending, so its transactions show under Investments. Turn it on in Settings → Spending tracker.',
+    open: 'Open Spending tracker',
   },
   sync: {
     imported_one: 'Imported {{count}} new transaction',
@@ -150,6 +151,7 @@ export const en = {
       transactions_other: '{{number}} transactions',
       justImported: '+{{number}} · imported just now',
       sync: 'Sync {{account}}',
+      openSpending: "Open Wealthfolio's Spending tracker, for {{account}}",
       edit: 'Edit {{account}}',
       unlinked: 'No Wealthfolio account · its transactions are not imported',
       link: 'Link',

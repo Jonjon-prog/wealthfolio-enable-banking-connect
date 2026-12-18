@@ -98,7 +98,18 @@ export function EditAccountDialog({ app, sessionId, uid }: { app: BankSync; sess
         </select>
       </label>
 
-      {account.accountId && warning && <Note tone="warn">{text(warning)}</Note>}
+      {account.accountId && warning && (
+        <>
+          <Note tone="warn">{text(warning)}</Note>
+          <button
+            className="ebs-btn ebs-btn-outline"
+            style={{ alignSelf: 'flex-start' }}
+            onClick={() => void app.openSpending()}
+          >
+            {t('spending.open')}
+          </button>
+        </>
+      )}
       {account.accountId && !warning && app.spending && <Note tone="ok">{t('editAccount.spendingOn')}</Note>}
 
       <label className="ebs-row" style={{ gap: '0.75rem' }}>

@@ -13,7 +13,7 @@ let addonCtx: AddonContext | undefined;
 
 const AddonRoute = ({ location }: { location?: { search?: string } }) => (
   <QueryClientProvider client={addonCtx!.api.query.getClient() as QueryClient}>
-    <BankSyncApp ctx={addonCtx!} search={location?.search ?? ''} />
+    <BankSyncApp ctx={addonCtx!} search={location?.search ?? ''} visit={location} />
   </QueryClientProvider>
 );
 

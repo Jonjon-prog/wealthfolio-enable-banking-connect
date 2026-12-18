@@ -28,6 +28,7 @@ export const it = {
     disabled: 'Spese è disattivato: attivalo in Impostazioni → Controllo spese.',
     untracked:
       'Questo conto non è monitorato in Spese, quindi le sue transazioni appaiono in Investimenti. Attivalo in Impostazioni → Controllo spese.',
+    open: 'Apri Controllo spese',
   },
   sync: {
     imported_one: '{{count}} nuova transazione importata',
@@ -168,6 +169,7 @@ export const it = {
       transactions_other: '{{number}} transazioni',
       justImported: '+{{number}} · importato ora',
       sync: 'Sincronizza {{account}}',
+      openSpending: 'Apri Controllo spese di Wealthfolio, per {{account}}',
       edit: 'Modifica {{account}}',
       unlinked: 'Nessun conto Wealthfolio · le sue transazioni non vengono importate',
       link: 'Collega',

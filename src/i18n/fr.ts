@@ -27,6 +27,7 @@ export const fr = {
     disabled: 'Les dépenses sont désactivées : activez-les dans Paramètres → Suivi des dépenses.',
     untracked:
       'Ce compte n’est pas suivi dans Dépenses, ses transactions apparaissent donc dans Investissements. Activez-le dans Paramètres → Suivi des dépenses.',
+    open: 'Ouvrir le suivi des dépenses',
   },
   sync: {
     imported_one: '{{count}} nouvelle transaction importée',
@@ -166,6 +167,7 @@ export const fr = {
       transactions_other: '{{number}} transactions',
       justImported: '+{{number}} · importé à l’instant',
       sync: 'Synchroniser {{account}}',
+      openSpending: 'Ouvrir le suivi des dépenses de Wealthfolio, pour {{account}}',
       edit: 'Modifier {{account}}',
       unlinked: 'Aucun compte Wealthfolio · ses transactions ne sont pas importées',
       link: 'Lier',

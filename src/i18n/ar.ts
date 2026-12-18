@@ -27,6 +27,7 @@ export const ar = {
   spending: {
     disabled: 'الإنفاق معطّل: فعّله من الإعدادات ← متتبع الإنفاق.',
     untracked: 'هذا الحساب غير متتبَّع في الإنفاق، لذا تظهر معاملاته ضمن الاستثمارات. فعّله من الإعدادات ← متتبع الإنفاق.',
+    open: 'فتح متتبع الإنفاق',
   },
   sync: {
     imported_zero: 'لم تُستورد أي معاملة جديدة',
@@ -202,6 +203,7 @@ export const ar = {
       transactions_other: '{{number}} معاملة',
       justImported: '+{{number}} · استُورد للتو',
       sync: 'مزامنة {{account}}',
+      openSpending: 'فتح متتبع الإنفاق في Wealthfolio، لـ {{account}}',
       edit: 'تعديل {{account}}',
       unlinked: 'لا حساب في Wealthfolio · لا تُستورد معاملاته',
       link: 'ربط',
