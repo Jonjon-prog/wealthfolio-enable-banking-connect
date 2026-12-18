@@ -24,7 +24,8 @@ jobs:
         with:
           fetch-depth: 1
 
-      - uses: anthropics/claude-code-action@v1
+      - id: claude
+        uses: anthropics/claude-code-action@v1
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           plugin_marketplaces: 'https://github.com/anthropics/claude-code.git'
@@ -33,3 +34,60 @@ jobs:
           claude_args: |
             --allowedTools "mcp__github_inline_comment__create_inline_comment,Bash(gh pr view:*),Bash(gh pr diff:*),Bash(gh pr comment:*),Bash(gh pr list:*),Bash(gh issue view:*),Bash(gh search:*)"
             --append-system-prompt "Follow AGENTS.md. Write comments in English, one sentence per line, with no dash in the middle of a sentence and no signature or attribution."
+
+      - name: claude usage
+        if: always()
+        continue-on-error: true
+        env:
+          EXECUTION_FILE: ${{ steps.claude.outputs.execution_file }}
+        run: |
+          # Only numbers and tool or model names matching a strict pattern reach the summary: the execution
+          # file also holds Claude's text and every tool input and output, and this repository is public.
+          set +e
+          summary="${GITHUB_STEP_SUMMARY:-/dev/null}"
+          {
+            echo "### Claude usage"
+            echo
+            if [ -z "$EXECUTION_FILE" ] || [ ! -r "$EXECUTION_FILE" ]; then
+              echo "no execution file"
+            else
+              report=$(jq -r '
+                def safe: select(type == "string" and test("\\A[A-Za-z0-9_.:\\[\\]-]{1,100}\\z"));
+                def num: if type == "number" then . else 0 end;
+                def round2: (. * 100 | round) / 100;
+                def round4: (. * 10000 | round) / 10000;
+                (map(select(type == "object" and .type == "result")) | last) as $r
+                | if $r == null then "no result message"
+                  else
+                    ($r.modelUsage // {}) as $mu
+                    | ([$mu | to_entries[] | .value | .inputTokens | num] | add // 0) as $in
+                    | ([$mu | to_entries[] | .value | .outputTokens | num] | add // 0) as $out
+                    | ([$mu | to_entries[] | .value | .cacheReadInputTokens | num] | add // 0) as $cr
+                    | ([$mu | to_entries[] | .value | .cacheCreationInputTokens | num] | add // 0) as $cw
+                    | ([$mu | keys[] | safe] | join(", ")) as $models
+                    | ([.[] | select(type == "object" and .type == "assistant")
+                        | .message.content? | arrays | .[]
+                        | select(type == "object" and .type == "tool_use") | .name | safe]
+                       | group_by(.) | map({n: .[0], c: length}) | sort_by(-.c) | .[:30]) as $tools
+                    | "| Metric | Value |",
+                      "|---|---|",
+                      "| Models | \($models) |",
+                      "| Turns | \($r.num_turns | num) |",
+                      "| Duration | \(($r.duration_ms | num) / 1000 | round2) s |",
+                      "| API price equivalent | $\(($r.total_cost_usd | num) | round4) (subscription, not a bill) |",
+                      "| Tokens in / out | \($in) / \($out) |",
+                      "| Tokens cache read / write | \($cr) / \($cw) |",
+                      "| Permission denials | \(($r.permission_denials // []) | if type == "array" then length else 0 end) |",
+                      (if ($tools | length) > 0 then
+                        "", "| Tool | Calls |", "|---|---|", ($tools[] | "| `\(.n)` | \(.c) |")
+                      else empty end)
+                  end
+              ' "$EXECUTION_FILE" 2>/dev/null)
+              if [ -n "$report" ]; then
+                echo "$report"
+              else
+                echo "execution file unreadable"
+              fi
+            fi
+          } >> "$summary"
+          exit 0
