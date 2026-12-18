@@ -5,6 +5,7 @@ import {
   bankColor,
   bankTint,
   colorName,
+  connectionColor,
   consentTone,
   autoSyncPause,
   daysLeft,
@@ -13,6 +14,7 @@ import {
   ignoreAccount,
   lastResultOf,
   lighten,
+  removalSummary,
   removeConnection,
   renewConnection,
   setBankColor,
@@ -53,24 +55,47 @@ describe('colors', () => {
     expect(defaultBankColor(BANK_COLORS.length)).toBe(BANK_COLORS[0]);
   });
 
-  it('offers six bright base colors', () => {
-    expect(BANK_COLORS).toEqual(['#669128', '#2b88db', '#b57728', '#f14536', '#ab5fef', '#848484']);
+  it('offers eight bright base colors, teal and raspberry last', () => {
+    expect(BANK_COLORS).toEqual([
+      '#669128',
+      '#2b88db',
+      '#b57728',
+      '#f14536',
+      '#ab5fef',
+      '#848484',
+      '#10938f',
+      '#b2005e',
+    ]);
   });
 
   it('lightens each color with 35% white for the dark theme', () => {
-    expect(BANK_COLORS.map(lighten)).toEqual(['#9cb873', '#75b2e8', '#cfa773', '#f6867c', '#c897f5', '#afafaf']);
+    expect(BANK_COLORS.map(lighten)).toEqual([
+      '#9cb873',
+      '#75b2e8',
+      '#cfa773',
+      '#f6867c',
+      '#c897f5',
+      '#afafaf',
+      '#64b9b6',
+      '#cd5996',
+    ]);
+  });
+
+  it('shows a bank without a stored color in the default color of its place, on every screen', () => {
+    expect(connectionColor(conn('a'), 6)).toBe('#10938f');
+    expect(connectionColor({ ...conn('a'), color: '#234e78' }, 6)).toBe('#2b88db');
   });
 
   it('reads a color stored by an older version as its new color', () => {
     const legacy = ['#35500a', '#234e78', '#7a4a00', '#8a1c14', '#5a3a7a', '#151515'];
-    expect(legacy.map(bankColor)).toEqual(BANK_COLORS);
+    expect(legacy.map(bankColor)).toEqual(BANK_COLORS.slice(0, 6));
     expect(bankColor('#2B88DB')).toBe('#2b88db');
     expect(bankColor('#123456')).toBe('#123456');
   });
 
   it('names every palette color, so a screen reader does not read a hex code', () => {
     const names = BANK_COLORS.map((color) => formatEnglish(colorName(color)));
-    expect(names).toEqual(['Olive', 'Blue', 'Brown', 'Red', 'Purple', 'Gray']);
+    expect(names).toEqual(['Olive', 'Blue', 'Brown', 'Red', 'Purple', 'Gray', 'Teal', 'Raspberry']);
   });
 
   it('names a color stored by an older version as its new color', () => {
@@ -106,6 +131,35 @@ describe('colors', () => {
     const next = setBankColor([conn('a'), conn('b')], 'b', '#234e78');
     expect(next[0].color).toBeUndefined();
     expect(next[1].color).toBe('#234e78');
+  });
+});
+
+describe('removalSummary', () => {
+  const bank: Connection = {
+    ...conn('a'),
+    accounts: [
+      { uid: 'u1', name: 'A', currency: 'EUR', accountId: 'wf-1' },
+      { uid: 'u2', name: 'B', currency: 'EUR', accountId: 'wf-2', syncEnabled: false },
+      { uid: 'u3', name: 'C', currency: 'EUR' },
+      { uid: 'u4', name: 'D', currency: 'EUR', ignored: true },
+    ],
+  };
+  const stats = {
+    u1: { imported: 79, recent: 0 },
+    u2: { imported: 12, recent: 0 },
+    u4: { imported: 40, recent: 0 },
+  };
+
+  it('counts the transactions of the accounts the addon reads, never those of one left out', () => {
+    expect(removalSummary(bank, stats).kept).toBe(91);
+  });
+
+  it('counts the linked accounts as those whose sync stops, paused ones included', () => {
+    expect(removalSummary(bank, stats).syncing).toBe(2);
+  });
+
+  it('counts nothing for a bank without totals or links', () => {
+    expect(removalSummary({ ...bank, accounts: [bank.accounts[2]] }, {})).toEqual({ kept: 0, syncing: 0 });
   });
 });
 

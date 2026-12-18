@@ -5,6 +5,7 @@ import {
   ENGLISH_FORMAT,
   formatValue,
   isFormatted,
+  isoDay,
   isStorable,
   relativeTime,
   signedAmount,
@@ -207,5 +208,13 @@ describe('signedAmount', () => {
     const { formatAmount } = createAmountFormatting('en-US');
     expect(signedAmount(0, 'EUR', formatAmount)).toBe('€0.00');
     expect(signedAmount(0.001, 'EUR', formatAmount)).toBe('€0.00');
+  });
+});
+
+describe('isoDay', () => {
+  it('gives the day a date picker means, read in local time, never shifted through UTC', () => {
+    expect(isoDay(new Date(2026, 0, 5))).toBe('2026-01-05');
+    expect(isoDay(new Date(2026, 11, 31, 23, 59))).toBe('2026-12-31');
+    expect(isoDay(new Date(987, 2, 9))).toBe('0987-03-09');
   });
 });

@@ -1,16 +1,41 @@
-import { DialogDescription, DialogHeader, DialogTitle } from '@wealthfolio/ui';
+import {
+  DatePickerInput,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  Input,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@wealthfolio/ui';
 import { useEffect, useId, useRef, useState } from 'react';
 import type { BankSync } from '../hooks/useBankSync';
 import { useI18n } from '../i18n';
-import { accountLabel, currencyLabel } from '../lib/accounts';
-import { calendarDate } from '../lib/formatting';
+import { accountCurrency, accountWithCurrency, defaultAccountName } from '../lib/accounts';
+import { calendarDate, isoDay } from '../lib/formatting';
 import type { ImportStart } from '../lib/import-start';
 import { msg } from '../lib/message';
 import { sentences } from '../lib/overview';
 import { accountState } from '../lib/state';
 import { DONT_IMPORT, HostDialog, Note, Switch } from './ui';
 
-export function EditAccountDialog({ app, sessionId, uid }: { app: BankSync; sessionId: string; uid: string }) {
+/** The choice of the menu that creates a Wealthfolio account on save: never a Wealthfolio id, a UUID. */
+const NEW = 'new';
+
+export function EditAccountDialog({
+  app,
+  sessionId,
+  uid,
+  from,
+}: {
+  app: BankSync;
+  sessionId: string;
+  uid: string;
+  /** Opened from Manage bank, where closing it goes back. */
+  from?: 'bank';
+}) {
   const { t, text } = useI18n();
   const connection = app.connections.find((c) => c.sessionId === sessionId);
   const account = connection?.accounts.find((a) => a.uid === uid);
@@ -19,7 +44,13 @@ export function EditAccountDialog({ app, sessionId, uid }: { app: BankSync; sess
   const [target, setTarget] = useState(initial);
   const [syncEnabled, setSyncEnabled] = useState(account?.syncEnabled !== false);
   const [importFrom, setImportFrom] = useState(account?.importFrom ?? '');
-  const ignoredHint = useId();
+  const [name, setName] = useState(() =>
+    connection && account ? defaultAccountName(connection.aspsp.name, account) : '',
+  );
+  const [more, setMore] = useState(false);
+  const menuId = useId();
+  const hintId = useId();
+  const moreId = useId();
   // The start proposed for the Wealthfolio account chosen here, which the field holds until the user changes it.
   const [proposal, setProposal] = useState<ImportStart & { account: string }>();
   // Each choice and each typed date outdate the read under way: only the read of the last choice may fill the field.
@@ -35,16 +66,34 @@ export function EditAccountDialog({ app, sessionId, uid }: { app: BankSync; sess
   }, []);
   if (!connection || !account) return null;
 
-  // Only while the hook still shows this editor.
-  const close = () => app.closeDialog({ kind: 'account', sessionId, uid });
-  const warning = app.warningFor(account.accountId);
-  const others = connection.accounts.length - 1;
+  // Only while the hook still shows this editor; back to Manage bank when it was opened there.
+  const close = () => app.closeDialog({ kind: 'account', sessionId, uid, ...(from && { from }) });
+  const linked = accountState(account) === 'linked';
   const ignoring = target === DONT_IMPORT;
+  const creating = target === NEW;
+  // The Wealthfolio account chosen in the menu, whose Spending tracking the dialog tells.
+  const chosen = target && !ignoring && !creating ? target : undefined;
+  const warning = app.warningFor(chosen);
   const edited =
     target !== initial ||
+    (creating && name !== defaultAccountName(connection.aspsp.name, account)) ||
     (!ignoring && (syncEnabled !== (account.syncEnabled !== false) || importFrom !== (account.importFrom ?? '')));
+  const ready = target !== '' && (!creating || name.trim() !== '');
 
   const proposed = proposal !== undefined && importFrom === proposal.suggested;
+
+  const options = [
+    ...app.accounts.filter((a) => a.isActive && !a.isArchived).map((a) => ({ value: a.id, label: a.name })),
+    { value: NEW, label: t('editAccount.createCash') },
+    { value: DONT_IMPORT, label: t('common.dontImport') },
+  ];
+  // What the closed menu shows: "New account" once creating one, else the option chosen. The options keep their
+  // own labels, which the bottom sheet lists on a screen of its own.
+  const shownValue = (value: unknown) => {
+    if (value === NEW) return t('editAccount.newAccount');
+    const label = options.find((o) => o.value === value)?.label;
+    return label ?? <span className="ebs-muted">{t('editAccount.choose')}</span>;
+  };
 
   const choose = async (value: string) => {
     setTarget(value);
@@ -53,7 +102,7 @@ export function EditAccountDialog({ app, sessionId, uid }: { app: BankSync; sess
     if (proposed) setImportFrom('');
     // A date saved on this bank account or typed here is the user's: it is never replaced.
     const free = !account.importFrom && (importFrom === '' || proposed);
-    if (!free || value === '' || value === 'new' || value === DONT_IMPORT) return;
+    if (!free || value === '' || value === NEW || value === DONT_IMPORT) return;
     const found = await app.suggestImportStart(value);
     if (!found || current !== read.current || !shown.current) return;
     setImportFrom(found.suggested);
@@ -73,87 +122,117 @@ export function EditAccountDialog({ app, sessionId, uid }: { app: BankSync; sess
       uid,
       ignoring
         ? { ignored: true }
-        : { accountId: target || undefined, syncEnabled, importFrom: importFrom || undefined },
+        : {
+            accountId: target || undefined,
+            syncEnabled,
+            importFrom: importFrom || undefined,
+            ...(creating && { name: name.trim() }),
+          },
     );
     // Not saved: a failure keeps the draft; a bank changed in another tab already moved or closed the dialog.
     if (outcome === 'saved' && shown.current) close();
   };
 
+  const title = linked ? t('common.editAccount') : t('editAccount.link');
+
   return (
     <HostDialog keep={edited} onClose={close}>
       <DialogHeader>
-        <DialogTitle>
-          {text(msg('editAccount.title', { name: accountLabel(account, connection.accounts) }))}
-        </DialogTitle>
+        <DialogTitle>{title}</DialogTitle>
         <DialogDescription>
-          {t('editAccount.scope', { currency: text(currencyLabel(account.currency)) })}
+          {text(
+            sentences(
+              msg('editAccount.at', {
+                account: accountWithCurrency(account, connection.accounts),
+                bank: connection.aspsp.name,
+              }),
+              msg('editAccount.applies'),
+            ),
+          )}
         </DialogDescription>
       </DialogHeader>
 
-      <label className="ebs-col">
-        <span className="ebs-label">{t('editAccount.feeds')}</span>
-        <select
-          className="ebs-input"
-          value={target}
-          aria-describedby={ignoring ? ignoredHint : undefined}
-          onChange={(e) => void choose(e.target.value)}
+      <div className="ebs-col">
+        <label className="ebs-label" htmlFor={menuId}>
+          {t('editAccount.feeds')}
+        </label>
+        <Select
+          value={target === '' ? null : target}
+          items={options}
+          onValueChange={(value) => {
+            if (typeof value === 'string') void choose(value);
+          }}
         >
-          {target === '' && (
-            <option value="" disabled>
-              {t('addBank.link.placeholder')}
-            </option>
-          )}
-          {app.accounts
-            .filter((a) => a.isActive && !a.isArchived)
-            .map((a) => (
-              <option key={a.id} value={a.id}>
-                {a.name}
-              </option>
+          <SelectTrigger id={menuId} className="ebs-select" aria-describedby={ignoring ? hintId : undefined}>
+            <SelectValue>{shownValue}</SelectValue>
+          </SelectTrigger>
+          <SelectContent className="ebs-menu" alignItemWithTrigger={false} align="start">
+            {options.map((o) => (
+              <SelectItem key={o.value} value={o.value}>
+                {o.label}
+              </SelectItem>
             ))}
-          <option value="new">{t('editAccount.createCash')}</option>
-          <option value={DONT_IMPORT}>{t('common.dontImport')}</option>
-        </select>
-      </label>
-      {ignoring && (
-        <span id={ignoredHint} className="ebs-small ebs-muted">
-          {text(
-            sentences(
-              msg('editAccount.ignoredHidden'),
-              msg('editAccount.ignoredUnread'),
-              account.accountId ? msg('editAccount.ignoredKept') : undefined,
-            ),
-          )}
-        </span>
-      )}
+          </SelectContent>
+        </Select>
+        {creating && (
+          <>
+            <Input aria-label={t('editAccount.newName')} value={name} onChange={(e) => setName(e.target.value)} />
+            <span className="ebs-small ebs-muted">
+              {text(
+                sentences(
+                  msg('editAccount.newCurrency', { currency: accountCurrency(account.currency).code }),
+                  msg('editAccount.newSpending'),
+                ),
+              )}
+            </span>
+          </>
+        )}
+        {ignoring && (
+          <span id={hintId} className="ebs-small ebs-muted">
+            {text(
+              sentences(
+                msg('editAccount.ignoredHidden'),
+                msg('editAccount.ignoredUnread'),
+                account.accountId ? msg('editAccount.ignoredKept') : undefined,
+              ),
+            )}
+          </span>
+        )}
+        {chosen && warning && (
+          <>
+            <Note tone="warn">{text(warning)}</Note>
+            <button
+              className="ebs-btn ebs-btn-outline"
+              style={{ alignSelf: 'flex-start' }}
+              onClick={() => void app.openSpending()}
+            >
+              {t('spending.open')}
+            </button>
+          </>
+        )}
+        {chosen && !warning && app.spending && (
+          <span className="ebs-small ebs-muted">{t('editAccount.spendingOn')}</span>
+        )}
+      </div>
 
       {!ignoring && (
         <>
-          {account.accountId && warning && (
-            <>
-              <Note tone="warn">{text(warning)}</Note>
-              <button
-                className="ebs-btn ebs-btn-outline"
-                style={{ alignSelf: 'flex-start' }}
-                onClick={() => void app.openSpending()}
-              >
-                {t('spending.open')}
-              </button>
-            </>
-          )}
-          {account.accountId && !warning && app.spending && <Note tone="ok">{t('editAccount.spendingOn')}</Note>}
-
-          <label className="ebs-row" style={{ gap: '0.75rem' }}>
-            <Switch on={syncEnabled} label={t('common.syncThisAccount')} onChange={setSyncEnabled} />
-            {t('common.syncThisAccount')}
-          </label>
-          <label className="ebs-col">
-            <span className="ebs-label">{t('editAccount.importFrom')}</span>
-            <input
-              className="ebs-input"
-              type="date"
+          <div className="ebs-col">
+            <label className="ebs-row" style={{ gap: '0.75rem', flexWrap: 'nowrap' }}>
+              <Switch on={syncEnabled} label={t('common.syncThisAccount')} onChange={setSyncEnabled} />
+              {t('common.syncThisAccount')}
+            </label>
+            <span className="ebs-small ebs-muted">
+              {syncEnabled ? t('editAccount.syncOn') : t('editAccount.syncPaused')}
+            </span>
+          </div>
+          <div className="ebs-col">
+            <span className="ebs-label">{t('editAccount.importFromShort')}</span>
+            <DatePickerInput
               aria-label={t('editAccount.importFrom')}
-              value={importFrom}
-              onChange={(e) => type(e.target.value)}
+              value={importFrom || undefined}
+              name="importFrom"
+              onChange={(date) => type(date ? isoDay(date) : '')}
             />
             <span className="ebs-small ebs-muted">{t('editAccount.importFromHint')}</span>
             {proposed && (
@@ -167,22 +246,24 @@ export function EditAccountDialog({ app, sessionId, uid }: { app: BankSync; sess
                 )}
               </span>
             )}
-          </label>
-          <span className="ebs-small ebs-muted">{t('editAccount.historyHint')}</span>
+          </div>
         </>
       )}
 
-      <div className="ebs-row ebs-between" style={{ borderTop: '1px solid var(--border)', paddingTop: '1.125rem' }}>
-        <div className="ebs-col">
-          <span className="ebs-label">{t('editAccount.bank')}</span>
-          <span className="ebs-small">
-            {connection.aspsp.name}
-            {others > 0 ? ` · ${t('editAccount.sharedWith', { count: others })}` : ''}
-          </span>
-        </div>
-        <button className="ebs-btn ebs-btn-outline" onClick={() => app.setDialog({ kind: 'bank', sessionId })}>
-          {t('editAccount.manage', { bank: connection.aspsp.name })}
+      <div className="ebs-col" style={{ alignItems: 'flex-start' }}>
+        <button
+          className="ebs-link"
+          aria-expanded={more}
+          aria-controls={more ? moreId : undefined}
+          onClick={() => setMore(!more)}
+        >
+          {more ? t('editAccount.less') : t('editAccount.more')}
         </button>
+        {more && (
+          <span id={moreId} className="ebs-small ebs-muted">
+            {text(sentences(msg('editAccount.moreDate'), msg('editAccount.moreNoDate'), msg('editAccount.moreMove')))}
+          </span>
+        )}
       </div>
 
       <div
@@ -192,8 +273,8 @@ export function EditAccountDialog({ app, sessionId, uid }: { app: BankSync; sess
         <button className="ebs-btn" onClick={close}>
           {t('editAccount.cancel')}
         </button>
-        <button className="ebs-btn ebs-btn-primary" disabled={target === ''} onClick={save}>
-          {t('editAccount.save')}
+        <button className="ebs-btn ebs-btn-primary" disabled={!ready} onClick={save}>
+          {linked || ignoring ? t('editAccount.save') : t('editAccount.link')}
         </button>
       </div>
     </HostDialog>

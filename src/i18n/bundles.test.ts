@@ -91,11 +91,11 @@ describe('the language bundles', () => {
 });
 
 describe('a count of zero', () => {
-  // French and Brazilian Portuguese take the `one` form for 0 as well as 1, and a bank can have no
-  // account and no imported transaction: the sentence must not claim there is one.
+  // French and Brazilian Portuguese take the `one` form for 0 as well as 1: a sentence with a count
+  // must not claim there is one, even one the screen hides at 0.
   it.each(['fr', 'pt'])('is said as such in %s', (language) => {
     expect(new Intl.PluralRules(language).select(0)).toBe('one');
-    for (const key of ['manageBank.removeKept', 'manageBank.appliesTo']) {
+    for (const key of ['removeBank.keptTransactions']) {
       expect(translate(resources, language, key, { count: 0 })).toMatch(/\b0\b/);
       expect(translate(resources, language, key, { count: 1 })).toMatch(/\b1\b/);
     }

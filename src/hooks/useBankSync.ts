@@ -15,8 +15,8 @@ import {
   setBankColor,
   successor,
   updateAccount,
-  type Successor,
 } from '../lib/bank';
+import { closedTo, dialogOn, sameDialog, type Dialog } from '../lib/dialog';
 import { ApiError, type Aspsp, type Session } from '../lib/client';
 import {
   awaitsConsentStart,
@@ -91,7 +91,7 @@ const startAsked = new Set<string>();
  */
 export type AuthStatus = 'waiting' | 'opened' | 'manual' | 'refused';
 export type View = 'overview' | 'add' | 'entries' | 'settings';
-export type Dialog = { kind: 'account'; sessionId: string; uid: string } | { kind: 'bank'; sessionId: string } | null;
+export type { Dialog };
 /** What became of a change: made, not made since another tab renewed or removed the bank first, or failed. */
 export type ChangeOutcome = 'saved' | 'gone' | 'failed';
 export interface AccountStats {
@@ -103,15 +103,6 @@ export interface EntryItem extends EntryRow {
   bank: string;
   accountName: Wording;
   activity?: ActivityDetails;
-}
-
-const uidOf = (dialog: Exclude<Dialog, null>) => (dialog.kind === 'account' ? dialog.uid : undefined);
-
-/** The same dialog on what took over from the session it showed, or none once nothing did. */
-function dialogOn(open: Exclude<Dialog, null>, next: Successor): Dialog {
-  if (!next.connection) return null;
-  if (open.kind === 'bank') return { kind: 'bank', sessionId: next.connection.sessionId };
-  return next.account ? { kind: 'account', sessionId: next.connection.sessionId, uid: next.account.uid } : null;
 }
 
 /**
@@ -130,17 +121,12 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
     showDialog(next);
   }, []);
   // Closes a dialog only while it is still the one shown: a change that ends after the dialog moved to a renewed
-  // consent must not close the new one. Compared on the ref, which is current before React renders.
+  // consent must not close the new one. Compared on the ref, which is current before React renders. A dialog
+  // opened from Manage bank goes back there.
   const closeDialog = useCallback(
     (expected: Exclude<Dialog, null>) => {
       const open = dialogRef.current;
-      if (
-        open &&
-        open.kind === expected.kind &&
-        open.sessionId === expected.sessionId &&
-        uidOf(open) === uidOf(expected)
-      )
-        setDialog(null);
+      if (sameDialog(open, expected)) setDialog(closedTo(open, expected));
     },
     [setDialog],
   );
@@ -1083,13 +1069,15 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
   const saveAccount = (
     sessionId: string,
     uid: string,
-    patch: { accountId?: string; syncEnabled?: boolean; importFrom?: string } | { ignored: true },
+    patch: { accountId?: string; syncEnabled?: boolean; importFrom?: string; name?: string } | { ignored: true },
   ): Promise<ChangeOutcome> =>
     changing(sessionId, async () => {
       const shown = connectionsRef.current.find((c) => c.sessionId === sessionId);
       const key = `${sessionId}:${uid}`;
       try {
         const ignore = 'ignored' in patch;
+        // The name only names a Wealthfolio account created here: it is not a setting of the bank account.
+        const { name, ...settings } = ignore ? { name: undefined } : patch;
         let accountId = ignore ? undefined : patch.accountId;
         let created: string | undefined;
         if (accountId === 'new') {
@@ -1103,7 +1091,7 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
           }
           const account =
             createdRef.current.get(key) ??
-            (await api.accounts.create(buildAccountPayload(connection.aspsp.name, source)));
+            (await api.accounts.create(buildAccountPayload(connection.aspsp.name, source, name)));
           createdRef.current.set(key, account);
           setAccounts(await api.accounts.getAll());
           accountId = account.id;
@@ -1112,7 +1100,7 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
         const { previous, list } = await updateConnections(api.storage, (current) =>
           ignore
             ? ignoreAccount(current, sessionId, uid)
-            : updateAccount(current, sessionId, uid, { ...patch, ...(accountId && { accountId }) }),
+            : updateAccount(current, sessionId, uid, { ...settings, ...(accountId && { accountId }) }),
         );
         createdRef.current.delete(key);
         if (!previous.some((c) => c.sessionId === sessionId && c.accounts.some((a) => a.uid === uid))) {

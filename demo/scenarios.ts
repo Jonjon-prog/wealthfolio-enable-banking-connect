@@ -79,6 +79,7 @@ export interface SessionAccountFixture {
   details?: string;
   currency?: string;
   cash_account_type?: string;
+  account_id?: { iban?: string };
 }
 
 export interface ApiRequest {
@@ -192,10 +193,29 @@ function repeatedCardPayments(checking: BankTransaction[]): BankTransaction[] {
     .map((tx, i) => ({ ...tx, entry_reference: `9300${String(1000 + i)}` }));
 }
 
-const CHECKING = { uid: 'uid-checking', name: 'JANE DOE', currency: 'EUR', cash_account_type: 'CACC' };
-const JOINT = { uid: 'uid-joint', name: 'JANE AND JOHN DOE', currency: 'EUR', cash_account_type: 'CACC' };
+// Example IBANs, which Manage bank shows masked.
+const CHECKING = {
+  uid: 'uid-checking',
+  name: 'JANE DOE',
+  currency: 'EUR',
+  cash_account_type: 'CACC',
+  account_id: { iban: 'FR7630006000011234567890189' },
+};
+const JOINT = {
+  uid: 'uid-joint',
+  name: 'JANE AND JOHN DOE',
+  currency: 'EUR',
+  cash_account_type: 'CACC',
+  account_id: { iban: 'FR7630006000011234567890274' },
+};
 // Placeholder: the shape of a real card account (BoursoBank among others) is not verified yet.
-const CARD = { uid: 'uid-card', name: 'JANE DOE CARD', currency: 'EUR', cash_account_type: 'CARD' };
+const CARD = {
+  uid: 'uid-card',
+  name: 'JANE DOE CARD',
+  currency: 'EUR',
+  cash_account_type: 'CARD',
+  account_id: { iban: 'FR7630006000011234567890355' },
+};
 
 /** The return page of the web host the demo stands for, as `navigation.getRedirectUri` gives it. */
 export const WEB_RETURN = 'https://wealthfolio.example.com/addon-callback/enable-banking-connect';
@@ -280,7 +300,12 @@ function exampleBank(validUntil: number, syncedAt: number): Connection {
   };
 }
 
-const pick = ({ uid, name, currency }: SessionAccountFixture) => ({ uid, name: name!, currency: currency! });
+const pick = ({ uid, name, currency, account_id }: SessionAccountFixture) => ({
+  uid,
+  name: name!,
+  currency: currency!,
+  ...(account_id?.iban && { iban: account_id.iban }),
+});
 const synced = (at: number) => ({ lastSyncedOn: new Date(at).toISOString().slice(0, 10), lastSyncedAt: at });
 
 /** Example Bank connected with both accounts linked, auto sync on and a few runs in the log. */

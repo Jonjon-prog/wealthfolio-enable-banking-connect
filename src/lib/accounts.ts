@@ -59,12 +59,25 @@ export const accountWithCurrency = (
     currency: currencyLabel(account.currency),
   });
 
+/** The name proposed for a Wealthfolio account created for a bank account: the bank, then the account's name. */
+export const defaultAccountName = (bankName: string, source: Named) =>
+  isUnnamed(source) ? bankName : `${bankName} ${source.name}`;
+
+/** An IBAN as the screen may show it: its first and last four characters. Nothing for one too short to hide. */
+export function maskIban(iban: string | undefined): string | undefined {
+  const compact = (iban ?? '').replace(/\s+/g, '');
+  if (compact.length <= 8) return undefined;
+  return `${compact.slice(0, 4)} •••• •••• ${compact.slice(-4)}`;
+}
+
+/** A cash account for `source`, named `name` when the user typed one. */
 export function buildAccountPayload(
   bankName: string,
   source: Pick<LinkedAccount, 'uid' | 'name' | 'currency' | 'iban'>,
+  name?: string,
 ) {
   return {
-    name: isUnnamed(source) ? bankName : `${bankName} ${source.name}`,
+    name: name?.trim() || defaultAccountName(bankName, source),
     accountType: 'CASH',
     currency: accountCurrency(source.currency).code,
     isDefault: false,

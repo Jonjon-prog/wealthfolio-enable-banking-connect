@@ -1,96 +1,51 @@
-import { DialogTitle } from '@wealthfolio/ui';
-import { useId, useState } from 'react';
-import { BANK_COLORS, bankColor, bankInitials, colorName, consentTone, daysLeft, syncLabel } from '../lib/bank';
-import { calendarDate } from '../lib/formatting';
+import { DialogTitle, Icons } from '@wealthfolio/ui';
+import { useId } from 'react';
 import type { BankSync } from '../hooks/useBankSync';
 import { useI18n } from '../i18n';
-import { accountLabel } from '../lib/accounts';
+import { accountLabel, maskIban } from '../lib/accounts';
+import { BANK_COLORS, bankInitials, colorName, connectionColor } from '../lib/bank';
+import { bankMeta, countryName } from '../lib/overview';
 import { accountState } from '../lib/state';
 import { AuthHandoff, useHandoffEntry } from './AuthHandoff';
-import { BankMark, FeedsLabel, HostDialog } from './ui';
+import { BankMark, HostDialog } from './ui';
 
 export function ManageBankDialog({ app, sessionId }: { app: BankSync; sessionId: string }) {
-  const { t, text } = useI18n();
+  const { t, text, language } = useI18n();
   const connection = app.connections.find((c) => c.sessionId === sessionId);
-  const [confirming, setConfirming] = useState(false);
-  // Kept here, above the host dialog, so a switch to or from the mobile sheet keeps it.
+  // Kept here, above the host dialog, so a switch to or from the mobile sheet keeps it. The overview's Renew
+  // opens this dialog and starts the sign-in, which waits here.
   const handoff = useHandoffEntry();
   const colorLabel = useId();
   const accountsLabel = useId();
   if (!connection) return null;
 
-  const close = () => app.setDialog(null);
-  const days = daysLeft(connection.validUntil, app.now);
-  const tone = consentTone(days);
-  const color = bankColor(connection.color ?? BANK_COLORS[0]);
-  const imported = connection.accounts.reduce((n, a) => n + (app.stats[a.uid]?.imported ?? 0), 0);
+  const close = () => app.closeDialog({ kind: 'bank', sessionId });
+  const color = connectionColor(connection, app.connections.indexOf(connection));
+  const bank = connection.aspsp.name;
 
   return (
-    <HostDialog keep={handoff.draft(app.authUrl).trim() !== ''} onClose={close}>
+    <HostDialog wide keep={handoff.draft(app.authUrl).trim() !== ''} onClose={close}>
       <DialogTitle className="sr-only">{t('manageBank.label')}</DialogTitle>
-      <div className="ebs-row ebs-between" style={{ flexWrap: 'nowrap' }}>
-        <div className="ebs-row" style={{ flexWrap: 'nowrap', gap: '0.75rem' }}>
-          <BankMark
-            initials={bankInitials(connection.aspsp.name)}
-            color={color}
-            style={{ width: '2.5rem', height: '2.5rem' }}
-          />
-          <div className="ebs-col" style={{ gap: '0.125rem' }}>
-            <strong style={{ fontSize: '1.0625rem' }}>{connection.aspsp.name}</strong>
-            <span className="ebs-muted ebs-small">
-              {t('manageBank.appliesTo', { count: connection.accounts.length })}
-            </span>
-          </div>
+      <div className="ebs-row" style={{ flexWrap: 'nowrap', gap: '0.75rem' }}>
+        <BankMark initials={bankInitials(bank)} color={color} style={{ width: '2.5rem', height: '2.5rem' }} />
+        <div className="ebs-col" style={{ gap: '0.125rem', minWidth: 0 }}>
+          <strong style={{ fontSize: '1.0625rem' }}>{bank}</strong>
+          <span className="ebs-muted ebs-small">
+            {text(bankMeta(connection, countryName(connection.aspsp.country, language)))}
+          </span>
         </div>
       </div>
 
-      <div className="ebs-card" style={{ padding: '1rem', gap: '0.625rem' }}>
-        <div className="ebs-row ebs-between ebs-small">
-          <span className="ebs-muted">{t('manageBank.status')}</span>
-          <strong
-            style={{
-              color: tone === 'ok' ? 'var(--success)' : tone === 'soon' ? 'var(--warning)' : 'var(--destructive)',
-            }}
-          >
-            {tone === 'ok'
-              ? t('manageBank.active')
-              : tone === 'soon'
-                ? t('manageBank.endingSoon')
-                : t('manageBank.expired')}
-          </strong>
-        </div>
-        <div className="ebs-row ebs-between ebs-small">
-          <span className="ebs-muted">{t('manageBank.consentEnds')}</span>
-          <span>{text(calendarDate(connection.validUntil))}</span>
-        </div>
-        <div className="ebs-row ebs-between ebs-small">
-          <span className="ebs-muted">{t('manageBank.daysLeft')}</span>
-          <span>{days}</span>
-        </div>
-        <div className="ebs-row ebs-between ebs-small">
-          <span className="ebs-muted">{t('manageBank.lastSync')}</span>
-          <span>{text(syncLabel(connection.accounts, app.now))}</span>
-        </div>
-        <button
-          className="ebs-btn ebs-btn-primary"
-          style={{ alignSelf: 'flex-start' }}
-          onClick={() => app.connect(connection.aspsp)}
-        >
-          {t('manageBank.renew')}
-        </button>
-        <AuthHandoff app={app} entry={handoff} />
-      </div>
+      <AuthHandoff app={app} entry={handoff} />
 
       <div className="ebs-col" style={{ gap: '0.625rem' }}>
-        <span className="ebs-label" id={colorLabel}>
+        <span className="ebs-label" aria-hidden="true">
+          {t('manageBank.colorTitle')}
+        </span>
+        <span id={colorLabel} className="sr-only">
           {t('manageBank.color')}
         </span>
-        <div
-          className="ebs-row"
-          role="group"
-          aria-labelledby={colorLabel}
-          style={{ gap: '0.75rem', padding: '0.25rem' }}
-        >
+        <div className="ebs-swatches" role="group" aria-labelledby={colorLabel}>
           {BANK_COLORS.map((c) => (
             <button
               key={c}
@@ -108,40 +63,32 @@ export function ManageBankDialog({ app, sessionId }: { app: BankSync; sessionId:
         <span className="ebs-label" id={accountsLabel}>
           {t('manageBank.accounts')}
         </span>
-        <ul
-          className="ebs-col"
-          aria-labelledby={accountsLabel}
-          style={{ gap: '0.625rem', listStyle: 'none', margin: 0, padding: 0 }}
-        >
+        <ul className="ebs-bkl" aria-labelledby={accountsLabel}>
           {connection.accounts.map((a) => {
             const name = text(accountLabel(a, connection.accounts));
+            const iban = maskIban(a.iban);
             const state = accountState(a);
-            const edit = () => app.setDialog({ kind: 'account', sessionId, uid: a.uid });
+            const edit = () => app.setDialog({ kind: 'account', sessionId, uid: a.uid, from: 'bank' });
+            const feeds = a.accountId && app.wfAccountName(a.accountId);
             return (
-              <li
-                key={a.uid}
-                className="ebs-row ebs-between"
-                style={{
-                  border: '1px solid var(--border)',
-                  background: 'var(--card)',
-                  borderRadius: 'var(--radius)',
-                  padding: '0.75rem 0.875rem',
-                }}
-              >
-                <div className="ebs-col" style={{ gap: '0.125rem', minWidth: 0 }}>
-                  <strong className="ebs-small">{name}</strong>
-                  {a.accountId && (
-                    <span className="ebs-muted" style={{ fontSize: '0.6875rem' }}>
-                      <FeedsLabel app={app} accountId={a.accountId} />
-                    </span>
-                  )}
+              <li key={a.uid}>
+                <div className="ebs-bkl-t">
+                  <strong>{name}</strong>
+                  {iban && <span className="ebs-mono">{iban}</span>}
                 </div>
                 {state === 'linked' ? (
-                  <button className="ebs-btn" onClick={edit}>
-                    {t('common.editAccount')}
-                  </button>
+                  <span className="ebs-bkl-e">
+                    <span className="ebs-muted">{feeds || t('common.feedsUnnamed')}</span>
+                    <button
+                      className="ebs-btn ebs-ib"
+                      aria-label={t('overview.account.edit', { account: name })}
+                      onClick={edit}
+                    >
+                      <Icons.Pencil />
+                    </button>
+                  </span>
                 ) : (
-                  <span className="ebs-row" style={{ gap: '0.5rem' }}>
+                  <span className="ebs-bkl-e">
                     <span className={`ebs-badge ${state === 'toLink' ? 'warn' : 'outline'}`}>
                       {state === 'toLink' ? t('common.toLink') : t('common.notImported')}
                     </span>
@@ -160,30 +107,18 @@ export function ManageBankDialog({ app, sessionId }: { app: BankSync; sessionId:
         </ul>
       </div>
 
-      <div className="ebs-note ebs-bad" style={{ flexDirection: 'column' }}>
-        <strong>{t('manageBank.removeTitle')}</strong>
-        <span>
-          {t('manageBank.removeEffect', { count: connection.accounts.length })}{' '}
-          {t('manageBank.removeKept', { count: imported })} {t('manageBank.removeLater')}
-        </span>
-        {confirming ? (
-          <div className="ebs-row">
-            <button className="ebs-btn ebs-btn-danger" onClick={() => app.removeBank(sessionId)}>
-              {t('manageBank.confirmRemove', { bank: connection.aspsp.name })}
-            </button>
-            <button className="ebs-btn" onClick={() => setConfirming(false)}>
-              {t('manageBank.keep')}
-            </button>
-          </div>
-        ) : (
-          <button
-            className="ebs-btn ebs-btn-danger"
-            style={{ alignSelf: 'flex-start' }}
-            onClick={() => setConfirming(true)}
-          >
-            {t('manageBank.remove', { bank: connection.aspsp.name })}
-          </button>
-        )}
+      <div className="ebs-row ebs-between" style={{ flexWrap: 'nowrap', alignItems: 'flex-start' }}>
+        <div className="ebs-col" style={{ gap: '0.125rem' }}>
+          <strong>{t('manageBank.removeTitle')}</strong>
+          <span className="ebs-muted ebs-small">{t('manageBank.removeNote')}</span>
+        </div>
+        <button
+          className="ebs-btn ebs-btn-danger"
+          aria-haspopup="dialog"
+          onClick={() => app.setDialog({ kind: 'remove', sessionId })}
+        >
+          {t('manageBank.remove')}
+        </button>
       </div>
 
       <div

@@ -6,6 +6,8 @@ import {
   accountWithCurrency,
   buildAccountPayload,
   currencyLabel,
+  defaultAccountName,
+  maskIban,
   numbersUnnamed,
 } from './accounts';
 import { formatEnglish, msg } from './message';
@@ -36,6 +38,41 @@ describe('buildAccountPayload', () => {
 
   it('never puts in the name the id an older version stored as the name', () => {
     expect(buildAccountPayload('Bank', { uid: 'acc-7f3e', name: 'acc-7f3e', currency: 'EUR' }).name).toBe('Bank');
+  });
+});
+
+describe('the name of a Wealthfolio account created for a bank account', () => {
+  it('proposes the bank and the account, or the bank alone for an account without a name', () => {
+    expect(defaultAccountName('Example Bank', { uid: 'u1', name: 'JANE DOE' })).toBe('Example Bank JANE DOE');
+    expect(defaultAccountName('Example Bank', { uid: 'u1', name: ' ' })).toBe('Example Bank');
+    expect(defaultAccountName('Example Bank', { uid: 'acc-1', name: 'acc-1' })).toBe('Example Bank');
+  });
+
+  it('takes the name the user typed, without its outer spaces', () => {
+    const source = { uid: 'u1', name: 'JANE DOE', currency: 'EUR' };
+    expect(buildAccountPayload('Example Bank', source, '  Daily account ').name).toBe('Daily account');
+  });
+
+  it('keeps the proposed name when the typed one is blank', () => {
+    const source = { uid: 'u1', name: 'JANE DOE', currency: 'EUR' };
+    expect(buildAccountPayload('Example Bank', source, '   ').name).toBe('Example Bank JANE DOE');
+  });
+});
+
+describe('maskIban', () => {
+  it('keeps the first four and the last four characters, as the found accounts show them', () => {
+    expect(maskIban('FR7630006000011234567890189')).toBe('FR76 •••• •••• 0189');
+  });
+
+  it('reads an IBAN written in groups', () => {
+    expect(maskIban('FR76 3000 6000 0112 3456 7890 189')).toBe('FR76 •••• •••• 0189');
+  });
+
+  it('shows nothing without an IBAN, or for one too short to hide anything', () => {
+    expect(maskIban(undefined)).toBeUndefined();
+    expect(maskIban('')).toBeUndefined();
+    expect(maskIban('  ')).toBeUndefined();
+    expect(maskIban('FR761234')).toBeUndefined();
   });
 });
 

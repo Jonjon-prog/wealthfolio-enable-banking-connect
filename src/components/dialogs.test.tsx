@@ -1,14 +1,25 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { BankSync, Dialog } from '../hooks/useBankSync';
+import { en } from '../i18n/en';
+import { closedTo } from '../lib/dialog';
 import { msg } from '../lib/message';
 import { installTestI18n } from '../test-utils/i18n';
 import { OpenDialog } from './OpenDialog';
 
-beforeAll(() => installTestI18n());
+beforeAll(() => {
+  installTestI18n();
+  // jsdom has neither; the menu's screen in the bottom sheet (cmdk) measures and scrolls its list.
+  globalThis.ResizeObserver ??= class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  };
+  Element.prototype.scrollIntoView ??= () => {};
+});
 
 afterEach(() => {
   cleanup();
@@ -56,8 +67,7 @@ function fakeApp(overrides: Partial<BankSync> = {}): BankSync {
 /** Opens the dialogs from a button and drops them on close, as BankSyncApp does. */
 function Harness({ app, first }: { app: BankSync; first: Exclude<Dialog, null> }) {
   const [dialog, setDialog] = useState<Dialog>(null);
-  const closeDialog = (expected: Exclude<Dialog, null>) =>
-    setDialog((open) => (JSON.stringify(open) === JSON.stringify(expected) ? null : open));
+  const closeDialog = (expected: Exclude<Dialog, null>) => setDialog((open) => closedTo(open, expected));
   const wired = { ...app, dialog, setDialog, closeDialog } as BankSync;
   return (
     <>
@@ -66,6 +76,39 @@ function Harness({ app, first }: { app: BankSync; first: Exclude<Dialog, null> }
       <OpenDialog app={wired} />
     </>
   );
+}
+
+const FEEDS = 'Feeds this Wealthfolio account';
+const menu = () => screen.getByRole('combobox', { name: FEEDS });
+/** What the closed menu shows. */
+const menuText = () => menu().textContent;
+type User = ReturnType<typeof userEvent.setup>;
+
+/** Chooses in Wealthfolio's menu as a user does: its button, then the option in the list it opens. */
+async function pick(user: User, option: string) {
+  await user.click(menu());
+  await user.click(await screen.findByRole('option', { name: option }));
+  await waitFor(() => expect(screen.queryByRole('listbox')).toBeNull());
+}
+
+/** The options of the menu, read from its open list, which closes again. */
+async function optionsOf(user: User) {
+  await user.click(menu());
+  const names = (await screen.findAllByRole('option')).map((o) => o.textContent);
+  await user.keyboard('{Escape}');
+  await waitFor(() => expect(screen.queryByRole('listbox')).toBeNull());
+  return names;
+}
+
+const DATE = 'Import transactions booked from';
+/** The day the date field holds, as the form would send it. */
+const dateValue = () => (document.querySelector('input[name="importFrom"]') as HTMLInputElement | null)?.value ?? '';
+
+/** Types a day into the date field, segment by segment, in the order of the en-US format. */
+async function typeDate(user: User, iso: string) {
+  const [year, month, day] = iso.split('-');
+  await user.click(within(screen.getByRole('group', { name: DATE })).getAllByRole('spinbutton')[0]);
+  await user.keyboard(`${month}${day}${year}`);
 }
 
 const ACCOUNT = { kind: 'account', sessionId: 'session-1', uid: 'uid-1' } as const;
@@ -115,15 +158,15 @@ describe('Edit account dialog', () => {
 
   it('is named by its visible title', async () => {
     await open(ACCOUNT);
-    expect(screen.getByRole('dialog', { name: 'Edit account JANE DOE' })).toBeTruthy();
+    expect(screen.getByRole('dialog', { name: 'Edit account' })).toBeTruthy();
   });
 
   it('stays open with the edit kept after a click outside', async () => {
     const { user } = await open(ACCOUNT);
-    await user.selectOptions(screen.getByRole('combobox'), 'wf-2');
+    await pick(user, 'Savings');
     await clickOutside(user);
     expect(screen.getByRole('dialog')).toBeTruthy();
-    expect((screen.getByRole('combobox') as HTMLSelectElement).value).toBe('wf-2');
+    expect(menuText()).toBe('Savings');
   });
 
   it('stays open after a click outside with nothing changed', async () => {
@@ -171,8 +214,8 @@ describe('Edit account dialog', () => {
 
   it('saves, then closes and gives focus back to the opener', async () => {
     const { user, opener, app } = await open(ACCOUNT);
-    await user.selectOptions(screen.getByRole('combobox'), 'wf-2');
-    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    await pick(user, 'Savings');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
     expect(app.saveAccount).toHaveBeenCalledWith('session-1', 'uid-1', {
       accountId: 'wf-2',
       syncEnabled: true,
@@ -184,10 +227,10 @@ describe('Edit account dialog', () => {
 
   it.each(['failed', 'gone'])('stays open with its draft when the change was not saved (%s)', async (outcome) => {
     const { user } = await open(ACCOUNT, fakeApp({ saveAccount: vi.fn(async () => outcome) } as Partial<BankSync>));
-    await user.selectOptions(screen.getByRole('combobox'), 'wf-2');
-    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    await pick(user, 'Savings');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
     expect(screen.getByRole('dialog')).toBeTruthy();
-    expect((screen.getByRole('combobox') as HTMLSelectElement).value).toBe('wf-2');
+    expect(menuText()).toBe('Savings');
   });
 
   it('asks the hook to close its own dialog, not whichever one is open, when the save ends', async () => {
@@ -198,7 +241,7 @@ describe('Edit account dialog', () => {
     const first = fakeApp({ dialog: ACCOUNT, setDialog, closeDialog, saveAccount } as Partial<BankSync>);
     const user = userEvent.setup();
     render(<OpenDialog app={first} />);
-    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    await user.click(screen.getByRole('button', { name: 'Save' }));
     await act(async () => saved('saved'));
 
     expect(closeDialog).toHaveBeenCalledExactlyOnceWith(ACCOUNT);
@@ -212,7 +255,7 @@ describe('Edit account dialog', () => {
     const first = fakeApp({ dialog: ACCOUNT, closeDialog, saveAccount } as Partial<BankSync>);
     const user = userEvent.setup();
     const view = render(<OpenDialog app={first} />);
-    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    await user.click(screen.getByRole('button', { name: 'Save' }));
 
     view.rerender(<OpenDialog app={{ ...first, dialog: null } as BankSync} />);
     view.rerender(<OpenDialog app={{ ...first, dialog: ACCOUNT } as BankSync} />);
@@ -226,7 +269,7 @@ describe('Edit account dialog', () => {
     const user = userEvent.setup();
     const first = fakeApp({ dialog: ACCOUNT, setDialog: vi.fn() } as Partial<BankSync>);
     const view = render(<OpenDialog app={first} />);
-    await user.selectOptions(screen.getByRole('combobox'), 'wf-2');
+    await pick(user, 'Savings');
     await user.click(screen.getByRole('switch'));
 
     // Another tab renewed the consent: the hook moved the editor to the account that took over.
@@ -239,9 +282,9 @@ describe('Edit account dialog', () => {
     const moved = { kind: 'account', sessionId: 'session-2', uid: 'uid-2' } as const;
     view.rerender(<OpenDialog app={{ ...first, connections: [renewed], dialog: moved } as BankSync} />);
 
-    expect((screen.getByRole('combobox') as HTMLSelectElement).value).toBe('wf-1');
+    expect(menuText()).toBe('Checking');
     expect(screen.getByRole('switch').getAttribute('aria-checked')).toBe('true');
-    expect((screen.getByLabelText('Import transactions booked from') as HTMLInputElement).value).toBe('2026-12-01');
+    expect(dateValue()).toBe('2026-12-01');
   });
 });
 
@@ -272,14 +315,13 @@ describe('Edit account dialog: the import start proposed for the chosen account'
       suggestImportStart: vi.fn(async (id: string) => byAccount[id]),
       ...overrides,
     } as Partial<BankSync>);
-  const dateField = () => screen.getByLabelText('Import transactions booked from') as HTMLInputElement;
   const SENTENCE = /The proposed date is the day after/;
 
   it('proposes the day after the last activity from elsewhere, and says why', async () => {
     const { user, app } = await open(ACCOUNT, appWith());
-    await user.selectOptions(screen.getByRole('combobox'), 'wf-2');
+    await pick(user, 'Savings');
 
-    await waitFor(() => expect(dateField().value).toBe('2026-12-01'));
+    await waitFor(() => expect(dateValue()).toBe('2026-12-01'));
     expect(app.suggestImportStart).toHaveBeenCalledWith('wf-2');
     expect(
       screen.getByText(
@@ -290,35 +332,35 @@ describe('Edit account dialog: the import start proposed for the chosen account'
 
   it('proposes nothing when the account holds no activity from elsewhere', async () => {
     const { user, app } = await open(ACCOUNT, appWith({ suggestImportStart: vi.fn(async () => undefined) }));
-    await user.selectOptions(screen.getByRole('combobox'), 'wf-2');
+    await pick(user, 'Savings');
 
     await waitFor(() => expect(app.suggestImportStart).toHaveBeenCalled());
-    expect(dateField().value).toBe('');
+    expect(dateValue()).toBe('');
     expect(screen.queryByText(SENTENCE)).toBeNull();
   });
 
   it('proposes one for the account already linked too, once chosen again', async () => {
     const { user } = await open(ACCOUNT, appWith());
-    expect(dateField().value).toBe('');
-    await user.selectOptions(screen.getByRole('combobox'), 'wf-2');
-    await waitFor(() => expect(dateField().value).toBe('2026-12-01'));
-    await user.selectOptions(screen.getByRole('combobox'), 'wf-1');
+    expect(dateValue()).toBe('');
+    await pick(user, 'Savings');
+    await waitFor(() => expect(dateValue()).toBe('2026-12-01'));
+    await pick(user, 'Checking');
 
-    await waitFor(() => expect(dateField().value).toBe('2026-10-15'));
+    await waitFor(() => expect(dateValue()).toBe('2026-10-15'));
     expect(screen.getByText(/^Checking already holds 1 transaction imported another way, dated .+\./)).toBeTruthy();
   });
 
-  it.each([['create a cash account', 'new']])('reads nothing for %s', async (_, value) => {
+  it('reads nothing for a Wealthfolio account still to create', async () => {
     const { user, app } = await open(ACCOUNT, appWith());
-    await user.selectOptions(screen.getByRole('combobox'), value);
+    await pick(user, 'Create a Wealthfolio account');
 
     expect(app.suggestImportStart).not.toHaveBeenCalled();
-    expect(dateField().value).toBe('');
+    expect(dateValue()).toBe('');
   });
 
   it("reads nothing for Don't import", async () => {
     const { user, app } = await open(ACCOUNT, appWith());
-    await user.selectOptions(screen.getByRole('combobox'), "Don't import");
+    await pick(user, "Don't import");
     expect(app.suggestImportStart).not.toHaveBeenCalled();
   });
 
@@ -328,90 +370,90 @@ describe('Edit account dialog: the import start proposed for the chosen account'
       accounts: c.accounts.map((a) => ({ ...a, importFrom: '2026-09-01' })),
     }));
     const { user, app } = await open(ACCOUNT, appWith({ connections: saved }));
-    await user.selectOptions(screen.getByRole('combobox'), 'wf-2');
+    await pick(user, 'Savings');
 
     expect(app.suggestImportStart).not.toHaveBeenCalled();
-    expect(dateField().value).toBe('2026-09-01');
+    expect(dateValue()).toBe('2026-09-01');
     expect(screen.queryByText(SENTENCE)).toBeNull();
   });
 
   it('never replaces a date typed in this dialog', async () => {
     const { user, app } = await open(ACCOUNT, appWith());
-    fireEvent.change(dateField(), { target: { value: '2026-08-01' } });
-    await user.selectOptions(screen.getByRole('combobox'), 'wf-2');
+    await typeDate(user, '2026-08-01');
+    await pick(user, 'Savings');
 
     expect(app.suggestImportStart).not.toHaveBeenCalled();
-    expect(dateField().value).toBe('2026-08-01');
+    expect(dateValue()).toBe('2026-08-01');
   });
 
   it('keeps a date typed while the read was under way', async () => {
     const { reads, suggestImportStart } = heldReads();
     const { user } = await open(ACCOUNT, appWith({ suggestImportStart }));
-    await user.selectOptions(screen.getByRole('combobox'), 'wf-2');
-    fireEvent.change(dateField(), { target: { value: '2026-08-01' } });
+    await pick(user, 'Savings');
+    await typeDate(user, '2026-08-01');
     await act(async () => reads[0].answer(SAVINGS));
 
-    expect(dateField().value).toBe('2026-08-01');
+    expect(dateValue()).toBe('2026-08-01');
     expect(screen.queryByText(SENTENCE)).toBeNull();
   });
 
   it('follows the next choice while the field still holds the proposed date, and drops it for a new account', async () => {
     const { user } = await open(ACCOUNT, appWith());
-    await user.selectOptions(screen.getByRole('combobox'), 'wf-2');
-    await waitFor(() => expect(dateField().value).toBe('2026-12-01'));
+    await pick(user, 'Savings');
+    await waitFor(() => expect(dateValue()).toBe('2026-12-01'));
 
-    await user.selectOptions(screen.getByRole('combobox'), 'wf-3');
-    await waitFor(() => expect(dateField().value).toBe('2026-10-15'));
+    await pick(user, 'Joint');
+    await waitFor(() => expect(dateValue()).toBe('2026-10-15'));
     expect(screen.getByText(/^Joint already holds 1 transaction/)).toBeTruthy();
 
-    await user.selectOptions(screen.getByRole('combobox'), 'new');
-    expect(dateField().value).toBe('');
+    await pick(user, 'Create a Wealthfolio account');
+    expect(dateValue()).toBe('');
     expect(screen.queryByText(SENTENCE)).toBeNull();
   });
 
   it('hides the sentence once the proposed date is changed, and keeps that date on the next choice', async () => {
     const { user, app } = await open(ACCOUNT, appWith());
-    await user.selectOptions(screen.getByRole('combobox'), 'wf-2');
-    await waitFor(() => expect(dateField().value).toBe('2026-12-01'));
-    fireEvent.change(dateField(), { target: { value: '2026-11-20' } });
+    await pick(user, 'Savings');
+    await waitFor(() => expect(dateValue()).toBe('2026-12-01'));
+    await typeDate(user, '2026-11-20');
 
     expect(screen.queryByText(SENTENCE)).toBeNull();
-    await user.selectOptions(screen.getByRole('combobox'), 'wf-3');
+    await pick(user, 'Joint');
     expect(app.suggestImportStart).toHaveBeenCalledTimes(1);
-    expect(dateField().value).toBe('2026-11-20');
+    expect(dateValue()).toBe('2026-11-20');
   });
 
   it('keeps a date typed back to the proposed one, without the sentence, on the next choice', async () => {
     const { user, app } = await open(ACCOUNT, appWith());
-    await user.selectOptions(screen.getByRole('combobox'), 'wf-2');
-    await waitFor(() => expect(dateField().value).toBe('2026-12-01'));
-    fireEvent.change(dateField(), { target: { value: '2026-11-20' } });
-    fireEvent.change(dateField(), { target: { value: '2026-12-01' } });
+    await pick(user, 'Savings');
+    await waitFor(() => expect(dateValue()).toBe('2026-12-01'));
+    await typeDate(user, '2026-11-20');
+    await typeDate(user, '2026-12-01');
 
     expect(screen.queryByText(SENTENCE)).toBeNull();
-    await user.selectOptions(screen.getByRole('combobox'), 'wf-3');
+    await pick(user, 'Joint');
     expect(app.suggestImportStart).toHaveBeenCalledTimes(1);
-    expect(dateField().value).toBe('2026-12-01');
+    expect(dateValue()).toBe('2026-12-01');
   });
 
   it('keeps only the answer for the last choice when an earlier read answers later', async () => {
     const { reads, suggestImportStart } = heldReads();
     const { user } = await open(ACCOUNT, appWith({ suggestImportStart }));
-    await user.selectOptions(screen.getByRole('combobox'), 'wf-2');
-    await user.selectOptions(screen.getByRole('combobox'), 'wf-3');
+    await pick(user, 'Savings');
+    await pick(user, 'Joint');
     expect(reads.map((r) => r.accountId)).toEqual(['wf-2', 'wf-3']);
 
     await act(async () => reads[1].answer(JOINT));
     await act(async () => reads[0].answer(SAVINGS));
 
-    expect(dateField().value).toBe('2026-10-15');
+    expect(dateValue()).toBe('2026-10-15');
     expect(screen.getByText(/^Joint already holds/)).toBeTruthy();
   });
 
   it('drops an answer that comes after the dialog closed', async () => {
     const { reads, suggestImportStart } = heldReads();
     const { user } = await open(ACCOUNT, appWith({ suggestImportStart }));
-    await user.selectOptions(screen.getByRole('combobox'), 'wf-2');
+    await pick(user, 'Savings');
     await user.click(screen.getByRole('button', { name: 'Cancel' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 
@@ -419,7 +461,7 @@ describe('Edit account dialog: the import start proposed for the chosen account'
     expect(screen.queryByRole('dialog')).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Open' }));
     await screen.findByRole('dialog');
-    expect(dateField().value).toBe('');
+    expect(dateValue()).toBe('');
     expect(screen.queryByText(SENTENCE)).toBeNull();
   });
 });
@@ -436,47 +478,43 @@ describe('Edit account dialog: leaving an account out of imports', () => {
         },
       ],
     } as Partial<BankSync>);
-  const menu = () => screen.getByRole('combobox', { name: 'Feeds this Wealthfolio account' }) as HTMLSelectElement;
-  const options = () => [...menu().options].map((o) => o.text);
   const HIDDEN = 'This account does not show on the overview or in transactions.';
   const UNREAD = 'The addon reads nothing from it.';
   const KEPT = 'Its transactions already imported stay in Wealthfolio.';
 
   it('offers it last in the menu, and never "Not linked"', async () => {
-    await open(ACCOUNT);
-    expect(options()).toEqual(['Checking', 'Savings', 'Create a new cash account…', "Don't import"]);
+    const { user } = await open(ACCOUNT);
+    expect(await optionsOf(user)).toEqual(['Checking', 'Savings', 'Create a Wealthfolio account', "Don't import"]);
   });
 
   it('hides the sync settings once chosen, says what it means, and saves it', async () => {
     const { user, app } = await open(ACCOUNT);
     expect(screen.getByRole('switch', { name: 'Sync this account' })).toBeTruthy();
 
-    await user.selectOptions(menu(), "Don't import");
+    await pick(user, "Don't import");
 
     expect(screen.queryByRole('switch', { name: 'Sync this account' })).toBeNull();
-    expect(screen.queryByLabelText('Import transactions booked from')).toBeNull();
+    expect(screen.queryByRole('group', { name: DATE })).toBeNull();
     expect(screen.getByText(`${HIDDEN} ${UNREAD} ${KEPT}`)).toBeTruthy();
-    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    await user.click(screen.getByRole('button', { name: 'Save' }));
     expect(app.saveAccount).toHaveBeenCalledWith('session-1', 'uid-1', { ignored: true });
   });
 
   it('says nothing of transactions already imported for an account never linked', async () => {
     const { user } = await open(ACCOUNT, bank({}));
-    await user.selectOptions(menu(), "Don't import");
+    await pick(user, "Don't import");
     expect(screen.getByText(`${HIDDEN} ${UNREAD}`)).toBeTruthy();
     expect(document.body.textContent).not.toContain(KEPT);
   });
 
   it('shows an account to link on a prompt it cannot choose, and saves nothing until an account is chosen', async () => {
     const { user, app } = await open(ACCOUNT, bank({}));
-    const prompt = menu().options[0];
-    expect(menu().value).toBe('');
-    expect(prompt.text).toBe('Link to account…');
-    expect(prompt.disabled).toBe(true);
-    const save = screen.getByRole('button', { name: 'Save changes' }) as HTMLButtonElement;
+    expect(menuText()).toBe('Choose an account');
+    expect(await optionsOf(user)).not.toContain('Choose an account');
+    const save = screen.getByRole('button', { name: 'Link account' }) as HTMLButtonElement;
     expect(save.disabled).toBe(true);
 
-    await user.selectOptions(menu(), 'wf-2');
+    await pick(user, 'Savings');
 
     expect(save.disabled).toBe(false);
     await user.click(save);
@@ -489,15 +527,15 @@ describe('Edit account dialog: leaving an account out of imports', () => {
 
   it('shows an account left out as such, and brings back its settings and start date once it is linked', async () => {
     const { user, app } = await open(ACCOUNT, bank({ ignored: true, importFrom: '2026-10-01' }));
-    expect(menu().selectedOptions[0].text).toBe("Don't import");
+    expect(menuText()).toBe("Don't import");
     expect(screen.queryByRole('switch', { name: 'Sync this account' })).toBeNull();
     expect(screen.getByText(`${HIDDEN} ${UNREAD}`)).toBeTruthy();
 
-    await user.selectOptions(menu(), 'wf-1');
+    await pick(user, 'Checking');
 
     expect(screen.getByRole('switch', { name: 'Sync this account' })).toBeTruthy();
-    expect((screen.getByLabelText('Import transactions booked from') as HTMLInputElement).value).toBe('2026-10-01');
-    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    expect(dateValue()).toBe('2026-10-01');
+    await user.click(screen.getByRole('button', { name: 'Link account' }));
     expect(app.saveAccount).toHaveBeenCalledWith('session-1', 'uid-1', {
       accountId: 'wf-1',
       syncEnabled: true,
@@ -507,11 +545,11 @@ describe('Edit account dialog: leaving an account out of imports', () => {
 
   it('keeps the choice through a click outside, as an edit', async () => {
     const { user } = await open(ACCOUNT);
-    await user.selectOptions(menu(), "Don't import");
+    await pick(user, "Don't import");
     await clickOutside(user);
     await user.keyboard('{Escape}');
     expect(screen.getByRole('dialog')).toBeTruthy();
-    expect(menu().selectedOptions[0].text).toBe("Don't import");
+    expect(menuText()).toBe("Don't import");
   });
 });
 
@@ -536,11 +574,11 @@ describe('Manage bank dialog: the state of each account', () => {
     const { dialog } = await open(BANK, three());
     const rows = within(dialog).getAllByRole('listitem');
     expect(rows.map((r) => r.textContent)).toEqual([
-      expect.stringContaining('feeds Checking'),
+      expect.stringContaining('Checking'),
       expect.stringContaining('To link'),
       expect.stringContaining('Not imported'),
     ]);
-    expect(within(rows[0]).getByRole('button', { name: 'Edit account' })).toBeTruthy();
+    expect(within(rows[0]).getByRole('button', { name: 'Edit JANE DOE' })).toBeTruthy();
     expect(within(rows[1]).getByRole('button', { name: 'Link SAVINGS to a Wealthfolio account' }).textContent).toBe(
       'Link',
     );
@@ -552,7 +590,8 @@ describe('Manage bank dialog: the state of each account', () => {
   it('opens the account dialog from Link', async () => {
     const { user, dialog } = await open(BANK, three());
     await user.click(within(dialog).getByRole('button', { name: 'Link SHARES to a Wealthfolio account' }));
-    expect(await screen.findByRole('dialog', { name: 'Edit account SHARES' })).toBeTruthy();
+    expect(await screen.findByRole('dialog', { name: 'Link account' })).toBeTruthy();
+    expect(screen.getByText(/^SHARES · EUR, at Demo Bank\./)).toBeTruthy();
   });
 });
 
@@ -641,9 +680,11 @@ describe('Manage bank dialog', () => {
     await waitFor(() => expect(document.activeElement).toBe(opener));
   });
 
-  it('gives focus back to the first opener when reached from the account dialog', async () => {
-    const { user, opener } = await open(ACCOUNT);
-    await user.click(screen.getByRole('button', { name: /^Manage Demo Bank/ }));
+  it('gives focus back to the first opener after a visit to the account dialog', async () => {
+    const { user, opener } = await open(BANK);
+    await user.click(screen.getByRole('button', { name: 'Edit JANE DOE' }));
+    await screen.findByRole('dialog', { name: 'Edit account' });
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
     await screen.findByRole('dialog', { name: 'Manage bank' });
     const closeButtons = screen.getAllByRole('button', { name: 'Close' });
     await user.click(closeButtons[closeButtons.length - 1]);
@@ -668,7 +709,7 @@ describe('An account the bank gives no name', () => {
 
   it('is called an unnamed account in its editor, never by its id', async () => {
     await open(ACCOUNT, legacy());
-    expect(screen.getByRole('dialog', { name: 'Edit account Unnamed account' })).toBeTruthy();
+    expect(screen.getByRole('dialog', { description: /^Unnamed account · EUR, at Demo Bank\./ })).toBeTruthy();
     expect(document.body.textContent).not.toContain('uid-1');
   });
 
@@ -696,12 +737,311 @@ describe('An account the bank gives no name', () => {
 
   it('gets its rank among those of its bank in its editor', async () => {
     await open(ACCOUNT, twins());
-    expect(screen.getByRole('dialog', { name: 'Edit account Unnamed account 2' })).toBeTruthy();
+    expect(screen.getByText(/^Unnamed account 2 · EUR, at Demo Bank\./)).toBeTruthy();
   });
 
   it('gets its rank among those of its bank in the bank dialog', async () => {
     const { dialog } = await open(BANK, twins());
     expect(within(dialog).getByText('Unnamed account 1')).toBeTruthy();
     expect(within(dialog).getByText('Unnamed account 2')).toBeTruthy();
+  });
+});
+
+describe('Account dialog: link or edit in one dialog', () => {
+  const bank = (account: object, overrides: Partial<BankSync> = {}) =>
+    fakeApp({
+      connections: [
+        {
+          sessionId: 'session-1',
+          aspsp: { name: 'Demo Bank', country: 'FR' },
+          validUntil: '2027-03-01T00:00:00Z',
+          accounts: [{ uid: 'uid-1', name: 'JANE DOE', currency: 'EUR', ...account }],
+        },
+      ],
+      ...overrides,
+    } as Partial<BankSync>);
+
+  it('is titled Link account for an account to link or left out, and Edit account once linked', async () => {
+    await open(ACCOUNT, bank({}));
+    expect(screen.getByRole('dialog', { name: 'Link account' })).toBeTruthy();
+    cleanup();
+    await open(ACCOUNT, bank({ ignored: true }));
+    expect(screen.getByRole('dialog', { name: 'Link account' })).toBeTruthy();
+    cleanup();
+    await open(ACCOUNT);
+    expect(screen.getByRole('dialog', { name: 'Edit account' })).toBeTruthy();
+    expect(
+      screen.getByText('JANE DOE · EUR, at Demo Bank. These settings apply to this account, from the next sync.'),
+    ).toBeTruthy();
+  });
+
+  it("says Save once Don't import is chosen for an account to link", async () => {
+    const { user } = await open(ACCOUNT, bank({}));
+    await pick(user, "Don't import");
+    expect(screen.queryByRole('button', { name: 'Link account' })).toBeNull();
+    expect((screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('creates a Wealthfolio account under the name typed, proposed from the bank and the account', async () => {
+    const { user, app } = await open(ACCOUNT, bank({}));
+    await pick(user, 'Create a Wealthfolio account');
+
+    expect(menuText()).toBe('New account');
+    const name = screen.getByRole('textbox', { name: 'Name of the new account' }) as HTMLInputElement;
+    expect(name.value).toBe('Demo Bank JANE DOE');
+    expect(
+      screen.getByText(
+        'Created in EUR in Wealthfolio, when you save. Spending tracking is set afterwards in Wealthfolio.',
+      ),
+    ).toBeTruthy();
+    const link = screen.getByRole('button', { name: 'Link account' }) as HTMLButtonElement;
+    await user.clear(name);
+    await user.type(name, '   ');
+    expect(link.disabled).toBe(true);
+
+    await user.clear(name);
+    await user.type(name, ' Daily account ');
+    await user.click(link);
+    expect(app.saveAccount).toHaveBeenCalledWith('session-1', 'uid-1', {
+      accountId: 'new',
+      syncEnabled: true,
+      importFrom: undefined,
+      name: 'Daily account',
+    });
+  });
+
+  it('tells the Spending tracking of the account chosen in the menu, not the one saved', async () => {
+    const warningFor = (id?: string) => (id === 'wf-2' ? msg('spending.untracked') : null);
+    const { user } = await open(ACCOUNT, fakeApp({ warningFor, spending: {} } as Partial<BankSync>));
+    expect(screen.queryByRole('button', { name: 'Open Spending tracker' })).toBeNull();
+    expect(screen.getByText('Tracked in Spending.')).toBeTruthy();
+
+    await pick(user, 'Savings');
+    expect(screen.getByRole('button', { name: 'Open Spending tracker' })).toBeTruthy();
+    expect(screen.queryByText('Tracked in Spending.')).toBeNull();
+
+    await pick(user, 'Create a Wealthfolio account');
+    expect(screen.queryByRole('button', { name: 'Open Spending tracker' })).toBeNull();
+  });
+
+  it('says what the switch does', async () => {
+    const { user } = await open(ACCOUNT);
+    expect(screen.getByText('Imported at each sync.')).toBeTruthy();
+    await user.click(screen.getByRole('switch', { name: 'Sync this account' }));
+    expect(screen.getByText('Paused: nothing is imported.')).toBeTruthy();
+  });
+
+  it('folds the long explanation under Learn more', async () => {
+    const { user } = await open(ACCOUNT);
+    const more = screen.getByRole('button', { name: 'Learn more' });
+    expect(more.getAttribute('aria-expanded')).toBe('false');
+    expect(document.body.textContent).not.toContain('does not move the transactions already imported');
+
+    await user.click(more);
+    expect(screen.getByRole('button', { name: 'Less' }).getAttribute('aria-expanded')).toBe('true');
+    expect(document.body.textContent).toContain(
+      'Without a date, each sync goes as far back as the bank allows. Changing the Wealthfolio account does not move the transactions already imported.',
+    );
+  });
+
+  it('names its options the same in the bottom sheet, where the menu opens as a screen of the sheet', async () => {
+    const { user } = await open(ACCOUNT, bank({}));
+    await resizeTo(700);
+    await waitFor(() => expect(document.querySelector('[data-slot="sheet-content"]')).not.toBeNull());
+    expect(await optionsOf(user)).toEqual(['Checking', 'Savings', 'Create a Wealthfolio account', "Don't import"]);
+
+    await pick(user, 'Create a Wealthfolio account');
+    expect(menuText()).toBe('New account');
+  });
+
+  it('closes its open menu on Escape and stays open itself', async () => {
+    const { user } = await open(ACCOUNT);
+    await user.click(menu());
+    await screen.findByRole('listbox');
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('listbox')).toBeNull());
+    expect(screen.getByRole('dialog', { name: 'Edit account' })).toBeTruthy();
+  });
+
+  it('saves the day typed in the date field as it was typed', async () => {
+    const { user, app } = await open(ACCOUNT);
+    await typeDate(user, '2026-08-01');
+    await waitFor(() => expect(dateValue()).toBe('2026-08-01'));
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect(app.saveAccount).toHaveBeenCalledWith('session-1', 'uid-1', {
+      accountId: 'wf-1',
+      syncEnabled: true,
+      importFrom: '2026-08-01',
+    });
+  });
+});
+
+describe('Account dialog opened from Manage bank', () => {
+  it.each([
+    ['Cancel', async (user: User) => user.click(screen.getByRole('button', { name: 'Cancel' }))],
+    ['the close cross', async (user: User) => user.click(screen.getAllByRole('button', { name: 'Close' })[0])],
+    ['Escape', async (user: User) => user.keyboard('{Escape}')],
+    [
+      'Save',
+      async (user: User) => {
+        await pick(user, 'Savings');
+        await user.click(screen.getByRole('button', { name: 'Save' }));
+      },
+    ],
+  ])('goes back to Manage bank on %s', async (_, leave) => {
+    const { user } = await open(BANK);
+    await user.click(screen.getByRole('button', { name: 'Edit JANE DOE' }));
+    await screen.findByRole('dialog', { name: 'Edit account' });
+
+    await leave(user);
+    expect(await screen.findByRole('dialog', { name: 'Manage bank' })).toBeTruthy();
+  });
+
+  it('closes when opened from a line of the overview', async () => {
+    const { user } = await open(ACCOUNT);
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+});
+
+describe('Manage bank dialog: colors, accounts and the sign-in under way', () => {
+  const ibans = () =>
+    fakeApp({
+      connections: [
+        {
+          sessionId: 'session-1',
+          aspsp: { name: 'Demo Bank', country: 'FR' },
+          validUntil: '2027-03-01T00:00:00Z',
+          accounts: [
+            {
+              uid: 'uid-1',
+              name: 'JANE DOE',
+              currency: 'EUR',
+              accountId: 'wf-1',
+              iban: 'FR7630006000011234567890189',
+            },
+            { uid: 'uid-2', name: 'SAVINGS', currency: 'EUR' },
+          ],
+        },
+      ],
+    } as Partial<BankSync>);
+
+  it('shows each IBAN masked under its name, and no line for an account without one', async () => {
+    const { dialog } = await open(BANK, ibans());
+    const rows = within(dialog).getAllByRole('listitem');
+    expect(within(rows[0]).getByText('FR76 •••• •••• 0189')).toBeTruthy();
+    expect(dialog.textContent).not.toContain('FR7630006000011234567890189');
+    expect(rows[1].querySelector('.ebs-mono')).toBeNull();
+  });
+
+  it('offers the eight colors of the palette, in its order', async () => {
+    await open(BANK);
+    const swatches = within(screen.getByRole('group', { name: 'Bank color' })).getAllByRole('button');
+    // In the order of the palette, read from the bundle: a color word written here would read as a color.
+    const { olive, blue, brown, red, purple, gray, teal, raspberry } = en.manageBank.colors;
+    expect(swatches.map((b) => b.getAttribute('aria-label'))).toEqual([
+      olive,
+      blue,
+      brown,
+      red,
+      purple,
+      gray,
+      teal,
+      raspberry,
+    ]);
+  });
+
+  it('marks the color the overview shows for a bank without a stored one: the default of its place', async () => {
+    const other = { ...fakeApp().connections[0], sessionId: 'session-0' };
+    await open(BANK, fakeApp({ connections: [other, fakeApp().connections[0]] } as Partial<BankSync>));
+    expect(screen.getByRole('button', { name: en.manageBank.colors.blue, pressed: true })).toBeTruthy();
+  });
+
+  it('has no consent block and no Renew, and shows the sign-in the overview started', async () => {
+    await open(BANK);
+    expect(screen.queryByRole('button', { name: /Renew/ })).toBeNull();
+    expect(document.body.textContent).not.toContain('Consent ends');
+    cleanup();
+    await open(BANK, fakeApp({ authUrl: 'https://bank.example/authorize', authStatus: 'manual' } as Partial<BankSync>));
+    expect(screen.getByRole('textbox', { name: 'Address the bank returned to' })).toBeTruthy();
+  });
+});
+
+describe('Remove bank dialog', () => {
+  const removable = (overrides: Partial<BankSync> = {}) =>
+    fakeApp({
+      connections: [
+        {
+          sessionId: 'session-1',
+          aspsp: { name: 'Demo Bank', country: 'FR' },
+          validUntil: '2027-03-01T00:00:00Z',
+          accounts: [
+            { uid: 'uid-1', name: 'JANE DOE', currency: 'EUR', accountId: 'wf-1' },
+            { uid: 'uid-2', name: 'CARD', currency: 'EUR', accountId: 'wf-2', syncEnabled: false },
+            { uid: 'uid-3', name: 'SAVINGS', currency: 'EUR' },
+            { uid: 'uid-4', name: 'SHARES', currency: 'EUR', ignored: true },
+          ],
+        },
+      ],
+      stats: { 'uid-1': { imported: 79 }, 'uid-2': { imported: 61 }, 'uid-4': { imported: 40 } },
+      removeBank: vi.fn(async () => {}),
+      ...overrides,
+    } as Partial<BankSync>);
+
+  async function openRemoval(app = removable()) {
+    const opened = await open(BANK, app);
+    await opened.user.click(screen.getByRole('button', { name: 'Remove…' }));
+    await screen.findByRole('dialog', { name: 'Remove Demo Bank?' });
+    return opened;
+  }
+
+  it('opens from Manage bank and says what is kept and what is lost', async () => {
+    await openRemoval();
+    expect(screen.getByText('The bank leaves this page. Nothing is deleted in Wealthfolio.')).toBeTruthy();
+    const kept = screen.getByRole('list', { name: 'What is kept' });
+    expect(
+      within(kept)
+        .getAllByRole('listitem')
+        .map((i) => i.textContent),
+    ).toEqual([
+      '140 transactions already imported stay in Wealthfolio.',
+      'Your Wealthfolio accounts and their settings do not change.',
+      'You can reconnect Demo Bank later.',
+    ]);
+    const lost = screen.getByRole('list', { name: 'What is lost' });
+    expect(
+      within(lost)
+        .getAllByRole('listitem')
+        .map((i) => i.textContent),
+    ).toEqual([
+      'The consent is closed at the bank.',
+      'Syncing its 2 accounts stops.',
+      'The connection to the bank is forgotten.',
+    ]);
+  });
+
+  it('drops the lines it would have to say with 0', async () => {
+    await openRemoval(removable({ stats: {} } as Partial<BankSync>));
+    expect(document.body.textContent).not.toMatch(/\b0 transactions?\b/);
+    cleanup();
+    const app = removable();
+    app.connections[0].accounts = [{ uid: 'uid-3', name: 'SAVINGS', currency: 'EUR' }];
+    await openRemoval(app);
+    expect(document.body.textContent).not.toContain('Syncing its');
+  });
+
+  it('goes back to Manage bank on Keep it', async () => {
+    const { user, app } = await openRemoval();
+    await user.click(screen.getByRole('button', { name: 'Keep it' }));
+    expect(await screen.findByRole('dialog', { name: 'Manage bank' })).toBeTruthy();
+    expect(app.removeBank).not.toHaveBeenCalled();
+  });
+
+  it('removes the bank from its destructive button', async () => {
+    const { user, app } = await openRemoval();
+    const confirm = screen.getByRole('button', { name: 'Remove Demo Bank' });
+    expect(confirm.classList.contains('ebs-btn-danger')).toBe(true);
+    await user.click(confirm);
+    expect(app.removeBank).toHaveBeenCalledExactlyOnceWith('session-1');
   });
 });
