@@ -31,6 +31,27 @@ jobs:
           path: dist/*.zip
           if-no-files-found: error
 
+  # The check job runs in UTC. Dates and days must also hold where the day starts
+  # 14 hours earlier or 11 hours later.
+  time-zones:
+    name: tests in ${{ matrix.tz }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        tz: [Pacific/Kiritimati, Pacific/Pago_Pago]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test
+        env:
+          TZ: ${{ matrix.tz }}
+
   commits:
     name: conventional commits
     runs-on: ubuntu-latest
