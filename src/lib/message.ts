@@ -79,39 +79,51 @@ export function isKnown(value: unknown): value is Message {
 
 /** Renders a wording with the given `t`, and its dates and times with the given settings. */
 export function render(wording: Wording, t: Translate, format: FormatSettings): string {
-  return renderMarked(wording, t, format, (value) => value);
+  return renderMarked(wording, t, format, PLAIN);
 }
 
+/** What `renderMarked` does to an inserted value, and to every raw text: none of it for `render`. */
+interface Marks {
+  value: (text: string) => string;
+  raw: (text: string) => string;
+}
+
+const PLAIN: Marks = { value: (text) => text, raw: (text) => text };
+
 /**
- * `render`, with each inserted value, a date, a name, a list or a text from the API, passed through `mark` before
- * it goes into its sentence. Numbers stay bare, as `count` picks the plural form; a message stays unmarked, as its
- * own sentences count.
+ * `render`, with each inserted value, a date, a name, a list or a text from the API, passed through `marks.value`
+ * before it goes into its sentence, and each raw text through `marks.raw`. Numbers stay bare, as `count` picks the
+ * plural form; a message stays unmarked, as its own sentences count.
  */
-function renderMarked(wording: Wording, t: Translate, format: FormatSettings, mark: Mark): string {
-  if (typeof wording === 'string') return wording;
-  if (isFormattedShape(wording)) return formatValue(wording, format);
+function renderMarked(wording: Wording, t: Translate, format: FormatSettings, marks: Marks): string {
+  if (typeof wording === 'string') return marks.raw(wording);
+  if (isFormattedShape(wording)) return marks.raw(formatValue(wording, format));
   const options: Record<string, string | number> = {};
   for (const [name, p] of Object.entries(wording.params ?? {})) {
     options[name] = isList(p)
-      ? mark(p.map((item) => renderMarked(item, t, format, mark)).join(LIST_SEPARATOR))
+      ? marks.value(p.map((item) => renderMarked(item, t, format, marks)).join(LIST_SEPARATOR))
       : isListParam(p)
-        ? renderList(p, t, format, mark)
+        ? renderList(p, t, format, marks)
         : typeof p === 'number'
           ? p
           : typeof p === 'string' || isFormattedShape(p)
-            ? mark(renderMarked(p, t, format, mark))
-            : renderMarked(p, t, format, mark);
+            ? marks.value(renderMarked(p, t, format, marks))
+            : renderMarked(p, t, format, marks);
   }
   return t(wording.key, options);
 }
 
-type Mark = (value: string) => string;
+const isMessage = (wording: Wording): wording is Message => typeof wording !== 'string' && !isFormattedShape(wording);
 
-/** A list joined as the language joins one, a value as a whole; or one item per line, each a value of its own. */
-function renderList({ list, join }: ListParam, t: Translate, format: FormatSettings, mark: Mark): string {
+/**
+ * A list joined as the language joins one, a value as a whole; or one item per line, each raw text or date a value of
+ * its own and each message keeping its sentences.
+ */
+function renderList({ list, join }: ListParam, t: Translate, format: FormatSettings, marks: Marks): string {
   const isolate = format.isolate ?? ((value: string) => value);
-  const items = list.map((item) => isolate(renderMarked(item, t, format, mark)));
-  return join === 'and' ? mark(joinAnd(items, format.uiLocale)) : items.map(mark).join('\n');
+  const items = list.map((item) => isolate(renderMarked(item, t, format, marks)));
+  if (join === 'and') return marks.value(joinAnd(items, format.uiLocale));
+  return items.map((item, i) => (isMessage(list[i]) ? item : marks.value(item))).join('\n');
 }
 
 /** A sentence of a rendered text, and what follows it before the next one: a space, a line break, or nothing. */
@@ -120,9 +132,16 @@ export interface SentenceBlock {
   after: string;
 }
 
-// Characters of the private use area, which no translation, value or isolate holds.
+// Characters of the private use area that no translation holds. A raw text that holds one has it escaped, so it
+// shows as it came.
 const VALUE_START = '\uE000';
 const VALUE_END = '\uE001';
+const ESCAPE = '\uE002';
+const RESERVED = /[\uE000-\uE002]/g;
+const SENTENCE_MARKS: Marks = {
+  value: (text) => VALUE_START + text + VALUE_END,
+  raw: (text) => text.replace(RESERVED, (char) => ESCAPE + char),
+};
 const sentenceSegmenters = new Map<string, Intl.Segmenter>();
 
 function sentenceSegmenter(locale: string) {
@@ -140,20 +159,23 @@ function sentenceSegmenter(locale: string) {
  * Put back together, the blocks give `render`'s text.
  */
 export function sentenceBlocks(wording: Wording, t: Translate, format: FormatSettings): SentenceBlock[] {
-  // A date or a time alone is one value.
-  if (typeof wording !== 'string' && isFormattedShape(wording))
+  // A date or a time alone is one value. Firefox before 125, which Wealthfolio still builds for, has no segmenter.
+  if ((typeof wording !== 'string' && isFormattedShape(wording)) || typeof Intl.Segmenter !== 'function')
     return [{ text: render(wording, t, format), after: '' }];
-  const marked = renderMarked(wording, t, format, (value) => VALUE_START + value + VALUE_END);
+  const marked = [...renderMarked(wording, t, format, SENTENCE_MARKS)];
   let text = '';
   // Where a cut would fall inside a value: after its first character, up to its last.
   const inside = new Set<number>();
   let depth = 0;
   let valueStart = 0;
-  for (const char of marked) {
-    if (char === VALUE_START) {
+  for (let i = 0; i < marked.length; i++) {
+    const char = marked[i];
+    if (char === ESCAPE) {
+      text += marked[++i] ?? '';
+    } else if (char === VALUE_START) {
       if (depth++ === 0) valueStart = text.length;
     } else if (char === VALUE_END) {
-      if (--depth === 0) for (let i = valueStart + 1; i < text.length; i++) inside.add(i);
+      if (--depth === 0) for (let at = valueStart + 1; at < text.length; at++) inside.add(at);
     } else {
       text += char;
     }

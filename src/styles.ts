@@ -213,7 +213,7 @@ export const STYLES = `
 }
 @container ebs-page (min-width:34.0625rem){@container ebs-bank (max-width:43rem){
 .ebs-acct{grid-template-columns:minmax(min(8rem,100%),1fr) auto auto;grid-template-areas:"l cnt act" "tags tags tags"}
-.ebs-last{white-space:normal;text-align:end}
+.ebs-cnt,.ebs-last{white-space:normal;text-align:end}
 .ebs-acct.has-last{grid-template-areas:"n cnt act" "s last act" "d d act" "tags tags tags"}
 .ebs-acct.has-last .ebs-tags{align-self:auto}
 .ebs-tags{margin-block:.125rem .25rem}

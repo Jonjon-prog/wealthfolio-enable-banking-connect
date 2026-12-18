@@ -120,6 +120,8 @@ export interface DemoWorld {
   spending: { enabled: boolean; accountIds: string[] };
   /** The accounts each new session returns. */
   sessionAccounts: SessionAccountFixture[];
+  /** By bank name, the accounts a new session with that bank returns instead, so a renewal finds its accounts. */
+  bankAccounts?: Record<string, SessionAccountFixture[]>;
   host: Host;
   /** The host of the bank page `POST /auth` returns, which a refused page is named after. */
   authHost: string;
@@ -216,6 +218,10 @@ const CARD = {
   cash_account_type: 'CARD',
   account_id: { iban: 'FR7630006000011234567890355' },
 };
+
+/** The accounts a new session with that bank returns. */
+export const sessionAccountsFor = (world: DemoWorld, bank: string) =>
+  world.bankAccounts?.[bank] ?? world.sessionAccounts;
 
 /** The return page of the web host the demo stands for, as `navigation.getRedirectUri` gives it. */
 export const WEB_RETURN = 'https://wealthfolio.example.com/addon-callback/enable-banking-connect';
@@ -362,7 +368,7 @@ function manyBanks(world: DemoWorld, count: number) {
       ],
     },
     {
-      sessionId: 'demo-session-2',
+      sessionId: 'demo-session-dcu',
       aspsp: { name: 'Demo Credit Union', country: 'DE' },
       validUntil: new Date(now + 6 * DAY + HOUR).toISOString(),
       consentStart: new Date(now - 174 * DAY).toISOString(),
@@ -370,7 +376,7 @@ function manyBanks(world: DemoWorld, count: number) {
       accounts: [linked('uid-dcu-1', 'GIROKONTO', 'wf-dcu-1'), linked('uid-dcu-2', 'TAGESGELD', 'wf-dcu-2')],
     },
     {
-      sessionId: 'demo-session-3',
+      sessionId: 'demo-session-be',
       aspsp: { name: 'Banco Ejemplo', country: 'ES' },
       validUntil: new Date(now - 3 * DAY).toISOString(),
       consentStart: new Date(now - 93 * DAY).toISOString(),
@@ -378,7 +384,7 @@ function manyBanks(world: DemoWorld, count: number) {
       accounts: [linked('uid-be-1', 'CUENTA CORRIENTE', 'wf-be-1', now - 4 * DAY)],
     },
     {
-      sessionId: 'demo-session-4',
+      sessionId: 'demo-session-sob',
       aspsp: { name: 'Sample Online Bank', country: 'NL' },
       validUntil: new Date(now + 150 * DAY).toISOString(),
       consentStart: new Date(now - 30 * DAY).toISOString(),
@@ -390,6 +396,25 @@ function manyBanks(world: DemoWorld, count: number) {
     },
   ];
   world.connections = banks.slice(0, count);
+  const fixture = (uid: string, name: string, iban: string) => ({
+    uid,
+    name,
+    currency: 'EUR',
+    cash_account_type: 'CACC',
+    account_id: { iban },
+  });
+  world.bankAccounts = {
+    [EXAMPLE_BANK]: [CHECKING, JOINT, CARD],
+    'Demo Credit Union': [
+      fixture('uid-dcu-1', 'GIROKONTO', 'DE89370400440532013000'),
+      fixture('uid-dcu-2', 'TAGESGELD', 'DE89370400440532013001'),
+    ],
+    'Banco Ejemplo': [fixture('uid-be-1', 'CUENTA CORRIENTE', 'ES9121000418450200051332')],
+    'Sample Online Bank': [
+      fixture('uid-sob-1', 'JANE DOE AND JOHN DOE JOINT HOUSEHOLD SAVINGS ACCOUNT', 'NL91ABNA0417164300'),
+      fixture('uid-sob-2', 'JANE DOE BUSINESS', 'NL91ABNA0417164301'),
+    ],
+  };
   world.wfAccounts = [
     ...world.wfAccounts,
     wf('wf-card', 'Card account'),

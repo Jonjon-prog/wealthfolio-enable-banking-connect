@@ -7,6 +7,7 @@ import {
   DESKTOP_RETURN,
   EXAMPLE_BANK,
   RETURN_PAGE,
+  sessionAccountsFor,
   WEB_RETURN,
   type DemoWorld,
   type Scenario,
@@ -21,6 +22,7 @@ const REDIRECT_WAIT_MS = 1500;
 export interface DemoSignIn {
   n: number;
   bank: string;
+  country?: string;
   state: string;
   validUntil: string;
   redirectUrl: string;
@@ -288,6 +290,7 @@ export async function createDemoContext(scenario: Scenario): Promise<AddonContex
         {
           n,
           bank: auth.aspsp?.name,
+          country: auth.aspsp?.country,
           state: auth.state,
           validUntil: auth.access?.valid_until,
           redirectUrl: auth.redirect_url,
@@ -302,11 +305,11 @@ export async function createDemoContext(scenario: Scenario): Promise<AddonContex
       const { code } = JSON.parse(body ?? '{}');
       const signIn = signIns.get().find((s) => codeFor(s) === code);
       if (!signIn) return reply(400, { code: 400, message: 'Unknown authorization code' });
-      const accounts = world.sessionAccounts.map((a) => ({ ...a, uid: `${a.uid}-s${signIn.n}` }));
+      const accounts = sessionAccountsFor(world, signIn.bank).map((a) => ({ ...a, uid: `${a.uid}-s${signIn.n}` }));
       accounts.forEach((a) => bankOfAccount.set(a.uid, signIn.bank));
       return reply(200, {
         session_id: `demo-session-${signIn.n}`,
-        aspsp: { name: signIn.bank, country: 'FR' },
+        aspsp: { name: signIn.bank, country: signIn.country ?? 'FR' },
         access: { valid_until: signIn.validUntil ?? new Date(Date.now() + 90 * DAY).toISOString() },
         accounts,
       });
