@@ -191,3 +191,48 @@ describe('EntriesView: the accounts', () => {
     expect((screen.getByRole('combobox', { name: 'Account' }) as HTMLSelectElement).value).toBe('');
   });
 });
+
+describe('EntriesView: an imported transaction', () => {
+  it('opens the activities, and only logs a refusal to open them', async () => {
+    const navigate = vi.fn(async () => Promise.reject(new Error('Navigation failed')));
+    const warn = vi.fn();
+    const error = vi.fn();
+    const app = {
+      api: { toast: { success: vi.fn(), error }, navigation: { navigate }, logger: { warn } },
+      connections: [],
+      fetchEntries: vi.fn(async () => [
+        {
+          accountUid: 'acc-1',
+          ref: 'r1',
+          date: '2026-12-01',
+          amount: -12,
+          currency: 'EUR',
+          text: 'Bakery',
+          status: 'imported',
+          raw: {},
+          sessionId: 'session-1',
+          bank: 'Demo Bank',
+          accountName: 'Checking',
+          activity: {
+            id: 'act-1',
+            activityType: 'WITHDRAWAL',
+            amount: 12,
+            currency: 'EUR',
+            date: '2026-12-01T00:00:00Z',
+            accountName: 'Checking',
+            sourceRecordId: 'addon:enable-banking-connect:r1',
+          },
+        },
+      ]),
+    } as unknown as BankSync;
+    const user = userEvent.setup();
+
+    render(<EntriesView app={app} />);
+    await user.click(await screen.findByRole('button', { name: 'Details' }));
+    await user.click(screen.getByRole('button', { name: 'Open activities' }));
+
+    expect(navigate).toHaveBeenCalledWith('/activities');
+    await waitFor(() => expect(warn).toHaveBeenCalledWith('Could not open the activities: Navigation failed'));
+    expect(error).not.toHaveBeenCalled();
+  });
+});
