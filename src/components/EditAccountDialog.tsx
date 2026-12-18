@@ -1,20 +1,25 @@
 import { DialogDescription, DialogHeader, DialogTitle } from '@wealthfolio/ui';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import type { BankSync } from '../hooks/useBankSync';
 import { useI18n } from '../i18n';
 import { accountLabel, currencyLabel } from '../lib/accounts';
 import { calendarDate } from '../lib/formatting';
 import type { ImportStart } from '../lib/import-start';
 import { msg } from '../lib/message';
-import { HostDialog, Note, Switch } from './ui';
+import { sentences } from '../lib/overview';
+import { accountState } from '../lib/state';
+import { DONT_IMPORT, HostDialog, Note, Switch } from './ui';
 
 export function EditAccountDialog({ app, sessionId, uid }: { app: BankSync; sessionId: string; uid: string }) {
   const { t, text } = useI18n();
   const connection = app.connections.find((c) => c.sessionId === sessionId);
   const account = connection?.accounts.find((a) => a.uid === uid);
-  const [target, setTarget] = useState(account?.accountId ?? '');
+  // An account to link starts on the prompt, which is no choice: the user picks an account or "Don't import".
+  const initial = !account ? '' : (account.accountId ?? (accountState(account) === 'ignored' ? DONT_IMPORT : ''));
+  const [target, setTarget] = useState(initial);
   const [syncEnabled, setSyncEnabled] = useState(account?.syncEnabled !== false);
   const [importFrom, setImportFrom] = useState(account?.importFrom ?? '');
+  const ignoredHint = useId();
   // The start proposed for the Wealthfolio account chosen here, which the field holds until the user changes it.
   const [proposal, setProposal] = useState<ImportStart & { account: string }>();
   // Each choice and each typed date outdate the read under way: only the read of the last choice may fill the field.
@@ -34,10 +39,10 @@ export function EditAccountDialog({ app, sessionId, uid }: { app: BankSync; sess
   const close = () => app.closeDialog({ kind: 'account', sessionId, uid });
   const warning = app.warningFor(account.accountId);
   const others = connection.accounts.length - 1;
+  const ignoring = target === DONT_IMPORT;
   const edited =
-    target !== (account.accountId ?? '') ||
-    syncEnabled !== (account.syncEnabled !== false) ||
-    importFrom !== (account.importFrom ?? '');
+    target !== initial ||
+    (!ignoring && (syncEnabled !== (account.syncEnabled !== false) || importFrom !== (account.importFrom ?? '')));
 
   const proposed = proposal !== undefined && importFrom === proposal.suggested;
 
@@ -48,7 +53,7 @@ export function EditAccountDialog({ app, sessionId, uid }: { app: BankSync; sess
     if (proposed) setImportFrom('');
     // A date saved on this bank account or typed here is the user's: it is never replaced.
     const free = !account.importFrom && (importFrom === '' || proposed);
-    if (!free || value === '' || value === 'new') return;
+    if (!free || value === '' || value === 'new' || value === DONT_IMPORT) return;
     const found = await app.suggestImportStart(value);
     if (!found || current !== read.current || !shown.current) return;
     setImportFrom(found.suggested);
@@ -63,11 +68,13 @@ export function EditAccountDialog({ app, sessionId, uid }: { app: BankSync; sess
   };
 
   const save = async () => {
-    const outcome = await app.saveAccount(sessionId, uid, {
-      accountId: target || undefined,
-      syncEnabled,
-      importFrom: importFrom || undefined,
-    });
+    const outcome = await app.saveAccount(
+      sessionId,
+      uid,
+      ignoring
+        ? { ignored: true }
+        : { accountId: target || undefined, syncEnabled, importFrom: importFrom || undefined },
+    );
     // Not saved: a failure keeps the draft; a bank changed in another tab already moved or closed the dialog.
     if (outcome === 'saved' && shown.current) close();
   };
@@ -85,8 +92,17 @@ export function EditAccountDialog({ app, sessionId, uid }: { app: BankSync; sess
 
       <label className="ebs-col">
         <span className="ebs-label">{t('editAccount.feeds')}</span>
-        <select className="ebs-input" value={target} onChange={(e) => void choose(e.target.value)}>
-          <option value="">{t('common.notLinked')}</option>
+        <select
+          className="ebs-input"
+          value={target}
+          aria-describedby={ignoring ? ignoredHint : undefined}
+          onChange={(e) => void choose(e.target.value)}
+        >
+          {target === '' && (
+            <option value="" disabled>
+              {t('addBank.link.placeholder')}
+            </option>
+          )}
           {app.accounts
             .filter((a) => a.isActive && !a.isArchived)
             .map((a) => (
@@ -95,50 +111,66 @@ export function EditAccountDialog({ app, sessionId, uid }: { app: BankSync; sess
               </option>
             ))}
           <option value="new">{t('editAccount.createCash')}</option>
+          <option value={DONT_IMPORT}>{t('common.dontImport')}</option>
         </select>
       </label>
+      {ignoring && (
+        <span id={ignoredHint} className="ebs-small ebs-muted">
+          {text(
+            sentences(
+              msg('editAccount.ignoredHidden'),
+              msg('editAccount.ignoredUnread'),
+              account.accountId ? msg('editAccount.ignoredKept') : undefined,
+            ),
+          )}
+        </span>
+      )}
 
-      {account.accountId && warning && (
+      {!ignoring && (
         <>
-          <Note tone="warn">{text(warning)}</Note>
-          <button
-            className="ebs-btn ebs-btn-outline"
-            style={{ alignSelf: 'flex-start' }}
-            onClick={() => void app.openSpending()}
-          >
-            {t('spending.open')}
-          </button>
+          {account.accountId && warning && (
+            <>
+              <Note tone="warn">{text(warning)}</Note>
+              <button
+                className="ebs-btn ebs-btn-outline"
+                style={{ alignSelf: 'flex-start' }}
+                onClick={() => void app.openSpending()}
+              >
+                {t('spending.open')}
+              </button>
+            </>
+          )}
+          {account.accountId && !warning && app.spending && <Note tone="ok">{t('editAccount.spendingOn')}</Note>}
+
+          <label className="ebs-row" style={{ gap: '0.75rem' }}>
+            <Switch on={syncEnabled} label={t('common.syncThisAccount')} onChange={setSyncEnabled} />
+            {t('common.syncThisAccount')}
+          </label>
+          <label className="ebs-col">
+            <span className="ebs-label">{t('editAccount.importFrom')}</span>
+            <input
+              className="ebs-input"
+              type="date"
+              aria-label={t('editAccount.importFrom')}
+              value={importFrom}
+              onChange={(e) => type(e.target.value)}
+            />
+            <span className="ebs-small ebs-muted">{t('editAccount.importFromHint')}</span>
+            {proposed && (
+              <span className="ebs-small ebs-muted">
+                {text(
+                  msg('editAccount.importFromSuggested', {
+                    account: proposal.account,
+                    count: proposal.count,
+                    date: calendarDate(proposal.last),
+                  }),
+                )}
+              </span>
+            )}
+          </label>
+          <span className="ebs-small ebs-muted">{t('editAccount.historyHint')}</span>
         </>
       )}
-      {account.accountId && !warning && app.spending && <Note tone="ok">{t('editAccount.spendingOn')}</Note>}
-
-      <label className="ebs-row" style={{ gap: '0.75rem' }}>
-        <Switch on={syncEnabled} label={t('common.syncThisAccount')} onChange={setSyncEnabled} />
-        {t('common.syncThisAccount')}
-      </label>
-      <label className="ebs-col">
-        <span className="ebs-label">{t('editAccount.importFrom')}</span>
-        <input
-          className="ebs-input"
-          type="date"
-          aria-label={t('editAccount.importFrom')}
-          value={importFrom}
-          onChange={(e) => type(e.target.value)}
-        />
-        <span className="ebs-small ebs-muted">{t('editAccount.importFromHint')}</span>
-        {proposed && (
-          <span className="ebs-small ebs-muted">
-            {text(
-              msg('editAccount.importFromSuggested', {
-                account: proposal.account,
-                count: proposal.count,
-                date: calendarDate(proposal.last),
-              }),
-            )}
-          </span>
-        )}
-      </label>
-      <span className="ebs-small ebs-muted">{t('editAccount.historyHint')}</span>
 
       <div className="ebs-row ebs-between" style={{ borderTop: '1px solid var(--border)', paddingTop: '1.125rem' }}>
         <div className="ebs-col">
@@ -160,7 +192,7 @@ export function EditAccountDialog({ app, sessionId, uid }: { app: BankSync; sess
         <button className="ebs-btn" onClick={close}>
           {t('editAccount.cancel')}
         </button>
-        <button className="ebs-btn ebs-btn-primary" onClick={save}>
+        <button className="ebs-btn ebs-btn-primary" disabled={target === ''} onClick={save}>
           {t('editAccount.save')}
         </button>
       </div>

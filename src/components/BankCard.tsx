@@ -5,8 +5,8 @@ import { accountTitle, accountWithCurrency } from '../lib/accounts';
 import { bankInitials, consentTone, daysLeft, defaultBankColor } from '../lib/bank';
 import { calendarDate } from '../lib/formatting';
 import { msg } from '../lib/message';
-import { consentFailed, consentGauge, countryName, lineFailure, type BandCause } from '../lib/overview';
-import type { Connection, LinkedAccount } from '../lib/state';
+import { bankMeta, consentFailed, consentGauge, countryName, lineFailure, type BandCause } from '../lib/overview';
+import { accountState, type Connection, type LinkedAccount } from '../lib/state';
 import { BankMark, Details } from './ui';
 
 /** What a sync just imported, by bank account, and the accounts whose total comes back after it. */
@@ -45,8 +45,10 @@ export function BankCard({
   /** The failure cause the band tells: a line shows its own details only for another one. */
   told?: BandCause;
 }) {
-  const { t, language } = useI18n();
+  const { t, text, language } = useI18n();
   const { sessionId, aspsp, accounts } = connection;
+  // An account left out of imports has no line; each line still names an account among all of its bank.
+  const shown = accounts.filter((a) => accountState(a) !== 'ignored');
   const manage = () => app.setDialog({ kind: 'bank', sessionId });
   const expired = consentTone(daysLeft(connection.validUntil, app.now)) === 'expired';
 
@@ -63,7 +65,7 @@ export function BankCard({
         </button>
         <div className="ebs-bank-t">
           <h2>{aspsp.name}</h2>
-          <p>{t('overview.bank.meta', { country: countryName(aspsp.country, language), count: accounts.length })}</p>
+          <p>{text(bankMeta(connection, countryName(aspsp.country, language)))}</p>
         </div>
         <button
           className="ebs-btn ebs-btn-ghost ebs-ib"
@@ -76,7 +78,7 @@ export function BankCard({
       </header>
       <ConsentLine app={app} connection={connection} filled={filledRenew} />
       <ul className="ebs-rows">
-        {accounts.map((account) => (
+        {shown.map((account) => (
           <AccountLine
             key={account.uid}
             app={app}
@@ -207,7 +209,7 @@ function AccountLine({
           </div>
         </div>
         <span className="ebs-tags">
-          <span className="ebs-badge warn">{t('common.notLinked')}</span>
+          <span className="ebs-badge warn">{t('common.toLink')}</span>
         </span>
         <span className="ebs-act">
           <button

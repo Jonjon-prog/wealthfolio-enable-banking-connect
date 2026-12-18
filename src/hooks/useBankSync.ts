@@ -9,6 +9,7 @@ import { bankRefusal, type AuthNote } from '../lib/auth-refusal';
 import {
   defaultBankColor,
   goneNotice,
+  ignoreAccount,
   removeConnection,
   renewConnection,
   setBankColor,
@@ -59,7 +60,7 @@ import {
 } from '../lib/pending';
 import { DEFAULT_SETTINGS, loadSettings, saveSettings, type Settings } from '../lib/settings';
 import { spendingWarning, type SpendingContextLike } from '../lib/spending-check';
-import { refreshConnections, updateConnections, watchConnections, type Connection } from '../lib/state';
+import { accountState, refreshConnections, updateConnections, watchConnections, type Connection } from '../lib/state';
 import {
   failureLine,
   failureMessages,
@@ -215,6 +216,7 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
       const next: Record<string, AccountStats> = {};
       for (const c of list) {
         for (const a of c.accounts) {
+          // Only a linked account has totals: one left out of imports has no link.
           if (!a.accountId) continue;
           const imported = (await api.activities.getAll(a.accountId)).filter(
             (x) => importedRef(x.sourceRecordId) !== undefined,
@@ -1081,13 +1083,14 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
   const saveAccount = (
     sessionId: string,
     uid: string,
-    patch: { accountId?: string; syncEnabled?: boolean; importFrom?: string },
+    patch: { accountId?: string; syncEnabled?: boolean; importFrom?: string } | { ignored: true },
   ): Promise<ChangeOutcome> =>
     changing(sessionId, async () => {
       const shown = connectionsRef.current.find((c) => c.sessionId === sessionId);
       const key = `${sessionId}:${uid}`;
       try {
-        let accountId = patch.accountId;
+        const ignore = 'ignored' in patch;
+        let accountId = ignore ? undefined : patch.accountId;
         let created: string | undefined;
         if (accountId === 'new') {
           const stored = (await refreshConnections(api.storage)) ?? connectionsRef.current;
@@ -1107,15 +1110,18 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
           created = account.name;
         }
         const { previous, list } = await updateConnections(api.storage, (current) =>
-          updateAccount(current, sessionId, uid, { ...patch, ...(accountId && { accountId }) }),
+          ignore
+            ? ignoreAccount(current, sessionId, uid)
+            : updateAccount(current, sessionId, uid, { ...patch, ...(accountId && { accountId }) }),
         );
         createdRef.current.delete(key);
         if (!previous.some((c) => c.sessionId === sessionId && c.accounts.some((a) => a.uid === uid))) {
           return tellGone(sessionId, shown, list, { uid, created });
         }
         markWritten(sessionId);
-        // A new link brings the totals of its Wealthfolio account, over a read of the former one still under way.
-        if (accountId) {
+        // A new link brings the totals of its Wealthfolio account, over a read of the former one still under way;
+        // an account left out of imports loses its own.
+        if (accountId || ignore) {
           void loadStats(list).catch(() => api.logger.warn('The totals could not be read again after a new link'));
         }
         await readSpending();
@@ -1301,21 +1307,24 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
     async (days: number): Promise<EntryItem[]> => {
       const client = await createClient(api);
       const dateFrom = new Date(Date.now() - days * DAY_MS).toISOString().slice(0, 10);
+      // An account left out of imports is not asked for: the addon reads nothing of it.
       const jobs = connectionsRef.current.flatMap((c) =>
-        c.accounts.map(async (a) => {
-          const [activities, transactions] = await Promise.all([
-            a.accountId ? api.activities.getAll(a.accountId) : Promise.resolve([]),
-            client.getTransactions(a.uid, { dateFrom }),
-          ]);
-          const byRef = new Map(activities.map((x) => [importedRef(x.sourceRecordId), x]));
-          return toEntryRows(a.uid, transactions, importedRefs(activities)).map<EntryItem>((r) => ({
-            ...r,
-            sessionId: c.sessionId,
-            bank: c.aspsp.name,
-            accountName: accountLabel(a, c.accounts),
-            activity: byRef.get(r.ref),
-          }));
-        }),
+        c.accounts
+          .filter((a) => accountState(a) !== 'ignored')
+          .map(async (a) => {
+            const [activities, transactions] = await Promise.all([
+              a.accountId ? api.activities.getAll(a.accountId) : Promise.resolve([]),
+              client.getTransactions(a.uid, { dateFrom }),
+            ]);
+            const byRef = new Map(activities.map((x) => [importedRef(x.sourceRecordId), x]));
+            return toEntryRows(a.uid, transactions, importedRefs(activities)).map<EntryItem>((r) => ({
+              ...r,
+              sessionId: c.sessionId,
+              bank: c.aspsp.name,
+              accountName: accountLabel(a, c.accounts),
+              activity: byRef.get(r.ref),
+            }));
+          }),
       );
       const items = (await Promise.all(jobs)).flat();
       return items.sort((x, y) => (x.date < y.date ? 1 : -1));

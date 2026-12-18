@@ -3,7 +3,7 @@ import type { FailureCause } from './api-problem';
 import type { NewLogEntry } from './log';
 import { andList, inLines, msg, type Message } from './message';
 import { sentences } from './overview';
-import type { AccountResult, Connection, LinkedAccount } from './state';
+import { accountState, type AccountResult, type Connection, type LinkedAccount } from './state';
 import type { AccountOutcome } from './sync';
 
 export interface RunTotals {
@@ -63,7 +63,7 @@ function bankLine(connection: Connection, outcomes: AccountOutcome[], names: Rea
     ];
   }
   // Said of the whole bank only when the sync tried each account it syncs: a sync of one account names it.
-  const syncing = connection.accounts.filter((a) => a.accountId && a.syncEnabled !== false);
+  const syncing = connection.accounts.filter((a) => accountState(a) === 'linked' && a.syncEnabled !== false);
   return [failed.length >= syncing.length ? msg('log.bankNoneSynced', { bank }) : notSynced];
 }
 

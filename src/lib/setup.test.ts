@@ -119,6 +119,14 @@ describe('setupProgress', () => {
     expect(p.linkedAccounts).toBe(0);
   });
 
+  it('does not count an account left out of imports as linked', () => {
+    const left = account({ uid: 'u2', ignored: true, lastSyncedAt: 1 });
+    const p = setupProgress(input({ connections: [bank([left])] }));
+    expect(p.steps[3].reason).toBe('toLink');
+    expect(p.linkedAccounts).toBe(0);
+    expect(p.mode).toBe('guide');
+  });
+
   it('flags unlinked accounts next to a bank with none', () => {
     const p = setupProgress(input({ connections: [bank([], 's1'), bank([account()], 's2')] }));
     expect(p.steps[3].reason).toBe('toLink');

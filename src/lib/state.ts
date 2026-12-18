@@ -27,7 +27,23 @@ export interface LinkedAccount {
   /** First booking date to import (YYYY-MM-DD); older entries stay with whatever was imported before. */
   importFrom?: string;
   lastResult?: AccountResult;
+  /**
+   * Left out of imports by the user ("Don't import"): the addon reads nothing of it. Set only without a link, so an
+   * older version sees an account to link and imports nothing; read through `accountState`.
+   */
+  ignored?: boolean;
 }
+
+/**
+ * Where a bank account stands: linked to a Wealthfolio account; left out of imports by the user; or to link, which
+ * the user never chooses: an account new or ambiguous at a renewal, left on the found accounts, or left unlinked by
+ * an older version. A link wins over the flag, as only an older version can link an account left out, and a value
+ * it does not know leaves the account to link, so the user is asked.
+ */
+export type AccountState = 'linked' | 'ignored' | 'toLink';
+
+export const accountState = (account: LinkedAccount): AccountState =>
+  account.accountId ? 'linked' : account.ignored === true ? 'ignored' : 'toLink';
 
 export interface Connection {
   sessionId: string;

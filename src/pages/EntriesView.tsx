@@ -5,6 +5,7 @@ import { activityTypeLabel, summarizeEntries, type EntryStatus } from '../lib/en
 import type { BankSync, EntryItem } from '../hooks/useBankSync';
 import { useI18n } from '../i18n';
 import { accountLabel } from '../lib/accounts';
+import { accountState } from '../lib/state';
 import { calendarDate, signedAmount } from '../lib/formatting';
 import { apiProblem } from '../lib/api-problem';
 
@@ -130,9 +131,11 @@ export function EntriesView({ app }: { app: BankSync }) {
         >
           <option value="">{t('entries.allAccounts')}</option>
           {app.connections.flatMap((c) =>
-            c.accounts.map((a) => (
-              <option key={a.uid} value={a.uid}>{`${c.aspsp.name} · ${text(accountLabel(a, c.accounts))}`}</option>
-            )),
+            c.accounts
+              .filter((a) => accountState(a) !== 'ignored')
+              .map((a) => (
+                <option key={a.uid} value={a.uid}>{`${c.aspsp.name} · ${text(accountLabel(a, c.accounts))}`}</option>
+              )),
           )}
         </select>
         <select

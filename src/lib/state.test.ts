@@ -1,11 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  accountState,
   linkAccount,
   loadConnections,
   refreshConnections,
   updateConnections,
   watchConnections,
   type Connection,
+  type LinkedAccount,
 } from './state';
 
 const memory = () => {
@@ -74,6 +76,30 @@ describe('connection state', () => {
     const next = linkAccount(conn, 'u1', 'wf-9');
     expect(next.accounts[0].accountId).toBe('wf-9');
     expect(conn.accounts[0].accountId).toBeUndefined();
+  });
+});
+
+describe('accountState', () => {
+  const account = { uid: 'u1', name: 'A', currency: 'EUR' };
+
+  it('tells a linked account, one left out of imports, and one still to link', () => {
+    expect(accountState({ ...account, accountId: 'wf-1' })).toBe('linked');
+    expect(accountState({ ...account, ignored: true })).toBe('ignored');
+    expect(accountState(account)).toBe('toLink');
+  });
+
+  it('reads a list an older version wrote, without the field, as accounts to link', () => {
+    expect(accountState({ ...account, accountId: '' })).toBe('toLink');
+  });
+
+  it('reads a value it does not know as an account to link, so the user is asked', () => {
+    for (const ignored of ['true', 1, false, null, {}]) {
+      expect(accountState({ ...account, ignored } as unknown as LinkedAccount)).toBe('toLink');
+    }
+  });
+
+  it('reads an account an older version linked after it was left out as linked: the newer choice wins', () => {
+    expect(accountState({ ...account, ignored: true, accountId: 'wf-1' })).toBe('linked');
   });
 });
 

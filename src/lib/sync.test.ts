@@ -321,6 +321,37 @@ describe('unexplained', () => {
   });
 });
 
+describe('syncConnection with an account left out of imports', () => {
+  const bank: Connection = {
+    ...connection,
+    accounts: [
+      { uid: 'u1', name: 'Checking', currency: 'EUR', accountId: 'wf-1' },
+      { uid: 'u2', name: 'Savings', currency: 'EUR', ignored: true, importFrom: '2026-01-01' },
+    ],
+  };
+
+  it('reads nothing of it, in a sync of the bank', async () => {
+    const d = deps();
+    const result = await syncConnection(bank, d);
+    expect(d.getTransactions).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(d.getTransactions).mock.calls.map((c) => c[0])).toEqual(['u1']);
+    expect(result.outcomes.map((o) => o.uid)).toEqual(['u1']);
+  });
+
+  it('reads nothing of it, in a sync of that account alone', async () => {
+    const d = deps();
+    const result = await syncConnection(bank, d, 'u2');
+    expect(d.getTransactions).not.toHaveBeenCalled();
+    expect(d.getActivities).not.toHaveBeenCalled();
+    expect(result.outcomes).toEqual([]);
+  });
+
+  it('fails it not when the bank is refused before its accounts', () => {
+    expect(refusedBank(bank, new Error('boom'), 42).map((o) => o.uid)).toEqual(['u1']);
+    expect(refusedBank(bank, new Error('boom'), 42, 'u2')).toEqual([]);
+  });
+});
+
 describe('refusedBank', () => {
   const bank: Connection = {
     ...connection,
@@ -434,6 +465,13 @@ describe('recordSyncs', () => {
 
     expect(recorded.accounts[0]).toMatchObject({ lastSyncedOn: '2026-11-27', lastSyncedAt: 1_700_000_000_000 });
     expect(recorded.accounts[1]).toEqual(list[0].accounts[1]);
+  });
+
+  it('records nothing on an account left out of imports while the sync ran', () => {
+    const left = { uid: 'u1', name: 'A', currency: 'EUR', ignored: true, importFrom: '2026-10-01' };
+    const list = [bank('s1', [left])];
+    const [recorded] = recordSyncs(list, [done('s1', 'u1', 'wf-1'), failed('s1', 'u1', 'wf-1')]);
+    expect(recorded.accounts[0]).toEqual(left);
   });
 
   it('records the result of each account, a success and a failure', () => {

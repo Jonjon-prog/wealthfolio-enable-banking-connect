@@ -7,8 +7,9 @@ export const zhHant = {
     copy: '複製',
     backToOverview: '返回概覽',
     loading: '載入中…',
-    notLinked: '未連結',
-    notLinkedInline: '未連結',
+    toLink: '待連結',
+    notImported: '不匯入',
+    dontImport: '不匯入',
     feeds: '連結至 {{account}}',
     feedsUnnamed: '連結至一個 Wealthfolio 帳戶',
     syncThisAccount: '同步此帳戶',
@@ -120,6 +121,7 @@ export const zhHant = {
     bank: {
       manage: '管理 {{bank}}',
       meta_other: '{{country}} · {{count}} 個帳戶',
+      metaOf_other: '{{country}} · {{total}} 個帳戶中的 {{count}} 個',
     },
     consent: {
       title: '授權',
@@ -295,6 +297,9 @@ export const zhHant = {
     scope: '{{currency}} · 這些設定僅適用於此帳戶，自下次同步起生效',
     feeds: '連結至此 Wealthfolio 帳戶',
     createCash: '建立新的現金帳戶…',
+    ignoredHidden: '此帳戶不會出現在概覽和交易中。',
+    ignoredUnread: '附加元件不會讀取它的任何內容。',
+    ignoredKept: '其已匯入的交易會保留在 Wealthfolio 中。',
     spendingOn: '此帳戶已開啟支出追蹤。',
     importFrom: '匯入此日期起入帳的交易',
     importFromHint:

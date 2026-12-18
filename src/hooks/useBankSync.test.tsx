@@ -4212,3 +4212,109 @@ describe('useBankSync: the Spending tracker', () => {
     expect(result.current.warningFor('wf-1')).toBeNull();
   });
 });
+
+describe('useBankSync: an account left out of imports', () => {
+  /** Bank A with a third account, left out of imports by the user. */
+  const LEFT: Connection = {
+    ...BANK_A,
+    accounts: [...BANK_A.accounts, { uid: 'a-3', name: 'Shares', currency: 'EUR', ignored: true }],
+  };
+  const row = { date: new Date().toISOString(), sourceRecordId: 'addon:enable-banking-connect:r1' };
+
+  it('reads none of its transactions, for the transactions page, and still reads an account to link', async () => {
+    const { ctx, data } = makeCtx();
+    data.set('eb-connections', JSON.stringify([LEFT]));
+    const { result } = renderHook(() => useBankSync(ctx, ''));
+    await waitFor(() => expect(result.current.connections).toHaveLength(1));
+
+    await act(() => result.current.fetchEntries(30));
+
+    expect(getTransactions.mock.calls.map((c) => c[0]).sort()).toEqual(['a-1', 'a-2']);
+  });
+
+  it('reads no total of it', async () => {
+    const { ctx, api, data } = makeCtx();
+    data.set('eb-connections', JSON.stringify([LEFT]));
+    api.activities.getAll.mockResolvedValue([row] as never);
+    const { result } = renderHook(() => useBankSync(ctx, ''));
+
+    await waitFor(() => expect(result.current.stats['a-1']).toEqual({ imported: 1, recent: 1 }));
+    expect(Object.keys(result.current.stats)).toEqual(['a-1']);
+    expect(api.activities.getAll.mock.calls.map((c: unknown[]) => c[0])).toEqual(['wf-1']);
+  });
+
+  it('leaves a linked account out: forgets its link and its total, and keeps its start date', async () => {
+    const { ctx, api, data } = makeCtx();
+    const linked = {
+      ...BANK_A,
+      accounts: [
+        { ...BANK_A.accounts[0], importFrom: '2026-10-01', lastSyncedAt: SYNCED_AT, syncEnabled: false },
+        BANK_A.accounts[1],
+      ],
+    };
+    data.set('eb-connections', JSON.stringify([linked]));
+    api.activities.getAll.mockResolvedValue([row] as never);
+    const { result } = renderHook(() => useBankSync(ctx, ''));
+    await waitFor(() => expect(result.current.stats['a-1']).toEqual({ imported: 1, recent: 1 }));
+
+    let outcome: unknown;
+    await act(async () => {
+      outcome = await result.current.saveAccount('sess-a', 'a-1', { ignored: true });
+    });
+
+    expect(outcome).toBe('saved');
+    expect(stored(data)[0].accounts[0]).toEqual({
+      uid: 'a-1',
+      name: 'Checking',
+      currency: 'EUR',
+      importFrom: '2026-10-01',
+      ignored: true,
+    });
+    expect(result.current.connections).toEqual(stored(data));
+    await waitFor(() => expect(result.current.stats).toEqual({}));
+    expect(api.accounts.create).not.toHaveBeenCalled();
+  });
+
+  it('brings an account left out back in when it is linked', async () => {
+    const { ctx, data } = makeCtx();
+    data.set('eb-connections', JSON.stringify([LEFT]));
+    const { result } = renderHook(() => useBankSync(ctx, ''));
+    await waitFor(() => expect(result.current.connections).toHaveLength(1));
+
+    await act(() => result.current.saveAccount('sess-a', 'a-3', { accountId: 'wf-3' }));
+
+    expect(stored(data)[0].accounts[2]).toEqual({ uid: 'a-3', name: 'Shares', currency: 'EUR', accountId: 'wf-3' });
+  });
+
+  it('syncs nothing of it, in a manual sync of its bank or of that account alone', async () => {
+    const { ctx, data } = makeCtx();
+    data.set('eb-connections', JSON.stringify([LEFT]));
+    const deps = { ...heldSync().deps, getTransactions: vi.fn(async () => []) };
+    syncDeps = deps;
+    const { result } = renderHook(() => useBankSync(ctx, ''));
+    await waitFor(() => expect(result.current.connections).toHaveLength(1));
+
+    await act(() => result.current.sync({ sessionId: 'sess-a' }, 'manual'));
+    await act(() => result.current.sync({ sessionId: 'sess-a', uid: 'a-3' }, 'manual'));
+
+    expect(deps.getTransactions.mock.calls.map((c: unknown[]) => c[0])).toEqual(['a-1']);
+    expect(stored(data)[0].accounts[2]).toEqual(LEFT.accounts[2]);
+  });
+
+  it('syncs nothing of it in an auto sync', async () => {
+    const { api, data } = makeCtx();
+    data.set('eb-connections', JSON.stringify([LEFT]));
+    data.set('eb-settings', JSON.stringify({ ...DEFAULT_SETTINGS, autoSync: true }));
+    const deps = { ...heldSync().deps, getTransactions: vi.fn(async () => []) };
+
+    await autoSyncIfDue({
+      storage: api.storage,
+      createSyncDeps: async () => deps as never,
+      now: Date.now,
+      log: vi.fn(),
+    });
+
+    expect(deps.getTransactions.mock.calls.map((c: unknown[]) => c[0])).toEqual(['a-1']);
+    expect(stored(data)[0].accounts[2]).toEqual(LEFT.accounts[2]);
+  });
+});

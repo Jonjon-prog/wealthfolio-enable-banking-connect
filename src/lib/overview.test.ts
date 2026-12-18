@@ -4,6 +4,7 @@ import { formatEnglish, msg } from './message';
 import {
   HISTORY_SHORT,
   bandState,
+  bankMeta,
   consentFailed,
   consentGauge,
   countryName,
@@ -67,6 +68,22 @@ describe('bandState', () => {
     expect(band).toMatchObject({ kind: 'warn', points: 4, expired: true, canSync: true });
     expect(band.title).toEqual(msg('overview.band.points', { count: 4 }));
     expect(formatEnglish(band.title)).toBe('4 items need attention');
+  });
+
+  it('does not count an account left out of imports, though it is not linked', () => {
+    const left = account('2', { accountId: undefined, ignored: true });
+    const band = bandState(
+      [bank('a', 60 * DAY, [account('1'), left, account('3', { accountId: undefined })])],
+      NOW,
+      false,
+    );
+    expect(band).toMatchObject({ kind: 'warn', points: 1 });
+    expect(bandState([bank('a', 60 * DAY, [account('1'), left])], NOW, false)).toMatchObject({ kind: 'ok', points: 0 });
+  });
+
+  it('counts each account of a list an older version wrote, without the field, as one to link', () => {
+    const band = bandState([bank('a', 60 * DAY, [{ uid: '1', name: 'A', currency: 'EUR' }])], NOW, false);
+    expect(band).toMatchObject({ kind: 'warn', points: 1 });
   });
 
   it('does not count an account in pause, nor a consent ending in more than 14 days', () => {
@@ -675,6 +692,34 @@ describe('newImports', () => {
     const { seen } = newImports(undefined, list(account('1')), NOW - HOUR);
     const relinked = list({ ...result('1', NOW - 1000, 3), accountId: 'wf-other' });
     expect(newImports(seen, relinked, NOW).imported.size).toBe(0);
+  });
+});
+
+describe('bankMeta', () => {
+  const left = (uid: string) => account(uid, { accountId: undefined, ignored: true });
+
+  it('counts the accounts of a bank when each of them is imported, linked or to link', () => {
+    const meta = bankMeta(
+      bank('a', DAY, [account('1'), account('2', { accountId: undefined }), account('3')]),
+      'France',
+    );
+    expect(meta).toEqual(msg('overview.bank.meta', { country: 'France', count: 3 }));
+    expect(formatEnglish(meta)).toBe('France · 3 accounts');
+    expect(formatEnglish(bankMeta(bank('a', DAY, [account('1')]), 'France'))).toBe('France · 1 account');
+  });
+
+  it('counts those it imports out of all of them when some are left out', () => {
+    const five = [account('1'), account('2', { accountId: undefined }), left('3'), left('4'), left('5')];
+    const meta = bankMeta(bank('a', DAY, five), 'France');
+    expect(meta).toEqual(msg('overview.bank.metaOf', { country: 'France', count: 2, total: 5 }));
+    expect(formatEnglish(meta)).toBe('France · 2 accounts of 5');
+    expect(formatEnglish(bankMeta(bank('a', DAY, [account('1'), left('2')]), 'France'))).toBe(
+      'France · 1 account of 2',
+    );
+  });
+
+  it('counts none out of all when every account is left out', () => {
+    expect(formatEnglish(bankMeta(bank('a', DAY, [left('1'), left('2')]), 'France'))).toBe('France · 0 accounts of 2');
   });
 });
 

@@ -8,7 +8,7 @@ import { ApiError, TransactionsPeriodError, type TransactionsOptions } from './c
 import { calendarDate } from './formatting';
 import { AddonError, formatEnglish, msg, type Message, type Wording } from './message';
 import type { Rewrite } from './rewrite';
-import type { AccountResult, Connection, StoredFailure } from './state';
+import { accountState, type AccountResult, type Connection, type StoredFailure } from './state';
 
 export interface SyncDeps {
   getTransactions(uid: string, options: TransactionsOptions): Promise<BankTransaction[]>;
@@ -99,11 +99,11 @@ export function storedFailure(error: unknown): StoredFailure {
  */
 export const unexplained = (failure: StoredFailure) => failure.cause === 'other' && failure.status === undefined;
 
-/** The accounts a sync tries: linked and enabled, and only the account `only` when it is for that one alone. */
+/** The accounts a sync tries: linked and enabled, never one left out of imports, and only the account `only` when it is for that one alone. */
 const syncable = (connection: Connection, only?: string) =>
   connection.accounts.filter(
     (a): a is typeof a & { accountId: string } =>
-      !!a.accountId && a.syncEnabled !== false && (only === undefined || a.uid === only),
+      accountState(a) === 'linked' && a.syncEnabled !== false && (only === undefined || a.uid === only),
   );
 
 /** A failure for every account the sync would have tried, when `error` stopped the whole bank before them. */

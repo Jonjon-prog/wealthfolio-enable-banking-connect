@@ -1,5 +1,5 @@
 import type { CheckedApplication } from './credentials';
-import type { Connection, LinkedAccount } from './state';
+import { accountState, type Connection, type LinkedAccount } from './state';
 
 export type SetupStep = 1 | 2 | 3 | 4;
 export type StepStatus = 'done' | 'current' | 'upcoming';
@@ -46,7 +46,7 @@ function bankReason(connections: Connection[], linked: number): BankReason | und
   return connections.some((c) => c.accounts.length > 0) ? 'toLink' : 'noAccounts';
 }
 
-const isLinked = (a: LinkedAccount) => !!a.accountId;
+const isLinked = (a: LinkedAccount) => accountState(a) === 'linked';
 const isSynced = (a: LinkedAccount) => a.lastSyncedAt !== undefined || a.lastSyncedOn !== undefined;
 
 /** Where the user stands in the setup guide, from what is saved. Step 4 done ends the guide whatever steps 1 to 3 say. */

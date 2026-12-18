@@ -7,8 +7,9 @@ export const ja = {
     copy: 'コピー',
     backToOverview: '概要に戻る',
     loading: '読み込み中…',
-    notLinked: '未連携',
-    notLinkedInline: '未連携',
+    toLink: '要連携',
+    notImported: 'インポート対象外',
+    dontImport: 'インポートしない',
     feeds: '連携先: {{account}}',
     feedsUnnamed: '連携先: Wealthfolio の口座',
     syncThisAccount: 'この口座を同期',
@@ -122,6 +123,7 @@ export const ja = {
     bank: {
       manage: '{{bank}} を管理',
       meta_other: '{{country}} · {{count}} 口座',
+      metaOf_other: '{{country}} · {{total}} 口座中 {{count}} 口座',
     },
     consent: {
       title: '同意',
@@ -309,6 +311,9 @@ export const ja = {
     scope: '{{currency}} · この設定はこの口座だけに、次回の同期から適用されます',
     feeds: '連携先の Wealthfolio 口座',
     createCash: '新しい現金口座を作成…',
+    ignoredHidden: 'この口座は概要にも取引にも表示されません。',
+    ignoredUnread: 'アドオンはこの口座から何も読み取りません。',
+    ignoredKept: 'インポート済みの取引は Wealthfolio に残ります。',
     spendingOn: 'この口座は支出で追跡されています。',
     importFrom: 'この日以降に記帳された取引をインポート',
     importFromHint:
