@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { BankSync } from '../hooks/useBankSync';
 import { ApiError } from '../lib/client';
@@ -146,5 +147,47 @@ describe('EntriesView: the accounts', () => {
     expect(await screen.findByRole('option', { name: 'Demo Bank · Unnamed account 2' })).toBeTruthy();
     expect(screen.queryByRole('option', { name: 'Demo Bank · Unnamed account 1' })).toBeNull();
     expect(screen.queryByRole('option', { name: 'Demo Bank · SHARES' })).toBeNull();
+  });
+
+  it('shows every account again once the one chosen in the filter is left out of imports in another tab', async () => {
+    const item = (uid: string, text: string) => ({
+      accountUid: uid,
+      ref: `r-${uid}`,
+      date: '2026-12-01',
+      amount: -12,
+      currency: 'EUR',
+      text,
+      status: 'not-imported',
+      raw: {},
+      sessionId: 'session-1',
+      bank: 'Demo Bank',
+      accountName: msg('common.unnamedAccount'),
+    });
+    const bank = (ignored: boolean) => ({
+      sessionId: 'session-1',
+      aspsp: { name: 'Demo Bank', country: 'FR' },
+      validUntil: '2027-03-01T00:00:00Z',
+      accounts: [
+        { uid: 'acc-1', name: 'CHECKING', currency: 'EUR' },
+        { uid: 'acc-2', name: 'SHARES', currency: 'EUR', ...(ignored && { ignored: true }) },
+      ],
+    });
+    const app = (ignored: boolean, items: object[]) =>
+      ({
+        api: { toast: { success: vi.fn(), error: vi.fn() } },
+        connections: [bank(ignored)],
+        fetchEntries: vi.fn(async () => items),
+      }) as unknown as BankSync;
+    const both = [item('acc-1', 'Bakery'), item('acc-2', 'Broker fee')];
+    const view = render(<EntriesView app={app(false, both)} />);
+    await screen.findByText('Bakery');
+    const filter = screen.getByRole('combobox', { name: 'Account' }) as HTMLSelectElement;
+    await userEvent.selectOptions(filter, 'acc-2');
+    expect(screen.queryByText('Bakery')).toBeNull();
+
+    view.rerender(<EntriesView app={app(true, [both[0]])} />);
+
+    expect(await screen.findByText('Bakery')).toBeTruthy();
+    expect((screen.getByRole('combobox', { name: 'Account' }) as HTMLSelectElement).value).toBe('');
   });
 });

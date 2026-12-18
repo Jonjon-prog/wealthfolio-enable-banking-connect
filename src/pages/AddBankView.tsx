@@ -49,6 +49,21 @@ export function AddBankView({ app }: { app: BankSync }) {
   const [query, setQuery] = useState('');
   const [banks, setBanks] = useState<Aspsp[]>([]);
   const [loading, setLoading] = useState(false);
+  // The accounts whose choice is being saved: a later choice waits, so a slow "create and link" cannot undo it.
+  const [saving, setSaving] = useState<ReadonlySet<string>>(new Set());
+  const save = async (sessionId: string, uid: string, patch: Parameters<BankSync['saveAccount']>[2]) => {
+    const key = `${sessionId}:${uid}`;
+    setSaving((now) => new Set(now).add(key));
+    try {
+      await app.saveAccount(sessionId, uid, patch);
+    } finally {
+      setSaving((now) => {
+        const next = new Set(now);
+        next.delete(key);
+        return next;
+      });
+    }
+  };
   // Banks with an account still to link; one linked or left out of imports needs nothing more.
   const unlinked = app.connections.filter((c) => c.accounts.some((a) => accountState(a) === 'toLink'));
 
@@ -163,10 +178,11 @@ export function AddBankView({ app }: { app: BankSync }) {
                     style={{ width: '16.25rem' }}
                     aria-label={t('addBank.link.label')}
                     value={a.accountId ?? (accountState(a) === 'ignored' ? DONT_IMPORT : '')}
+                    disabled={saving.has(`${c.sessionId}:${a.uid}`)}
                     onChange={(e) => {
                       const value = e.target.value;
-                      if (value === DONT_IMPORT) void app.saveAccount(c.sessionId, a.uid, { ignored: true });
-                      else if (value) void app.saveAccount(c.sessionId, a.uid, { accountId: value });
+                      if (value === DONT_IMPORT) void save(c.sessionId, a.uid, { ignored: true });
+                      else if (value) void save(c.sessionId, a.uid, { accountId: value });
                     }}
                   >
                     <option value="">{t('addBank.link.placeholder')}</option>

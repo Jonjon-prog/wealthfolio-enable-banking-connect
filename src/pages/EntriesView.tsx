@@ -39,7 +39,15 @@ export function EntriesView({ app }: { app: BankSync }) {
     void load();
   }, [load]);
 
-  const scoped = useMemo(() => items.filter((i) => !account || i.accountUid === account), [items, account]);
+  const options = app.connections.flatMap((c) =>
+    c.accounts
+      .filter((a) => accountState(a) !== 'ignored')
+      .map((a) => ({ uid: a.uid, label: `${c.aspsp.name} · ${text(accountLabel(a, c.accounts))}` })),
+  );
+  // An account chosen here can leave the list, left out of imports or dropped by a renewal in another tab: the
+  // filter then goes back to every account, rather than keep one that no longer shows.
+  const chosen = options.some((o) => o.uid === account) ? account : '';
+  const scoped = useMemo(() => items.filter((i) => !chosen || i.accountUid === chosen), [items, chosen]);
   const counts = summarizeEntries(scoped);
   const shown = scoped.filter(
     (i) =>
@@ -126,17 +134,15 @@ export function EntriesView({ app }: { app: BankSync }) {
           className="ebs-input"
           style={{ flex: '0 1 16.25rem', width: 'auto', minWidth: 0 }}
           aria-label={t('entries.account')}
-          value={account}
+          value={chosen}
           onChange={(e) => setAccount(e.target.value)}
         >
           <option value="">{t('entries.allAccounts')}</option>
-          {app.connections.flatMap((c) =>
-            c.accounts
-              .filter((a) => accountState(a) !== 'ignored')
-              .map((a) => (
-                <option key={a.uid} value={a.uid}>{`${c.aspsp.name} · ${text(accountLabel(a, c.accounts))}`}</option>
-              )),
-          )}
+          {options.map((o) => (
+            <option key={o.uid} value={o.uid}>
+              {o.label}
+            </option>
+          ))}
         </select>
         <select
           className="ebs-input"

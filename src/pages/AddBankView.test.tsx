@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { BankSync } from '../hooks/useBankSync';
@@ -150,6 +150,32 @@ describe('AddBankView: an account left out of imports', () => {
     await userEvent.selectOptions(menu, "Don't import");
 
     expect(app.saveAccount).toHaveBeenCalledWith('session-1', 'u1', { ignored: true });
+  });
+
+  it('takes no other choice for an account while its last one is being saved', async () => {
+    let finish: (outcome: string) => void = () => {};
+    const saveAccount = vi.fn(() => new Promise<string>((resolve) => (finish = resolve)));
+    render(
+      <AddBankView app={withAccounts([{ uid: 'u1', name: 'JANE DOE', currency: 'EUR' }], { saveAccount } as never)} />,
+    );
+
+    await userEvent.selectOptions(menus()[0], '+ Create cash account');
+
+    expect(menus()[0].disabled).toBe(true);
+    await act(async () => finish('saved'));
+    expect(menus()[0].disabled).toBe(false);
+    expect(saveAccount).toHaveBeenCalledTimes(1);
+  });
+
+  it('takes a new choice again after a save that failed', async () => {
+    const saveAccount = vi.fn(async () => 'failed');
+    render(
+      <AddBankView app={withAccounts([{ uid: 'u1', name: 'JANE DOE', currency: 'EUR' }], { saveAccount } as never)} />,
+    );
+
+    await userEvent.selectOptions(menus()[0], "Don't import");
+
+    await waitFor(() => expect(menus()[0].disabled).toBe(false));
   });
 
   it('shows an account left out as such while another one of its bank is still to link', () => {
