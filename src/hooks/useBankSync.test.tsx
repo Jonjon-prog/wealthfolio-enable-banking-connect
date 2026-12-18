@@ -1434,6 +1434,36 @@ describe('useBankSync: a change on a bank another tab renewed or removed', () =>
     );
   });
 
+  it('creates one account for two saves that overlap, as from a dialog closed and reopened meanwhile', async () => {
+    const { result, api, data } = await showing({ kind: 'account', sessionId: 'sess-a', uid: 'a-2' });
+    let create: () => void = () => {};
+    api.accounts.create.mockImplementationOnce(
+      (payload: { name: string }) =>
+        new Promise((resolve) => (create = () => resolve({ id: 'wf-new', name: payload.name }))),
+    );
+
+    let first: Promise<unknown> = Promise.resolve();
+    let second: Promise<unknown> = Promise.resolve();
+    act(() => {
+      first = result.current.saveAccount('sess-a', 'a-2', { accountId: 'new' });
+    });
+    await waitFor(() => expect(api.accounts.create).toHaveBeenCalledTimes(1));
+    act(() => {
+      second = result.current.saveAccount('sess-a', 'a-2', { accountId: 'new', name: 'Typed again' });
+    });
+    // The second save reaches the creation while the first one still waits on it.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+    await act(async () => {
+      create();
+      await Promise.all([first, second]);
+    });
+
+    expect(await first).toBe('saved');
+    expect(await second).toBe('saved');
+    expect(api.accounts.create).toHaveBeenCalledTimes(1);
+    expect(stored(data)[0].accounts[1].accountId).toBe('wf-new');
+  });
+
   it('links the account it already created when a new try follows a failed save', async () => {
     const { result, api, data } = await showing({ kind: 'account', sessionId: 'sess-a', uid: 'a-2' });
     api.storage.set.mockRejectedValueOnce(new Error('Storage is full'));
