@@ -654,7 +654,7 @@ describe('OverviewView: an account Spending does not track', () => {
     expect(screen.getByText('Not tracked by Spending')).toBeTruthy();
     const button = screen.getByRole('button', { name: "Open Wealthfolio's Spending tracker, for Current account" });
     expect(button.textContent).toBe('Open Spending tracker');
-    expect(button.classList.contains('ebs-btn-outline')).toBe(true);
+    expect(button.className).toBe('ebs-btn ebs-btn-sm');
     expect(button.querySelector('svg')).toBeNull();
     expect(filled()).toEqual(['Sync']);
 

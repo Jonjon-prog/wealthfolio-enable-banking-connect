@@ -101,10 +101,11 @@ export function ManageBankDialog({
                       {state === 'toLink' ? t('common.toLink') : t('common.notImported')}
                     </span>
                     <button
-                      className="ebs-btn"
+                      className="ebs-btn ebs-btn-sm"
                       aria-label={t('overview.account.linkLabel', { account: name })}
                       onClick={edit}
                     >
+                      <Icons.Link />
                       {t('overview.account.link')}
                     </button>
                   </span>

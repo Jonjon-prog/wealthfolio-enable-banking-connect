@@ -16,7 +16,7 @@ import {
   successor,
   updateAccount,
 } from '../lib/bank';
-import { closedTo, dialogOn, sameDialog, type Dialog } from '../lib/dialog';
+import { closedAll, closedTo, dialogOn, sameDialog, type Dialog } from '../lib/dialog';
 import { ApiError, type Aspsp, type Session } from '../lib/client';
 import {
   awaitsConsentStart,
@@ -128,6 +128,12 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
       const open = dialogRef.current;
       if (sameDialog(open, expected)) setDialog(closedTo(open, expected));
     },
+    [setDialog],
+  );
+  // Closes a dialog and Manage bank behind it as the user leaves for another page of Wealthfolio, only while it is
+  // still the one shown.
+  const leaveDialog = useCallback(
+    (expected: Exclude<Dialog, null>) => setDialog(closedAll(dialogRef.current, expected)),
     [setDialog],
   );
   const [connections, setConnections] = useState<Connection[]>([]);
@@ -1351,6 +1357,7 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
     dialog,
     setDialog,
     closeDialog,
+    leaveDialog,
     connections,
     accounts,
     accountNames,

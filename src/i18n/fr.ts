@@ -29,6 +29,7 @@ export const fr = {
     untracked:
       'Ce compte n’est pas suivi dans Dépenses, ses transactions apparaissent donc dans Investissements. Activez-le dans Paramètres → Suivi des dépenses.',
     open: 'Ouvrir le suivi des dépenses',
+    saveAndOpen: 'Enregistrer et ouvrir le suivi des dépenses',
   },
   sync: {
     imported_one: '{{count}} nouvelle transaction importée',

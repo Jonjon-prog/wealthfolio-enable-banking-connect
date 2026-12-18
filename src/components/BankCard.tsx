@@ -269,7 +269,7 @@ function AccountLine({
             <>
               <span className="ebs-badge outline">{t('overview.tag.untracked')}</span>
               <button
-                className="ebs-btn ebs-btn-outline ebs-btn-sm"
+                className="ebs-btn ebs-btn-sm"
                 aria-label={t('overview.account.openSpending', { account: title })}
                 onClick={() => void app.openSpending()}
               >

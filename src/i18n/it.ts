@@ -30,6 +30,7 @@ export const it = {
     untracked:
       'Questo conto non è monitorato in Spese, quindi le sue transazioni appaiono in Investimenti. Attivalo in Impostazioni → Controllo spese.',
     open: 'Apri Controllo spese',
+    saveAndOpen: 'Salva e apri Controllo spese',
   },
   sync: {
     imported_one: '{{count}} nuova transazione importata',
