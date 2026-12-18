@@ -1,7 +1,26 @@
+import { createDateFormatting } from '@wealthfolio/ui';
 import { describe, expect, it } from 'vitest';
 import type { Translate } from '../i18n';
+import { ar } from '../i18n/ar';
+import { withIsolatedValues } from '../i18n/bidi';
+import { en } from '../i18n/en';
+import { translate } from '../i18n/format';
+import { fr } from '../i18n/fr';
+import { ja } from '../i18n/ja';
 import { calendarDate, ENGLISH_FORMAT, relativeTime, type FormatSettings } from './formatting';
-import { AddonError, andList, formatEnglish, inLines, isKnown, msg, render, wordingOf } from './message';
+import {
+  AddonError,
+  andList,
+  formatEnglish,
+  inLines,
+  isKnown,
+  msg,
+  render,
+  sentenceBlocks,
+  wordingOf,
+  type Message,
+  type Wording,
+} from './message';
 
 // Stands in for another language: proves a message goes through `t`, not through its English text.
 const marked: Translate = (key, options) =>
@@ -155,5 +174,89 @@ describe('wordingOf', () => {
     expect(wordingOf(new AddonError(msg('auth.unknownState')))).toEqual({ key: 'auth.unknownState' });
     expect(wordingOf(new Error('Unknown addon host API method'))).toBe('Unknown addon host API method');
     expect(wordingOf('offline')).toBe('offline');
+  });
+});
+
+describe('sentenceBlocks', () => {
+  const resources = { en, fr, ja, ar };
+  const translated =
+    (language: keyof typeof resources): Translate =>
+    (key, options) =>
+      translate(resources, language, key, options);
+  const settings = (language: string): FormatSettings => ({
+    uiLocale: language,
+    formatCalendarDate: createDateFormatting(language === 'fr' ? 'fr-FR' : language).formatCalendarDate,
+  });
+  const blocks = (wording: Wording, language: keyof typeof resources = 'en', format = settings(language)) =>
+    sentenceBlocks(wording, translated(language), format);
+  const twoSentences = (first: Message, next: Message) => msg('common.twoSentences', { first, next });
+
+  it('gives each sentence its own block, with the space after it outside', () => {
+    expect(blocks(msg('overview.failure.sentence.rateLimit'))).toEqual([
+      { text: 'The bank received too many requests.', after: ' ' },
+      { text: 'Try again later.', after: '' },
+    ]);
+  });
+
+  it('keeps a text of one sentence whole', () => {
+    expect(blocks(msg('overview.failure.sentence.bank'))).toEqual([
+      { text: 'The bank did not answer, or refused the request.', after: '' },
+    ]);
+  });
+
+  it('never cuts inside an inserted value, such as a date with an abbreviated month', () => {
+    const synced = msg('overview.band.syncedOn', { date: calendarDate('2026-12-24') });
+    expect(blocks(synced, 'fr')).toEqual([{ text: 'Synchronisé le 24 déc. 2026', after: '' }]);
+    const suggested = msg('editAccount.importFromSuggested', {
+      account: 'Compte joint',
+      count: 3,
+      date: calendarDate('2026-12-24'),
+    });
+    const result = blocks(suggested, 'fr');
+    expect(result).toHaveLength(2);
+    expect(result[0].text).toMatch(/24 déc\. 2026\.$/);
+    expect(result[0].after).toBe(' ');
+  });
+
+  it('never cuts inside a text from the API or a list of names', () => {
+    const answer = msg('overview.failure.apiAnswer', { status: 400, text: 'Error at ASPSP. Try later' });
+    expect(blocks(answer)).toEqual([{ text: 'error 400, Error at ASPSP. Try later', after: '' }]);
+    const names = msg('errors.bankAccounts', { bank: 'Bank S.A. Paris', accounts: andList(['A. Smith', 'B. Jones']) });
+    expect(blocks(names)).toHaveLength(1);
+  });
+
+  it('cuts sentences written without spaces, in Japanese', () => {
+    const result = blocks(msg('overview.failure.sentence.rateLimit'), 'ja');
+    expect(result.length).toBe(2);
+    expect(result.map((b) => b.after)).toEqual(['', '']);
+    expect(result.map((b) => b.text).join('')).toBe(translate(resources, 'ja', 'overview.failure.sentence.rateLimit'));
+  });
+
+  it('gives back the rendered text, isolates included, when its blocks are put together', () => {
+    const isolate = (value: string) => `⁨${value}⁩`;
+    const rtl: FormatSettings = { ...settings('ar'), isolate };
+    const t = withIsolatedValues(translated('ar'), 'rtl');
+    const wording = twoSentences(
+      twoSentences(
+        msg('overview.band.syncedOn', { date: calendarDate('2026-12-24') }),
+        msg('errors.bankAccounts', { bank: 'Example Bank', accounts: andList(['Checking. Main', 'Joint']) }),
+      ),
+      msg('overview.failure.sentence.rateLimit'),
+    );
+    const parts = sentenceBlocks(wording, t, rtl);
+    expect(parts.map((b) => b.text + b.after).join('')).toBe(render(wording, t, rtl));
+  });
+
+  it('puts each line of a list in its own block, the line break after it', () => {
+    const lines = msg('sync.errors', { errors: inLines(['Bank A. Retry', 'Bank B']) });
+    expect(blocks(lines)).toEqual([
+      { text: 'Bank A. Retry', after: '\n' },
+      { text: 'Bank B', after: '' },
+    ]);
+  });
+
+  it('cuts a raw text of several sentences, and keeps a date alone whole', () => {
+    expect(blocks('Bank down. Try later.')).toHaveLength(2);
+    expect(blocks(calendarDate('2026-12-24'), 'fr')).toEqual([{ text: '24 déc. 2026', after: '' }]);
   });
 });

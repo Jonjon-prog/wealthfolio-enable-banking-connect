@@ -79,25 +79,99 @@ export function isKnown(value: unknown): value is Message {
 
 /** Renders a wording with the given `t`, and its dates and times with the given settings. */
 export function render(wording: Wording, t: Translate, format: FormatSettings): string {
+  return renderMarked(wording, t, format, (value) => value);
+}
+
+/**
+ * `render`, with each inserted value, a date, a name, a list or a text from the API, passed through `mark` before
+ * it goes into its sentence. Numbers stay bare, as `count` picks the plural form; a message stays unmarked, as its
+ * own sentences count.
+ */
+function renderMarked(wording: Wording, t: Translate, format: FormatSettings, mark: Mark): string {
   if (typeof wording === 'string') return wording;
   if (isFormattedShape(wording)) return formatValue(wording, format);
   const options: Record<string, string | number> = {};
   for (const [name, p] of Object.entries(wording.params ?? {})) {
     options[name] = isList(p)
-      ? p.map((item) => render(item, t, format)).join(LIST_SEPARATOR)
+      ? mark(p.map((item) => renderMarked(item, t, format, mark)).join(LIST_SEPARATOR))
       : isListParam(p)
-        ? renderList(p, t, format)
-        : typeof p === 'object'
-          ? render(p, t, format)
-          : p;
+        ? renderList(p, t, format, mark)
+        : typeof p === 'number'
+          ? p
+          : typeof p === 'string' || isFormattedShape(p)
+            ? mark(renderMarked(p, t, format, mark))
+            : renderMarked(p, t, format, mark);
   }
   return t(wording.key, options);
 }
 
-function renderList({ list, join }: ListParam, t: Translate, format: FormatSettings): string {
+type Mark = (value: string) => string;
+
+/** A list joined as the language joins one, a value as a whole; or one item per line, each a value of its own. */
+function renderList({ list, join }: ListParam, t: Translate, format: FormatSettings, mark: Mark): string {
   const isolate = format.isolate ?? ((value: string) => value);
-  const items = list.map((item) => isolate(render(item, t, format)));
-  return join === 'and' ? joinAnd(items, format.uiLocale) : items.join('\n');
+  const items = list.map((item) => isolate(renderMarked(item, t, format, mark)));
+  return join === 'and' ? mark(joinAnd(items, format.uiLocale)) : items.map(mark).join('\n');
+}
+
+/** A sentence of a rendered text, and what follows it before the next one: a space, a line break, or nothing. */
+export interface SentenceBlock {
+  text: string;
+  after: string;
+}
+
+// Characters of the private use area, which no translation, value or isolate holds.
+const VALUE_START = '\uE000';
+const VALUE_END = '\uE001';
+const sentenceSegmenters = new Map<string, Intl.Segmenter>();
+
+function sentenceSegmenter(locale: string) {
+  let segmenter = sentenceSegmenters.get(locale);
+  if (!segmenter) {
+    segmenter = new Intl.Segmenter(locale, { granularity: 'sentence' });
+    sentenceSegmenters.set(locale, segmenter);
+  }
+  return segmenter;
+}
+
+/**
+ * A rendered wording cut into its sentences, as the interface language cuts them (`Intl.Segmenter`), so that each
+ * can be set as a block. A cut never falls inside an inserted value: "24 déc. 2026" or a bank's "S.A." stays whole.
+ * Put back together, the blocks give `render`'s text.
+ */
+export function sentenceBlocks(wording: Wording, t: Translate, format: FormatSettings): SentenceBlock[] {
+  // A date or a time alone is one value.
+  if (typeof wording !== 'string' && isFormattedShape(wording))
+    return [{ text: render(wording, t, format), after: '' }];
+  const marked = renderMarked(wording, t, format, (value) => VALUE_START + value + VALUE_END);
+  let text = '';
+  // Where a cut would fall inside a value: after its first character, up to its last.
+  const inside = new Set<number>();
+  let depth = 0;
+  let valueStart = 0;
+  for (const char of marked) {
+    if (char === VALUE_START) {
+      if (depth++ === 0) valueStart = text.length;
+    } else if (char === VALUE_END) {
+      if (--depth === 0) for (let i = valueStart + 1; i < text.length; i++) inside.add(i);
+    } else {
+      text += char;
+    }
+  }
+
+  const blocks: SentenceBlock[] = [];
+  let start = 0;
+  const cut = (end: number) => {
+    const sentence = text.slice(start, end);
+    const body = sentence.trimEnd();
+    blocks.push({ text: body, after: sentence.slice(body.length) });
+    start = end;
+  };
+  for (const { index } of sentenceSegmenter(format.uiLocale).segment(text)) {
+    if (index > start && !inside.has(index)) cut(index);
+  }
+  cut(text.length);
+  return blocks;
 }
 
 /**

@@ -5,9 +5,17 @@ import { accountTitle, accountWithCurrency } from '../lib/accounts';
 import { bankInitials, connectionColor, consentTone, daysLeft } from '../lib/bank';
 import { calendarDate } from '../lib/formatting';
 import { msg } from '../lib/message';
-import { bankMeta, consentFailed, consentGauge, countryName, lineFailure, type BandCause } from '../lib/overview';
+import {
+  bankMeta,
+  consentFailed,
+  consentGauge,
+  countryName,
+  lastSuccess,
+  lineFailure,
+  type BandCause,
+} from '../lib/overview';
 import { accountState, type Connection, type LinkedAccount } from '../lib/state';
-import { BankMark, Details } from './ui';
+import { BankMark, Details, Sentences } from './ui';
 
 /** What a sync just imported, by bank account, and the accounts whose total comes back after it. */
 export interface Flash {
@@ -105,12 +113,14 @@ function ConsentLine({ app, connection, filled }: { app: BankSync; connection: C
 
   if (failed) {
     return (
-      <div className="ebs-line bad">
+      <div className="ebs-line ebs-consent bad">
         <div className="ebs-line-l">
           <Icons.AlertTriangle className="ebs-wi" />
           <div>
             <strong>{t('overview.consent.failed')}</strong>
-            <span>{t('overview.consent.failedNote')}</span>
+            <span>
+              <Sentences wording={msg('overview.consent.failedNote')} />
+            </span>
           </div>
         </div>
         <div className="ebs-line-r">
@@ -123,13 +133,13 @@ function ConsentLine({ app, connection, filled }: { app: BankSync; connection: C
   }
 
   const renewClass = {
-    ok: 'ebs-link',
+    ok: 'ebs-link ebs-renew',
     soon: 'ebs-btn ebs-btn-sm',
     expired: filled ? 'ebs-btn ebs-btn-sm ebs-btn-primary' : 'ebs-btn ebs-btn-sm',
   }[gauge.tone];
 
   return (
-    <div className={`ebs-line${gauge.tone === 'expired' ? ' bad' : gauge.tone === 'soon' ? ' warn' : ''}`}>
+    <div className={`ebs-line ebs-consent${gauge.tone === 'expired' ? ' bad' : gauge.tone === 'soon' ? ' warn' : ''}`}>
       <div className="ebs-line-l">
         {gauge.tone !== 'ok' && <Icons.AlertTriangle className="ebs-wi" />}
         <div>
@@ -138,11 +148,12 @@ function ConsentLine({ app, connection, filled }: { app: BankSync; connection: C
             {text(
               gauge.tone === 'expired'
                 ? msg('overview.consent.ended', { date })
-                : gauge.tone === 'soon'
-                  ? msg('overview.consent.untilSoon', { date })
-                  : msg('overview.consent.until', { date }),
+                : msg('overview.consent.until', { date }),
             )}
           </span>
+          {gauge.tone !== 'ok' && (
+            <span>{gauge.tone === 'expired' ? t('overview.consent.sinceThen') : t('overview.consent.afterThat')}</span>
+          )}
         </div>
       </div>
       <div className="ebs-line-r">
@@ -230,11 +241,13 @@ function AccountLine({
   const untracked = !!app.warningFor(account.accountId);
   const total = app.stats[account.uid]?.imported;
   const spinning = syncing(app.busy, connection, account) && !paused && !expired;
-  // A line syncing again no longer says why it failed: the sync under way tells what comes of it.
+  // A line syncing again no longer says why it failed, nor how old its last sync is: the sync under way tells
+  // what comes of it, and so does what it just imported.
   const failure = spinning ? undefined : lineFailure(connection, account, app.now, told);
+  const last = spinning || imported !== undefined ? undefined : lastSuccess(connection, account, app.now);
 
   return (
-    <li className={`ebs-line ebs-acct${failure ? ' bad' : ''}`}>
+    <li className={`ebs-line ebs-acct${failure ? ' bad' : ''}${last ? ' has-last' : ''}`}>
       <div className="ebs-line-l">
         {failure && <Icons.XCircle className="ebs-wi" />}
         <div>
@@ -257,6 +270,7 @@ function AccountLine({
           </span>
         )
       )}
+      {last && <span className="ebs-last">{text(last)}</span>}
       {(paused || untracked) && (
         <span className="ebs-tags">
           {paused && (

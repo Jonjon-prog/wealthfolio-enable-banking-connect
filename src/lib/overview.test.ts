@@ -9,13 +9,14 @@ import {
   consentGauge,
   countryName,
   historyView,
+  lastSuccess,
   lineFailure,
   newImports,
   scheduleState,
   type Schedule,
 } from './overview';
 import type { FailureCause } from './api-problem';
-import { relativeTime, span, spanAhead } from './formatting';
+import { calendarDate, relativeTime, shortSpan, span, spanAhead } from './formatting';
 import type { Connection, LinkedAccount, StoredFailure } from './state';
 
 const NOW = Date.parse('2099-06-15T12:00:00Z');
@@ -480,6 +481,88 @@ describe('lineFailure', () => {
     expect(line(BANK_DOWN, 'bank', { validUntil: iso(NOW - DAY) })).toBeUndefined();
     const connection = bank('a', 60 * DAY, [account('1'), failed('2', BANK_DOWN, { syncEnabled: false })]);
     expect(connection.accounts.map((a) => lineFailure(connection, a, NOW, 'bank'))).toEqual([undefined, undefined]);
+  });
+});
+
+describe('lastSuccess', () => {
+  const SYNCED = NOW - 7 * HOUR - 50 * MINUTE;
+  const of = (connection: Connection, uid = '1') =>
+    lastSuccess(
+      connection,
+      connection.accounts.find((a) => a.uid === uid)!,
+      NOW,
+    );
+  const ago = (at: number) => ({ when: shortSpan(at - NOW) });
+
+  it('tells a failed account when it last succeeded, in short words', () => {
+    const connection = bank('a', 60 * DAY, [failed('1', BANK_DOWN, { lastSyncedAt: SYNCED })]);
+    expect(of(connection)).toEqual(msg('overview.account.lastSuccessAgo', ago(SYNCED)));
+    expect(formatEnglish(of(connection)!)).toBe('Last success 7 hr. ago');
+  });
+
+  it('counts every failure, the ones the band alone tells included', () => {
+    for (const cause of ['credentials', 'unreachable', 'hostNotApproved', 'consent'] as const) {
+      const connection = bank('a', 60 * DAY, [failed('1', failing(cause), { lastSyncedAt: SYNCED })]);
+      expect(of(connection)).toEqual(msg('overview.account.lastSuccessAgo', ago(SYNCED)));
+    }
+  });
+
+  it('tells a paused account when it last synced, even after a failure', () => {
+    const paused = bank('a', 60 * DAY, [
+      account('1', { syncEnabled: false, lastSyncedAt: NOW - 12 * DAY - 5 * HOUR }),
+      failed('2', BANK_DOWN, { syncEnabled: false, lastSyncedAt: SYNCED }),
+    ]);
+    expect(of(paused)).toEqual(msg('overview.account.syncedAgo', ago(NOW - 12 * DAY - 5 * HOUR)));
+    expect(formatEnglish(of(paused)!)).toBe('Synced 12 days ago');
+    expect(of(paused, '2')).toEqual(msg('overview.account.syncedAgo', ago(SYNCED)));
+  });
+
+  it('tells an account of an ended consent when it last synced, even after a failure', () => {
+    const ended = bank('a', -DAY, [
+      failed('1', BANK_DOWN, { lastSyncedAt: SYNCED }),
+      account('2', { lastSyncedAt: SYNCED }),
+    ]);
+    expect(of(ended)).toEqual(msg('overview.account.syncedAgo', ago(SYNCED)));
+    expect(of(ended, '2')).toEqual(msg('overview.account.syncedAgo', ago(SYNCED)));
+  });
+
+  it('says just now within the minute, in a sentence of its own as each language words it', () => {
+    const connection = bank('a', 60 * DAY, [
+      account('1', { syncEnabled: false, lastSyncedAt: NOW - 30_000 }),
+      failed('2', BANK_DOWN, { lastSyncedAt: NOW - 30_000 }, NOW - 10_000),
+    ]);
+    expect(of(connection)).toEqual(msg('overview.account.syncedJustNow'));
+    expect(of(connection, '2')).toEqual(msg('overview.account.lastSuccessJustNow'));
+  });
+
+  it('gives the day an older version saved, without its time', () => {
+    const paused = bank('a', 60 * DAY, [account('1', { syncEnabled: false, lastSyncedOn: '2099-06-01' })]);
+    expect(of(paused)).toEqual(msg('overview.account.syncedOn', { date: calendarDate('2099-06-01') }));
+    const failing = bank('a', 60 * DAY, [failed('1', BANK_DOWN, { lastSyncedOn: '2099-06-01' })]);
+    expect(of(failing)).toEqual(msg('overview.account.lastSuccessOn', { date: calendarDate('2099-06-01') }));
+  });
+
+  it('shows nothing on an account up to date, never synced, to link or left out', () => {
+    const connection = bank('a', 60 * DAY, [
+      account('1', { lastSyncedAt: SYNCED }),
+      failed('2', BANK_DOWN),
+      account('3', { accountId: undefined, lastSyncedAt: SYNCED }),
+      account('4', { accountId: undefined, ignored: true }),
+      account('5', { syncEnabled: false }),
+    ]);
+    expect(['1', '2', '3', '4', '5'].map((uid) => of(connection, uid))).toEqual(Array(5).fill(undefined));
+  });
+
+  it('ignores a failure recorded for an earlier link, or followed by a success', () => {
+    const connection = bank('a', 60 * DAY, [
+      account('1', {
+        lastSyncedAt: SYNCED,
+        lastResult: { at: NOW - HOUR, accountId: 'wf-other', failure: BANK_DOWN },
+      }),
+      failed('2', BANK_DOWN, { lastSyncedAt: NOW - MINUTE / 2 }, NOW - HOUR),
+    ]);
+    expect(of(connection)).toBeUndefined();
+    expect(of(connection, '2')).toBeUndefined();
   });
 });
 

@@ -1,12 +1,13 @@
 import { Icons } from '@wealthfolio/ui';
 import { useEffect, useRef, useState } from 'react';
 import { BankCard, renewBank, type Flash } from '../components/BankCard';
-import { Details, Switch } from '../components/ui';
+import { Details, Sentences, Switch } from '../components/ui';
 import type { BankSync } from '../hooks/useBankSync';
 import { useI18n } from '../i18n';
 import { timeAgo } from '../lib/bank';
 import { spanAhead } from '../lib/formatting';
 import { logWording, type LogEntry } from '../lib/log';
+import { msg } from '../lib/message';
 import { bandState, historyView, newImports, scheduleState, type Band, type Schedule } from '../lib/overview';
 import { MIN_INTERVAL_HOURS } from '../lib/settings';
 
@@ -54,7 +55,7 @@ export function OverviewView({ app }: { app: BankSync }) {
         <StatusBand app={app} band={band} schedule={schedule} />
 
         <div className="ebs-ov-grid">
-          <div className="ebs-ov-col">
+          <div className={`ebs-ov-col ebs-ov-banks${connections.length === 1 ? ' ebs-n1' : ''}`}>
             {connections.map((c, i) => (
               <BankCard
                 key={c.sessionId}
@@ -187,7 +188,9 @@ function StatusBand({ app, band, schedule }: { app: BankSync; band: Band; schedu
       </span>
       <div className="ebs-band-m" role={failure ? 'alert' : 'status'}>
         <strong>{text(band.title)}</strong>
-        <span>{text(band.sentence)}</span>
+        <span>
+          <Sentences wording={band.sentence} />
+        </span>
         {failure && <Details details={failure.details} />}
       </div>
       {band.kind !== 'none' && !failure && (
@@ -232,13 +235,17 @@ function EmptyCard({ app }: { app: BankSync }) {
       </div>
       <h2>{t('overview.empty.title')}</h2>
       <p>
-        {!app.configured
-          ? t('addBank.missingCredentials')
-          : !app.redirectUrl
-            ? t('addBank.missingReturnAddress')
-            : synced
-              ? t('overview.empty.again')
-              : t('overview.empty.first')}
+        <Sentences
+          wording={
+            !app.configured
+              ? msg('addBank.missingCredentials')
+              : !app.redirectUrl
+                ? msg('addBank.missingReturnAddress')
+                : synced
+                  ? msg('overview.empty.again')
+                  : msg('overview.empty.first')
+          }
+        />
       </p>
       {ready ? (
         <button className="ebs-btn ebs-btn-primary" onClick={() => app.setView('add')}>
@@ -286,16 +293,22 @@ function ScheduleCard({ app, schedule }: { app: BankSync; schedule: Schedule }) 
         </div>
         {schedule.kind === 'paused' ? (
           <p className="ebs-pnote paused">
-            {schedule.reason === 'noBank'
-              ? t('overview.schedule.pausedNoBank')
-              : schedule.reason === 'hostNotApproved'
-                ? t('overview.schedule.pausedHostNotApproved')
-                : schedule.reason === 'noCredentials'
-                  ? t('overview.schedule.pausedNoCredentials')
-                  : t('overview.schedule.pausedExpired', { count: connections.length })}
+            <Sentences
+              wording={
+                schedule.reason === 'noBank'
+                  ? msg('overview.schedule.pausedNoBank')
+                  : schedule.reason === 'hostNotApproved'
+                    ? msg('overview.schedule.pausedHostNotApproved')
+                    : schedule.reason === 'noCredentials'
+                      ? msg('overview.schedule.pausedNoCredentials')
+                      : msg('overview.schedule.pausedExpired', { count: connections.length })
+              }
+            />
           </p>
         ) : (
-          <p className="ebs-pnote">{t('overview.schedule.hint')}</p>
+          <p className="ebs-pnote">
+            <Sentences wording={msg('overview.schedule.hint')} />
+          </p>
         )}
       </div>
     </section>
@@ -330,7 +343,9 @@ function HistoryCard({ app }: { app: BankSync }) {
           <strong>{text(logWording(l, 'title'))}</strong>
           <span className="ebs-when">{text(timeAgo(l.at, app.now))}</span>
         </p>
-        <p className="ebs-hist-d">{text(logWording(l, 'detail'))}</p>
+        <p className="ebs-hist-d">
+          <Sentences wording={logWording(l, 'detail')} />
+        </p>
       </div>
     </li>
   );
@@ -356,7 +371,11 @@ function HistoryCard({ app }: { app: BankSync }) {
           {view.toggle === 'more' ? t('overview.history.more') : t('overview.history.less')}
         </button>
       )}
-      {view.full && <p className="ebs-histnote">{t('overview.history.full', { count: view.entries.length })}</p>}
+      {view.full && (
+        <p className="ebs-histnote">
+          <Sentences wording={msg('overview.history.full', { count: view.entries.length })} />
+        </p>
+      )}
     </section>
   );
 }

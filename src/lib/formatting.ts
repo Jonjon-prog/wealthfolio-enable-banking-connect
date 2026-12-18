@@ -16,6 +16,8 @@ export interface CalendarDate {
 export interface RelativeTime {
   relativeTime: number;
   unit: RelativeUnit;
+  /** The language's short words, "7 h" for "7 heures", where room is short. */
+  style?: 'short';
 }
 
 export type Formatted = CalendarDate | RelativeTime;
@@ -67,6 +69,9 @@ export function span(ms: number): RelativeTime {
   return relativeTime(Math.trunc(ms / size), unit);
 }
 
+/** `span` in the language's short words: "il y a 7 h", "vor 7 Std.". */
+export const shortSpan = (ms: number): RelativeTime => ({ ...span(ms), style: 'short' });
+
 /**
  * A duration still to wait, rounded to the nearest unit, never shown in seconds: minutes under an hour
  * (one at least), hours up to 47, days after. The unit comes from the rounded value, so 59.6 minutes
@@ -88,7 +93,8 @@ export function isFormatted(value: unknown): value is Formatted {
   return (
     typeof v.relativeTime === 'number' &&
     Number.isFinite(v.relativeTime) &&
-    (RELATIVE_UNITS as readonly unknown[]).includes(v.unit)
+    (RELATIVE_UNITS as readonly unknown[]).includes(v.unit) &&
+    (v.style === undefined || v.style === 'short')
   );
 }
 
@@ -97,11 +103,12 @@ export const isStorable = (value: unknown): value is CalendarDate => isFormatted
 
 const relativeFormats = new Map<string, Intl.RelativeTimeFormat>();
 
-function relativeFormat(locale: string) {
-  let format = relativeFormats.get(locale);
+function relativeFormat(locale: string, style: Intl.RelativeTimeFormatStyle) {
+  const key = `${locale} ${style}`;
+  let format = relativeFormats.get(key);
   if (!format) {
-    format = new Intl.RelativeTimeFormat(locale, { numeric: 'auto' });
-    relativeFormats.set(locale, format);
+    format = new Intl.RelativeTimeFormat(locale, { numeric: 'auto', style });
+    relativeFormats.set(key, format);
   }
   return format;
 }
@@ -122,7 +129,7 @@ export function formatValue(value: Formatted, settings: FormatSettings): string 
   if ('calendarDate' in value) {
     return isCalendarDate(value.calendarDate) ? settings.formatCalendarDate(value.calendarDate) : value.calendarDate;
   }
-  return relativeFormat(settings.uiLocale).format(value.relativeTime, value.unit);
+  return relativeFormat(settings.uiLocale, value.style ?? 'long').format(value.relativeTime, value.unit);
 }
 
 /**

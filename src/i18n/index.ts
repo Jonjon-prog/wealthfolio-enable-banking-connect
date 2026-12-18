@@ -2,7 +2,7 @@ import { useAddonTranslation, type AddonTranslationResources } from '@wealthfoli
 import { useDateFormatting, useDirection, useLocalizationSettings } from '@wealthfolio/ui';
 import { useCallback, useMemo } from 'react';
 import type { FormatSettings } from '../lib/formatting';
-import { render, type Wording } from '../lib/message';
+import { render, sentenceBlocks, type SentenceBlock, type Wording } from '../lib/message';
 import { isolateValue, withIsolatedValues } from './bidi';
 import { en } from './en';
 import { ar } from './ar';
@@ -39,7 +39,13 @@ export type Translate = (key: TranslationKey, options?: Record<string, unknown>)
  * `FormattingProvider`. In a right-to-left language, inserted values are isolated (`bidi.ts`), each item of a list
  * on its own.
  */
-export function useI18n(): { t: Translate; text: (wording: Wording) => string; language: string } {
+export function useI18n(): {
+  t: Translate;
+  text: (wording: Wording) => string;
+  /** `text`, cut into its sentences, to set each as a block (`Sentences`, `src/components/ui.tsx`). */
+  sentences: (wording: Wording) => SentenceBlock[];
+  language: string;
+} {
   const { t: translate, language } = useAddonTranslation();
   const direction = useDirection();
   const t = useMemo(() => withIsolatedValues(translate, direction), [translate, direction]);
@@ -50,5 +56,6 @@ export function useI18n(): { t: Translate; text: (wording: Wording) => string; l
     [uiLocale, formatCalendarDate, direction],
   );
   const text = useCallback((wording: Wording) => render(wording, t, format), [t, format]);
-  return { t, text, language };
+  const sentences = useCallback((wording: Wording) => sentenceBlocks(wording, t, format), [t, format]);
+  return { t, text, sentences, language };
 }
