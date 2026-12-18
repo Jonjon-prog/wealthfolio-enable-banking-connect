@@ -1068,6 +1068,9 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
   // name it was created with, whatever name the editor now holds. The manifest grants no `accounts.update` to
   // rename it, and creating another would leave a duplicate.
   const createdRef = useRef(new Map<string, Account>());
+  // A creation under way, which a save starting meanwhile waits for rather than create a second account: the
+  // dialog may have been closed and reopened, so its own guard is gone.
+  const creatingRef = useRef(new Map<string, Promise<Account>>());
 
   /**
    * Saves an account's settings on its session as storage holds it. Once another tab renewed or removed the bank,
@@ -1097,9 +1100,14 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
             createdRef.current.delete(key);
             return tellGone(sessionId, shown, stored, { uid, created: earlier?.name });
           }
-          const account =
-            createdRef.current.get(key) ??
-            (await api.accounts.create(buildAccountPayload(connection.aspsp.name, source, name)));
+          const create = () => {
+            const creating = api.accounts
+              .create(buildAccountPayload(connection.aspsp.name, source, name))
+              .finally(() => creatingRef.current.delete(key));
+            creatingRef.current.set(key, creating);
+            return creating;
+          };
+          const account = createdRef.current.get(key) ?? (await (creatingRef.current.get(key) ?? create()));
           createdRef.current.set(key, account);
           setAccounts(await api.accounts.getAll());
           accountId = account.id;
