@@ -14,7 +14,7 @@ import {
   type Schedule,
 } from './overview';
 import type { FailureCause } from './api-problem';
-import { span } from './formatting';
+import { relativeTime, span, spanAhead } from './formatting';
 import type { Connection, LinkedAccount, StoredFailure } from './state';
 
 const NOW = Date.parse('2099-06-15T12:00:00Z');
@@ -174,6 +174,18 @@ describe('bandState after a failed sync', () => {
     const list = [bank('a', 60 * DAY, [failed('1', BANK_DOWN)])];
     const sentence = (schedule: Schedule) => english(bandState(list, NOW, false, { schedule })).sentence;
     expect(sentence(ON)).toBe('The bank did not answer, or refused the request. Automatic retry in 5 hours.');
+    expect(sentence({ kind: 'on', hours: 6, nextMinutes: 359 })).toBe(
+      'The bank did not answer, or refused the request. Automatic retry in 6 hours.',
+    );
+    expect(sentence({ kind: 'on', hours: 6, nextMinutes: 329 })).toBe(
+      'The bank did not answer, or refused the request. Automatic retry in 5 hours.',
+    );
+    expect(sentence({ kind: 'on', hours: 6, nextMinutes: 12 })).toBe(
+      'The bank did not answer, or refused the request. Automatic retry in 12 minutes.',
+    );
+    expect(sentence({ kind: 'on', hours: 1, nextMinutes: 1 })).toBe(
+      'The bank did not answer, or refused the request. Automatic retry in 1 minute.',
+    );
     expect(sentence({ kind: 'on', hours: 6 })).toBe(
       'The bank did not answer, or refused the request. Automatic retry shortly.',
     );
@@ -554,6 +566,19 @@ describe('scheduleState', () => {
   it('runs while one consent runs, even with nothing linked', () => {
     const mixed = [bank('a', -DAY, [account('1')]), bank('b', 60 * DAY, [account('2', { accountId: undefined })])];
     expect(scheduleState(on, NOW - HOUR, NOW, mixed)).toEqual({ kind: 'on', hours: 6, nextMinutes: 300 });
+  });
+
+  it('gives a next run that reads as the whole interval right after a run, even with a clock a few seconds ahead', () => {
+    const next = (lastRun: number) => {
+      const schedule = scheduleState(on, lastRun, NOW, running);
+      return schedule.kind === 'on' ? spanAhead((schedule.nextMinutes ?? 0) * MINUTE) : undefined;
+    };
+    expect(next(NOW)).toEqual(relativeTime(6, 'hour'));
+    expect(next(NOW + 5_000)).toEqual(relativeTime(6, 'hour'));
+    expect(next(NOW - 29 * MINUTE)).toEqual(relativeTime(6, 'hour'));
+    expect(next(NOW - 31 * MINUTE)).toEqual(relativeTime(5, 'hour'));
+    expect(next(NOW - HOUR)).toEqual(relativeTime(5, 'hour'));
+    expect(next(NOW - 6 * HOUR + 12 * MINUTE)).toEqual(relativeTime(12, 'minute'));
   });
 
   it('gives the next run only when one is due later', () => {

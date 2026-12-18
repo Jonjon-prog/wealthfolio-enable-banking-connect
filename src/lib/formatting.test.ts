@@ -9,6 +9,7 @@ import {
   relativeTime,
   signedAmount,
   span,
+  spanAhead,
 } from './formatting';
 
 const settings = (locale: string, uiLocale = locale) => ({
@@ -84,6 +85,66 @@ describe('span', () => {
     expect(span(-2 * 86_400_000)).toEqual(relativeTime(-2, 'day'));
     expect(span(90 * 60_000)).toEqual(relativeTime(1, 'hour'));
     expect(span(12 * 60_000)).toEqual(relativeTime(12, 'minute'));
+  });
+});
+
+describe('spanAhead', () => {
+  const MIN = 60_000;
+  const HOUR = 60 * MIN;
+  const DAY = 24 * HOUR;
+  const hours = (n: number) => relativeTime(n, 'hour');
+  const minutes = (n: number) => relativeTime(n, 'minute');
+
+  it('rounds to the nearest hour, so 6 hours right after a 6 hour sync stay 6', () => {
+    expect(spanAhead(6 * HOUR)).toEqual(hours(6));
+    expect(spanAhead(6 * HOUR - 1000)).toEqual(hours(6));
+    expect(spanAhead(5 * HOUR + 31 * MIN)).toEqual(hours(6));
+    expect(spanAhead(5 * HOUR + 29 * MIN)).toEqual(hours(5));
+    expect(spanAhead(HOUR + 20 * MIN)).toEqual(hours(1));
+  });
+
+  it('counts minutes under an hour, one at least, never seconds', () => {
+    expect(spanAhead(12 * MIN)).toEqual(minutes(12));
+    expect(spanAhead(12 * MIN + 40_000)).toEqual(minutes(13));
+    expect(spanAhead(MIN)).toEqual(minutes(1));
+    expect(spanAhead(30_000)).toEqual(minutes(1));
+    expect(spanAhead(0)).toEqual(minutes(1));
+    expect(spanAhead(-5000)).toEqual(minutes(1));
+  });
+
+  it('picks the unit after the rounding: 59.6 minutes are 1 hour, not 60 minutes', () => {
+    expect(spanAhead(59.6 * MIN)).toEqual(hours(1));
+    expect(spanAhead(59.4 * MIN)).toEqual(minutes(59));
+    expect(spanAhead(59 * MIN)).toEqual(minutes(59));
+  });
+
+  it('keeps hours up to 47 and starts days at 48 hours, so a daily sync says 24 hours', () => {
+    expect(spanAhead(24 * HOUR)).toEqual(hours(24));
+    expect(spanAhead(DAY - MIN)).toEqual(hours(24));
+    expect(spanAhead(DAY - 31 * MIN)).toEqual(hours(23));
+    expect(spanAhead(47 * HOUR + 29 * MIN)).toEqual(hours(47));
+    expect(spanAhead(47 * HOUR + 31 * MIN)).toEqual(relativeTime(2, 'day'));
+    expect(spanAhead(48 * HOUR)).toEqual(relativeTime(2, 'day'));
+    expect(spanAhead(3 * DAY + 5 * HOUR)).toEqual(relativeTime(3, 'day'));
+  });
+
+  it('does not depend on a minute the clock gained: 361 minutes read as 6 hours', () => {
+    expect(spanAhead(361 * MIN)).toEqual(hours(6));
+    expect(spanAhead(360 * MIN)).toEqual(hours(6));
+  });
+
+  it('words the future in the interface language', () => {
+    expect(formatValue(spanAhead(6 * HOUR - 1000), settings('en-US'))).toBe('in 6 hours');
+    expect(formatValue(spanAhead(6 * HOUR - 1000), settings('fr-FR'))).toBe('dans 6 heures');
+    expect(formatValue(spanAhead(30_000), settings('fr-FR'))).toBe('dans 1 minute');
+    expect(formatValue(spanAhead(DAY - MIN), settings('fr-FR'))).toBe('dans 24 heures');
+  });
+
+  it('leaves the past as it was: the part of a unit begun is not counted', () => {
+    expect(span(-(5 * HOUR + 59 * MIN))).toEqual(hours(-5));
+    expect(span(-(59 * MIN + 59_000))).toEqual(minutes(-59));
+    expect(span(-HOUR)).toEqual(hours(-1));
+    expect(span(-(DAY - MIN))).toEqual(hours(-23));
   });
 });
 

@@ -61,6 +61,19 @@ export function span(ms: number): RelativeTime {
   return relativeTime(Math.trunc(ms / size), unit);
 }
 
+/**
+ * A duration still to wait, rounded to the nearest unit, never shown in seconds: minutes under an hour
+ * (one at least), hours up to 47, days after. The unit comes from the rounded value, so 59.6 minutes
+ * are 1 hour, not 60 minutes. A past duration goes through `span`, which does not count the unit begun.
+ */
+export function spanAhead(ms: number): RelativeTime {
+  const minutes = Math.max(1, Math.round(ms / 60_000));
+  if (minutes < 60) return relativeTime(minutes, 'minute');
+  const hours = Math.round(ms / 3_600_000);
+  if (hours < 48) return relativeTime(hours, 'hour');
+  return relativeTime(Math.round(ms / 86_400_000), 'day');
+}
+
 /** Whether a value, possibly read back from storage, is a well-formed formatted value. */
 export function isFormatted(value: unknown): value is Formatted {
   if (!value || typeof value !== 'object') return false;
