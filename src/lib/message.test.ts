@@ -255,6 +255,46 @@ describe('sentenceBlocks', () => {
     ]);
   });
 
+  it('keeps the sentences of a message given as a line, the names in it whole', () => {
+    const line = msg('common.twoSentences', {
+      first: msg('log.bankNotSynced', { bank: 'Bank S.A. Paris', count: 1, accounts: andList(['A. Smith']) }),
+      next: msg('log.accountNew', { account: 'Joint', count: 2 }),
+    });
+    const result = blocks(msg('log.byBank', { banks: inLines([line, 'Other Bank: all synced']) }));
+    expect(result.map((b) => b.text)).toEqual([
+      'Bank S.A. Paris: A. Smith not synced.',
+      expect.stringContaining('Joint'),
+      'Other Bank: all synced',
+    ]);
+  });
+
+  it('keeps the text in one block on a browser without Intl.Segmenter', () => {
+    const segmenter = Intl.Segmenter;
+    Reflect.deleteProperty(Intl, 'Segmenter');
+    try {
+      expect(blocks('Bank down. Try later.')).toEqual([{ text: 'Bank down. Try later.', after: '' }]);
+    } finally {
+      Reflect.set(Intl, 'Segmenter', segmenter);
+    }
+    expect(blocks('Bank down. Try later.')).toHaveLength(2);
+  });
+
+  it('keeps the characters it marks values with when a text holds them', () => {
+    for (const raw of ['Bank\uE000 notice. Next one.', 'Bank\uE001. \uE002 too', '\uE002\uE000\uE001']) {
+      const wording = msg('errors.bankAccounts', { bank: raw, accounts: andList(['A\uE000']) });
+      expect(
+        blocks(raw)
+          .map((b) => b.text + b.after)
+          .join(''),
+      ).toBe(raw);
+      expect(
+        blocks(wording)
+          .map((b) => b.text + b.after)
+          .join(''),
+      ).toBe(formatEnglish(wording));
+    }
+  });
+
   it('cuts a raw text of several sentences, and keeps a date alone whole', () => {
     expect(blocks('Bank down. Try later.')).toHaveLength(2);
     expect(blocks(calendarDate('2026-12-24'), 'fr')).toEqual([{ text: '24 déc. 2026', after: '' }]);
