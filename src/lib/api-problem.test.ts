@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { apiCause, apiProblem, credentialsProblem, problemCause, type FailureCause } from './api-problem';
+import {
+  apiCause,
+  apiProblem,
+  credentialsProblem,
+  problemCause,
+  sessionEnded,
+  sessionGone,
+  type FailureCause,
+} from './api-problem';
 import { ApiError, HostNotApprovedError, TransactionsPeriodError, UnreachableError, type ApiFailure } from './client';
 import { AddonError, formatEnglish, msg } from './message';
 
@@ -138,11 +146,10 @@ describe('apiCause', () => {
   });
 
   it.each<[string, ApiError, FailureCause]>([
-    [
-      'refused credentials before an expired session',
-      failure(401, 'Session is expired', 'EXPIRED_SESSION'),
-      'credentials',
-    ],
+    ['a closed session before a 401', failure(401, 'Session is closed'), 'consent'],
+    ['a session code before a 401', failure(401, 'Unauthorized', 'EXPIRED_SESSION'), 'consent'],
+    ['a session text with a final period before a 401', failure(401, ' Session is revoked. '), 'consent'],
+    ['a 401 without a sign of a session as credentials', failure(401, 'Session token is invalid'), 'credentials'],
     [
       'an expired session before a bank error',
       failure(400, 'Error interacting with ASPSP', 'EXPIRED_SESSION'),
@@ -211,5 +218,70 @@ describe('problemCause', () => {
     expect(problemCause(new Error('Import rejected'))).toBe('other');
     expect(problemCause('boom')).toBe('other');
     expect(problemCause(new AddonError(msg('errors.tooManyPages', { pages: 50 })))).toBe('other');
+  });
+});
+
+describe('credentialsProblem', () => {
+  it('leaves a session Enable Banking closed to the consent, even in a 401', () => {
+    expect(credentialsProblem(failure(401, 'Session is closed'))).toBeUndefined();
+    expect(credentialsProblem(failure(401, 'whatever', 'CLOSED_SESSION'))).toBeUndefined();
+    expect(credentialsProblem(failure(401, 'Unauthorized access'))).toEqual(msg('settings.checkError.refused'));
+  });
+
+  it('explains a closed session in a 401 as a consent to renew, with what Enable Banking answered', () => {
+    const error = failure(401, 'Session is closed');
+    expect(apiProblem(error, 'account')).toEqual(explained(msg('errors.apiProblem.session'), error));
+  });
+});
+
+describe('sessionGone', () => {
+  const answer = (status: number, apiMessage: string, apiCode?: string) =>
+    new ApiError({ status, method: 'DELETE', path: '/sessions/session-secret', apiMessage, apiCode });
+
+  it.each<[string, ApiError]>([
+    ['a closed session in a 400', answer(400, 'Session is closed')],
+    ['a closed session in a 401', answer(401, 'Session is closed')],
+    ['an expired session', answer(422, 'session is expired')],
+    ['a revoked session with a final period', answer(400, 'Session is revoked.')],
+    ['a session that does not exist', answer(404, 'No session found matching provided id')],
+    ['a session code', answer(400, 'whatever', 'SESSION_DOES_NOT_EXIST')],
+  ])('says %s is gone', (_, error) => {
+    expect(sessionGone(error)).toBe(true);
+  });
+
+  it.each<[string, unknown]>([
+    ['refused credentials', answer(401, 'Unauthorized access')],
+    ['Enable Banking down', answer(503, 'Service Unavailable')],
+    ['a bank error', answer(400, 'Error interacting with ASPSP', 'ASPSP_ERROR')],
+    ['a longer sentence about a session', answer(400, 'Session is closed for this account, try another one')],
+    ['no answer', new UnreachableError(msg('errors.unreachable'))],
+    ['a host not approved', new HostNotApprovedError('api.enablebanking.com')],
+    ['another error', new Error('Session is closed')],
+  ])('does not say %s is gone', (_, error) => {
+    expect(sessionGone(error)).toBe(false);
+  });
+});
+
+describe('sessionEnded', () => {
+  const answer = (status: number, apiMessage: string, apiCode?: string) =>
+    new ApiError({ status, method: 'DELETE', path: '/sessions/session-secret', apiMessage, apiCode });
+
+  it.each<[string, ApiError]>([
+    ['a closed session', answer(400, 'Session is closed')],
+    ['an expired session code', answer(422, 'whatever', 'EXPIRED_SESSION')],
+    ['a revoked session with a final period', answer(401, 'Session is revoked.')],
+  ])('says %s has ended', (_, error) => {
+    expect(sessionEnded(error)).toBe(true);
+  });
+
+  // Unknown to this application may mean opened by another one, the consent still open there.
+  it.each<[string, unknown]>([
+    ['a session that does not exist', answer(404, 'No session found matching provided id')],
+    ['a session code for an unknown session', answer(400, 'whatever', 'SESSION_DOES_NOT_EXIST')],
+    ['refused credentials', answer(401, 'Unauthorized access')],
+    ['Enable Banking down', answer(503, 'Service Unavailable')],
+    ['no answer', new UnreachableError(msg('errors.unreachable'))],
+  ])('does not say %s has ended', (_, error) => {
+    expect(sessionEnded(error)).toBe(false);
   });
 });

@@ -2,7 +2,7 @@ import type { Account, ActivityDetails, AddonContext } from '@wealthfolio/addon-
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useI18n } from '../i18n';
 import { accountLabel, accountTitle, buildAccountPayload } from '../lib/accounts';
-import { apiProblem } from '../lib/api-problem';
+import { apiProblem, sessionEnded } from '../lib/api-problem';
 import { createClient, createSyncDeps } from '../lib/api-deps';
 import { parseCallback, searchFromPasted, type Grant, type Refusal } from '../lib/auth-callback';
 import { bankRefusal, type AuthNote } from '../lib/auth-refusal';
@@ -467,9 +467,15 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
     return () => clearInterval(tick);
   }, [reload, fail]);
 
+  // A session Enable Banking already closed, such as one whose consent expired, is as closed as it can be. One it
+  // does not know may belong to the application saved before, still open there: that stays a failure.
   const revokeSession = useCallback(
     async (sessionId: string) => {
-      await (await createClient(api)).deleteSession(sessionId);
+      try {
+        await (await createClient(api)).deleteSession(sessionId);
+      } catch (e) {
+        if (!sessionEnded(e)) throw e;
+      }
     },
     [api],
   );

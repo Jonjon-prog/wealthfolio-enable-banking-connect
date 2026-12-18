@@ -4413,3 +4413,95 @@ describe('useBankSync: an account left out of imports', () => {
     expect(stored(data)[0].accounts[2]).toEqual(LEFT.accounts[2]);
   });
 });
+
+describe('useBankSync: a consent Enable Banking already closed', () => {
+  const alreadyClosed = () =>
+    new ApiError({ status: 400, method: 'DELETE', path: '/sessions/old', apiMessage: 'Session is closed' });
+
+  it('counts the previous consent closed at a renewal when Enable Banking says it already is', async () => {
+    const { ctx, api, data } = makeCtx();
+    data.set('eb-connections', JSON.stringify([{ ...BANK_A, sessionId: 'old', aspsp: DEMO }]));
+    await savePending(api.storage, 's', DEMO);
+    deleteSession.mockRejectedValue(alreadyClosed());
+
+    renderHook(() => useBankSync(ctx, '?code=c&state=s'));
+
+    await waitFor(() => expect(api.toast.success).toHaveBeenCalledTimes(1));
+    expect(deleteSession).toHaveBeenCalledWith('old');
+    expect(api.toast.error).not.toHaveBeenCalled();
+    expect(log(data)).toEqual([expect.objectContaining({ ok: true, title: 'Bank connected', detail: 'Demo Bank' })]);
+  });
+
+  it('still tells a previous consent left open when Enable Banking fails to close it', async () => {
+    const { ctx, api, data } = makeCtx();
+    data.set('eb-connections', JSON.stringify([{ ...BANK_A, sessionId: 'old', aspsp: DEMO }]));
+    await savePending(api.storage, 's', DEMO);
+    deleteSession.mockRejectedValue(
+      new ApiError({ status: 503, method: 'DELETE', path: '/sessions/old', apiMessage: 'Service Unavailable' }),
+    );
+
+    renderHook(() => useBankSync(ctx, '?code=c&state=s'));
+
+    await waitFor(() => expect(api.toast.success).toHaveBeenCalledTimes(1));
+    expect(log(data)).toEqual([
+      expect.objectContaining({
+        ok: false,
+        detail:
+          'Demo Bank; previous consent not closed: Enable Banking answered with error 503. Details: Service Unavailable',
+      }),
+    ]);
+  });
+
+  it('removes a bank whose consent Enable Banking already closed, without telling it could not be closed', async () => {
+    const { ctx, api, data } = makeCtx();
+    data.set('eb-connections', JSON.stringify([BANK_A]));
+    deleteSession.mockRejectedValue(alreadyClosed());
+    const { result } = renderHook(() => useBankSync(ctx, ''));
+    await waitFor(() => expect(result.current.connections).toHaveLength(1));
+
+    await act(() => result.current.removeBank('sess-a'));
+
+    expect(deleteSession).toHaveBeenCalledWith('sess-a');
+    expect(api.toast.error).not.toHaveBeenCalled();
+    expect(stored(data)).toEqual([]);
+    expect(log(data)).toEqual([expect.objectContaining({ ok: true, title: 'Bank removed', detail: 'Bank A' })]);
+  });
+
+  it('closes a session it could not record without a log entry when Enable Banking says it is already closed', async () => {
+    const { ctx, api, data } = makeCtx();
+    await savePending(api.storage, 's', DEMO);
+    refuseWrites(api, 'eb-connections');
+    deleteSession.mockRejectedValue(alreadyClosed());
+
+    renderHook(() => useBankSync(ctx, '?code=c&state=s'));
+
+    await waitFor(() => expect(api.toast.error).toHaveBeenCalledTimes(1));
+    expect(deleteSession).toHaveBeenCalledWith('sess-1');
+    expect(api.toast.error).toHaveBeenCalledWith(
+      'Wealthfolio could not save Demo Bank, so nothing was connected. Open the bank again to start a new sign-in.',
+    );
+    expect(data.has('eb-sync-log')).toBe(false);
+  });
+
+  it('still tells a consent it could not close when Enable Banking does not know the session', async () => {
+    const { ctx, api, data } = makeCtx();
+    data.set('eb-connections', JSON.stringify([BANK_A]));
+    deleteSession.mockRejectedValue(
+      new ApiError({
+        status: 404,
+        method: 'DELETE',
+        path: '/sessions/sess-a',
+        apiMessage: 'No session found matching provided id',
+      }),
+    );
+    const { result } = renderHook(() => useBankSync(ctx, ''));
+    await waitFor(() => expect(result.current.connections).toHaveLength(1));
+
+    await act(() => result.current.removeBank('sess-a'));
+
+    expect(api.toast.error).toHaveBeenCalledWith(
+      'The consent at Bank A could not be closed. Revoke it from your bank.',
+    );
+    expect(stored(data)).toEqual([]);
+  });
+});

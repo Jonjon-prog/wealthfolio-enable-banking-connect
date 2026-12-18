@@ -11,8 +11,11 @@ import { msg, wordingOf, type Message, type Wording } from './message';
 const UNKNOWN_APPLICATION = /application does not exist/i;
 const BANK_CODES = ['ASPSP_ERROR', 'ASPSP_TIMEOUT'];
 const BANK_TEXT = /(error|timeout) interacting with aspsp/i;
-const SESSION_CODES = ['EXPIRED_SESSION', 'CLOSED_SESSION', 'REVOKED_SESSION', 'SESSION_DOES_NOT_EXIST'];
-const SESSION_TEXT = /^session is (expired|closed|revoked)$|no session found/i;
+const ENDED_SESSION_CODES = ['EXPIRED_SESSION', 'CLOSED_SESSION', 'REVOKED_SESSION'];
+// Anchored, a final period and spaces aside: a longer sentence about a session may mean something else.
+const ENDED_SESSION_TEXT = /^\s*session is (expired|closed|revoked)\.?\s*$/i;
+const UNKNOWN_SESSION_CODES = ['SESSION_DOES_NOT_EXIST'];
+const UNKNOWN_SESSION_TEXT = /no session found/i;
 const RATE_LIMIT_CODES = ['ASPSP_RATE_LIMIT_EXCEEDED'];
 const RATE_LIMIT_TEXT = /rate limit exceeded/i;
 
@@ -25,8 +28,28 @@ export type ApiContext = 'account' | 'banks' | 'other';
 const matches = (error: ApiError, codes: string[], text: RegExp) =>
   (error.apiCode !== undefined && codes.includes(error.apiCode)) || text.test(error.apiMessage);
 
-/** A refusal of the application id and key themselves, as Settings words it, else undefined. */
+/**
+ * An answer saying the session is expired, closed or revoked, whatever its status: Enable Banking answers 401 for
+ * a session closed by `DELETE /sessions/{id}`, and 400 when that session is closed again. Not an unknown session,
+ * which may belong to the application saved before, its consent still open.
+ */
+export function sessionEnded(error: unknown): boolean {
+  return error instanceof ApiError && matches(error, ENDED_SESSION_CODES, ENDED_SESSION_TEXT);
+}
+
+/** An answer saying the session has ended or is unknown, whatever its status: the consent no longer works. */
+export function sessionGone(error: unknown): boolean {
+  return (
+    sessionEnded(error) || (error instanceof ApiError && matches(error, UNKNOWN_SESSION_CODES, UNKNOWN_SESSION_TEXT))
+  );
+}
+
+/**
+ * A refusal of the application id and key themselves, as Settings words it, else undefined. A 401 that names
+ * the session is about the consent, not the credentials.
+ */
 export function credentialsProblem(error: ApiError): Message | undefined {
+  if (sessionGone(error)) return undefined;
   if (error.status === 401) return msg('settings.checkError.refused');
   if (error.status === 403 && UNKNOWN_APPLICATION.test(error.apiMessage)) {
     return msg('settings.checkError.unknownApplication');
@@ -59,7 +82,7 @@ export function apiCause(error: ApiError): FailureCause | undefined {
   if (credentialsProblem(error)) return 'credentials';
   // By its type: the client tells a refused period apart when the answer comes.
   if (error instanceof TransactionsPeriodError) return 'period';
-  if (matches(error, SESSION_CODES, SESSION_TEXT)) return 'consent';
+  if (sessionGone(error)) return 'consent';
   if (matches(error, BANK_CODES, BANK_TEXT)) return 'bank';
   if (error.status === 429 || matches(error, RATE_LIMIT_CODES, RATE_LIMIT_TEXT)) return 'rateLimit';
   if (error.status >= 500) return 'unavailable';
