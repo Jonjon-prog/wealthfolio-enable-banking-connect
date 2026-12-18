@@ -650,9 +650,14 @@ describe('OverviewView: with no bank', () => {
 
     rerender(<OverviewView app={appWith({ connections: [], log: [entry(0)] })} />);
 
-    expect(
-      screen.getByText('Transactions already imported stay in Wealthfolio. Connect a bank to resume importing.'),
-    ).toBeTruthy();
+    const again = document.querySelector('.ebs-empty p')!;
+    expect(again.textContent).toBe(
+      'Transactions already imported stay in Wealthfolio. Connect a bank to resume importing.',
+    );
+    expect([...again.querySelectorAll('.ebs-sentence')].map((s) => s.textContent)).toEqual([
+      'Transactions already imported stay in Wealthfolio.',
+      'Connect a bank to resume importing.',
+    ]);
   });
 });
 
@@ -678,5 +683,103 @@ describe('OverviewView: an account Spending does not track', () => {
     render(<OverviewView app={appWith({ openSpending: vi.fn(async () => {}) })} />);
 
     expect(screen.queryByRole('button', { name: /Spending tracker/ })).toBeNull();
+  });
+});
+
+describe('OverviewView: the consent line', () => {
+  it('puts what an ending consent means on a line of its own, under its date', () => {
+    render(<OverviewView app={appWith({ connections: [bank({ validUntil: '2026-12-24T10:00:00Z' })] })} />);
+
+    expect(screen.getByText('Until Dec 24, 2026')).toBeTruthy();
+    expect(screen.getByText('After that, nothing is imported.')).toBeTruthy();
+  });
+
+  it('puts what an expired consent means on a line of its own, under its date', () => {
+    render(<OverviewView app={appWith({ connections: [bank({ validUntil: '2026-12-12T10:00:00Z' })] })} />);
+
+    expect(screen.getByText('Ended on Dec 12, 2026')).toBeTruthy();
+    expect(screen.getByText('Since then, nothing is imported.')).toBeTruthy();
+  });
+
+  it('says only the date of a consent that runs, with Renew as a small link', () => {
+    render(<OverviewView app={appWith()} />);
+
+    expect(screen.queryByText(/nothing is imported/)).toBeNull();
+    expect(screen.getByRole('button', { name: 'Renew' }).className).toBe('ebs-link ebs-renew');
+  });
+});
+
+describe('OverviewView: the last sync of an account not up to date', () => {
+  const HOUR = 3_600_000;
+  const failedAt = (over: Partial<LinkedAccount> = {}) =>
+    account({
+      lastSyncedAt: NOW - 7 * HOUR - 1000,
+      lastResult: { at: NOW - HOUR, accountId: 'wf1', failure: { cause: 'bank' } },
+      ...over,
+    });
+  // ICU may put a no-break space between a number and its unit.
+  const last = () => document.querySelector('.ebs-last')?.textContent?.replace(/\s/g, ' ');
+
+  it('tells a failed account when it last succeeded', () => {
+    render(<OverviewView app={appWith({ connections: [bank({ accounts: [failedAt()] })] })} />);
+
+    expect(last()).toBe('Last success 7 hr. ago');
+    expect(document.querySelector('.ebs-acct.has-last')).toBeTruthy();
+  });
+
+  it('tells a paused account, or one of an expired consent, when it last synced', () => {
+    const paused = account({ syncEnabled: false, lastSyncedAt: NOW - 12 * DAY - HOUR });
+    const { rerender } = render(<OverviewView app={appWith({ connections: [bank({ accounts: [paused] })] })} />);
+
+    expect(last()).toBe('Synced 12 days ago');
+
+    const ended = bank({ validUntil: iso(NOW - 2 * DAY), accounts: [account({ lastSyncedAt: NOW - 3 * DAY })] });
+    rerender(<OverviewView app={appWith({ connections: [ended] })} />);
+
+    expect(last()).toBe('Synced 3 days ago');
+  });
+
+  it('says nothing on an account up to date', () => {
+    render(
+      <OverviewView app={appWith({ connections: [bank({ accounts: [account({ lastSyncedAt: NOW - HOUR })] })] })} />,
+    );
+
+    expect(last()).toBeUndefined();
+    expect(document.querySelector('.has-last')).toBeNull();
+  });
+
+  it('says nothing on a line while it syncs again', () => {
+    render(<OverviewView app={appWith({ connections: [bank({ accounts: [failedAt()] })], busy: 'u1' })} />);
+
+    expect(last()).toBeUndefined();
+  });
+});
+
+describe('OverviewView: the bank cards', () => {
+  const second = bank({ sessionId: 'session-2', aspsp: { name: 'Demo Credit Union', country: 'DE' } });
+
+  it('marks a single bank, whose card takes the whole column, and keeps the banks in their order', () => {
+    const { rerender } = render(<OverviewView app={appWith()} />);
+
+    expect(document.querySelector('.ebs-ov-banks.ebs-n1')).toBeTruthy();
+
+    rerender(<OverviewView app={appWith({ connections: [second, bank()] })} />);
+
+    expect(document.querySelector('.ebs-ov-banks.ebs-n1')).toBeNull();
+    expect([...document.querySelectorAll('.ebs-bank h2')].map((h) => h.textContent)).toEqual([
+      'Demo Credit Union',
+      'Example Bank',
+    ]);
+  });
+});
+
+describe('OverviewView: sentences set as blocks', () => {
+  it('sets each sentence of the band as a block of its own', () => {
+    const failed = account({ lastResult: { at: NOW - 3_600_000, accountId: 'wf1', failure: { cause: 'rateLimit' } } });
+    render(<OverviewView app={appWith({ connections: [bank({ accounts: [failed] })] })} />);
+
+    const blocks = [...screen.getByRole('alert').querySelectorAll('.ebs-sentence')].map((s) => s.textContent);
+    expect(blocks).toContain('The bank received too many requests.');
+    expect(blocks).toContain('Try again later.');
   });
 });

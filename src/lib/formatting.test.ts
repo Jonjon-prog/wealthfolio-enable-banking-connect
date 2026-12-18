@@ -8,6 +8,7 @@ import {
   isoDay,
   isStorable,
   relativeTime,
+  shortSpan,
   signedAmount,
   span,
   spanAhead,
@@ -89,6 +90,24 @@ describe('span', () => {
   });
 });
 
+describe('shortSpan', () => {
+  it('rounds as span does, and asks for the short words', () => {
+    expect(shortSpan(-(7 * 3_600_000 + 59 * 60_000))).toEqual({ ...relativeTime(-7, 'hour'), style: 'short' });
+    expect(shortSpan(-(12 * 86_400_000 + 23 * 3_600_000))).toEqual({ ...relativeTime(-12, 'day'), style: 'short' });
+  });
+
+  it('words a short relative time in the interface language', () => {
+    // ICU may put a no-break space between the number and its unit.
+    const words = (value: Parameters<typeof formatValue>[0], locale: string, uiLocale: string) =>
+      formatValue(value, settings(locale, uiLocale)).replace(/\s/g, ' ');
+    expect(words(shortSpan(-7 * 3_600_000), 'fr-FR', 'fr')).toBe('il y a 7 h');
+    expect(words(shortSpan(-12 * 86_400_000), 'fr-FR', 'fr')).toBe('il y a 12 j');
+    expect(words(shortSpan(-7 * 3_600_000), 'de-DE', 'de')).toBe('vor 7 Std.');
+    expect(words(shortSpan(-86_400_000), 'fr-FR', 'fr')).toBe('hier');
+    expect(words(relativeTime(-7, 'hour'), 'fr-FR', 'fr')).toBe('il y a 7 heures');
+  });
+});
+
 describe('spanAhead', () => {
   const MIN = 60_000;
   const HOUR = 60 * MIN;
@@ -153,6 +172,7 @@ describe('isFormatted and isStorable', () => {
   it('accepts well-formed values only', () => {
     expect(isFormatted(calendarDate('2026-12-06'))).toBe(true);
     expect(isFormatted(relativeTime(-3, 'hour'))).toBe(true);
+    expect(isFormatted(shortSpan(-3 * 3_600_000))).toBe(true);
     for (const value of [
       null,
       'x',
@@ -167,6 +187,7 @@ describe('isFormatted and isStorable', () => {
       { relativeTime: '3', unit: 'hour' },
       { relativeTime: 3, unit: 'week' },
       { relativeTime: 3 },
+      { relativeTime: 3, unit: 'hour', style: 'narrow' },
     ]) {
       expect(isFormatted(value)).toBe(false);
     }
@@ -175,6 +196,7 @@ describe('isFormatted and isStorable', () => {
   it('stores a calendar date, never a relative time that would go stale', () => {
     expect(isStorable(calendarDate('2026-12-06'))).toBe(true);
     expect(isStorable(relativeTime(-3, 'hour'))).toBe(false);
+    expect(isStorable(shortSpan(-3 * 3_600_000))).toBe(false);
     expect(isStorable({ calendarDate: 'soon' })).toBe(false);
   });
 });

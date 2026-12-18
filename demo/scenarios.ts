@@ -328,6 +328,82 @@ function connected(world: DemoWorld) {
   ];
 }
 
+/**
+ * Up to four banks in every state their cards show, for the widths of the overview: Example Bank with an account up
+ * to date, one whose last sync failed and one paused; a bank whose consent ends in 6 days, with an account Spending
+ * does not track; a bank whose consent ended 3 days ago; a bank with a long account name and an account to link.
+ */
+function manyBanks(world: DemoWorld, count: number) {
+  connected(world);
+  const now = Date.now();
+  const lastRun = world.lastAutoSync!;
+  const wf = (id: string, name: string) => ({ ...world.wfAccounts[0], id, name });
+  const linked = (uid: string, name: string, accountId: string, at = lastRun) => ({
+    uid,
+    name,
+    currency: 'EUR',
+    accountId,
+    ...synced(at),
+  });
+  const failedAt = now - HOUR;
+  const banks: Connection[] = [
+    {
+      ...exampleBank(now + 76 * DAY, lastRun),
+      consentStart: new Date(now - 104 * DAY).toISOString(),
+      accounts: [
+        { ...pick(CHECKING), accountId: 'wf-checking', ...synced(lastRun) },
+        {
+          ...pick(JOINT),
+          accountId: 'wf-joint',
+          ...synced(now - 7 * HOUR - 50 * MINUTE),
+          lastResult: { at: failedAt, accountId: 'wf-joint', failure: { cause: 'bank', status: 400 } },
+        },
+        { ...pick(CARD), accountId: 'wf-card', syncEnabled: false, ...synced(now - 12 * DAY - 2 * HOUR) },
+      ],
+    },
+    {
+      sessionId: 'demo-session-2',
+      aspsp: { name: 'Demo Credit Union', country: 'DE' },
+      validUntil: new Date(now + 6 * DAY + HOUR).toISOString(),
+      consentStart: new Date(now - 174 * DAY).toISOString(),
+      color: '#6b8e23',
+      accounts: [linked('uid-dcu-1', 'GIROKONTO', 'wf-dcu-1'), linked('uid-dcu-2', 'TAGESGELD', 'wf-dcu-2')],
+    },
+    {
+      sessionId: 'demo-session-3',
+      aspsp: { name: 'Banco Ejemplo', country: 'ES' },
+      validUntil: new Date(now - 3 * DAY).toISOString(),
+      consentStart: new Date(now - 93 * DAY).toISOString(),
+      color: '#b2005e',
+      accounts: [linked('uid-be-1', 'CUENTA CORRIENTE', 'wf-be-1', now - 4 * DAY)],
+    },
+    {
+      sessionId: 'demo-session-4',
+      aspsp: { name: 'Sample Online Bank', country: 'NL' },
+      validUntil: new Date(now + 150 * DAY).toISOString(),
+      consentStart: new Date(now - 30 * DAY).toISOString(),
+      color: '#10938f',
+      accounts: [
+        linked('uid-sob-1', 'JANE DOE AND JOHN DOE JOINT HOUSEHOLD SAVINGS ACCOUNT', 'wf-sob-1'),
+        { uid: 'uid-sob-2', name: 'JANE DOE BUSINESS', currency: 'EUR' },
+      ],
+    },
+  ];
+  world.connections = banks.slice(0, count);
+  world.wfAccounts = [
+    ...world.wfAccounts,
+    wf('wf-card', 'Card account'),
+    wf('wf-dcu-1', 'Girokonto'),
+    wf('wf-dcu-2', 'Tagesgeld'),
+    wf('wf-be-1', 'Cuenta corriente'),
+    wf('wf-sob-1', 'Household savings at Sample Online Bank, shared'),
+  ];
+  world.spending = {
+    enabled: true,
+    accountIds: ['wf-checking', 'wf-joint', 'wf-card', 'wf-dcu-1', 'wf-be-1', 'wf-sob-1'],
+  };
+}
+
 /** Bank accounts whose bank gives no name, as Crédit Agricole does, one stored by version 2.0 under its uid. */
 const UNNAMED = [
   { uid: 'uid-unnamed-a', name: '', currency: 'EUR' },
@@ -438,6 +514,34 @@ const ALL_HOSTS = [
 ];
 
 export const SCENARIOS: Scenario[] = [
+  {
+    id: 'banks-1',
+    title: '1 bank, every state',
+    description:
+      'Example Bank alone: a consent that runs, one ending in 6 days, one expired; an account up to date, one failed, one paused, one Spending does not track, one to link. For the widths of the overview.',
+    apply: (world) => manyBanks(world, 1),
+  },
+  {
+    id: 'banks-2',
+    title: '2 banks, every state',
+    description:
+      'The first 2 of four banks: a consent that runs, one ending in 6 days, one expired; an account up to date, one failed, one paused, one Spending does not track, one to link. For the widths of the overview.',
+    apply: (world) => manyBanks(world, 2),
+  },
+  {
+    id: 'banks-3',
+    title: '3 banks, every state',
+    description:
+      'The first 3 of four banks: a consent that runs, one ending in 6 days, one expired; an account up to date, one failed, one paused, one Spending does not track, one to link. For the widths of the overview.',
+    apply: (world) => manyBanks(world, 3),
+  },
+  {
+    id: 'banks-4',
+    title: '4 banks, every state',
+    description:
+      'The first 4 of four banks: a consent that runs, one ending in 6 days, one expired; an account up to date, one failed, one paused, one Spending does not track, one to link. For the widths of the overview.',
+    apply: (world) => manyBanks(world, 4),
+  },
   {
     id: 'connected',
     title: 'Connected',

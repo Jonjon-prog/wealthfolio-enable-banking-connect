@@ -1,7 +1,7 @@
 import { accountTitle } from './accounts';
 import type { FailureCause } from './api-problem';
 import { autoSyncPause, consentEnded, consentTone, daysLeft, lastResultOf, lastSync } from './bank';
-import { calendarDate, span, spanAhead } from './formatting';
+import { calendarDate, shortSpan, span, spanAhead } from './formatting';
 import type { HostStatus } from './host-approval';
 import { MAX_ENTRIES, minutesUntilNextSync, type LogEntry } from './log';
 import { andList, msg, type Message, type Wording } from './message';
@@ -278,6 +278,28 @@ export function lineFailure(
   const reason = LINE_REASONS[failure.cause];
   const details = failure.cause === told ? undefined : apiAnswer(failure);
   return details ? { reason, details } : { reason };
+}
+
+/**
+ * When a linked account that is not up to date last synced, under its name: on a failure, its last success; paused
+ * or on a consent that has ended, its last sync, as nothing is tried any more. Nothing on an account up to date or
+ * never synced. Short words, as the line has little room: "Last success 7 hr. ago".
+ */
+export function lastSuccess(connection: Connection, account: LinkedAccount, now: number): Message | undefined {
+  if (accountState(account) !== 'linked') return undefined;
+  const last = lastSync([account]);
+  if (!last) return undefined;
+  const failed = lastFailure(connection, account, now) !== undefined;
+  if (!failed && account.syncEnabled !== false && !consentEnded(connection, now)) return undefined;
+  if ('on' in last) {
+    const date = calendarDate(last.on);
+    return failed ? msg('overview.account.lastSuccessOn', { date }) : msg('overview.account.syncedOn', { date });
+  }
+  // Each language words "just now" in a sentence of its own, as the band does.
+  if (now - last.at < JUST_NOW_MS)
+    return failed ? msg('overview.account.lastSuccessJustNow') : msg('overview.account.syncedJustNow');
+  const when = shortSpan(last.at - now);
+  return failed ? msg('overview.account.lastSuccessAgo', { when }) : msg('overview.account.syncedAgo', { when });
 }
 
 /** Whether a sync found the consent expired or revoked before its end date: its line then says so. */

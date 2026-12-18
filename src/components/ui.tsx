@@ -1,10 +1,10 @@
 import { Dialog, DialogContent } from '@wealthfolio/ui';
-import { useState, type CSSProperties, type ReactNode } from 'react';
+import { Fragment, useState, type CSSProperties, type ReactNode } from 'react';
 import type { BankSync } from '../hooks/useBankSync';
 import { useI18n } from '../i18n';
 import { bankTint } from '../lib/bank';
 import { hostWarnings } from '../lib/host-approval';
-import type { Message } from '../lib/message';
+import type { Message, Wording } from '../lib/message';
 
 /** A bank's tinted badge; the stylesheet picks the light or dark tint from the custom properties. */
 export function BankMark({ initials, color, style }: { initials: string; color: string; style?: CSSProperties }) {
@@ -122,5 +122,25 @@ export function HostWarnings({
         </button>
       </span>
     </Note>
+  );
+}
+
+/**
+ * A text of several sentences, each set as a block: a sentence that does not fit whole on the rest of the line
+ * starts on the next one, and breaks inside only when longer than a line. A text of one sentence stays as it is.
+ */
+export function Sentences({ wording }: { wording: Wording }) {
+  const { sentences } = useI18n();
+  const blocks = sentences(wording);
+  if (blocks.length < 2) return <>{blocks.map((b) => b.text + b.after).join('')}</>;
+  return (
+    <>
+      {blocks.map((b, i) => (
+        <Fragment key={i}>
+          <span className="ebs-sentence">{b.text}</span>
+          {b.after}
+        </Fragment>
+      ))}
+    </>
   );
 }
