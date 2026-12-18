@@ -1,7 +1,7 @@
 import { accountTitle } from './accounts';
 import type { FailureCause } from './api-problem';
 import { autoSyncPause, consentEnded, consentTone, daysLeft, lastResultOf, lastSync } from './bank';
-import { calendarDate, span } from './formatting';
+import { calendarDate, span, spanAhead } from './formatting';
 import type { HostStatus } from './host-approval';
 import { MAX_ENTRIES, minutesUntilNextSync, type LogEntry } from './log';
 import { andList, msg, type Message, type Wording } from './message';
@@ -156,7 +156,7 @@ const LINE_REASONS: typeof CAUSE_SENTENCES = {
 function retry(schedule: Schedule | undefined): Message | undefined {
   if (schedule?.kind !== 'on') return undefined;
   return schedule.nextMinutes
-    ? msg('overview.failure.retryIn', { when: span(schedule.nextMinutes * 60_000) })
+    ? msg('overview.failure.retryIn', { when: spanAhead(schedule.nextMinutes * 60_000) })
     : msg('overview.failure.retrySoon');
 }
 

@@ -5,7 +5,7 @@ import { Details, Switch } from '../components/ui';
 import type { BankSync } from '../hooks/useBankSync';
 import { useI18n } from '../i18n';
 import { timeAgo } from '../lib/bank';
-import { span } from '../lib/formatting';
+import { spanAhead } from '../lib/formatting';
 import { logWording, type LogEntry } from '../lib/log';
 import { bandState, historyView, newImports, scheduleState, type Band, type Schedule } from '../lib/overview';
 import { MIN_INTERVAL_HOURS } from '../lib/settings';
@@ -200,7 +200,7 @@ function StatusBand({ app, band, schedule }: { app: BankSync; band: Band; schedu
               : schedule.nextMinutes
                 ? t('overview.auto.everyNext', {
                     count: schedule.hours,
-                    next: text(span(schedule.nextMinutes * 60_000)),
+                    next: text(spanAhead(schedule.nextMinutes * 60_000)),
                   })
                 : t('overview.auto.every', { count: schedule.hours })}
         </span>

@@ -184,6 +184,44 @@ describe('OverviewView: the status band and its buttons', () => {
   });
 });
 
+describe('OverviewView: the schedule in the band', () => {
+  const MINUTE = 60_000;
+  const schedule = (lastAutoRun: number | undefined) => {
+    render(
+      <OverviewView
+        app={appWith({ lastAutoRun, settings: { ...DEFAULT_SETTINGS, autoSync: true, intervalHours: 6 } })}
+      />,
+    );
+    return document.querySelector('.ebs-auto')?.textContent;
+  };
+
+  it('says the whole interval right after a sync, then rounds to the nearest hour', () => {
+    expect(schedule(NOW)).toBe('Auto sync every 6 hours · next in 6 hours');
+    cleanup();
+    expect(schedule(NOW + 5_000)).toBe('Auto sync every 6 hours · next in 6 hours');
+    cleanup();
+    expect(schedule(NOW - 3_600_000)).toBe('Auto sync every 6 hours · next in 5 hours');
+    cleanup();
+    expect(schedule(NOW - 29 * MINUTE)).toBe('Auto sync every 6 hours · next in 6 hours');
+    cleanup();
+    expect(schedule(NOW - 31 * MINUTE)).toBe('Auto sync every 6 hours · next in 5 hours');
+    cleanup();
+    expect(schedule(NOW - 6 * 3_600_000 + 12 * MINUTE)).toBe('Auto sync every 6 hours · next in 12 minutes');
+    cleanup();
+    expect(schedule(NOW - 6 * 3_600_000 + 20_000)).toBe('Auto sync every 6 hours · next in 1 minute');
+  });
+
+  it('keeps the past as it was: the hour begun is not counted', () => {
+    render(
+      <OverviewView
+        app={appWith({ connections: [bank({ accounts: [account({ lastSyncedAt: NOW - 59 * MINUTE })] })] })}
+      />,
+    );
+
+    expect(document.body.textContent).toContain('59 minutes ago');
+  });
+});
+
 describe('OverviewView: a failed sync', () => {
   const NAMES = new Map([
     ['wf1', 'Current account'],
