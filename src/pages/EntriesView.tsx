@@ -64,6 +64,15 @@ export function EntriesView({ app }: { app: BankSync }) {
     }
   };
 
+  // As the Spending tracker button does: a refusal to open the page only goes to the log.
+  const openActivities = async () => {
+    try {
+      await api.navigation.navigate('/activities');
+    } catch (e) {
+      api.logger.warn(`Could not open the activities: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  };
+
   const tabs: Array<[typeof status, string]> = [
     ['all', t('entries.all')],
     ['imported', t('entries.imported')],
@@ -258,10 +267,7 @@ export function EntriesView({ app }: { app: BankSync }) {
                         {t('entries.copyRaw')}
                       </button>
                       {e.activity ? (
-                        <button
-                          className="ebs-btn ebs-btn-primary"
-                          onClick={() => api.navigation.navigate('/activities')}
-                        >
+                        <button className="ebs-btn ebs-btn-primary" onClick={openActivities}>
                           {t('entries.openActivities')}
                         </button>
                       ) : (
