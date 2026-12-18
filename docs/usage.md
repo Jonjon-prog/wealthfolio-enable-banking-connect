@@ -29,11 +29,11 @@ addon fetches booked transactions, turns each one into a deposit or a
 withdrawal, and skips anything it has already imported.
 
 A sync re-reads only the last seven days of an account it already knows, and
-every entry has a stable id, so running it twice does nothing the second time.
+every transaction has a stable id, so running it twice does nothing the second time.
 
 ## How transactions are imported
 
-Each booked entry from the bank becomes one cash activity:
+Each booked transaction from the bank becomes one cash activity:
 
 | Bank says | Becomes      | Why                                                   |
 | --------- | ------------ | ----------------------------------------------------- |
@@ -41,7 +41,7 @@ Each booked entry from the bank becomes one cash activity:
 | Credit    | `DEPOSIT`    | Categorizable as income                               |
 
 The amount is always positive and the direction comes from the type. Pending
-entries are not fetched, only booked ones.
+transactions are not fetched, only booked ones.
 
 Every activity carries:
 
@@ -50,7 +50,7 @@ Every activity carries:
   `addon:enable-banking-connect:<id>`. That is what makes a second sync a no-op.
 - **A comment** made of the counterparty name when the bank gives one, and the
   remittance text.
-- **The raw bank entry**, in the activity's metadata under
+- **The raw bank transaction**, in the activity's metadata under
   `addons.enable-banking-connect.raw`, with the IBANs, bank transaction code and
   reference number lifted out when the bank provides them.
 
@@ -60,17 +60,17 @@ neither spending nor income. The addon creates cash accounts when you ask it to.
 
 ## Settings
 
-| Setting             | Where        | Default     | What it does                                                                               |
-| ------------------- | ------------ | ----------- | ------------------------------------------------------------------------------------------ |
-| Auto sync           | Overview     | off         | Syncs every linked account on a timer, **only while Wealthfolio is open in a browser tab** |
-| Interval            | Overview     | 6 h         | 6 or 24 hours                                                                              |
-| Sync this account   | Edit account | on          | Pauses one account without unlinking it                                                    |
-| Import from         | Edit account | none        | Skips entries booked before this date, for an account that already holds them from a CSV   |
-| Bank color          | Manage bank  | by position | The badge that marks a bank in the overview                                                |
-| Description rewrite | Settings     | no rule     | Find and replace in each transaction text before import                                    |
+| Setting             | Where        | Default     | What it does                                                                                  |
+| ------------------- | ------------ | ----------- | --------------------------------------------------------------------------------------------- |
+| Auto sync           | Overview     | off         | Syncs every linked account on a timer, **only while Wealthfolio is open in a browser tab**    |
+| Interval            | Overview     | 6 h         | 6 or 24 hours                                                                                 |
+| Sync this account   | Edit account | on          | Pauses one account without unlinking it                                                       |
+| Import from         | Edit account | none        | Skips transactions booked before this date, for an account that already holds them from a CSV |
+| Bank color          | Manage bank  | by position | The badge that marks a bank in the overview                                                   |
+| Description rewrite | Settings     | no rule     | Find and replace in each transaction text before import                                       |
 
 Every sync asks the bank for its longest history; there is no date to choose and
-nothing to re-import. Entries already in Wealthfolio are skipped, so repeating a
+nothing to re-import. Transactions already in Wealthfolio are skipped, so repeating a
 sync is safe. **Settings** only holds your Enable Banking credentials.
 
 ## Rewrite descriptions
@@ -86,8 +86,8 @@ bottom, and the preview shows the result on three examples.
 | `X\d{4}`             |              | removes the card suffix     |
 | `\d{2}/\d{2}`        |              | removes a date like `25/11` |
 
-It only applies to new imports: entries already in Wealthfolio keep their text.
-The bank's original text stays in the entry details, and the key used to skip
+It only applies to new imports: transactions already in Wealthfolio keep their text.
+The bank's original text stays in the transaction details, and the key used to skip
 duplicates does not change, so editing a rule never imports anything twice.
 
 ## Limits
@@ -122,14 +122,14 @@ Up to 1.x this addon had the id `enable-banking-sync`, which two other Enable Ba
 
 - **Nothing carries over.** Storage and secrets belong to the old id. Enter your Enable Banking application and key again, connect each bank again, and link each bank account to the Wealthfolio account it already fed. Do not let the addon create new accounts.
 - **The return address changes** to `wealthfolio://addon/enable-banking-connect/callback`, and on a self-hosted Wealthfolio to `https://<your-wealthfolio-host>/addons/enable-banking-connect`. Update your return page, or the whitelisted URL at Enable Banking.
-- **Activities already imported stay where they are**, stored as `addon:enable-banking-sync:<id>`. Wealthfolio only matches ids within one addon id, so on its own it would import them again. Before importing, the addon reads each linked account's activities and skips every entry whose bank reference is already there under the old id, in the format of this addon or of the other Enable Banking Sync addon. The sync counts them as already known.
-- **Entries without a bank reference** get a fingerprint instead, and only match when both addons computed the same one. Activities from any other addon, a CSV or manual entry are never matched. For those, set **Import from** on each account to the day of the last activity imported before.
+- **Activities already imported stay where they are**, stored as `addon:enable-banking-sync:<id>`. Wealthfolio only matches ids within one addon id, so on its own it would import them again. Before importing, the addon reads each linked account's activities and skips every transaction whose bank reference is already there under the old id, in the format of this addon or of the other Enable Banking Sync addon. The sync counts them as already known.
+- **Transactions without a bank reference** get a fingerprint instead, and only match when both addons computed the same one. Activities from any other addon, a CSV or manual entry are never matched. For those, set **Import from** on each account to the day of the last activity imported before.
 
 In this order:
 
 1. Turn off auto sync in the old addon, or uninstall it. If both sync the same accounts, the old one imports again what the new one added. Uninstalling an addon leaves its activities in Wealthfolio.
 2. Install this addon and enter your application and key.
 3. Connect each bank and link its accounts to your existing Wealthfolio accounts, setting **Import from** where needed.
-4. Sync one account first, and check in **Entries** that nothing appears twice.
+4. Sync one account first, and check in **Transactions** that nothing appears twice.
 
 See also [Connecting Enable Banking](enable-banking.md).
