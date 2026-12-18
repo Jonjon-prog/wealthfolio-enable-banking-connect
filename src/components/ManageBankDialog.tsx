@@ -88,7 +88,7 @@ export function ManageBankDialog({
                   <span className="ebs-bkl-e">
                     <span className="ebs-muted">{feeds || t('common.feedsUnnamed')}</span>
                     <button
-                      className="ebs-btn ebs-ib"
+                      className="ebs-btn ebs-btn-ghost ebs-ib"
                       aria-label={t('overview.account.edit', { account: name })}
                       onClick={edit}
                     >

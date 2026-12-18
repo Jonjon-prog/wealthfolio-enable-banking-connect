@@ -50,8 +50,7 @@ export const STYLES = `
 .ebs-bkl-t{flex:1 1 8.5rem;min-width:0;display:grid;overflow-wrap:anywhere}
 .ebs-bkl-t>.ebs-mono{color:var(--muted-foreground)}
 .ebs-bkl-e{display:inline-flex;align-items:center;gap:.5rem;margin-inline-start:auto;overflow-wrap:anywhere}
-.ebs-bkl .ebs-ib{display:inline-flex;align-items:center;justify-content:center;flex:none;width:2.25rem;min-height:2.25rem;padding:0}
-.ebs-bkl .ebs-ib svg{width:1rem;height:1rem}
+.ebs-bkl .ebs-ib{flex:none;width:2.25rem;min-height:2.25rem;padding:0}
 .ebs-list{margin:0;padding-inline-start:1.25rem;display:flex;flex-direction:column;gap:.25rem;list-style:disc}
 .ebs-list>li::marker{color:var(--muted-foreground)}
 .ebs-select{min-height:2.75rem}
@@ -72,14 +71,15 @@ export const STYLES = `
 .ebs-ov{container:ebs-page/inline-size;font-size:.875rem;line-height:1.25rem}
 .ebs-ov-wrap{display:flex;flex-direction:column;gap:1rem;max-width:67rem;margin-inline:auto;padding:1.5rem 1.5rem 3rem}
 .ebs-ov h2,.ebs-ov p{margin:0}
-.ebs-ov .ebs-btn{display:inline-flex;align-items:center;justify-content:center;gap:.5rem;font-size:.875rem;font-weight:500;line-height:1.25rem;white-space:nowrap;transition:background-color .15s,color .15s}
-.ebs-ov .ebs-btn svg{flex:none;width:1rem;height:1rem}
+.ebs-ov .ebs-btn,.ebs-bkl .ebs-btn{display:inline-flex;align-items:center;justify-content:center;gap:.5rem;font-size:.875rem;font-weight:500;line-height:1.25rem;white-space:nowrap;transition:background-color .15s,color .15s}
+.ebs-ov .ebs-btn svg,.ebs-bkl .ebs-btn svg{flex:none;width:1rem;height:1rem}
 .ebs-btn-sm{min-height:2.25rem;padding:0 1rem}
 .ebs-btn-xs{min-height:2rem;padding:0 .625rem}
 .ebs-btn-ghost{border-color:transparent;background:transparent;background-image:none;box-shadow:none}
 .ebs-btn-ghost:enabled:hover{background-color:var(--accent);color:var(--accent-foreground)}
-.ebs-ov .ebs-ib{width:2rem;min-height:2rem;height:2rem;padding:0;color:var(--muted-foreground)}
-.ebs-ov .ebs-ib:enabled:hover{color:var(--accent-foreground)}
+.ebs-ov .ebs-ib{width:2rem;min-height:2rem;height:2rem;padding:0}
+.ebs-ov .ebs-ib,.ebs-bkl .ebs-ib{color:var(--muted-foreground)}
+.ebs-ov .ebs-ib:enabled:hover,.ebs-bkl .ebs-ib:enabled:hover{color:var(--accent-foreground)}
 .ebs-ov .ebs-ib.ebs-spinning{color:var(--foreground)}
 .ebs-spin{animation:ebs-rot .9s linear infinite}
 .ebs-ov-head{display:flex;align-items:center;justify-content:space-between;gap:.75rem 1rem}
@@ -191,7 +191,7 @@ export const STYLES = `
 @keyframes ebs-fade{from{opacity:0}}
 @keyframes ebs-in{from{max-height:0;padding-block:0;opacity:0;transform:translateY(-.5rem)}to{max-height:7rem;opacity:1;transform:none}}
 @keyframes ebs-out{from{max-height:7rem;opacity:1}to{max-height:0;padding-block:0;opacity:0}}
-@container ebs-page (min-width:34.0625rem){
+@container ebs-page (width>34rem){
 .ebs-acct.has-last{position:relative;align-items:baseline;row-gap:.125rem;grid-template-areas:"n cnt tags act" "s last tags act" "d d tags act"}
 .ebs-acct.has-last>.ebs-line-l,.ebs-acct.has-last>.ebs-line-l>div{display:contents}
 .ebs-acct.has-last strong{grid-area:n;min-width:0}
@@ -211,7 +211,7 @@ export const STYLES = `
 .ebs-ov-banks>.ebs-empty{grid-column:1/-1}
 .ebs-ov-banks:not(.ebs-n1)>.ebs-add{align-self:stretch;min-height:5.5rem}
 }
-@container ebs-page (min-width:34.0625rem){@container ebs-bank (max-width:43rem){
+@container ebs-page (width>34rem){@container ebs-bank (max-width:43rem){
 .ebs-acct{grid-template-columns:minmax(min(8rem,100%),1fr) auto auto;grid-template-areas:"l cnt act" "tags tags tags"}
 .ebs-cnt,.ebs-last{white-space:normal;text-align:end}
 .ebs-acct.has-last{grid-template-areas:"n cnt act" "s last act" "d d act" "tags tags tags"}
@@ -231,7 +231,7 @@ export const STYLES = `
 .ebs-ov .ebs-band-btn{grid-column:1/-1;width:100%;min-height:2.75rem;margin-block-start:.25rem}
 .ebs-acct{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"l act" "cnt act" "tags tags";row-gap:.125rem}
 .ebs-acct.has-last{grid-template-areas:"l act" "cnt act" "last act" "tags tags"}
-.ebs-cnt,.ebs-last{justify-self:start}
+.ebs-cnt,.ebs-last{justify-self:start;white-space:normal}
 .ebs-tags{margin-block-start:.25rem}
 .ebs-consent>.ebs-line-l{flex-basis:100%}
 .ebs-consent>.ebs-line-r{flex:3 1 15rem}

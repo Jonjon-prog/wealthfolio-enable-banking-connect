@@ -247,6 +247,39 @@ describe('sentenceBlocks', () => {
     expect(parts.map((b) => b.text + b.after).join('')).toBe(render(wording, t, rtl));
   });
 
+  it('keeps an isolated value that starts a sentence in Arabic together with its isolate', () => {
+    const rtl: FormatSettings = { ...settings('ar'), isolate: (value) => `⁨${value}⁩` };
+    const t = withIsolatedValues(translated('ar'), 'rtl');
+    const wording = msg('errors.syncFailed', { count: 1, accounts: 'X', problem: 'Bank is down.' });
+    const parts = sentenceBlocks(wording, t, rtl);
+    expect(parts.map((b) => b.text + b.after).join('')).toBe(render(wording, t, rtl));
+    expect(parts).toHaveLength(2);
+    expect(parts[0].text).not.toMatch(/[⁦-⁨]$/);
+    expect(parts[1].text).toMatch(/^⁨Bank is down\.⁩/);
+  });
+
+  it('cuts before a list that starts a sentence in Arabic, its isolates inside its mark', () => {
+    const rtl: FormatSettings = { ...settings('ar'), isolate: (value) => `⁨${value}⁩` };
+    const t = withIsolatedValues(translated('ar'), 'rtl');
+    const first = msg('overview.failure.sentence.rateLimit');
+    const wording = twoSentences(first, msg('log.byBank', { banks: andList(['Bank A', 'Bank B']) }));
+    const parts = sentenceBlocks(wording, t, rtl);
+    expect(parts.map((b) => b.text + b.after).join('')).toBe(render(wording, t, rtl));
+    expect(parts).toHaveLength(sentenceBlocks(first, t, rtl).length + 1);
+    expect(parts.at(-1)!.text).toMatch(/^⁨Bank A⁩/);
+  });
+
+  it('never cuts right after a value that ends with a period, but still after the period of the sentence', () => {
+    const santander = 'Banco Santander S.A.';
+    const expired = blocks(msg('errors.consentExpired', { bank: santander, date: calendarDate('2026-12-24') }), 'ja');
+    expect(expired).toHaveLength(2);
+    expect(expired[0].text).toMatch(/^Banco Santander S\.A\. の/);
+    expect(blocks(msg('auth.connected', { bank: santander }))).toEqual([
+      { text: 'Connected Banco Santander S.A..', after: ' ' },
+      { text: 'Link its accounts below.', after: '' },
+    ]);
+  });
+
   it('puts each line of a list in its own block, the line break after it', () => {
     const lines = msg('sync.errors', { errors: inLines(['Bank A. Retry', 'Bank B']) });
     expect(blocks(lines)).toEqual([

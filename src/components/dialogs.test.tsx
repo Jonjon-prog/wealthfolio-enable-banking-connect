@@ -202,6 +202,13 @@ describe('Account dialog: the Spending tracker', () => {
   });
 });
 
+describe('Manage bank', () => {
+  it('draws the pencil of a linked account as the overview does, with no outline', async () => {
+    await open(BANK, fakeApp());
+    expect(screen.getByRole('button', { name: 'Edit JANE DOE' }).className).toBe('ebs-btn ebs-btn-ghost ebs-ib');
+  });
+});
+
 describe('Account dialog: a save under way', () => {
   it.each([
     ['Save', 'Save'],
