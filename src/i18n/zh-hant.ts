@@ -27,6 +27,7 @@ export const zhHant = {
   spending: {
     disabled: '支出已停用：請在「設定 → 支出追蹤」中啟用。',
     untracked: '此帳戶未在支出中追蹤，因此其交易會顯示在投資中。請在「設定 → 支出追蹤」中啟用。',
+    open: '開啟支出追蹤',
   },
   sync: {
     imported_other: '已匯入 {{count}} 筆新交易',
@@ -137,6 +138,7 @@ export const zhHant = {
       transactions_other: '{{number}} 筆交易',
       justImported: '+{{number}} · 剛剛匯入',
       sync: '同步 {{account}}',
+      openSpending: '開啟 Wealthfolio 的支出追蹤，用於 {{account}}',
       edit: '編輯 {{account}}',
       unlinked: '沒有 Wealthfolio 帳戶 · 其交易不會被匯入',
       link: '連結',

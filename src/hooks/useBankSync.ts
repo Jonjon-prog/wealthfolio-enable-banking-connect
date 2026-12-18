@@ -113,7 +113,11 @@ function dialogOn(open: Exclude<Dialog, null>, next: Successor): Dialog {
   return next.account ? { kind: 'account', sessionId: next.connection.sessionId, uid: next.account.uid } : null;
 }
 
-export function useBankSync(ctx: AddonContext, search: string) {
+/**
+ * `visit` is any value that changes each time Wealthfolio shows the page again: the iframe stays mounted while
+ * the user is elsewhere, so the tab gets no focus or visibility event when they come back by the menu.
+ */
+export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) {
   const { api } = ctx;
   const { text } = useI18n();
   const [view, setView] = useState<View>('overview');
@@ -250,6 +254,23 @@ export function useBankSync(ctx: AddonContext, search: string) {
     if (writes === logWrites.current) setLog(stored);
   }, [api]);
 
+  // Each read outdates the ones before it: only the last to start may show, whichever ends first.
+  const spendingReads = useRef(0);
+  const readSpending = useCallback(
+    async (keepOnFailure = false) => {
+      const mine = ++spendingReads.current;
+      let context: SpendingContextLike | null;
+      try {
+        context = await api.spending.getContext();
+      } catch {
+        if (keepOnFailure) return;
+        context = null;
+      }
+      if (mine === spendingReads.current) setSpending(context);
+    },
+    [api],
+  );
+
   const reload = useCallback(async () => {
     await refreshConnections(api.storage);
     setAccounts(await api.accounts.getAll());
@@ -262,9 +283,9 @@ export function useBankSync(ctx: AddonContext, search: string) {
     setSavedAppId(appId ?? undefined);
     setConfigured(Boolean(appId) && Boolean(await api.secrets.get(PRIVATE_KEY_SECRET)));
     setApplication(await loadApplication(api.storage, appId));
-    setSpending(await api.spending.getContext().catch(() => null));
+    await readSpending();
     await loadStats(connectionsRef.current);
-  }, [api, loadStats, readLog]);
+  }, [api, loadStats, readLog, readSpending]);
 
   // Changes asked here and not over yet, by session, with the notice a move of their dialog left them. A change
   // that finds its bank renewed or removed in another tab tells it itself; one that ends without telling it gives
@@ -433,6 +454,15 @@ export function useBankSync(ctx: AddonContext, search: string) {
       await api.navigation.navigate('/settings/addons');
     } catch (e) {
       api.logger.warn(`Could not open the add-ons page: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  }, [api]);
+
+  /** Wealthfolio's Spending tracker settings, where the user enrolls accounts: the addon cannot. */
+  const openSpending = useCallback(async () => {
+    try {
+      await api.navigation.navigate('/settings/spending');
+    } catch (e) {
+      api.logger.warn(`Could not open the Spending tracker settings: ${e instanceof Error ? e.message : String(e)}`);
     }
   }, [api]);
 
@@ -988,8 +1018,20 @@ export function useBankSync(ctx: AddonContext, search: string) {
         }
         return outcome;
       });
+    // The Spending tracker is set in Wealthfolio's settings: the user may have changed it while away.
+    let readingSpending = false;
+    const readSpendingBack = async () => {
+      if (readingSpending) return;
+      readingSpending = true;
+      try {
+        await readSpending(true);
+      } finally {
+        readingSpending = false;
+      }
+    };
     const check = () => {
       if (document.visibilityState !== 'visible') return;
+      void readSpendingBack();
       clearTimeout(timer);
       void watch(++run, RECHECKS)
         .then((outcome) => (outcome === 'connected' ? undefined : readList()))
@@ -1003,7 +1045,15 @@ export function useBankSync(ctx: AddonContext, search: string) {
       document.removeEventListener('visibilitychange', check);
       window.removeEventListener('focus', check);
     };
-  }, [api, closeIfFinishedElsewhere, fail]);
+  }, [api, closeIfFinishedElsewhere, fail, readSpending]);
+
+  // Wealthfolio shows the page again with a new `visit`, the iframe having stayed mounted meanwhile.
+  const visited = useRef(visit);
+  useEffect(() => {
+    if (visited.current === visit) return;
+    visited.current = visit;
+    void readSpending(true);
+  }, [visit, readSpending]);
 
   /** A new sign-in, with a new state, since the provider ties each link to one state. */
   const reopenAuth = () => (authAspspRef.current ? connect(authAspspRef.current) : Promise.resolve());
@@ -1068,7 +1118,7 @@ export function useBankSync(ctx: AddonContext, search: string) {
         if (accountId) {
           void loadStats(list).catch(() => api.logger.warn('The totals could not be read again after a new link'));
         }
-        setSpending(await api.spending.getContext().catch(() => null));
+        await readSpending();
         return 'saved';
       } catch (e) {
         fail(e);
@@ -1317,6 +1367,7 @@ export function useBankSync(ctx: AddonContext, search: string) {
     approvals,
     apiHost,
     openAddons,
+    openSpending,
     stats,
     busy,
     authUrl,

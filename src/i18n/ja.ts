@@ -27,6 +27,7 @@ export const ja = {
   spending: {
     disabled: '支出が無効です。設定 → 支出管理 で有効にしてください。',
     untracked: 'この口座は支出で追跡されていないため、取引は投資に表示されます。設定 → 支出管理 で有効にしてください。',
+    open: '支出管理を開く',
   },
   sync: {
     imported_other: '新しい取引を {{count}} 件インポートしました',
@@ -139,6 +140,7 @@ export const ja = {
       transactions_other: '{{number}} 件の取引',
       justImported: '+{{number}} · たった今インポート',
       sync: '{{account}} を同期',
+      openSpending: 'Wealthfolio の支出管理を開く（{{account}}）',
       edit: '{{account}} を編集',
       unlinked: 'Wealthfolio の口座なし · 取引はインポートされません',
       link: '連携',

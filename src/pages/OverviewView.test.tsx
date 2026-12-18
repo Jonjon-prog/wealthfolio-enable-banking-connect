@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { BankSync } from '../hooks/useBankSync';
 import type { LogEntry } from '../lib/log';
+import { msg } from '../lib/message';
 import { DEFAULT_SETTINGS } from '../lib/settings';
 import type { FailureCause } from '../lib/api-problem';
 import type { Connection, LinkedAccount, StoredFailure } from '../lib/state';
@@ -557,5 +558,30 @@ describe('OverviewView: with no bank', () => {
     expect(
       screen.getByText('Transactions already imported stay in Wealthfolio. Connect a bank to resume importing.'),
     ).toBeTruthy();
+  });
+});
+
+describe('OverviewView: an account Spending does not track', () => {
+  const untracked = (id?: string) => (id === 'wf1' ? msg('spending.untracked') : null);
+
+  it('puts a button that opens the Spending tracker next to the tag, named by the account', () => {
+    const app = appWith({ warningFor: untracked, openSpending: vi.fn(async () => {}) });
+    render(<OverviewView app={app} />);
+
+    expect(screen.getByText('Not tracked by Spending')).toBeTruthy();
+    const button = screen.getByRole('button', { name: "Open Wealthfolio's Spending tracker, for Current account" });
+    expect(button.textContent).toBe('Open Spending tracker');
+    expect(button.classList.contains('ebs-btn-outline')).toBe(true);
+    expect(button.querySelector('svg')).toBeNull();
+    expect(filled()).toEqual(['Sync']);
+
+    fireEvent.click(button);
+    expect(app.openSpending).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows no button for a tracked account', () => {
+    render(<OverviewView app={appWith({ openSpending: vi.fn(async () => {}) })} />);
+
+    expect(screen.queryByRole('button', { name: /Spending tracker/ })).toBeNull();
   });
 });

@@ -27,6 +27,7 @@ export const de = {
     disabled: 'Ausgaben sind deaktiviert: Aktivieren Sie sie unter Einstellungen → Ausgaben-Tracker.',
     untracked:
       'Dieses Konto wird in Ausgaben nicht erfasst, daher erscheinen seine Transaktionen unter Investitionen. Aktivieren Sie es unter Einstellungen → Ausgaben-Tracker.',
+    open: 'Ausgaben-Tracker öffnen',
   },
   sync: {
     imported_one: '{{count}} neue Transaktion importiert',
@@ -155,6 +156,7 @@ export const de = {
       transactions_other: '{{number}} Transaktionen',
       justImported: '+{{number}} · gerade importiert',
       sync: '{{account}} synchronisieren',
+      openSpending: 'Ausgaben-Tracker von Wealthfolio öffnen, für {{account}}',
       edit: '{{account}} bearbeiten',
       unlinked: 'Kein Wealthfolio-Konto · seine Transaktionen werden nicht importiert',
       link: 'Verknüpfen',

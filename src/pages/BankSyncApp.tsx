@@ -8,8 +8,8 @@ import { EntriesView } from './EntriesView';
 import { OverviewView } from './OverviewView';
 import { SettingsView } from './SettingsView';
 
-export function BankSyncApp({ ctx, search }: { ctx: AddonContext; search: string }) {
-  const app = useBankSync(ctx, search);
+export function BankSyncApp({ ctx, search, visit }: { ctx: AddonContext; search: string; visit?: unknown }) {
+  const app = useBankSync(ctx, search, visit);
   const { language } = useI18n();
 
   return (

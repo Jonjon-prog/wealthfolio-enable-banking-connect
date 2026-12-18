@@ -4103,3 +4103,112 @@ describe('useBankSync: when each consent started', () => {
     expect(stored(data)[0]).not.toHaveProperty('consentStart');
   });
 });
+
+describe('useBankSync: the Spending tracker', () => {
+  const UNTRACKED = { enabled: true, accountIds: [] as string[], excludedCategoryIds: [] };
+  const TRACKED = { ...UNTRACKED, accountIds: ['wf-1'] };
+
+  const comeBack = (...events: Array<'focus' | 'visibilitychange'>) =>
+    act(async () => {
+      for (const event of events) {
+        if (event === 'focus') window.dispatchEvent(new Event('focus'));
+        else document.dispatchEvent(new Event('visibilitychange'));
+      }
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+
+  /** The hook on screen, the Spending context of the host being whatever `context.value` holds when asked. */
+  async function showing() {
+    const made = makeCtx();
+    const context = { value: UNTRACKED as typeof UNTRACKED | null };
+    made.api.spending.getContext.mockImplementation((async () => context.value) as never);
+    const hook = renderHook(({ visit }) => useBankSync(made.ctx, '', visit), { initialProps: { visit: {} } });
+    await waitFor(() => expect(hook.result.current.warningFor('wf-1')).not.toBeNull());
+    return { ...made, ...hook, context };
+  }
+
+  it('opens the Spending tracker settings, and only logs a refusal to open them', async () => {
+    const navigate = vi.fn(async () => Promise.reject(new Error('Navigation failed')));
+    const { ctx, api } = makeCtx({ navigation: { navigate } });
+    const { result } = renderHook(() => useBankSync(ctx, ''));
+    await waitFor(() => expect(result.current.configured).toBe(true));
+
+    await act(() => result.current.openSpending());
+
+    expect(navigate).toHaveBeenCalledWith('/settings/spending');
+    expect(api.logger.warn).toHaveBeenCalledWith('Could not open the Spending tracker settings: Navigation failed');
+    expect(api.toast.error).not.toHaveBeenCalled();
+  });
+
+  it('reads the Spending context again when the user comes back to the tab', async () => {
+    const { result, api, context } = await showing();
+    const before = api.spending.getContext.mock.calls.length;
+    context.value = TRACKED;
+
+    await comeBack('focus');
+
+    expect(result.current.warningFor('wf-1')).toBeNull();
+    expect(api.spending.getContext).toHaveBeenCalledTimes(before + 1);
+  });
+
+  it('reads it once when the focus and the visibility change come together', async () => {
+    const { api } = await showing();
+    const before = api.spending.getContext.mock.calls.length;
+
+    await comeBack('focus', 'visibilitychange');
+
+    expect(api.spending.getContext).toHaveBeenCalledTimes(before + 1);
+  });
+
+  it('reads it again when Wealthfolio shows the page again', async () => {
+    const { result, rerender, context } = await showing();
+    context.value = TRACKED;
+
+    rerender({ visit: {} });
+
+    await waitFor(() => expect(result.current.warningFor('wf-1')).toBeNull());
+  });
+
+  it('does not read it again for a render that is not a return', async () => {
+    const visit = {};
+    const made = makeCtx();
+    made.api.spending.getContext.mockImplementation((async () => UNTRACKED) as never);
+    const { rerender } = renderHook(({ visit }) => useBankSync(made.ctx, '', visit), { initialProps: { visit } });
+    await waitFor(() => expect(made.api.spending.getContext).toHaveBeenCalled());
+    const before = made.api.spending.getContext.mock.calls.length;
+
+    rerender({ visit });
+    await act(async () => await new Promise((resolve) => setTimeout(resolve, 20)));
+
+    expect(made.api.spending.getContext).toHaveBeenCalledTimes(before);
+  });
+
+  it('keeps what it showed when a read on return fails', async () => {
+    const { result, api, context } = await showing();
+    api.spending.getContext.mockImplementationOnce(() => Promise.reject(new Error('Wealthfolio is busy')));
+    context.value = TRACKED;
+
+    await comeBack('focus');
+
+    expect(result.current.warningFor('wf-1')).not.toBeNull();
+    expect(api.toast.error).not.toHaveBeenCalled();
+    expect(api.logger.warn).not.toHaveBeenCalled();
+  });
+
+  it('lets a read that ends late give way to a later one', async () => {
+    const { result, rerender, context, api } = await showing();
+    let older = () => {};
+    api.spending.getContext.mockImplementationOnce(
+      () => new Promise((resolve) => (older = () => resolve(UNTRACKED))) as never,
+    );
+    rerender({ visit: {} });
+    await waitFor(() => expect(api.spending.getContext).toHaveBeenCalledTimes(2));
+    context.value = TRACKED;
+    await comeBack('focus');
+    expect(result.current.warningFor('wf-1')).toBeNull();
+
+    await act(async () => older());
+
+    expect(result.current.warningFor('wf-1')).toBeNull();
+  });
+});

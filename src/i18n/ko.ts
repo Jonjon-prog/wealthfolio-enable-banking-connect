@@ -26,6 +26,7 @@ export const ko = {
   spending: {
     disabled: '지출이 꺼져 있습니다. 설정 → 지출 트래커에서 켜세요.',
     untracked: '이 계좌는 지출에서 추적되지 않아 거래가 투자에 표시됩니다. 설정 → 지출 트래커에서 켜세요.',
+    open: '지출 트래커 열기',
   },
   sync: {
     imported_other: '새 거래 {{count}}건을 가져왔습니다',
@@ -137,6 +138,7 @@ export const ko = {
       transactions_other: '거래 {{number}}건',
       justImported: '+{{number}} · 방금 가져옴',
       sync: '{{account}} 동기화',
+      openSpending: 'Wealthfolio의 지출 트래커 열기, {{account}}',
       edit: '{{account}} 수정',
       unlinked: 'Wealthfolio 계좌 없음 · 거래를 가져오지 않습니다',
       link: '연결',
