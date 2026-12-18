@@ -1058,7 +1058,9 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
     return 'gone';
   };
 
-  // Wealthfolio accounts "create and link" made whose link was not saved yet: a new try links that one.
+  // Wealthfolio accounts "create and link" made whose link was not saved yet: a new try links that one, under the
+  // name it was created with, whatever name the editor now holds. The manifest grants no `accounts.update` to
+  // rename it, and creating another would leave a duplicate.
   const createdRef = useRef(new Map<string, Account>());
 
   /**

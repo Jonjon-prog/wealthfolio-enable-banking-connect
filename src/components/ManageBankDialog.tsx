@@ -6,15 +6,23 @@ import { accountLabel, maskIban } from '../lib/accounts';
 import { BANK_COLORS, bankInitials, colorName, connectionColor } from '../lib/bank';
 import { bankMeta, countryName } from '../lib/overview';
 import { accountState } from '../lib/state';
-import { AuthHandoff, useHandoffEntry } from './AuthHandoff';
+import { AuthHandoff, type HandoffEntry } from './AuthHandoff';
 import { BankMark, HostDialog } from './ui';
 
-export function ManageBankDialog({ app, sessionId }: { app: BankSync; sessionId: string }) {
+export function ManageBankDialog({
+  app,
+  sessionId,
+  handoff,
+}: {
+  app: BankSync;
+  sessionId: string;
+  /** The return address pasted here, kept by `OpenDialog` through the removal dialog. */
+  handoff: HandoffEntry;
+}) {
   const { t, text, language } = useI18n();
   const connection = app.connections.find((c) => c.sessionId === sessionId);
-  // Kept here, above the host dialog, so a switch to or from the mobile sheet keeps it. The overview's Renew
-  // opens this dialog and starts the sign-in, which waits here.
-  const handoff = useHandoffEntry();
+  // The overview's Renew opens this dialog and starts the sign-in, which waits here. Its draft is kept above the
+  // host dialog, so a switch to or from the mobile sheet keeps it.
   const colorLabel = useId();
   const accountsLabel = useId();
   if (!connection) return null;
