@@ -134,4 +134,36 @@ describe('host theme', () => {
     }
     expect(css).not.toMatch(/var\(--(?:input|background|primary)\)/);
   });
+
+  // A container width can be fractional (scaling, zoom, text size): a step written as max-width:34rem and
+  // min-width:34.0625rem leaves widths between them with neither layout.
+  it('meets each narrow layout of the page with its wide one, with no width left between them', () => {
+    const queries = [...STYLES.matchAll(/@container ebs-page \(([^)]*)\)/g)].map((m) => m[1]);
+    const narrow = queries.flatMap((q) => q.match(/^max-width:(.+)$/)?.slice(1) ?? []);
+    expect(narrow.length).toBeGreaterThan(0);
+    for (const width of narrow) expect(queries).toContain(`width>${width}`);
+    expect(queries.filter((q) => q.startsWith('min-width:'))).not.toContainEqual(expect.stringMatching(/\.0625rem$/));
+  });
+
+  it('lets the count and the last sync of an account wrap on a narrow page', () => {
+    const narrow = STYLES.slice(STYLES.indexOf('@container ebs-page (max-width:34rem)'));
+    expect(narrow).toMatch(/\.ebs-cnt,\.ebs-last\{[^}]*white-space:normal/);
+  });
+
+  it('gives the pencil of Manage bank the color of the overview one', () => {
+    const color = (selector: string) =>
+      STYLES.match(
+        new RegExp(`(?:^|[},])(?:[^{}]*,)?${selector}(?:,[^{]*)?\\{(?:[^}]*;)?color:var\\(--([a-z-]+)\\)`, 'm'),
+      )?.[1];
+    expect(color('\\.ebs-bkl \\.ebs-ib')).toBe(color('\\.ebs-ov \\.ebs-ib'));
+    expect(color('\\.ebs-bkl \\.ebs-ib:enabled:hover')).toBe(color('\\.ebs-ov \\.ebs-ib:enabled:hover'));
+  });
+
+  // Manage bank lives in a portal outside .ebs-ov, so the overview's button rules miss its Link.
+  it('sets the icon of a button in Manage bank before its text, at the size of the overview', () => {
+    const rule = (selector: string) => STYLES.match(new RegExp(`(?:^|[},])${selector}[,{][^}]*}`, 'm'))?.[0] ?? '';
+    expect(rule('\\.ebs-bkl \\.ebs-btn')).toMatch(/display:inline-flex/);
+    expect(rule('\\.ebs-bkl \\.ebs-btn')).toMatch(/align-items:center/);
+    expect(rule('\\.ebs-bkl \\.ebs-btn svg')).toMatch(/width:1rem;height:1rem/);
+  });
 });

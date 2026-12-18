@@ -138,6 +138,9 @@ const VALUE_START = '\uE000';
 const VALUE_END = '\uE001';
 const ESCAPE = '\uE002';
 const RESERVED = /[\uE000-\uE002]/g;
+const ISOLATE_START = /[\u2066-\u2068]/;
+// Spaces and direction marks, but not a line break, which ends a line of a list whatever it holds.
+const GAP = /[^\S\n]|[\u061C\u200E\u200F\u2066-\u2069]/;
 const SENTENCE_MARKS: Marks = {
   value: (text) => VALUE_START + text + VALUE_END,
   raw: (text) => text.replace(RESERVED, (char) => ESCAPE + char),
@@ -155,7 +158,8 @@ function sentenceSegmenter(locale: string) {
 
 /**
  * A rendered wording cut into its sentences, as the interface language cuts them (`Intl.Segmenter`), so that each
- * can be set as a block. A cut never falls inside an inserted value: "24 déc. 2026" or a bank's "S.A." stays whole.
+ * can be set as a block. A cut never falls inside an inserted value, nor right after one: "24 déc. 2026" stays whole,
+ * and a bank named "… S.A." does not end its sentence.
  * Put back together, the blocks give `render`'s text.
  */
 export function sentenceBlocks(wording: Wording, t: Translate, format: FormatSettings): SentenceBlock[] {
@@ -166,6 +170,8 @@ export function sentenceBlocks(wording: Wording, t: Translate, format: FormatSet
   let text = '';
   // Where a cut would fall inside a value: after its first character, up to its last.
   const inside = new Set<number>();
+  // Where a value ends, as a name ending with its own period ("S.A.") does not end the sentence.
+  const valueEnds = new Set<number>();
   let depth = 0;
   let valueStart = 0;
   for (let i = 0; i < marked.length; i++) {
@@ -175,7 +181,10 @@ export function sentenceBlocks(wording: Wording, t: Translate, format: FormatSet
     } else if (char === VALUE_START) {
       if (depth++ === 0) valueStart = text.length;
     } else if (char === VALUE_END) {
-      if (--depth === 0) for (let at = valueStart + 1; at < text.length; at++) inside.add(at);
+      if (--depth === 0) {
+        for (let at = valueStart + 1; at < text.length; at++) inside.add(at);
+        valueEnds.add(text.length);
+      }
     } else {
       text += char;
     }
@@ -190,7 +199,12 @@ export function sentenceBlocks(wording: Wording, t: Translate, format: FormatSet
     start = end;
   };
   for (const { index } of sentenceSegmenter(format.uiLocale).segment(text)) {
-    if (index > start && !inside.has(index)) cut(index);
+    // The segmenter leaves the start of an isolate (U+2066 to U+2068) at the end of the sentence before it.
+    let end = index;
+    while (end > start && ISOLATE_START.test(text[end - 1])) end--;
+    let before = end;
+    while (before > start && GAP.test(text[before - 1])) before--;
+    if (end > start && !inside.has(end) && !valueEnds.has(before)) cut(end);
   }
   cut(text.length);
   return blocks;
