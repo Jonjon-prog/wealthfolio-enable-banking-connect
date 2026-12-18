@@ -6,8 +6,9 @@ export const zh = {
     copy: '复制',
     backToOverview: '返回概览',
     loading: '加载中…',
-    notLinked: '未关联',
-    notLinkedInline: '未关联',
+    toLink: '待关联',
+    notImported: '不导入',
+    dontImport: '不导入',
     feeds: '关联到 {{account}}',
     feedsUnnamed: '关联到一个 Wealthfolio 账户',
     syncThisAccount: '同步此账户',
@@ -119,6 +120,7 @@ export const zh = {
     bank: {
       manage: '管理 {{bank}}',
       meta_other: '{{country}} · {{count}} 个账户',
+      metaOf_other: '{{country}} · {{total}} 个账户中的 {{count}} 个',
     },
     consent: {
       title: '授权',
@@ -294,6 +296,9 @@ export const zh = {
     scope: '{{currency}} · 这些设置仅适用于此账户，从下次同步开始生效',
     feeds: '关联到此 Wealthfolio 账户',
     createCash: '创建新的现金账户…',
+    ignoredHidden: '此账户不会出现在概览和交易中。',
+    ignoredUnread: '插件不会读取它的任何内容。',
+    ignoredKept: '其已导入的交易会保留在 Wealthfolio 中。',
     spendingOn: '此账户已开启支出跟踪。',
     importFrom: '导入此日期起入账的交易',
     importFromHint:

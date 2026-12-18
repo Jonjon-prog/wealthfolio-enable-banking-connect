@@ -122,4 +122,29 @@ describe('EntriesView: the accounts', () => {
     expect(await screen.findByRole('option', { name: 'Demo Bank · Unnamed account 1' })).toBeTruthy();
     expect(screen.getByRole('option', { name: 'Demo Bank · Unnamed account 2' })).toBeTruthy();
   });
+
+  it('leaves an account left out of imports out of the account filter, and keeps the others numbered', async () => {
+    const app = {
+      api: { toast: { success: vi.fn(), error: vi.fn() } },
+      connections: [
+        {
+          sessionId: 'session-1',
+          aspsp: { name: 'Demo Bank', country: 'FR' },
+          validUntil: '2027-03-01T00:00:00Z',
+          accounts: [
+            { uid: 'acc-1', name: '', currency: 'EUR', ignored: true },
+            { uid: 'acc-2', name: '', currency: 'EUR' },
+            { uid: 'acc-3', name: 'SHARES', currency: 'EUR', ignored: true },
+          ],
+        },
+      ],
+      fetchEntries: vi.fn(async () => []),
+    } as unknown as BankSync;
+
+    render(<EntriesView app={app} />);
+
+    expect(await screen.findByRole('option', { name: 'Demo Bank · Unnamed account 2' })).toBeTruthy();
+    expect(screen.queryByRole('option', { name: 'Demo Bank · Unnamed account 1' })).toBeNull();
+    expect(screen.queryByRole('option', { name: 'Demo Bank · SHARES' })).toBeNull();
+  });
 });

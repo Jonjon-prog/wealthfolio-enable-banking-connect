@@ -584,6 +584,29 @@ export const SCENARIOS: Scenario[] = [
     },
   },
   {
+    id: 'five-accounts',
+    title: 'Five accounts, one linked',
+    description:
+      "One bank with five accounts: one linked, one to link, and three the user left out of imports (Don't import), one with a long name. The card says 2 accounts of 5 and shows the two it imports, the band counts 1 item, Manage bank lists all five, Transactions leaves the three out.",
+    apply(world) {
+      connected(world);
+      const [bank] = world.connections;
+      const left = (uid: string, name: string) => ({ uid, name, currency: 'EUR', ignored: true });
+      bank.accounts = [
+        bank.accounts[0],
+        { ...pick(JOINT) },
+        left('uid-savings', 'JANE DOE SAVINGS'),
+        left('uid-shares', 'JANE DOE SHARE ACCOUNT'),
+        left('uid-housing', 'JANE AND JOHN DOE LONG-TERM HOUSING SAVINGS PLAN WITH A VERY LONG NAME'),
+      ];
+      // Were they read, these would show on Transactions: the addon must ask for none of them.
+      world.transactions['uid-savings'] = fakeTransactions('9400', 6);
+      world.transactions['uid-shares'] = fakeTransactions('9500', 6);
+      world.transactions['uid-housing'] = fakeTransactions('9600', 6);
+      world.notImported = { 'uid-checking': 2 };
+    },
+  },
+  {
     id: 'start-unknown',
     title: 'Consent start unknown',
     description:

@@ -87,6 +87,32 @@ describe('summarizeRun', () => {
     );
   });
 
+  it('says no account of a bank synced when each account it imports failed, one left out of imports aside', () => {
+    const left = {
+      ...example,
+      accounts: [account('1'), account('2'), account('3', { accountId: undefined, ignored: true })],
+    };
+    const outcomes = [failed(left, '1', 'consent'), failed(left, '2', 'consent')];
+    expect(summarizeRun({ kind: 'auto', connections: [left], outcomes }).detail).toBe(
+      'Example Bank: no account synced.',
+    );
+  });
+
+  it('numbers an account without a name among all of its bank, those left out of imports included', () => {
+    const unnamed = {
+      ...example,
+      accounts: [
+        account('7', { name: '', accountId: undefined, ignored: true }),
+        account('8', { name: '' }),
+        account('3'),
+      ],
+    };
+    const outcomes = [failed(unnamed, '8'), done(unnamed, '3', 1)];
+    expect(summarizeRun({ kind: 'manual', connections: [unnamed], outcomes }).detail).toBe(
+      'Example Bank: Unnamed account 2 not synced. Card: 1 new.',
+    );
+  });
+
   it('names an account without a Wealthfolio name by its bank account, numbered among those without a name', () => {
     const unnamed = { ...example, accounts: [account('7', { name: '' }), account('8', { name: '' }), account('3')] };
     const outcomes = [failed(unnamed, '7'), failed(unnamed, '8'), done(unnamed, '3', 1)];

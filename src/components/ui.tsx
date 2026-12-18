@@ -56,10 +56,12 @@ export const Note = ({ tone, children }: { tone: 'ok' | 'warn' | 'info' | 'bad';
   <div className={`ebs-note ebs-${tone}`}>{children}</div>
 );
 
+/** The choice of an account menu that leaves the account out of imports: never a Wealthfolio id, a UUID. */
+export const DONT_IMPORT = 'ignore';
+
 /** Which Wealthfolio account a bank account feeds, each case a whole sentence. */
-export function FeedsLabel({ app, accountId }: { app: Pick<BankSync, 'wfAccountName'>; accountId?: string }) {
+export function FeedsLabel({ app, accountId }: { app: Pick<BankSync, 'wfAccountName'>; accountId: string }) {
   const { t } = useI18n();
-  if (!accountId) return <>{t('common.notLinkedInline')}</>;
   const account = app.wfAccountName(accountId);
   return <>{account ? t('common.feeds', { account }) : t('common.feedsUnnamed')}</>;
 }

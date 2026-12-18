@@ -5,6 +5,7 @@ import { calendarDate } from '../lib/formatting';
 import type { BankSync } from '../hooks/useBankSync';
 import { useI18n } from '../i18n';
 import { accountLabel } from '../lib/accounts';
+import { accountState } from '../lib/state';
 import { AuthHandoff, useHandoffEntry } from './AuthHandoff';
 import { BankMark, FeedsLabel, HostDialog } from './ui';
 
@@ -15,6 +16,7 @@ export function ManageBankDialog({ app, sessionId }: { app: BankSync; sessionId:
   // Kept here, above the host dialog, so a switch to or from the mobile sheet keeps it.
   const handoff = useHandoffEntry();
   const colorLabel = useId();
+  const accountsLabel = useId();
   if (!connection) return null;
 
   const close = () => app.setDialog(null);
@@ -103,29 +105,59 @@ export function ManageBankDialog({ app, sessionId }: { app: BankSync; sessionId:
       </div>
 
       <div className="ebs-col" style={{ gap: '0.625rem' }}>
-        <span className="ebs-label">{t('manageBank.accounts')}</span>
-        {connection.accounts.map((a) => (
-          <div
-            key={a.uid}
-            className="ebs-row ebs-between"
-            style={{
-              border: '1px solid var(--border)',
-              background: 'var(--card)',
-              borderRadius: 'var(--radius)',
-              padding: '0.75rem 0.875rem',
-            }}
-          >
-            <div className="ebs-col" style={{ gap: '0.125rem', minWidth: 0 }}>
-              <strong className="ebs-small">{text(accountLabel(a, connection.accounts))}</strong>
-              <span className="ebs-muted" style={{ fontSize: '0.6875rem' }}>
-                <FeedsLabel app={app} accountId={a.accountId} />
-              </span>
-            </div>
-            <button className="ebs-btn" onClick={() => app.setDialog({ kind: 'account', sessionId, uid: a.uid })}>
-              {t('common.editAccount')}
-            </button>
-          </div>
-        ))}
+        <span className="ebs-label" id={accountsLabel}>
+          {t('manageBank.accounts')}
+        </span>
+        <ul
+          className="ebs-col"
+          aria-labelledby={accountsLabel}
+          style={{ gap: '0.625rem', listStyle: 'none', margin: 0, padding: 0 }}
+        >
+          {connection.accounts.map((a) => {
+            const name = text(accountLabel(a, connection.accounts));
+            const state = accountState(a);
+            const edit = () => app.setDialog({ kind: 'account', sessionId, uid: a.uid });
+            return (
+              <li
+                key={a.uid}
+                className="ebs-row ebs-between"
+                style={{
+                  border: '1px solid var(--border)',
+                  background: 'var(--card)',
+                  borderRadius: 'var(--radius)',
+                  padding: '0.75rem 0.875rem',
+                }}
+              >
+                <div className="ebs-col" style={{ gap: '0.125rem', minWidth: 0 }}>
+                  <strong className="ebs-small">{name}</strong>
+                  {a.accountId && (
+                    <span className="ebs-muted" style={{ fontSize: '0.6875rem' }}>
+                      <FeedsLabel app={app} accountId={a.accountId} />
+                    </span>
+                  )}
+                </div>
+                {state === 'linked' ? (
+                  <button className="ebs-btn" onClick={edit}>
+                    {t('common.editAccount')}
+                  </button>
+                ) : (
+                  <span className="ebs-row" style={{ gap: '0.5rem' }}>
+                    <span className={`ebs-badge ${state === 'toLink' ? 'warn' : 'outline'}`}>
+                      {state === 'toLink' ? t('common.toLink') : t('common.notImported')}
+                    </span>
+                    <button
+                      className="ebs-btn"
+                      aria-label={t('overview.account.linkLabel', { account: name })}
+                      onClick={edit}
+                    >
+                      {t('overview.account.link')}
+                    </button>
+                  </span>
+                )}
+              </li>
+            );
+          })}
+        </ul>
       </div>
 
       <div className="ebs-note ebs-bad" style={{ flexDirection: 'column' }}>

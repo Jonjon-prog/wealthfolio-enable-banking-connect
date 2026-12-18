@@ -6,7 +6,7 @@ import type { HostStatus } from './host-approval';
 import { MAX_ENTRIES, minutesUntilNextSync, type LogEntry } from './log';
 import { andList, msg, type Message, type Wording } from './message';
 import type { Settings } from './settings';
-import type { Connection, LinkedAccount, StoredFailure } from './state';
+import { accountState, type Connection, type LinkedAccount, type StoredFailure } from './state';
 
 /*
  * What the overview shows, derived from the saved state: the status band, each consent, the schedule, the
@@ -19,7 +19,7 @@ const JUST_NOW_MS = 60_000;
 /** How many history entries show until the user unfolds the rest. */
 export const HISTORY_SHORT = 4;
 
-const syncs = (account: LinkedAccount) => !!account.accountId && account.syncEnabled !== false;
+const syncs = (account: LinkedAccount) => accountState(account) === 'linked' && account.syncEnabled !== false;
 
 /** What the band's button does after a failure: sync again, renew a bank, or open where the fix is. */
 export type FailureAction =
@@ -298,7 +298,7 @@ export function bandState(connections: Connection[], now: number, busy: boolean,
   const accounts = connections.flatMap((c) => c.accounts);
   const points =
     connections.filter((c) => consentTone(daysLeft(c.validUntil, now)) !== 'ok').length +
-    accounts.filter((a) => !a.accountId).length;
+    accounts.filter((a) => accountState(a) === 'toLink').length;
   const failed = bandFailure(connections, now, context);
   const kind = busy ? 'busy' : failed ? 'fail' : points ? 'warn' : 'ok';
   const renew = connections.find((c) => consentEnded(c, now))?.sessionId;
@@ -435,6 +435,18 @@ export function newImports(seen: ReadonlySet<string> | undefined, connections: C
     }
   }
   return { imported, seen: all };
+}
+
+/**
+ * A bank's card subtitle: its country and its accounts, or, when some are left out of imports, those it imports
+ * (linked or to link) out of all of them.
+ */
+export function bankMeta(connection: Connection, country: string): Message {
+  const total = connection.accounts.length;
+  const count = connection.accounts.filter((a) => accountState(a) !== 'ignored').length;
+  return count === total
+    ? msg('overview.bank.meta', { country, count })
+    : msg('overview.bank.metaOf', { country, count, total });
 }
 
 /** The country of a bank in the interface language, or its code as it came when that names none. */

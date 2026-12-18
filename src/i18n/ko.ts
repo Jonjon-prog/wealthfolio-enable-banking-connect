@@ -6,8 +6,9 @@ export const ko = {
     copy: '복사',
     backToOverview: '개요로 돌아가기',
     loading: '불러오는 중…',
-    notLinked: '연결되지 않음',
-    notLinkedInline: '연결되지 않음',
+    toLink: '연결 필요',
+    notImported: '가져오지 않음',
+    dontImport: '가져오지 않기',
     feeds: '연결 대상: {{account}}',
     feedsUnnamed: '연결 대상: Wealthfolio 계좌',
     syncThisAccount: '이 계좌 동기화',
@@ -120,6 +121,7 @@ export const ko = {
     bank: {
       manage: '{{bank}} 관리',
       meta_other: '{{country}} · 계좌 {{count}}개',
+      metaOf_other: '{{country}} · 계좌 {{total}}개 중 {{count}}개',
     },
     consent: {
       title: '동의',
@@ -304,6 +306,9 @@ export const ko = {
     scope: '{{currency}} · 이 설정은 다음 동기화부터 이 계좌에만 적용됩니다',
     feeds: '연결할 Wealthfolio 계좌',
     createCash: '새 현금 계좌 만들기…',
+    ignoredHidden: '이 계좌는 개요에도 거래에도 표시되지 않습니다.',
+    ignoredUnread: '애드온은 이 계좌에서 아무것도 읽지 않습니다.',
+    ignoredKept: '이미 가져온 거래는 Wealthfolio에 남습니다.',
     spendingOn: '이 계좌는 지출 추적이 켜져 있습니다.',
     importFrom: '이 날짜부터 기록된 거래 가져오기',
     importFromHint:

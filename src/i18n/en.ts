@@ -4,8 +4,9 @@ export const en = {
   common: {
     backToOverview: 'Back to overview',
     loading: 'Loading…',
-    notLinked: 'Not linked',
-    notLinkedInline: 'not linked',
+    toLink: 'To link',
+    notImported: 'Not imported',
+    dontImport: "Don't import",
     feeds: 'feeds {{account}}',
     feedsUnnamed: 'feeds a Wealthfolio account',
     syncThisAccount: 'Sync this account',
@@ -129,6 +130,8 @@ export const en = {
       manage: 'Manage {{bank}}',
       meta_one: '{{country}} · {{count}} account',
       meta_other: '{{country}} · {{count}} accounts',
+      metaOf_one: '{{country}} · {{count}} account of {{total}}',
+      metaOf_other: '{{country}} · {{count}} accounts of {{total}}',
     },
     consent: {
       title: 'Consent',
@@ -325,6 +328,9 @@ export const en = {
     scope: '{{currency}} · these settings apply to this account only, from the next sync',
     feeds: 'Feeds this Wealthfolio account',
     createCash: 'Create a new cash account…',
+    ignoredHidden: 'This account does not show on the overview or in transactions.',
+    ignoredUnread: 'The addon reads nothing from it.',
+    ignoredKept: 'Its transactions already imported stay in Wealthfolio.',
     spendingOn: 'Spending tracking is on for this account.',
     importFrom: 'Import transactions booked from',
     importFromHint:

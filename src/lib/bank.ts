@@ -95,8 +95,37 @@ export function updateAccount(
   uid: string,
   patch: Partial<Pick<LinkedAccount, 'accountId' | 'syncEnabled' | 'importFrom'>>,
 ): Connection[] {
+  return changeAccount(connections, sessionId, uid, (a) => {
+    const next = { ...a, ...patch };
+    // A link brings an account left out of imports back in.
+    if (patch.accountId) delete next.ignored;
+    return next;
+  });
+}
+
+/**
+ * Leaves an account out of imports: it forgets the link, the sync settings and the last results, so an older
+ * version sees an account to link and imports nothing. The start date stays, so a new link does not import what
+ * the user had left out. What was imported stays in Wealthfolio.
+ */
+export function ignoreAccount(connections: Connection[], sessionId: string, uid: string): Connection[] {
+  return changeAccount(connections, sessionId, uid, (a) => {
+    const next: LinkedAccount = { ...a, ignored: true };
+    (['accountId', 'syncEnabled', 'lastSyncedOn', 'lastSyncedAt', 'lastResult'] as const).forEach(
+      (key) => delete next[key],
+    );
+    return next;
+  });
+}
+
+function changeAccount(
+  connections: Connection[],
+  sessionId: string,
+  uid: string,
+  change: (account: LinkedAccount) => LinkedAccount,
+): Connection[] {
   return connections.map((c) =>
-    c.sessionId === sessionId ? { ...c, accounts: c.accounts.map((a) => (a.uid === uid ? { ...a, ...patch } : a)) } : c,
+    c.sessionId === sessionId ? { ...c, accounts: c.accounts.map((a) => (a.uid === uid ? change(a) : a)) } : c,
   );
 }
 
@@ -134,7 +163,8 @@ export function timeAgo(timestamp: number | undefined, now: number): Wording {
 
 const isObject = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object';
 
-const CARRIED = ['accountId', 'syncEnabled', 'importFrom', 'lastSyncedOn', 'lastSyncedAt'] as const;
+// Being left out of imports goes over like a link: only when the match is sure, else the account comes to link.
+const CARRIED = ['accountId', 'syncEnabled', 'importFrom', 'lastSyncedOn', 'lastSyncedAt', 'ignored'] as const;
 
 const sameBank = (a: Connection['aspsp'], b: Connection['aspsp']) => a.name === b.name && a.country === b.country;
 

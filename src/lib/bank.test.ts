@@ -10,6 +10,7 @@ import {
   daysLeft,
   defaultBankColor,
   goneNotice,
+  ignoreAccount,
   lastResultOf,
   lighten,
   removeConnection,
@@ -122,6 +123,75 @@ describe('updateAccount', () => {
     });
     expect(next[0].accounts[0].accountId).toBe('wf-1');
     expect(list[0].accounts[1].accountId).toBeUndefined();
+  });
+
+  it('brings an account left out of imports back in once it is linked', () => {
+    const list = [{ ...conn('a'), accounts: [{ uid: 'u2', name: 'B', currency: 'EUR', ignored: true }] }];
+    const [account] = updateAccount(list, 'a', 'u2', { accountId: 'wf-2' })[0].accounts;
+    expect(account).toEqual({ uid: 'u2', name: 'B', currency: 'EUR', accountId: 'wf-2' });
+  });
+
+  it('keeps an account left out of imports out while its link is not set', () => {
+    const list = [{ ...conn('a'), accounts: [{ uid: 'u2', name: 'B', currency: 'EUR', ignored: true }] }];
+    expect(updateAccount(list, 'a', 'u2', { syncEnabled: true })[0].accounts[0].ignored).toBe(true);
+  });
+});
+
+describe('ignoreAccount', () => {
+  const account: LinkedAccount = {
+    uid: 'u1',
+    name: 'A',
+    currency: 'EUR',
+    iban: 'FR76A',
+    accountId: 'wf-1',
+    syncEnabled: false,
+    importFrom: '2026-10-01',
+    lastSyncedOn: '2026-11-20',
+    lastSyncedAt: 9,
+    lastResult: { at: 9, accountId: 'wf-1', imported: 4 },
+  };
+
+  it('forgets the link, so that an older version sees an account to link and imports nothing', () => {
+    const list = [{ ...conn('a'), accounts: [account, conn('a').accounts[1]] }];
+    const next = ignoreAccount(list, 'a', 'u1');
+    expect(next[0].accounts[0]).toEqual({
+      uid: 'u1',
+      name: 'A',
+      currency: 'EUR',
+      iban: 'FR76A',
+      importFrom: '2026-10-01',
+      ignored: true,
+    });
+    expect(next[0].accounts[1]).toBe(list[0].accounts[1]);
+    expect(list[0].accounts[0]).toBe(account);
+  });
+
+  it('keeps the start date, so a new link does not import what the user left out before', () => {
+    const [left] = ignoreAccount([{ ...conn('a'), accounts: [account] }], 'a', 'u1')[0].accounts;
+    const [back] = updateAccount([{ ...conn('a'), accounts: [left] }], 'a', 'u1', { accountId: 'wf-9' })[0].accounts;
+    expect(back).toEqual({
+      uid: 'u1',
+      name: 'A',
+      currency: 'EUR',
+      iban: 'FR76A',
+      importFrom: '2026-10-01',
+      accountId: 'wf-9',
+    });
+  });
+
+  it('keeps what a newer version stored on the account', () => {
+    const stored = { ...account, later: 'x' } as LinkedAccount;
+    expect(ignoreAccount([{ ...conn('a'), accounts: [stored] }], 'a', 'u1')[0].accounts[0]).toHaveProperty(
+      'later',
+      'x',
+    );
+  });
+
+  it('changes neither another bank nor another account', () => {
+    const list = [conn('a'), conn('b')];
+    const next = ignoreAccount(list, 'a', 'u1');
+    expect(next[1]).toBe(list[1]);
+    expect(next[0].accounts[1]).toBe(list[0].accounts[1]);
   });
 });
 
@@ -315,6 +385,58 @@ const keeps = (account: LinkedAccount, previous: LinkedAccount): LinkedAccount =
 });
 const renew = (before: LinkedAccount[], after: LinkedAccount[]) =>
   renewConnection([{ ...conn('old'), accounts: before }], { ...conn('new'), accounts: after })[0].accounts;
+
+describe('renewConnection with an account left out of imports', () => {
+  const left = (uid: string, more: Partial<LinkedAccount> = {}): LinkedAccount => ({
+    uid,
+    name: 'Compte',
+    currency: 'EUR',
+    ignored: true,
+    importFrom: '2026-10-01',
+    ...more,
+  });
+
+  it('keeps it out when the bank account is surely the same one, by its IBAN', () => {
+    const [renewed] = renew([left('o1', { iban: 'FR76A' })], [arriving('n1', { iban: 'FR76A' })]);
+    expect(renewed).toEqual({
+      uid: 'n1',
+      name: 'Compte',
+      currency: 'EUR',
+      iban: 'FR76A',
+      ignored: true,
+      importFrom: '2026-10-01',
+    });
+  });
+
+  it('keeps it out when the bank account is surely the same one, by its name', () => {
+    const renewed = renew(
+      [left('o1', { name: 'Livret' }), linked('o2', 'wf-2', { name: 'Courant' })],
+      [arriving('n2', { name: 'Courant' }), arriving('n1', { name: 'Livret' })],
+    );
+    expect(renewed.map((a) => [a.uid, a.ignored, a.accountId])).toEqual([
+      ['n2', undefined, 'wf-2'],
+      ['n1', true, undefined],
+    ]);
+  });
+
+  it('sends it back to link when it cannot tell which new account it is', () => {
+    const renewed = renew([left('o1')], [arriving('n1'), arriving('n2')]);
+    expect(renewed.map((a) => a.ignored)).toEqual([undefined, undefined]);
+  });
+
+  it('sends it back to link when it could be either of two accounts left out before', () => {
+    const [renewed] = renew([left('o1'), left('o2')], [arriving('n1')]);
+    expect(renewed).toEqual(arriving('n1'));
+  });
+
+  it('brings a new account to link, never out of imports', () => {
+    const renewed = renew(
+      [left('o1', { iban: 'FR76A' })],
+      [arriving('n1', { iban: 'FR76A' }), arriving('n2', { iban: 'FR76B' })],
+    );
+    expect(renewed[1]).toEqual(arriving('n2', { iban: 'FR76B' }));
+  });
+});
 
 describe('renewConnection with two accounts it cannot tell apart', () => {
   it('carries no result when two accounts share a name and have no IBAN', () => {
@@ -645,6 +767,25 @@ describe('successor', () => {
 
   it('gives the session alone when no account is asked for', () => {
     expect(successor([renewed], gone)).toEqual({ connection: renewed, account: undefined });
+  });
+
+  it('finds an account left out of imports, by its IBAN or by its name', () => {
+    const gone = {
+      ...conn('old'),
+      accounts: [
+        { uid: 'o1', name: 'A', currency: 'EUR', iban: 'FR76A', ignored: true },
+        { uid: 'o2', name: 'B', currency: 'EUR', ignored: true },
+      ],
+    };
+    const next = {
+      ...conn('new'),
+      accounts: [
+        { uid: 'n1', name: 'A', currency: 'EUR', iban: 'FR76A', ignored: true },
+        { uid: 'n2', name: 'B', currency: 'EUR', ignored: true },
+      ],
+    };
+    expect(successor([next], gone, 'o1').account?.uid).toBe('n1');
+    expect(successor([next], gone, 'o2').account?.uid).toBe('n2');
   });
 
   it('finds no account that the new consent left out', () => {

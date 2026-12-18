@@ -108,10 +108,55 @@ describe('OverviewView: the accounts', () => {
     const app = appWith({ connections: [bank({ accounts: [account({ accountId: undefined })] })] });
     render(<OverviewView app={app} />);
 
-    expect(screen.getByText('Not linked')).toBeTruthy();
+    expect(screen.getByText('To link')).toBeTruthy();
+    expect(screen.queryByText('Not linked')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Link JANE DOE · EUR to a Wealthfolio account' }));
 
     expect(app.setDialog).toHaveBeenCalledWith({ kind: 'account', sessionId: 'session-1', uid: 'u1' });
+  });
+
+  it('leaves out an account the user left out of imports, and says how many of all the bank accounts it shows', () => {
+    const left = (uid: string, name: string) => account({ uid, name, accountId: undefined, ignored: true });
+    const connections = [
+      bank({
+        accounts: [
+          account(),
+          account({ uid: 'u2', name: 'SAVINGS', accountId: undefined }),
+          left('u3', 'SHARES'),
+          left('u4', 'PEA'),
+          left('u5', 'A VERY LONG ACCOUNT NAME'),
+        ],
+      }),
+    ];
+    render(<OverviewView app={appWith({ connections })} />);
+
+    expect(screen.getByText('France · 2 accounts of 5')).toBeTruthy();
+    expect(screen.getByText('SAVINGS · EUR')).toBeTruthy();
+    for (const name of ['SHARES', 'PEA', 'A VERY LONG ACCOUNT NAME']) {
+      expect(document.body.textContent).not.toContain(name);
+    }
+    expect(screen.getByText('1 item needs attention')).toBeTruthy();
+  });
+
+  it('counts every account in the subtitle when none is left out, and the subtitle is no button', () => {
+    render(<OverviewView app={appWith()} />);
+    const meta = screen.getByText('France · 1 account');
+    expect(meta.closest('button')).toBeNull();
+  });
+
+  it('numbers the accounts without a name among all of the bank, those left out included', () => {
+    const connections = [
+      bank({
+        accounts: [
+          account({ uid: 'u1', name: '', accountId: undefined, ignored: true }),
+          account({ uid: 'u2', name: '', accountId: undefined }),
+        ],
+      }),
+    ];
+    render(<OverviewView app={appWith({ connections })} />);
+
+    expect(screen.getByText('Unnamed account 2 · EUR')).toBeTruthy();
+    expect(screen.queryByText('Unnamed account 1 · EUR')).toBeNull();
   });
 
   it('marks a paused account and does not sync it', () => {

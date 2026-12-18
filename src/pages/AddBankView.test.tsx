@@ -123,6 +123,62 @@ describe('AddBankView: the accounts to link', () => {
   });
 });
 
+describe('AddBankView: an account left out of imports', () => {
+  const withAccounts = (accounts: object[], overrides: Partial<BankSync> = {}) =>
+    fakeApp({
+      accounts: [{ id: 'wf-1', name: 'Checking', isActive: true, isArchived: false }],
+      warningFor: () => null,
+      saveAccount: vi.fn(async () => 'saved'),
+      connections: [
+        {
+          sessionId: 'session-1',
+          aspsp: { name: 'Demo Bank', country: 'FR' },
+          validUntil: '2027-03-01T00:00:00Z',
+          accounts,
+        },
+      ],
+      ...overrides,
+    } as Partial<BankSync>);
+  const menus = () => screen.getAllByRole('combobox', { name: 'Wealthfolio account' }) as HTMLSelectElement[];
+
+  it("offers Don't import last in the menu of each account found, and saves that choice", async () => {
+    const app = withAccounts([{ uid: 'u1', name: 'JANE DOE', currency: 'EUR' }]);
+    render(<AddBankView app={app} />);
+    const [menu] = menus();
+    expect([...menu.options].map((o) => o.text).at(-1)).toBe("Don't import");
+
+    await userEvent.selectOptions(menu, "Don't import");
+
+    expect(app.saveAccount).toHaveBeenCalledWith('session-1', 'u1', { ignored: true });
+  });
+
+  it('shows an account left out as such while another one of its bank is still to link', () => {
+    render(
+      <AddBankView
+        app={withAccounts([
+          { uid: 'u1', name: 'JANE DOE', currency: 'EUR' },
+          { uid: 'u2', name: 'SHARES', currency: 'EUR', ignored: true },
+        ])}
+      />,
+    );
+    expect(menus().map((m) => m.selectedOptions[0].text)).toEqual(['Link to account…', "Don't import"]);
+    expect(screen.queryByRole('button', { name: 'Done, go to overview' })).toBeNull();
+  });
+
+  it('is done once each account is linked or left out', () => {
+    render(
+      <AddBankView
+        app={withAccounts([
+          { uid: 'u1', name: 'JANE DOE', currency: 'EUR', accountId: 'wf-1' },
+          { uid: 'u2', name: 'SHARES', currency: 'EUR', ignored: true },
+        ])}
+      />,
+    );
+    expect(screen.queryAllByRole('combobox', { name: 'Wealthfolio account' })).toEqual([]);
+    expect(screen.getByRole('button', { name: 'Done, go to overview' })).toBeTruthy();
+  });
+});
+
 describe('AddBankView: a host left unapproved', () => {
   const API = /Wealthfolio blocks the requests to Enable Banking because api\.enablebanking\.com is not approved/;
   const SIGN_IN = /cannot open your bank's sign-in page because tilisy\.enablebanking\.com is not approved/;

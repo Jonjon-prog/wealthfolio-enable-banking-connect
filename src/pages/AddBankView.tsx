@@ -6,7 +6,8 @@ import type { BankSync } from '../hooks/useBankSync';
 import { useI18n } from '../i18n';
 import { AuthHandoff } from '../components/AuthHandoff';
 import { accountLabel, currencyLabel, numbersUnnamed } from '../lib/accounts';
-import { BankMark, HostWarnings, Note } from '../components/ui';
+import { accountState } from '../lib/state';
+import { BankMark, DONT_IMPORT, HostWarnings, Note } from '../components/ui';
 
 const COUNTRIES = [
   'AT',
@@ -48,7 +49,8 @@ export function AddBankView({ app }: { app: BankSync }) {
   const [query, setQuery] = useState('');
   const [banks, setBanks] = useState<Aspsp[]>([]);
   const [loading, setLoading] = useState(false);
-  const unlinked = app.connections.filter((c) => c.accounts.some((a) => !a.accountId));
+  // Banks with an account still to link; one linked or left out of imports needs nothing more.
+  const unlinked = app.connections.filter((c) => c.accounts.some((a) => accountState(a) === 'toLink'));
 
   const load = async () => {
     setLoading(true);
@@ -160,10 +162,12 @@ export function AddBankView({ app }: { app: BankSync }) {
                     className="ebs-input"
                     style={{ width: '16.25rem' }}
                     aria-label={t('addBank.link.label')}
-                    value={a.accountId ?? ''}
-                    onChange={(e) =>
-                      e.target.value && app.saveAccount(c.sessionId, a.uid, { accountId: e.target.value })
-                    }
+                    value={a.accountId ?? (accountState(a) === 'ignored' ? DONT_IMPORT : '')}
+                    onChange={(e) => {
+                      const value = e.target.value;
+                      if (value === DONT_IMPORT) void app.saveAccount(c.sessionId, a.uid, { ignored: true });
+                      else if (value) void app.saveAccount(c.sessionId, a.uid, { accountId: value });
+                    }}
                   >
                     <option value="">{t('addBank.link.placeholder')}</option>
                     <option value="new">{t('addBank.link.create')}</option>
@@ -174,6 +178,7 @@ export function AddBankView({ app }: { app: BankSync }) {
                           {w.name}
                         </option>
                       ))}
+                    <option value={DONT_IMPORT}>{t('common.dontImport')}</option>
                   </select>
                 </div>
                 {app.warningFor(a.accountId) && <Note tone="warn">{text(app.warningFor(a.accountId)!)}</Note>}
