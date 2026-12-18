@@ -48,6 +48,10 @@ export function EditAccountDialog({
     connection && account ? defaultAccountName(connection.aspsp.name, account) : '',
   );
   const [more, setMore] = useState(false);
+  // A save under way: a second one would create a second Wealthfolio account. The ref holds it at once, before
+  // React renders the buttons off.
+  const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
   const menuId = useId();
   const hintId = useId();
   const moreId = useId();
@@ -117,19 +121,29 @@ export function EditAccountDialog({
   };
 
   // Not saved: a failure keeps the draft; a bank changed in another tab already moved or closed the dialog.
-  const store = async () =>
-    (await app.saveAccount(
-      sessionId,
-      uid,
-      ignoring
-        ? { ignored: true }
-        : {
-            accountId: target || undefined,
-            syncEnabled,
-            importFrom: importFrom || undefined,
-            ...(creating && { name: name.trim() }),
-          },
-    )) === 'saved' && shown.current;
+  const store = async () => {
+    if (savingRef.current) return false;
+    savingRef.current = true;
+    setSaving(true);
+    try {
+      const outcome = await app.saveAccount(
+        sessionId,
+        uid,
+        ignoring
+          ? { ignored: true }
+          : {
+              accountId: target || undefined,
+              syncEnabled,
+              importFrom: importFrom || undefined,
+              ...(creating && { name: name.trim() }),
+            },
+      );
+      return outcome === 'saved' && shown.current;
+    } finally {
+      savingRef.current = false;
+      if (shown.current) setSaving(false);
+    }
+  };
 
   const save = async () => {
     if (await store()) close();
@@ -211,7 +225,12 @@ export function EditAccountDialog({
         {chosen && warning && (
           <>
             <Note tone="warn">{text(warning)}</Note>
-            <button className="ebs-btn ebs-btn-sm" style={{ alignSelf: 'flex-start' }} onClick={openSpending}>
+            <button
+              className="ebs-btn ebs-btn-sm"
+              style={{ alignSelf: 'flex-start' }}
+              disabled={saving}
+              onClick={openSpending}
+            >
               {edited ? t('spending.saveAndOpen') : t('spending.open')}
             </button>
           </>
@@ -279,7 +298,7 @@ export function EditAccountDialog({
         <button className="ebs-btn" onClick={close}>
           {t('editAccount.cancel')}
         </button>
-        <button className="ebs-btn ebs-btn-primary" disabled={!ready} onClick={save}>
+        <button className="ebs-btn ebs-btn-primary" disabled={!ready || saving} onClick={save}>
           {linked || ignoring ? t('editAccount.save') : t('editAccount.link')}
         </button>
       </div>

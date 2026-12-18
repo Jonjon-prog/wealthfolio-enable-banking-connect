@@ -202,6 +202,31 @@ describe('Account dialog: the Spending tracker', () => {
   });
 });
 
+describe('Account dialog: a save under way', () => {
+  it.each([
+    ['Save', 'Save'],
+    ['Save and open Spending tracker', 'Save and open Spending tracker'],
+  ])('sends one save on a double click on %s, and keeps both buttons off meanwhile', async (_, name) => {
+    let answer: (outcome: string) => void = () => {};
+    const saveAccount = vi.fn(() => new Promise((resolve) => (answer = resolve)));
+    const { user } = await open(
+      ACCOUNT,
+      fakeApp({ warningFor: () => msg('spending.untracked'), saveAccount } as Partial<BankSync>),
+    );
+    await user.click(screen.getByRole('switch', { name: 'Sync this account' }));
+
+    await user.dblClick(screen.getByRole('button', { name }));
+    expect(saveAccount).toHaveBeenCalledTimes(1);
+    expect((screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(true);
+    const spending = screen.getByRole('button', { name: 'Save and open Spending tracker' }) as HTMLButtonElement;
+    expect(spending.disabled).toBe(true);
+
+    await act(async () => answer('failed'));
+    expect((screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(false);
+    expect(spending.disabled).toBe(false);
+  });
+});
+
 describe('Edit account dialog', () => {
   it('offers the Spending tracker as well when Spending is off for all of Wealthfolio', async () => {
     await open(ACCOUNT, fakeApp({ warningFor: () => msg('spending.disabled'), openSpending: vi.fn(async () => {}) }));
@@ -729,6 +754,26 @@ describe('Manage bank dialog', () => {
     await user.click(await screen.findByRole('button', { name: 'Keep it' }));
     await screen.findByRole('dialog', { name: 'Manage bank' });
     expect((screen.getByRole('textbox', { name: label }) as HTMLInputElement).value).toBe('https://return.example/cb');
+  });
+
+  it('forgets a pasted return address and a Finish under way once closed, as another bank may open next', async () => {
+    let answer: (done: boolean) => void = () => {};
+    const submitReturnUrl = vi.fn(() => new Promise<boolean>((resolve) => (answer = resolve)));
+    const { user, opener } = await open(BANK, { ...pending(), submitReturnUrl } as BankSync);
+    const label = 'Address the bank returned to';
+    await user.type(screen.getByRole('textbox', { name: label }), 'https://return.example/cb');
+    await user.click(screen.getByRole('button', { name: 'Finish' }));
+    expect(screen.getByRole('button', { name: 'Connecting…' })).toBeTruthy();
+    const closeButtons = screen.getAllByRole('button', { name: 'Close' });
+    await user.click(closeButtons[closeButtons.length - 1]);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+    await user.click(opener);
+    await screen.findByRole('dialog', { name: 'Manage bank' });
+    expect((screen.getByRole('textbox', { name: label }) as HTMLInputElement).value).toBe('');
+    await user.type(screen.getByRole('textbox', { name: label }), 'https://return.example/other');
+    expect((screen.getByRole('button', { name: 'Finish' }) as HTMLButtonElement).disabled).toBe(false);
+    await act(async () => answer(false));
   });
 
   it('closes on Escape again once the bank answer came back on its own', async () => {
