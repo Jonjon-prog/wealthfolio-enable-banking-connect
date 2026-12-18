@@ -75,6 +75,13 @@ jobs:
                         | .message.content? | arrays | .[]
                         | select(type == "object" and .type == "tool_use") | .name | safe]
                        | group_by(.) | map({n: .[0], c: length}) | sort_by(-.c) | .[:30]) as $tools
+                    | ([.[] | select(type == "object" and .type == "assistant")
+                        | .message.content? | arrays | .[]
+                        | select(type == "object" and .type == "tool_use" and (.name == "Agent" or .name == "Task"))
+                        | (.input.model? // "default")
+                        | if type == "string" and test("\\A(haiku|sonnet|opus|fable|inherit|default)\\z")
+                          then . else "other" end]
+                       | group_by(.) | map("\(.[0]) \(length)") | join(", ")) as $agents
                     | "| Metric | Value |",
                       "|---|---|",
                       "| Models | \($models) |",
@@ -84,6 +91,7 @@ jobs:
                       "| Tokens in / out | \($in) / \($out) |",
                       "| Tokens cache read / write | \($cr) / \($cw) |",
                       "| Permission denials | \(($r.permission_denials // []) | if type == "array" then length else 0 end) |",
+                      "| Agent launches by model | \(if $agents == "" then "none" else $agents end) |",
                       (if ($tools | length) > 0 then
                         "", "| Tool | Calls |", "|---|---|", ($tools[] | "| `\(.n)` | \(.c) |")
                       else empty end)

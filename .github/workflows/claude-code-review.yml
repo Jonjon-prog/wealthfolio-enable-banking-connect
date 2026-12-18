@@ -31,10 +31,16 @@ jobs:
           plugin_marketplaces: 'https://github.com/anthropics/claude-code.git'
           plugins: 'code-review@claude-code-plugins'
           prompt: '/code-review:code-review --comment ${{ github.repository }}/pull/${{ github.event.pull_request.number }}'
+          # An empty attribution drops the "Generated with Claude Code" line the default prompt asks for.
+          settings: '{"attribution":{"commit":"","pr":""}}'
+          # Left on the default Sonnet, the session read the diff itself and skipped the plugin's agents (run
+          # 50361483602): Opus runs the steps. The appended system prompt does not reach the subagents, so the
+          # session passes them the repository's rules in each agent's prompt.
           claude_args: |
+            --model claude-opus-5-5
             --allowedTools "Agent,Read,Glob,Grep,mcp__github_inline_comment__create_inline_comment,Bash(gh pr view:*),Bash(gh pr diff:*),Bash(gh pr comment:*),Bash(gh pr list:*),Bash(gh issue view:*),Bash(gh search:*)"
             --disallowedTools "Edit,Write,MultiEdit,NotebookEdit,Bash(git commit:*),Bash(git push:*),mcp__github_file_ops__commit_files,mcp__github_file_ops__delete_files"
-            --append-system-prompt "Follow AGENTS.md. Write comments in English, one sentence per line, with no dash in the middle of a sentence and no signature or attribution."
+            --append-system-prompt "Follow AGENTS.md. Follow every step of a command, its stop conditions included. When it tells you to launch agents, launch each one with the Agent tool and the model it names, and wait for their results: never do an agent's work yourself. Tell every agent you launch that this repository's rules are in AGENTS.md, which CLAUDE.md imports, that they count as CLAUDE.md rules, and that it must never post a comment itself. Write comments in English, one sentence per line, with no dash in the middle of a sentence and no signature or attribution."
 
       - name: claude usage
         if: always()
@@ -70,6 +76,13 @@ jobs:
                         | .message.content? | arrays | .[]
                         | select(type == "object" and .type == "tool_use") | .name | safe]
                        | group_by(.) | map({n: .[0], c: length}) | sort_by(-.c) | .[:30]) as $tools
+                    | ([.[] | select(type == "object" and .type == "assistant")
+                        | .message.content? | arrays | .[]
+                        | select(type == "object" and .type == "tool_use" and (.name == "Agent" or .name == "Task"))
+                        | (.input.model? // "default")
+                        | if type == "string" and test("\\A(haiku|sonnet|opus|fable|inherit|default)\\z")
+                          then . else "other" end]
+                       | group_by(.) | map("\(.[0]) \(length)") | join(", ")) as $agents
                     | "| Metric | Value |",
                       "|---|---|",
                       "| Models | \($models) |",
@@ -79,6 +92,7 @@ jobs:
                       "| Tokens in / out | \($in) / \($out) |",
                       "| Tokens cache read / write | \($cr) / \($cw) |",
                       "| Permission denials | \(($r.permission_denials // []) | if type == "array" then length else 0 end) |",
+                      "| Agent launches by model | \(if $agents == "" then "none" else $agents end) |",
                       (if ($tools | length) > 0 then
                         "", "| Tool | Calls |", "|---|---|", ($tools[] | "| `\(.n)` | \(.c) |")
                       else empty end)
