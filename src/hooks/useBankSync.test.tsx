@@ -1191,6 +1191,49 @@ describe('useBankSync: a change on a bank another tab renewed or removed', () =>
     expect(result.current.dialog).toBeNull();
   });
 
+  it('goes back to Manage bank from an account dialog opened there, and closes one opened from the overview', async () => {
+    const { result } = await showing({ kind: 'account', sessionId: 'sess-a', uid: 'a-1', from: 'bank' });
+
+    act(() => result.current.closeDialog({ kind: 'account', sessionId: 'sess-a', uid: 'a-1', from: 'bank' }));
+    expect(result.current.dialog).toEqual({ kind: 'bank', sessionId: 'sess-a' });
+
+    act(() => result.current.setDialog({ kind: 'remove', sessionId: 'sess-a' }));
+    act(() => result.current.closeDialog({ kind: 'remove', sessionId: 'sess-a' }));
+    expect(result.current.dialog).toEqual({ kind: 'bank', sessionId: 'sess-a' });
+
+    act(() => result.current.setDialog({ kind: 'account', sessionId: 'sess-a', uid: 'a-1' }));
+    act(() => result.current.closeDialog({ kind: 'account', sessionId: 'sess-a', uid: 'a-1' }));
+    expect(result.current.dialog).toBeNull();
+  });
+
+  it('keeps an account dialog opened from Manage bank on its way back there once another tab renewed the bank', async () => {
+    const { result, data } = await showing({ kind: 'account', sessionId: 'sess-a', uid: 'a-1', from: 'bank' });
+    data.set('eb-connections', JSON.stringify([RENEWED]));
+
+    await act(() => result.current.saveAccount('sess-a', 'a-1', { syncEnabled: false }));
+
+    expect(result.current.dialog).toEqual({ kind: 'account', sessionId: 'sess-a2', uid: 'a2-1', from: 'bank' });
+  });
+
+  it('goes back to Manage bank of the renewed bank when it left out the account opened from there', async () => {
+    const { result, data } = await showing({ kind: 'account', sessionId: 'sess-a', uid: 'a-2', from: 'bank' });
+    data.set('eb-connections', JSON.stringify([{ ...RENEWED, accounts: [RENEWED.accounts[1]] }]));
+
+    await act(() => result.current.saveAccount('sess-a', 'a-2', { accountId: 'wf-2' }));
+
+    expect(result.current.dialog).toEqual({ kind: 'bank', sessionId: 'sess-a2' });
+  });
+
+  it('moves the removal to the renewed bank, to be confirmed again there', async () => {
+    const { result, data } = await showing({ kind: 'remove', sessionId: 'sess-a' });
+    data.set('eb-connections', JSON.stringify([RENEWED]));
+
+    await act(() => result.current.removeBank('sess-a'));
+
+    expect(stored(data)).toEqual([RENEWED]);
+    expect(result.current.dialog).toEqual({ kind: 'remove', sessionId: 'sess-a2' });
+  });
+
   it('changes nothing and closes the editor once another tab removed the bank', async () => {
     const { result, api, data } = await showing({ kind: 'account', sessionId: 'sess-a', uid: 'a-1' });
     data.set('eb-connections', JSON.stringify([BANK_B]));
@@ -1234,6 +1277,17 @@ describe('useBankSync: a change on a bank another tab renewed or removed', () =>
     expect(api.accounts.create).toHaveBeenCalledWith(expect.objectContaining({ name: 'Bank A Savings' }));
     expect(stored(data)[0].accounts[1].accountId).toBe('wf-new');
     expect(api.toast.warning).not.toHaveBeenCalled();
+  });
+
+  it('names the created account as the user typed it, and stores no name on the bank account', async () => {
+    const { result, api, data } = await showing({ kind: 'account', sessionId: 'sess-a', uid: 'a-2' });
+
+    await act(async () => {
+      await result.current.saveAccount('sess-a', 'a-2', { accountId: 'new', name: 'Daily savings' });
+    });
+
+    expect(api.accounts.create).toHaveBeenCalledWith(expect.objectContaining({ name: 'Daily savings' }));
+    expect(stored(data)[0].accounts[1]).toMatchObject({ accountId: 'wf-new', name: 'Savings' });
   });
 
   it('creates no account for a consent renewed in another tab before "create and link"', async () => {

@@ -37,7 +37,18 @@ export function Switch({ on, label, onChange }: { on: boolean; label: string; on
  * not either while `keep` is set. Its Cancel, Save or Close buttons and the close cross still
  * close it.
  */
-export function HostDialog({ keep, onClose, children }: { keep: boolean; onClose: () => void; children: ReactNode }) {
+export function HostDialog({
+  keep,
+  wide,
+  onClose,
+  children,
+}: {
+  keep: boolean;
+  /** 40rem instead of 32rem once the dialog is centered; the bottom sheet under 768 px keeps its width. */
+  wide?: boolean;
+  onClose: () => void;
+  children: ReactNode;
+}) {
   return (
     <Dialog
       open
@@ -47,7 +58,7 @@ export function HostDialog({ keep, onClose, children }: { keep: boolean; onClose
         onClose();
       }}
     >
-      <DialogContent className="ebs-dialog">{children}</DialogContent>
+      <DialogContent className={wide ? 'ebs-dialog ebs-dialog-wide' : 'ebs-dialog'}>{children}</DialogContent>
     </Dialog>
   );
 }

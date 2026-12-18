@@ -2,12 +2,12 @@ import { accountCurrency, accountLabel, isUnnamed } from './accounts';
 import { FAILURE_CAUSES, type FailureCause } from './api-problem';
 import { calendarDate, span } from './formatting';
 import { msg, type Wording } from './message';
-import type { AccountResult, Connection, LinkedAccount, StoredFailure } from './state';
+import { accountState, type AccountResult, type Connection, type LinkedAccount, type StoredFailure } from './state';
 
 // The user picks a bank's color, so these are data, not theme colors. A badge is tinted: the color on a
 // faint fill of itself. The dark theme takes the color lightened here, in sRGB, rather than by color-mix
 // in the stylesheet, so the swatch, the badge and the tests agree on one value.
-export const BANK_COLORS = ['#669128', '#2b88db', '#b57728', '#f14536', '#ab5fef', '#848484'];
+export const BANK_COLORS = ['#669128', '#2b88db', '#b57728', '#f14536', '#ab5fef', '#848484', '#10938f', '#b2005e'];
 
 // Up to 2.x the palette was dark, and a bank keeps the color stored then: it is read as its new color.
 const LEGACY_COLORS = new Map([
@@ -68,6 +68,10 @@ export function colorName(color: string): Wording {
       return msg('manageBank.colors.purple');
     case '#848484':
       return msg('manageBank.colors.gray');
+    case '#10938f':
+      return msg('manageBank.colors.teal');
+    case '#b2005e':
+      return msg('manageBank.colors.raspberry');
     default:
       return color;
   }
@@ -84,6 +88,28 @@ export function bankInitials(name: string): string {
 }
 
 export const defaultBankColor = (index: number) => BANK_COLORS[index % BANK_COLORS.length];
+
+/**
+ * The color a bank shows: the one stored, else the default of its place in the list. A connection saved
+ * before colors were stored at sign-in has none, and its color is never written for it.
+ */
+export const connectionColor = (connection: Pick<Connection, 'color'>, index: number) =>
+  bankColor(connection.color ?? defaultBankColor(index));
+
+/**
+ * What removing a bank keeps and stops: the transactions imported into the accounts the addon reads, and its
+ * linked accounts, paused ones included. An account left out of imports counts in neither.
+ */
+export function removalSummary(
+  connection: Connection,
+  stats: Readonly<Record<string, { imported: number } | undefined>>,
+): { kept: number; syncing: number } {
+  const read = connection.accounts.filter((a) => accountState(a) !== 'ignored');
+  return {
+    kept: read.reduce((n, a) => n + (stats[a.uid]?.imported ?? 0), 0),
+    syncing: read.filter((a) => accountState(a) === 'linked').length,
+  };
+}
 
 export function setBankColor(connections: Connection[], sessionId: string, color: string): Connection[] {
   return connections.map((c) => (c.sessionId === sessionId ? { ...c, color } : c));

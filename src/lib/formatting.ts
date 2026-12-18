@@ -53,6 +53,12 @@ export function calendarDate(value: string | Date): CalendarDate {
   return { calendarDate: DATE_PART.exec(value)?.[0] ?? value };
 }
 
+/** The day a date picker means, read in local time: it gives the local midnight of the day picked. */
+export function isoDay(date: Date): string {
+  const pad = (n: number, size = 2) => String(n).padStart(size, '0');
+  return `${pad(date.getFullYear(), 4)}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
 export const relativeTime = (value: number, unit: RelativeUnit): RelativeTime => ({ relativeTime: value, unit });
 
 /** A duration in milliseconds as a whole number of its largest unit, rounded toward zero. */

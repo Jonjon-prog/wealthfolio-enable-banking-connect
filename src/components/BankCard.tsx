@@ -2,7 +2,7 @@ import { Icons, useNumberFormatting } from '@wealthfolio/ui';
 import type { BankSync } from '../hooks/useBankSync';
 import { useI18n } from '../i18n';
 import { accountTitle, accountWithCurrency } from '../lib/accounts';
-import { bankInitials, consentTone, daysLeft, defaultBankColor } from '../lib/bank';
+import { bankInitials, connectionColor, consentTone, daysLeft } from '../lib/bank';
 import { calendarDate } from '../lib/formatting';
 import { msg } from '../lib/message';
 import { bankMeta, consentFailed, consentGauge, countryName, lineFailure, type BandCause } from '../lib/overview';
@@ -61,7 +61,7 @@ export function BankCard({
           aria-haspopup="dialog"
           onClick={manage}
         >
-          <BankMark initials={bankInitials(aspsp.name)} color={connection.color ?? defaultBankColor(index)} />
+          <BankMark initials={bankInitials(aspsp.name)} color={connectionColor(connection, index)} />
         </button>
         <div className="ebs-bank-t">
           <h2>{aspsp.name}</h2>

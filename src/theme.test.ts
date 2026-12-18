@@ -16,6 +16,8 @@ const LITERAL = [
 // and an error would turn green.
 // A bank badge's tint is user data, computed in src/lib/bank.ts and set on the badge by BankMark.
 const BANK_VARIABLES = new Set(['bank-ink', 'bank-fill', 'bank-ink-dark', 'bank-fill-dark']);
+// The width of a menu's button, which the positioner of Wealthfolio's Select sets on its list.
+const MENU_VARIABLES = new Set(['anchor-width']);
 
 const HOST_VARIABLES = new Set([
   'background',
@@ -110,7 +112,9 @@ describe('host theme', () => {
   it.each(files)('%s only reads variables the host defines', (file) => {
     const source = readFileSync(new URL(file, root), 'utf8');
     const used = [...source.matchAll(/var\(--([a-z0-9-]+)/g)].map((m) => m[1]);
-    expect(used.filter((name) => !HOST_VARIABLES.has(name) && !BANK_VARIABLES.has(name))).toEqual([]);
+    expect(
+      used.filter((name) => !HOST_VARIABLES.has(name) && !BANK_VARIABLES.has(name) && !MENU_VARIABLES.has(name)),
+    ).toEqual([]);
     expect(source).not.toMatch(/(?:^|[{;\s])--[a-z][a-z0-9-]*\s*:/m);
   });
 
