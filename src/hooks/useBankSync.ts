@@ -241,8 +241,10 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
   // started from the overview or Manage bank shows there, never on Add a bank.
   const authHereRef = useRef(false);
   // Sign-ins started here that may still be answered, by state: removing their bank ends them. The attempt is
-  // counted once the return address is known.
-  const startedRef = useRef(new Map<string, { bank: { name: string; country: string }; attempt?: number }>());
+  // counted once the return address is known. `startingHere` marks one started for Add a bank until it shows.
+  const startedRef = useRef(
+    new Map<string, { bank: { name: string; country: string }; attempt?: number; startingHere?: boolean }>(),
+  );
   // Sign-ins a removal here ended, known at once: storage also records them (`cancelPending`) for other tabs and
   // for a reload, but only once written.
   const canceledRef = useRef(new Set<string>());
@@ -785,15 +787,15 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
         setView('add');
         setFlow({ step, bank: pending, renewal: known });
         if (step === 'noAccounts') {
-          const logged = await writeLog({
+          await writeLog({
             at: Date.now(),
             kind: 'bank',
             ok: false,
             title: msg('log.signInFailed'),
             detail: msg('addBank.noAccounts.title', { bank: pending.name }),
           });
-          if (!logged) return;
         }
+        // Even without its log entry: the answer is spent, and a tab still waiting could never finish it.
         await saveRefused(api.storage, { state, error: SIGN_IN_STOPPED[step] }).catch(() => undefined);
       };
       const started = startedRef.current;
@@ -900,8 +902,14 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
       // Removed meanwhile, here or in another tab: nothing is left to show of it.
       const gone = !connectionsRef.current.some((c) => c.sessionId === session.session_id);
       if (arrived?.kind === 'renewed') {
-        setView('overview');
-        if (flowRef.current.step !== 'accounts') setFlow({ step: 'choose' });
+        // A sign-in of Add a bank still starting keeps the page the user is on: it shows there once ready.
+        const startingHere = [...started.values()].some(
+          (s) => s.startingHere && (s.attempt === undefined || s.attempt === attemptRef.current),
+        );
+        if (viewRef.current !== 'add' || !startingHere) {
+          setView('overview');
+          if (flowRef.current.step !== 'accounts') setFlow({ step: 'choose' });
+        }
         // Counted again: an account linked or left out while the log was written changes what is left to link.
         if (!gone) setArrival(arrivalNow(arrived, connectionsRef.current));
       } else if (gone) {
@@ -1131,12 +1139,12 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
     const started = startedRef.current;
     const bank = { name: aspsp.name, country: aspsp.country };
     // Listed before the wait, so a removal meanwhile ends it.
-    started.set(state, { bank });
+    started.set(state, { bank, startingHere: here });
     // Before the attempt is counted, so a newer sign-in started meanwhile still wins below.
     const mode = returnMode(await hostRedirectUriOnce(), redirectUrl);
     if (!started.has(state)) return;
     const attempt = ++attemptRef.current;
-    started.set(state, { bank, attempt });
+    started.set(state, { bank, attempt, startingHere: here });
     // After the attempt is counted, like the request to Enable Banking: a later choice made meanwhile keeps the
     // screen, and a removal meanwhile ends this one.
     const maximum = await consentMaximum(aspsp);
@@ -1177,6 +1185,7 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
     }
     // A double click: the later sign-in opens the bank, this one stays valid for pasting.
     if (attempt !== attemptRef.current) return;
+    started.set(state, { bank, attempt });
     shownRef.current = attempt;
     shownStateRef.current = state;
     authAspspRef.current = target;
@@ -1406,6 +1415,8 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
     sessionId: string,
     uid: string,
     patch: { accountId?: string; syncEnabled?: boolean; importFrom?: string; name?: string } | { ignored: true },
+    /** Told the Wealthfolio account this save created and linked, once the link is written. */
+    linkedNew?: (accountId: string) => void,
   ): Promise<ChangeOutcome> =>
     changing(sessionId, async () => {
       const shown = connectionsRef.current.find((c) => c.sessionId === sessionId);
@@ -1448,6 +1459,7 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
           return tellGone(sessionId, shown, list, { uid, created });
         }
         markWritten(sessionId);
+        if (created !== undefined && accountId) linkedNew?.(accountId);
         // A new link brings the totals of its Wealthfolio account, over a read of the former one still under way;
         // an account left out of imports loses its own.
         if (accountId || ignore) {
@@ -1498,19 +1510,17 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
     try {
       for (const { uid, patch } of choices) {
         const key = `${sessionId}:${uid}`;
-        const linkedTo = () =>
-          connectionsRef.current.find((c) => c.sessionId === sessionId)?.accounts.find((a) => a.uid === uid)?.accountId;
         const creating = 'accountId' in patch && patch.accountId === 'new';
         // Created and linked by an earlier try that stopped at a later account: another would be a duplicate, so
-        // the rest of the choice goes to the account it created.
+        // the rest of the choice goes to the account it created, even if its link changed since.
         const made = linkedNewRef.current.get(key);
-        const again = creating && made !== undefined && linkedTo() === made;
+        const again = creating && made !== undefined;
         const { name: _name, ...rest } = patch as { name?: string };
-        if ((await saveAccount(sessionId, uid, again ? { ...rest, accountId: made } : patch)) !== 'saved') {
+        // The account this save created, not the link read after it, which another tab may have changed since.
+        const linkedNew = (accountId: string) => linkedNewRef.current.set(key, accountId);
+        if ((await saveAccount(sessionId, uid, again ? { ...rest, accountId: made } : patch, linkedNew)) !== 'saved') {
           return false;
         }
-        const now = linkedTo();
-        if (creating && now) linkedNewRef.current.set(key, now);
       }
     } finally {
       setLinking(undefined);
