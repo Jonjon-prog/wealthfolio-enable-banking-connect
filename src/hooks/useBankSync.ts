@@ -124,6 +124,18 @@ export interface EntryItem extends EntryRow {
   activity?: ActivityDetails;
 }
 
+/** A sign-in started here. Its attempt is counted once the return address is known. */
+interface StartedSignIn {
+  bank: { name: string; country: string };
+  attempt?: number;
+  /** Started for Add a bank, until it shows. */
+  startingHere?: boolean;
+}
+
+/** Whether a sign-in of Add a bank is still starting, the latest one: once ready, it shows there. */
+const startingOnAddBank = (started: Map<string, StartedSignIn>, latest: number) =>
+  [...started.values()].some((s) => s.startingHere && (s.attempt === undefined || s.attempt === latest));
+
 /**
  * `visit` is any value that changes each time Wealthfolio shows the page again: the iframe stays mounted while
  * the user is elsewhere, so the tab gets no focus or visibility event when they come back by the menu.
@@ -240,11 +252,8 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
   // Whether the sign-in on screen is Add a bank's: one started there, or for a bank not listed yet. A renewal
   // started from the overview or Manage bank shows there, never on Add a bank.
   const authHereRef = useRef(false);
-  // Sign-ins started here that may still be answered, by state: removing their bank ends them. The attempt is
-  // counted once the return address is known. `startingHere` marks one started for Add a bank until it shows.
-  const startedRef = useRef(
-    new Map<string, { bank: { name: string; country: string }; attempt?: number; startingHere?: boolean }>(),
-  );
+  // Sign-ins started here that may still be answered, by state: removing their bank ends them.
+  const startedRef = useRef(new Map<string, StartedSignIn>());
   // Sign-ins a removal here ended, known at once: storage also records them (`cancelPending`) for other tabs and
   // for a reload, but only once written.
   const canceledRef = useRef(new Set<string>());
@@ -903,10 +912,7 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
       const gone = !connectionsRef.current.some((c) => c.sessionId === session.session_id);
       if (arrived?.kind === 'renewed') {
         // A sign-in of Add a bank still starting keeps the page the user is on: it shows there once ready.
-        const startingHere = [...started.values()].some(
-          (s) => s.startingHere && (s.attempt === undefined || s.attempt === attemptRef.current),
-        );
-        if (viewRef.current !== 'add' || !startingHere) {
+        if (viewRef.current !== 'add' || !startingOnAddBank(started, attemptRef.current)) {
           setView('overview');
           if (flowRef.current.step !== 'accounts') setFlow({ step: 'choose' });
         }
@@ -1295,11 +1301,12 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
       setView('add');
       setFlow({ step: 'accounts', sessionId: arrived.sessionId });
     } else {
-      if (flowRef.current.step === 'signIn') setFlow({ step: 'choose' });
-      if (arrived) {
-        setView('overview');
-        setArrival(arrived);
+      // A sign-in of Add a bank still starting keeps the page the user is on, as when the answer comes back here.
+      if (viewRef.current !== 'add' || !startingOnAddBank(startedRef.current, attemptRef.current)) {
+        if (flowRef.current.step === 'signIn') setFlow({ step: 'choose' });
+        if (arrived) setView('overview');
       }
+      if (arrived) setArrival(arrived);
     }
     await readLog();
     await loadStats(stored);
