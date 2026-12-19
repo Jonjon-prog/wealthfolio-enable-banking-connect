@@ -82,7 +82,7 @@ describe('Add a bank: choosing the bank', () => {
     renderIn(<AddBankView app={fakeApp({ connections: [added] })} />);
 
     await waitFor(() => expect(country().textContent).toBe('Germany'));
-    expect(banks()).toEqual(['EBExample Bank']);
+    await waitFor(() => expect(banks()).toEqual(['EBExample Bank']));
   });
 
   it('asks for a country when neither is one Enable Banking lists, nothing open', async () => {
