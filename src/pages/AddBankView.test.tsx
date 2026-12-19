@@ -1,8 +1,13 @@
 // @vitest-environment jsdom
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
+import { FormattingProvider } from '@wealthfolio/ui';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import type { ReactNode } from 'react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import type { BankSync } from '../hooks/useBankSync';
+import type { BankSync, Flow } from '../hooks/useBankSync';
+import { ApiError } from '../lib/client';
+import { msg } from '../lib/message';
+import type { Connection } from '../lib/state';
 import { installTestI18n } from '../test-utils/i18n';
 import { AddBankView } from './AddBankView';
 
@@ -10,7 +15,13 @@ beforeAll(() => installTestI18n());
 
 afterEach(cleanup);
 
-const BANK = { name: 'Demo Bank', country: 'FR', maximum_consent_validity: 7_776_000 };
+const DAY_S = 86_400;
+const FR_BANKS = [
+  { name: 'Société Générale', country: 'FR', maximum_consent_validity: 180 * DAY_S },
+  { name: 'Boursorama', country: 'FR' },
+  { name: 'Demo Credit Union', country: 'FR', maximum_consent_validity: 30 * DAY_S },
+];
+const DE_BANKS = [{ name: 'Example Bank', country: 'DE' }];
 const MISSING = 'Enable Banking return address is missing.';
 
 function fakeApp(overrides: Partial<BankSync> = {}): BankSync {
@@ -18,220 +29,463 @@ function fakeApp(overrides: Partial<BankSync> = {}): BankSync {
     configured: true,
     redirectUrl: 'https://example.com/wf-callback',
     connections: [],
+    accounts: [],
+    flow: { step: 'choose' },
     authUrl: undefined,
+    api: { toast: { success: vi.fn(), info: vi.fn() } },
     setView: vi.fn(),
+    setFlow: vi.fn(),
     connect: vi.fn(async () => {}),
-    listBanks: vi.fn(async () => [BANK]),
+    cancelSignIn: vi.fn(async () => {}),
+    reopenAuth: vi.fn(async () => {}),
+    submitReturnUrl: vi.fn(async () => true),
+    linkAccounts: vi.fn(async () => true),
+    leaveFoundAccounts: vi.fn(),
+    openAddons: vi.fn(async () => {}),
+    openSpending: vi.fn(async () => {}),
+    loadCountries: vi.fn(async () => ['FR', 'DE']),
+    loadBanks: vi.fn(async (country: string) => (country === 'FR' ? FR_BANKS : DE_BANKS)),
+    warningFor: () => null,
+    wfAccountName: () => undefined,
+    suggestImportStart: vi.fn(async () => undefined),
     ...overrides,
   } as unknown as BankSync;
 }
 
-async function listBanks() {
-  await userEvent.click(screen.getByRole('button', { name: 'List banks' }));
-  return screen.findByRole('button', { name: /Demo Bank/ });
-}
+/** The page inside the formats the host gives, here a user in France unless told otherwise. */
+const renderIn = (node: ReactNode, locale = 'fr-FR') =>
+  render(
+    <FormattingProvider locale={locale} uiLocale="en">
+      {node}
+    </FormattingProvider>,
+  );
 
-describe('AddBankView without a return address', () => {
-  it('points to Settings and keeps the banks visible but closed', async () => {
-    const app = fakeApp({ redirectUrl: '' });
-    render(<AddBankView app={app} />);
+const country = () => screen.getByRole('combobox', { name: 'Country' });
+const banks = () => screen.getAllByRole('radio').map((r) => r.closest('label')!.textContent);
+const openButton = () => screen.getByRole('button', { name: /^Open (the bank|Boursorama|Société Générale)$/ });
 
-    expect(screen.getByText(MISSING)).toBeTruthy();
-    await userEvent.click(screen.getByRole('button', { name: 'Open settings' }));
-    expect(app.setView).toHaveBeenCalledWith('settings');
-
-    const bank = await listBanks();
-    expect(bank).toHaveProperty('disabled', true);
-    await userEvent.click(bank);
-    expect(app.connect).not.toHaveBeenCalled();
-  });
-
-  it('says nothing about the address once one is saved', async () => {
+describe('Add a bank: choosing the bank', () => {
+  it("lists the banks of the user's region at once, sorted, with no button to ask for them", async () => {
     const app = fakeApp();
-    render(<AddBankView app={app} />);
-    expect(screen.queryByText(MISSING)).toBeNull();
-    await userEvent.click(await listBanks());
-    expect(app.connect).toHaveBeenCalledWith(BANK);
+    renderIn(<AddBankView app={app} />);
+
+    await waitFor(() => expect(banks()).toHaveLength(3));
+    expect(country().textContent).toBe('France');
+    expect(app.loadBanks).toHaveBeenCalledWith('FR');
+    expect(banks()).toEqual(['BOBoursorama', 'DCDemo Credit Unionup to 30 days', 'SGSociété Générale']);
+    expect(screen.getByRole('group', { name: 'Banks in France' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'List banks' })).toBeNull();
   });
 
-  it('asks for the credentials first when both are missing', () => {
-    render(<AddBankView app={fakeApp({ configured: false, redirectUrl: '' })} />);
-    expect(screen.getByText('Enable Banking credentials are missing.')).toBeTruthy();
-    expect(screen.queryByText(MISSING)).toBeNull();
-  });
-});
+  it('starts from the country of the bank added last, before the region', async () => {
+    const added = { sessionId: 's', aspsp: { name: 'Example Bank', country: 'DE' }, validUntil: '', accounts: [] };
+    renderIn(<AddBankView app={fakeApp({ connections: [added] })} />);
 
-describe('AddBankView: the accounts to link', () => {
-  it('calls an account the bank gives no name an unnamed account, never by its id', () => {
-    const app = fakeApp({
-      accounts: [],
-      warningFor: () => null,
-      connections: [
-        {
-          sessionId: 'session-1',
-          aspsp: { name: 'Demo Bank', country: 'FR' },
-          validUntil: '2027-03-01T00:00:00Z',
-          accounts: [{ uid: 'acc-7f3e', name: 'acc-7f3e', currency: 'EUR' }],
-        },
-      ],
-    } as Partial<BankSync>);
-    render(<AddBankView app={app} />);
-    expect(screen.getByText('Unnamed account')).toBeTruthy();
-    expect(document.body.textContent).not.toContain('acc-7f3e');
+    await waitFor(() => expect(country().textContent).toBe('Germany'));
+    expect(banks()).toEqual(['EBExample Bank']);
   });
 
-  it('numbers the accounts a bank gives no name, as every other screen does', () => {
-    const app = fakeApp({
-      accounts: [],
-      warningFor: () => null,
-      connections: [
-        {
-          sessionId: 'session-1',
-          aspsp: { name: 'Demo Bank', country: 'FR' },
-          validUntil: '2027-03-01T00:00:00Z',
-          accounts: [
-            { uid: 'acc-7f3e', name: 'acc-7f3e', currency: 'EUR' },
-            { uid: 'acc-9a1b', name: '', currency: 'EUR' },
-          ],
-        },
-      ],
-    } as Partial<BankSync>);
-    render(<AddBankView app={app} />);
-    expect(screen.getByText('Unnamed account 1')).toBeTruthy();
-    expect(screen.getByText('Unnamed account 2')).toBeTruthy();
-    expect(screen.getByText(/^Demo Bank gives no name to some of its accounts/)).toBeTruthy();
+  it('asks for a country when neither is one Enable Banking lists, nothing open', async () => {
+    const app = fakeApp();
+    renderIn(<AddBankView app={app} />, 'en-US');
+
+    expect(await screen.findByText('Its banks show at once.')).toBeTruthy();
+    expect(app.loadBanks).not.toHaveBeenCalled();
+    expect(screen.getByRole('searchbox', { name: 'Your bank' })).toHaveProperty('disabled', true);
+    expect(openButton()).toHaveProperty('disabled', true);
+    expect(openButton().textContent).toBe('Open the bank');
   });
 
-  it('says nothing about numbers while a bank names its accounts', () => {
-    const app = fakeApp({
-      accounts: [],
-      warningFor: () => null,
-      connections: [
-        {
-          sessionId: 'session-1',
-          aspsp: { name: 'Demo Bank', country: 'FR' },
-          validUntil: '2027-03-01T00:00:00Z',
-          accounts: [
-            { uid: 'acc-7f3e', name: '', currency: 'EUR' },
-            { uid: 'acc-9a1b', name: 'JANE DOE', currency: 'EUR' },
-          ],
-        },
-      ],
-    } as Partial<BankSync>);
-    render(<AddBankView app={app} />);
-    expect(screen.queryByText(/gives no name/)).toBeNull();
-  });
-});
+  it('reloads the list for another country, clearing the search and the bank chosen', async () => {
+    const user = userEvent.setup();
+    const app = fakeApp();
+    renderIn(<AddBankView app={app} />);
+    await user.click(await screen.findByRole('radio', { name: /Boursorama/ }));
+    await user.type(screen.getByRole('searchbox', { name: 'Your bank' }), 'bou');
+    expect(openButton().textContent).toBe('Open Boursorama');
 
-describe('AddBankView: an account left out of imports', () => {
-  const withAccounts = (accounts: object[], overrides: Partial<BankSync> = {}) =>
-    fakeApp({
-      accounts: [{ id: 'wf-1', name: 'Checking', isActive: true, isArchived: false }],
-      warningFor: () => null,
-      saveAccount: vi.fn(async () => 'saved'),
-      connections: [
-        {
-          sessionId: 'session-1',
-          aspsp: { name: 'Demo Bank', country: 'FR' },
-          validUntil: '2027-03-01T00:00:00Z',
-          accounts,
-        },
-      ],
-      ...overrides,
-    } as Partial<BankSync>);
-  const menus = () => screen.getAllByRole('combobox', { name: 'Wealthfolio account' }) as HTMLSelectElement[];
+    await user.click(country());
+    await user.click(await screen.findByRole('option', { name: 'Germany' }));
 
-  it("offers Don't import last in the menu of each account found, and saves that choice", async () => {
-    const app = withAccounts([{ uid: 'u1', name: 'JANE DOE', currency: 'EUR' }]);
-    render(<AddBankView app={app} />);
-    const [menu] = menus();
-    expect([...menu.options].map((o) => o.text).at(-1)).toBe("Don't import");
-
-    await userEvent.selectOptions(menu, "Don't import");
-
-    expect(app.saveAccount).toHaveBeenCalledWith('session-1', 'u1', { ignored: true });
+    await waitFor(() => expect(banks()).toEqual(['EBExample Bank']));
+    expect(app.loadBanks).toHaveBeenLastCalledWith('DE');
+    expect(screen.getByRole('searchbox', { name: 'Your bank' })).toHaveProperty('value', '');
+    expect(openButton().textContent).toBe('Open the bank');
   });
 
-  it('takes no other choice for an account while its last one is being saved', async () => {
-    let finish: (outcome: string) => void = () => {};
-    const saveAccount = vi.fn(() => new Promise<string>((resolve) => (finish = resolve)));
-    render(
-      <AddBankView app={withAccounts([{ uid: 'u1', name: 'JANE DOE', currency: 'EUR' }], { saveAccount } as never)} />,
+  it('filters without regard to case or accents, and keeps the bank chosen when the filter hides it', async () => {
+    const user = userEvent.setup();
+    renderIn(<AddBankView app={fakeApp()} />);
+    const search = await screen.findByRole('searchbox', { name: 'Your bank' });
+    await waitFor(() => expect(search).toHaveProperty('disabled', false));
+
+    await user.type(search, 'SOCIETE gen');
+    expect(banks()).toEqual(['SGSociété Générale']);
+    await user.click(screen.getByRole('radio', { name: /Société Générale/ }));
+    await user.clear(search);
+    await user.type(search, 'zzz');
+
+    expect(screen.getByText('No bank matches “zzz”')).toBeTruthy();
+    expect(screen.getByText('Check the name, or change country.')).toBeTruthy();
+    expect(openButton().textContent).toBe('Open Société Générale');
+  });
+
+  it('opens the bank chosen, telling the two authorizations and its consent length', async () => {
+    const user = userEvent.setup();
+    const app = fakeApp();
+    renderIn(<AddBankView app={app} />);
+    expect(screen.getByText(/then your bank\./).closest('p')!.textContent).toBe(
+      'Two authorizations await you: Enable Banking, then your bank. Read-only.',
     );
 
-    await userEvent.selectOptions(menus()[0], '+ Create cash account');
-
-    expect(menus()[0].disabled).toBe(true);
-    await act(async () => finish('saved'));
-    expect(menus()[0].disabled).toBe(false);
-    expect(saveAccount).toHaveBeenCalledTimes(1);
-  });
-
-  it('takes a new choice again after a save that failed', async () => {
-    const saveAccount = vi.fn(async () => 'failed');
-    render(
-      <AddBankView app={withAccounts([{ uid: 'u1', name: 'JANE DOE', currency: 'EUR' }], { saveAccount } as never)} />,
+    await user.click(await screen.findByRole('radio', { name: /Société Générale/ }));
+    expect(screen.getByText(/then Société Générale\./).closest('p')!.textContent).toBe(
+      'Two authorizations await you: Enable Banking, then Société Générale. Read-only, 180 days.',
     );
+    await user.click(openButton());
 
-    await userEvent.selectOptions(menus()[0], "Don't import");
-
-    await waitFor(() => expect(menus()[0].disabled).toBe(false));
+    expect(app.connect).toHaveBeenCalledWith(FR_BANKS[0]);
   });
 
-  it('shows an account left out as such while another one of its bank is still to link', () => {
-    render(
-      <AddBankView
-        app={withAccounts([
-          { uid: 'u1', name: 'JANE DOE', currency: 'EUR' },
-          { uid: 'u2', name: 'SHARES', currency: 'EUR', ignored: true },
-        ])}
-      />,
-    );
-    expect(menus().map((m) => m.selectedOptions[0].text)).toEqual(['Link to account…', "Don't import"]);
-    expect(screen.queryByRole('button', { name: 'Done, go to overview' })).toBeNull();
+  it('explains a list that could not be loaded where it would be, and tries the same country again', async () => {
+    const user = userEvent.setup();
+    const loadBanks = vi
+      .fn()
+      .mockRejectedValueOnce(
+        new ApiError({ status: 401, method: 'GET', path: '/aspsps?country=FR', apiMessage: 'Unauthorized access' }),
+      )
+      .mockResolvedValue(FR_BANKS);
+    renderIn(<AddBankView app={fakeApp({ loadBanks })} />);
+
+    expect(await screen.findByText('The bank list could not be loaded')).toBeTruthy();
+    expect(screen.getByRole('alert').textContent).toMatch(/Enable Banking refused this application ID and key/);
+    expect(screen.getByRole('searchbox', { name: 'Your bank' })).toHaveProperty('disabled', true);
+    await user.click(screen.getByRole('button', { name: 'Retry' }));
+
+    await waitFor(() => expect(banks()).toHaveLength(3));
+    expect(loadBanks.mock.calls).toEqual([['FR'], ['FR']]);
   });
 
-  it('is done once each account is linked or left out', () => {
-    render(
-      <AddBankView
-        app={withAccounts([
-          { uid: 'u1', name: 'JANE DOE', currency: 'EUR', accountId: 'wf-1' },
-          { uid: 'u2', name: 'SHARES', currency: 'EUR', ignored: true },
-        ])}
-      />,
-    );
-    expect(screen.queryAllByRole('combobox', { name: 'Wealthfolio account' })).toEqual([]);
-    expect(screen.getByRole('button', { name: 'Done, go to overview' })).toBeTruthy();
-  });
-});
-
-describe('AddBankView: a host left unapproved', () => {
-  const API = /Wealthfolio blocks the requests to Enable Banking because api\.enablebanking\.com is not approved/;
-  const SIGN_IN = /cannot open your bank's sign-in page because tilisy\.enablebanking\.com is not approved/;
-  const PRODUCTION = { environment: 'PRODUCTION' } as BankSync['application'];
-
-  it('warns of each host the step needs before anything is asked, with the add-ons one click away', async () => {
+  it('asks Enable Banking nothing while its host is known unapproved, and offers the add-ons instead', async () => {
+    const user = userEvent.setup();
     const app = fakeApp({
       approvals: { hosts: [], readAt: 1 },
-      application: PRODUCTION,
-      openAddons: vi.fn(async () => {}),
+      apiHost: { approved: false, readAt: 1 },
+      application: { environment: 'PRODUCTION' } as BankSync['application'],
     });
-    render(<AddBankView app={app} />);
+    renderIn(<AddBankView app={app} />);
 
-    expect(screen.getByText(API)).toBeTruthy();
-    expect(screen.getByText(SIGN_IN)).toBeTruthy();
-    await userEvent.click(screen.getByRole('button', { name: 'Open Add-ons' }));
+    expect(screen.getByText('The bank list cannot be loaded')).toBeTruthy();
+    // Told once, in the box: the note above keeps only the sign-in host.
+    expect(screen.getAllByText(/api\.enablebanking\.com is not approved/)).toHaveLength(1);
+    expect(screen.getByText(/tilisy\.enablebanking\.com is not approved/)).toBeTruthy();
+    await user.click(within(screen.getByRole('alert')).getByRole('button', { name: 'Open Add-ons' }));
+
     expect(app.openAddons).toHaveBeenCalled();
+    expect(app.loadCountries).not.toHaveBeenCalled();
+    expect(app.loadBanks).not.toHaveBeenCalled();
   });
 
-  it('says nothing once the hosts are approved, or while the approvals are unknown', () => {
-    const approved = { hosts: ['api.enablebanking.com', 'tilisy.enablebanking.com'], readAt: 1 };
-    render(<AddBankView app={fakeApp({ approvals: approved, application: PRODUCTION })} />);
-    expect(screen.queryByText(API)).toBeNull();
-    expect(screen.queryByText(SIGN_IN)).toBeNull();
-    cleanup();
+  it('asks for the credentials where the list would be while they are missing', async () => {
+    const user = userEvent.setup();
+    const app = fakeApp({ configured: false, redirectUrl: '' });
+    renderIn(<AddBankView app={app} />);
 
-    render(<AddBankView app={fakeApp({ approvals: undefined, application: PRODUCTION })} />);
-    expect(screen.queryByRole('button', { name: 'Open Add-ons' })).toBeNull();
+    expect(screen.getByText('Enable Banking credentials are missing.')).toBeTruthy();
+    expect(screen.queryByText(MISSING)).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Open settings' }));
+    expect(app.setView).toHaveBeenCalledWith('settings');
+    expect(app.loadCountries).not.toHaveBeenCalled();
+  });
+
+  it('keeps the bank closed without a return address, pointing to Settings', async () => {
+    const user = userEvent.setup();
+    const app = fakeApp({ redirectUrl: '' });
+    renderIn(<AddBankView app={app} />);
+
+    expect(screen.getByText(MISSING)).toBeTruthy();
+    await user.click(await screen.findByRole('radio', { name: /Boursorama/ }));
+    expect(openButton()).toHaveProperty('disabled', true);
+  });
+});
+
+describe('Add a bank: waiting for the bank', () => {
+  const waiting = (more: Partial<BankSync> = {}) =>
+    fakeApp({
+      flow: { step: 'signIn' },
+      authBank: { name: 'Demo Bank', country: 'FR' },
+      authUrl: 'https://tilisy.enablebanking.com/ais/start?sessionid=abc',
+      authStatus: 'opened',
+      authMode: 'flow',
+      ...more,
+    });
+  const PASTE = 'Paste here the address your browser shows after the bank';
+
+  it('waits for the bank, the way back folded under a question, and cancels', async () => {
+    const user = userEvent.setup();
+    const app = waiting();
+    renderIn(<AddBankView app={app} />);
+
+    expect(screen.getByRole('heading', { name: 'Waiting for Demo Bank' })).toBeTruthy();
+    expect(screen.queryByRole('textbox', { name: PASTE })).toBeNull();
+    await user.click(screen.getByRole('button', { name: "The return doesn't happen on its own?" }));
+    expect(screen.getByRole('textbox', { name: 'Bank authorization link' })).toBeTruthy();
+    await user.type(screen.getByRole('textbox', { name: PASTE }), 'https://example.com/wf-callback?code=c&state=s');
+    await user.click(screen.getByRole('button', { name: 'Confirm' }));
+    expect(app.submitReturnUrl).toHaveBeenCalledWith('https://example.com/wf-callback?code=c&state=s');
+
+    await user.click(screen.getByRole('button', { name: 'Reopen the bank page' }));
+    expect(app.reopenAuth).toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(app.cancelSignIn).toHaveBeenCalled();
+  });
+
+  it("never offers to paste when the web host's return page brings the answer, only the link", async () => {
+    const user = userEvent.setup();
+    renderIn(<AddBankView app={waiting({ authMode: 'web-host', authStatus: 'waiting' })} />);
+
+    await user.click(screen.getByRole('button', { name: "The return doesn't happen on its own?" }));
+    expect(screen.getByRole('textbox', { name: 'Bank authorization link' })).toBeTruthy();
+    expect(screen.queryByRole('textbox', { name: PASTE })).toBeNull();
+  });
+
+  it('unfolds the field to paste once the host stopped waiting, telling why', () => {
+    const note = { message: msg('auth.timedOut'), tone: 'alert' as const };
+    renderIn(<AddBankView app={waiting({ authStatus: 'manual', authNote: note })} />);
+
+    expect(screen.getByRole('textbox', { name: PASTE })).toBeTruthy();
+    expect(screen.getByRole('status').textContent).toMatch(/^The sign-in did not finish within 10 minutes/);
+  });
+
+  it('ends a sign-in under way when the user goes back by the arrow', async () => {
+    const user = userEvent.setup();
+    const app = waiting();
+    renderIn(<AddBankView app={app} />);
+
+    await user.click(screen.getByRole('button', { name: 'Back to overview' }));
+
+    expect(app.cancelSignIn).toHaveBeenCalled();
+    expect(app.setView).toHaveBeenCalledWith('overview');
+  });
+});
+
+describe('Add a bank: the accounts found', () => {
+  const FOUND: Connection = {
+    sessionId: 'session-1',
+    aspsp: { name: 'Demo Bank', country: 'FR' },
+    validUntil: '2027-03-01T00:00:00Z',
+    accounts: [
+      { uid: 'uid-1', name: 'JANE DOE', currency: 'EUR', iban: 'FR7630006000011234567890189' },
+      { uid: 'uid-2', name: 'JANE DOE CARD', currency: 'EUR' },
+    ],
+  };
+  const found = (more: Partial<BankSync> = {}) =>
+    fakeApp({
+      flow: { step: 'accounts', sessionId: 'session-1' } as Flow,
+      connections: [FOUND],
+      accounts: [
+        { id: 'wf-1', name: 'Checking', isActive: true, isArchived: false },
+        { id: 'wf-old', name: 'Closed', isActive: false, isArchived: true },
+      ] as BankSync['accounts'],
+      wfAccountName: (id?: string) => (id === 'wf-1' ? 'Checking' : undefined),
+      ...more,
+    });
+  const menuOf = (account: string) =>
+    screen.getByRole('combobox', { name: `Wealthfolio account for ${account} · EUR` });
+  type User = ReturnType<typeof userEvent.setup>;
+  const pick = async (user: User, account: string, option: string) => {
+    await user.click(menuOf(account));
+    await user.click(await screen.findByRole('option', { name: option }));
+    await waitFor(() => expect(screen.queryByRole('listbox')).toBeNull());
+  };
+  const linkButton = () => screen.getByRole('button', { name: /^Link \d+ accounts? and sync$/ });
+
+  it("offers the Wealthfolio accounts, then a new one, then Don't import, and shows the IBAN masked", async () => {
+    const user = userEvent.setup();
+    renderIn(<AddBankView app={found()} />);
+
+    expect(screen.getByRole('heading', { name: '2 accounts found at Demo Bank' })).toBeTruthy();
+    expect(screen.getByText('FR76 •••• •••• 0189')).toBeTruthy();
+    expect(document.body.textContent).not.toContain('FR7630006000011234567890189');
+    await user.click(menuOf('JANE DOE'));
+    expect((await screen.findAllByRole('option')).map((o) => o.textContent)).toEqual([
+      'Checking',
+      'Create a Wealthfolio account',
+      "Don't import",
+    ]);
+  });
+
+  it('tells two accounts of the same name apart by their IBAN, in their menu and their date alike', async () => {
+    const user = userEvent.setup();
+    const twins: Connection = {
+      ...FOUND,
+      accounts: [
+        FOUND.accounts[0],
+        { uid: 'uid-3', name: 'JANE DOE', currency: 'EUR', iban: 'FR7630006000011234567890422' },
+      ],
+    };
+    const suggestImportStart = vi.fn(async () => ({ suggested: '2026-12-01', last: '2026-11-30', count: 3 }));
+    renderIn(<AddBankView app={found({ connections: [twins], suggestImportStart })} />);
+
+    const menus = screen.getAllByRole('combobox', { name: 'Wealthfolio account for JANE DOE · EUR' });
+    const described = (element: Element) =>
+      (element.getAttribute('aria-describedby') ?? '')
+        .split(' ')
+        .map((ref) => document.getElementById(ref)?.textContent)
+        .join(' ');
+    expect(menus.map(described)).toEqual(['FR76 •••• •••• 0189', 'FR76 •••• •••• 0422']);
+    for (const menu of menus) {
+      await user.click(menu);
+      await user.click(await screen.findByRole('option', { name: 'Checking' }));
+      await waitFor(() => expect(screen.queryByRole('listbox')).toBeNull());
+    }
+    const dates = await screen.findAllByRole('group', { name: 'Import transactions booked from' });
+    // The date picker adds its own description, the date selected, before the account's.
+    expect(dates.map((date) => described(date).replace(/^.*?(?=JANE)/, ''))).toEqual([
+      'JANE DOE · EURFR76 •••• •••• 0189',
+      'JANE DOE · EURFR76 •••• •••• 0422',
+    ]);
+  });
+
+  it('keeps Link off until an account is linked, and says why', async () => {
+    const user = userEvent.setup();
+    renderIn(<AddBankView app={found()} />);
+
+    expect(linkButton()).toHaveProperty('disabled', true);
+    expect(screen.getByText('Link at least one account to continue.')).toBeTruthy();
+    await pick(user, 'JANE DOE CARD', "Don't import");
+    expect(linkButton()).toHaveProperty('disabled', true);
+    await pick(user, 'JANE DOE', 'Checking');
+    expect(linkButton().textContent).toBe('Link 1 account and sync');
+    expect(screen.queryByText('Link at least one account to continue.')).toBeNull();
+  });
+
+  it('links each choice, a new account under the name proposed and edited, then syncs', async () => {
+    const user = userEvent.setup();
+    const app = found();
+    renderIn(<AddBankView app={app} />);
+
+    await pick(user, 'JANE DOE', 'Create a Wealthfolio account');
+    const name = screen.getByRole('textbox', { name: 'Name of the new account' });
+    expect(name).toHaveProperty('value', 'Demo Bank JANE DOE');
+    await user.clear(name);
+    expect(linkButton()).toHaveProperty('disabled', true);
+    await user.type(name, 'Daily');
+    await pick(user, 'JANE DOE CARD', "Don't import");
+    await user.click(linkButton());
+
+    expect(app.linkAccounts).toHaveBeenCalledWith('session-1', [
+      { uid: 'uid-1', patch: { accountId: 'new', importFrom: undefined, name: 'Daily' } },
+      { uid: 'uid-2', patch: { ignored: true } },
+    ]);
+  });
+
+  it('proposes the start of the Wealthfolio account chosen, which the link carries', async () => {
+    const user = userEvent.setup();
+    const suggestImportStart = vi.fn(async () => ({ suggested: '2026-12-01', last: '2026-11-30', count: 214 }));
+    const app = found({ suggestImportStart });
+    renderIn(<AddBankView app={app} />);
+
+    await pick(user, 'JANE DOE', 'Checking');
+
+    expect(await screen.findByText(/^Checking already holds 214 transactions imported another way/)).toBeTruthy();
+    expect((document.querySelector('input[name="importFrom-uid-1"]') as HTMLInputElement).value).toBe('2026-12-01');
+    await user.click(linkButton());
+    expect(app.linkAccounts).toHaveBeenCalledWith('session-1', [
+      { uid: 'uid-1', patch: { accountId: 'wf-1', importFrom: '2026-12-01' } },
+    ]);
+  });
+
+  it('warns of an account Spending does not track, with the button that opens its settings', async () => {
+    const user = userEvent.setup();
+    const warningFor = (id?: string, options?: { button?: boolean }) =>
+      id === 'wf-1' ? msg(options?.button ? 'spending.untrackedHere' : 'spending.untracked') : null;
+    const app = found({ warningFor } as Partial<BankSync>);
+    renderIn(<AddBankView app={app} />);
+
+    await pick(user, 'JANE DOE', 'Checking');
+
+    expect(
+      screen.getByText('This account is not tracked by Spending, so its transactions show under Investments.'),
+    ).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: "Open Wealthfolio's Spending tracker, for JANE DOE · EUR" }));
+    expect(app.openSpending).toHaveBeenCalled();
+  });
+
+  it('keeps the bank on Back, its accounts to link, and so does the arrow', async () => {
+    const user = userEvent.setup();
+    const app = found();
+    renderIn(<AddBankView app={app} />);
+
+    await user.click(screen.getByRole('button', { name: 'Back' }));
+    await user.click(screen.getByRole('button', { name: 'Back to overview' }));
+
+    expect(app.leaveFoundAccounts).toHaveBeenCalledTimes(2);
+    expect(app.leaveFoundAccounts).toHaveBeenCalledWith('session-1');
+    expect(app.linkAccounts).not.toHaveBeenCalled();
+  });
+
+  it('calls an account the bank gives no name an unnamed account, numbered among its bank, never by its id', () => {
+    const unnamed: Connection = {
+      ...FOUND,
+      accounts: [
+        { uid: 'acc-7f3e', name: 'acc-7f3e', currency: 'EUR' },
+        { uid: 'acc-9a1b', name: '', currency: 'EUR' },
+      ],
+    };
+    renderIn(<AddBankView app={found({ connections: [unnamed] })} />);
+
+    expect(screen.getByText('Unnamed account 1 · EUR')).toBeTruthy();
+    expect(screen.getByText('Unnamed account 2 · EUR')).toBeTruthy();
+    expect(screen.getByText(/^Demo Bank gives no name to some of its accounts/)).toBeTruthy();
+    expect(document.body.textContent).not.toContain('acc-7f3e');
+  });
+});
+
+describe('Add a bank: a sign-in that stopped', () => {
+  const BANK = { name: 'Demo Bank', country: 'FR' };
+
+  it('tells a bank that sent no account, with the Control Panel and a new sign-in', async () => {
+    const user = userEvent.setup();
+    const app = fakeApp({ flow: { step: 'noAccounts', bank: BANK, renewal: false } });
+    renderIn(<AddBankView app={app} />);
+
+    expect(screen.getByRole('heading', { name: 'Demo Bank sent no account' })).toBeTruthy();
+    expect(screen.getAllByRole('listitem')).toHaveLength(3);
+    expect(screen.getByRole('button', { name: 'Open the Control Panel' })).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Reopen Demo Bank' }));
+    expect(app.connect).toHaveBeenCalledWith(BANK);
+    await user.click(screen.getByRole('button', { name: 'Choose another bank' }));
+    expect(app.cancelSignIn).toHaveBeenCalled();
+  });
+
+  it('offers no other bank for a renewal', () => {
+    renderIn(<AddBankView app={fakeApp({ flow: { step: 'notSaved', bank: BANK, renewal: true } })} />);
+
+    expect(
+      screen.getByRole('heading', { name: 'Wealthfolio could not save Demo Bank: nothing was connected.' }),
+    ).toBeTruthy();
+    expect(screen.getByText('Reopen the bank to start the connection again.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Choose another bank' })).toBeNull();
+  });
+
+  it("tells a refusal in the addon's words, with what the bank answered folded", async () => {
+    const user = userEvent.setup();
+    const app = fakeApp({
+      flow: { step: 'signIn' },
+      authBank: BANK,
+      authStatus: 'refused',
+      canReopen: true,
+      authNote: { message: msg('auth.refused.accessDenied'), detail: 'User canceled', tone: 'alert' },
+    });
+    renderIn(<AddBankView app={app} />);
+
+    expect(screen.getByRole('heading', { name: 'Demo Bank did not give authorization' })).toBeTruthy();
+    expect(screen.getByText(/^Access was declined at your bank/)).toBeTruthy();
+    expect(screen.queryByText('User canceled')).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'What the bank answered' }));
+    expect(screen.getByText('User canceled')).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(app.reopenAuth).toHaveBeenCalled();
   });
 });

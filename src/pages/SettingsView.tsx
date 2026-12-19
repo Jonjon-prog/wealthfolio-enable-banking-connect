@@ -2,12 +2,12 @@ import { useId, useState } from 'react';
 import type { BankSync } from '../hooks/useBankSync';
 import { useI18n } from '../i18n';
 import { ADDON_ID } from '../lib/addon-id';
+import { ControlPanelFallback, useControlPanel } from '../components/ControlPanel';
 import { CopyField } from '../components/CopyField';
 import { HostWarnings, Note } from '../components/ui';
 import { candidateFrom } from '../lib/credentials';
 import { calendarDate } from '../lib/formatting';
 import { msg, type Message, type Wording } from '../lib/message';
-import { CONTROL_PANEL_URL, hostNavigation, openPage } from '../lib/navigation';
 import { appIdFromKeyFile, isApplicationId, normalizePrivateKey } from '../lib/pem';
 import { checkReturnAddress } from '../lib/return-address';
 import { redirectUndeclared } from '../lib/setup';
@@ -122,8 +122,7 @@ function CredentialsCard({ app }: { app: BankSync }) {
   const [problem, setProblem] = useState<Wording>();
   const [busy, setBusy] = useState<'save' | 'check'>();
   // Shown once the host could not open the Control Panel; a refusal by the user shows nothing.
-  const [panelToCopy, setPanelToCopy] = useState(false);
-  const [panelUnapproved, setPanelUnapproved] = useState<Message>();
+  const panel = useControlPanel(app);
   const { application } = app;
 
   const key = privateKey.trim() ? normalizePrivateKey(privateKey) : null;
@@ -174,12 +173,6 @@ function CredentialsCard({ app }: { app: BankSync }) {
     setBusy('check');
     setProblem(await app.checkSavedCredentials());
     setBusy(undefined);
-  };
-
-  const openControlPanel = async () => {
-    const outcome = await openPage(hostNavigation(app.api.navigation), CONTROL_PANEL_URL);
-    setPanelUnapproved(typeof outcome === 'object' ? outcome.unapproved : undefined);
-    setPanelToCopy(outcome === 'manual' || typeof outcome === 'object');
   };
 
   const status = !app.configured
@@ -266,23 +259,11 @@ function CredentialsCard({ app }: { app: BankSync }) {
             {busy === 'check' ? t('settings.checking') : application ? t('settings.checkAgain') : t('settings.check')}
           </button>
         )}
-        <button className="ebs-btn" onClick={openControlPanel}>
+        <button className="ebs-btn" onClick={panel.open}>
           {t('settings.controlPanel.open')}
         </button>
       </div>
-      {panelToCopy && (
-        <div className="ebs-col" style={{ gap: '0.5rem' }}>
-          {panelUnapproved && <Note tone="warn">{text(panelUnapproved)}</Note>}
-          <span>{t('settings.controlPanel.manual')}</span>
-          <CopyField
-            value={CONTROL_PANEL_URL}
-            label={t('settings.controlPanel.label')}
-            copied={t('settings.returnAddress.copied')}
-            blocked={t('settings.returnAddress.copyBlocked')}
-            toast={app.api.toast}
-          />
-        </div>
-      )}
+      <ControlPanelFallback app={app} panel={panel} />
       <span className="ebs-muted ebs-small">{t('settings.vaultHint')}</span>
     </div>
   );

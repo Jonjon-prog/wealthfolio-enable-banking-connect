@@ -53,6 +53,8 @@ export interface BandContext {
    * it is told before any sync; approved, a refusal of the host recorded before is over.
    */
   apiHost?: HostStatus;
+  /** What a sign-in just brought, told once in place of the last sync, but never over a sync or a failure. */
+  arrival?: Message;
 }
 
 export interface Band {
@@ -338,7 +340,12 @@ export function bandState(connections: Connection[], now: number, busy: boolean,
           : points
             ? msg('overview.band.points', { count: points })
             : msg('overview.band.upToDate'),
-    sentence: kind === 'fail' ? failed!.sentence : lastSyncSentence(accounts, now, busy),
+    sentence:
+      kind === 'fail'
+        ? failed!.sentence
+        : kind !== 'busy' && context.arrival
+          ? context.arrival
+          : lastSyncSentence(accounts, now, busy),
     ...(kind === 'fail' && { failure: failed!.failure }),
   };
 }

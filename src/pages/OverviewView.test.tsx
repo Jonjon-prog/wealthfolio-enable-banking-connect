@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import type { BankSync } from '../hooks/useBankSync';
+import type { Arrival, BankSync } from '../hooks/useBankSync';
 import type { LogEntry } from '../lib/log';
 import { msg } from '../lib/message';
 import { DEFAULT_SETTINGS } from '../lib/settings';
@@ -226,6 +226,15 @@ describe('OverviewView: the status band and its buttons', () => {
 
     expect(app.setDialog).toHaveBeenCalledWith({ kind: 'bank', sessionId: 'session-1' });
     expect(app.connect).toHaveBeenCalledWith({ name: 'Example Bank', country: 'FR' });
+  });
+});
+
+describe('OverviewView: what a sign-in brought', () => {
+  it('tells it once in the band, in place of the last sync', () => {
+    const arrival: Arrival = { kind: 'renewed', sessionId: 's1', bank: 'Demo Bank', toLink: 1, lost: [] };
+    render(<OverviewView app={appWith({ arrival })} />);
+
+    expect(document.querySelector('.ebs-band')!.textContent).toContain('Demo Bank reconnected. 1 account to link.');
   });
 });
 

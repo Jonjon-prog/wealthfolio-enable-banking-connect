@@ -33,6 +33,8 @@ export interface Application {
   environment: string;
   redirect_urls: string[];
   active: boolean;
+  /** The countries where the application lists banks, as sent: read it before trusting it. */
+  countries?: unknown;
 }
 
 export interface SessionAccount {

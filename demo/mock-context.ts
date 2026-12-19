@@ -267,20 +267,15 @@ export async function createDemoContext(scenario: Scenario): Promise<AddonContex
         environment: 'PRODUCTION',
         redirect_urls: declared,
         active: true,
-        countries: ['FR'],
+        countries: world.countries,
         services: ['AIS'],
       });
     }
 
     if (method === 'GET' && path === '/aspsps') {
-      return reply(200, {
-        aspsps: [
-          { name: 'Example Bank', country: 'FR', maximum_consent_validity: 7_776_000 },
-          { name: 'Example Savings', country: 'FR', maximum_consent_validity: 7_776_000 },
-          { name: 'Demo Credit Union', country: 'FR', maximum_consent_validity: 2_592_000 },
-          { name: 'Sample Online Bank', country: 'FR' },
-        ],
-      });
+      const country = params.get('country');
+      const banks = country ? (world.banks[country] ?? []) : Object.values(world.banks).flat();
+      return reply(200, { aspsps: banks });
     }
     if (method === 'POST' && path === '/auth') {
       const auth = JSON.parse(body ?? '{}');
@@ -347,7 +342,10 @@ export async function createDemoContext(scenario: Scenario): Promise<AddonContex
   const api = {
     storage: {
       get: async (k: string) => storage.get(k) ?? null,
-      set: async (k: string, v: string) => void storage.set(k, v),
+      set: async (k: string, v: string) => {
+        if (k === 'eb-connections' && world.failListWrite) throw new Error('Storage is not available');
+        storage.set(k, v);
+      },
       delete: async (k: string) => void storage.delete(k),
     },
     secrets: {

@@ -126,16 +126,20 @@ export function hostStatus(approvals: HostApprovals | undefined, host: string): 
 
 /**
  * What to warn of before a call: api.enablebanking.com, then, for a step that opens the bank's sign-in page
- * (`signIn`), the sign-in host of the checked application, each only once known to be unapproved.
+ * (`signIn`), the sign-in host of the checked application, each only once known to be unapproved. `apiTold`: the
+ * page says it already where the call would show its answer, such as the list of banks.
  */
 export function hostWarnings(
   approvals: HostApprovals | undefined,
   environment: string | undefined,
   signIn: boolean,
+  { apiTold = false }: { apiTold?: boolean } = {},
 ): Message[] {
   if (!approvals) return [];
   const warnings: Message[] = [];
-  if (!isHostApproved(approvals.hosts, API_HOST)) warnings.push(msg('hostApproval.blocked', { host: API_HOST }));
+  if (!apiTold && !isHostApproved(approvals.hosts, API_HOST)) {
+    warnings.push(msg('hostApproval.blocked', { host: API_HOST }));
+  }
   const page = signIn ? signInHost(environment) : undefined;
   if (page && !isHostApproved(approvals.hosts, page)) warnings.push(msg('hostApproval.blockedSignIn', { host: page }));
   return warnings;

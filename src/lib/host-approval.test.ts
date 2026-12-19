@@ -204,6 +204,13 @@ describe('hostWarnings', () => {
     expect(hostWarnings(approvals('api.enablebanking.com'), 'PRODUCTION', false)).toEqual([]);
   });
 
+  it('leaves api.enablebanking.com to a page that tells it where its list would be', () => {
+    expect(hostWarnings(approvals(), 'SANDBOX', true, { apiTold: true })).toEqual([
+      signIn('tilisy-sandbox.enablebanking.com'),
+    ]);
+    expect(hostWarnings(approvals(), 'PRODUCTION', false, { apiTold: true })).toEqual([]);
+  });
+
   it('says nothing of a host it cannot know: approvals unknown, or no application checked', () => {
     expect(hostWarnings(undefined, 'PRODUCTION', true)).toEqual([]);
     expect(hostWarnings(approvals('api.enablebanking.com'), undefined, true)).toEqual([]);

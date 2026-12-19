@@ -142,6 +142,28 @@ describe('bandState', () => {
     expect(formatEnglish(at([account('1')]).sentence)).toBe('Not synced yet');
     expect(formatEnglish(at([account('1')], true).sentence)).toBe('Not synced yet');
   });
+
+  it('tells what a sign-in just brought in place of the last sync, with the title unchanged', () => {
+    const arrival = msg('arrival.connectedToLink', { bank: 'Bank a', count: 1 });
+    const list = [bank('a', 60 * DAY, [account('1', { accountId: undefined })])];
+    const band = bandState(list, NOW, false, { arrival });
+    expect(band).toMatchObject({ kind: 'warn', points: 1, sentence: arrival });
+    expect(band.title).toEqual(msg('overview.band.points', { count: 1 }));
+    const ok = bandState([bank('a', 60 * DAY, [account('1')])], NOW, false, { arrival });
+    expect(ok).toMatchObject({ kind: 'ok', sentence: arrival });
+  });
+
+  it('keeps the last sync during a sync, and the failure after one, over what a sign-in brought', () => {
+    const arrival = msg('arrival.renewed', { bank: 'Bank a' });
+    const list = [bank('a', 60 * DAY, [account('1', { lastSyncedAt: NOW - HOUR })])];
+    expect(bandState(list, NOW, true, { arrival }).sentence).toEqual(
+      msg('overview.band.previousAgo', { when: span(-HOUR) }),
+    );
+    const down = [
+      bank('a', 60 * DAY, [account('1', { lastResult: { at: NOW, accountId: 'wf-1', failure: { cause: 'bank' } } })]),
+    ];
+    expect(bandState(down, NOW, false, { arrival }).sentence).not.toEqual(arrival);
+  });
 });
 
 /** An account whose last sync failed, an hour ago unless said otherwise. */

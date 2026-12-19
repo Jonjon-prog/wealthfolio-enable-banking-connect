@@ -19,6 +19,8 @@ export const EXAMPLE_BANK = 'Example Bank';
 const REFUSED_STATE = 'demo-state-refused';
 
 export const DAY = 86_400_000;
+/** A day in seconds, as Enable Banking counts a consent. */
+const DAY_S = 86_400;
 export const MINUTE = 60_000;
 export const HOUR = 60 * MINUTE;
 
@@ -142,6 +144,19 @@ export interface DemoWorld {
   delayMs?: (request: ApiRequest) => number;
   /** Sign-ins started before the addon opened, by state, as the pending store keeps them. */
   pending: Record<string, PendingAspsp>;
+  /** The countries `GET /application` lists, which Add a bank offers. */
+  countries: string[];
+  /** By country, the banks `GET /aspsps` lists. */
+  banks: Record<string, DemoBank[]>;
+  /** Wealthfolio refuses to write the bank list, as when its storage fails. */
+  failListWrite?: boolean;
+}
+
+/** A bank as `GET /aspsps` lists it; `maximum_consent_validity` is in seconds. */
+export interface DemoBank {
+  name: string;
+  country: string;
+  maximum_consent_validity?: number;
 }
 
 export interface Scenario {
@@ -290,6 +305,21 @@ export function baseWorld(): DemoWorld {
     apiUnapproved: false,
     approvedHosts: null,
     pending: {},
+    countries: ['FR', 'DE', 'ES', 'NL'],
+    banks: {
+      FR: [
+        { name: 'Example Bank', country: 'FR', maximum_consent_validity: 90 * DAY_S },
+        { name: 'Example Savings', country: 'FR', maximum_consent_validity: 180 * DAY_S },
+        { name: 'Demo Credit Union', country: 'FR', maximum_consent_validity: 30 * DAY_S },
+        { name: 'Sample Online Bank', country: 'FR' },
+      ],
+      DE: [
+        { name: 'Demo Credit Union', country: 'DE', maximum_consent_validity: 180 * DAY_S },
+        { name: 'Beispielbank', country: 'DE', maximum_consent_validity: 90 * DAY_S },
+      ],
+      ES: [{ name: 'Banco Ejemplo', country: 'ES', maximum_consent_validity: 180 * DAY_S }],
+      NL: [{ name: 'Sample Online Bank', country: 'NL', maximum_consent_validity: 180 * DAY_S }],
+    },
   };
 }
 
@@ -427,6 +457,40 @@ function manyBanks(world: DemoWorld, count: number) {
     enabled: true,
     accountIds: ['wf-checking', 'wf-joint', 'wf-card', 'wf-dcu-1', 'wf-be-1', 'wf-sob-1'],
   };
+}
+
+/** A second account under the same name as CHECKING, which only its IBAN tells apart. */
+const HOMONYM_IBAN = 'FR7630006000011234567890422';
+/** A savings account the bank sends without an IBAN. */
+const LIVRET = { uid: 'uid-livret', name: 'LIVRET A', currency: 'EUR', cash_account_type: 'SVGS' };
+
+/** Sixty made-up banks of France, a few with long names, a few allowing 30 days, a few saying nothing. */
+function sixtyBanks(): DemoBank[] {
+  const kinds = ['Banque Fictive', 'Crédit Démo', 'Caisse Exemple', 'Société Témoin', 'Établissement Modèle'];
+  const places = [
+    'd’Alsace',
+    'de Bretagne',
+    'de Bourgogne',
+    'de Corse',
+    'des Alpes',
+    'du Languedoc',
+    'de Lorraine',
+    'de Normandie',
+    'd’Occitanie',
+    'de Picardie',
+    'de Provence',
+    'de Savoie, des Pays de l’Ain et du Haut-Rhône réunis',
+  ];
+  return kinds.flatMap((kind, k) =>
+    places.map((place, p) => {
+      const n = k * places.length + p;
+      return {
+        name: `${kind} ${place}`,
+        country: 'FR',
+        ...(n % 5 !== 4 && { maximum_consent_validity: (n % 7 === 3 ? 30 : 180) * DAY_S }),
+      };
+    }),
+  );
 }
 
 /** Bank accounts whose bank gives no name, as Crédit Agricole does, one stored by version 2.0 under its uid. */
@@ -598,7 +662,7 @@ export const SCENARIOS: Scenario[] = [
     id: 'credentials-refused',
     title: 'Credentials refused',
     description:
-      'Credentials are saved but never checked, and every API call answers 401, as for a key that does not match the id, such as a production id with a Sandbox key. Settings, Check now: the refusal stays in the card. Add a bank, List banks: a toast.',
+      'Credentials are saved but never checked, and every API call answers 401, as for a key that does not match the id, such as a production id with a Sandbox key. Settings, Check now: the refusal stays in the card. Add a bank: the box says the credentials were refused, with Retry.',
     apply(world) {
       world.checked = false;
       world.fail = () => apiError(401, 'Unauthorized');
@@ -618,9 +682,86 @@ export const SCENARIOS: Scenario[] = [
     id: 'bank-no-accounts',
     title: 'Bank with no account',
     description:
-      'The bank connects but the session comes back with no account, as with a restricted production app whose accounts are not activated yet. Add a bank, List banks, pick Example Bank.',
+      'The bank connects but the session comes back with no account, as with a restricted production app whose accounts are not activated yet: Add a bank lists the three steps in the Control Panel, with Reopen, Open the Control Panel and Choose another bank. Add a bank, pick Example Bank, open it.',
     apply(world) {
       world.sessionAccounts = [];
+    },
+  },
+  {
+    id: 'add-slow-list',
+    title: 'Add a bank: slow bank list',
+    description:
+      'Enable Banking takes 4 seconds to list the banks of a country: Add a bank shows the box loading, at first and at each new country, as it reads each list once per session.',
+    apply(world) {
+      world.delayMs = ({ method, path }) => (method === 'GET' && path === '/aspsps' ? 4_000 : 0);
+    },
+  },
+  {
+    id: 'add-list-failed',
+    title: 'Add a bank: bank list fails once',
+    description:
+      'The first list of banks answers 503, as when Enable Banking is down: the box says why, with an outlined Retry, which then lists the banks.',
+    apply(world) {
+      let failed = false;
+      world.fail = ({ method, path }) => {
+        if (failed || method !== 'GET' || path !== '/aspsps') return undefined;
+        failed = true;
+        return apiError(503, 'Service Unavailable');
+      };
+    },
+  },
+  {
+    id: 'add-no-country',
+    title: 'Add a bank: no country to preselect',
+    description:
+      'No bank yet, and Enable Banking lists Germany, Spain, the Netherlands and Austria only: unless the region of &locale= is one of them, Add a bank asks for a country before listing any bank. Austria has no bank at all.',
+    apply(world) {
+      world.countries = ['DE', 'ES', 'NL', 'AT'];
+    },
+  },
+  {
+    id: 'add-many-banks',
+    title: 'Add a bank: 60 banks',
+    description:
+      'France lists 60 banks, some with long names, some allowing 30 days only: the box scrolls, in one column under 80rem of page and three above. The search ignores case and accents: try “societe” or “CRÉDIT”.',
+    apply(world) {
+      world.countries = ['FR', ...world.countries.filter((c) => c !== 'FR')];
+      world.banks.FR = sixtyBanks();
+    },
+  },
+  {
+    id: 'add-found-accounts',
+    title: 'Add a bank: accounts to link',
+    description:
+      "The bank sends four accounts: two named JANE DOE that only their IBAN tells apart, a card and a savings account without an IBAN. Link one to Household budget: a CSV already fills it, so Import from proposes the day after its last transaction. Create a Wealthfolio account asks for its name, Don't import leaves one out, Link n accounts and sync ends on the overview. Add a bank, pick Example Bank, open it.",
+    apply(world) {
+      world.sessionAccounts = [
+        CHECKING,
+        { ...CHECKING, uid: 'uid-checking-2', account_id: { iban: HOMONYM_IBAN } },
+        CARD,
+        LIVRET,
+      ];
+      world.transactions['uid-checking-2'] = fakeTransactions('9700', 12);
+      world.transactions['uid-livret'] = fakeTransactions('9800', 3);
+    },
+  },
+  {
+    id: 'add-not-saved',
+    title: 'Add a bank: bank list not saved',
+    description:
+      'Wealthfolio cannot write the bank list: once the bank answers, Add a bank says nothing was connected, with Reopen and Choose another bank, and the consent just opened is closed. Add a bank, pick Example Bank, open it.',
+    apply(world) {
+      world.failListWrite = true;
+    },
+  },
+  {
+    id: 'renew-account-gone',
+    title: 'Renewal: an account gone, one new',
+    description:
+      'Connected, but the renewed consent no longer brings the joint account, and brings a card account: Manage bank, Renew. Back on the overview, the band says Example Bank reconnected, 1 account to link, 1 linked account no longer provided; the history names it.',
+    apply(world) {
+      connected(world);
+      world.bankAccounts = { [EXAMPLE_BANK]: [CHECKING, CARD] };
     },
   },
   {
@@ -933,13 +1074,13 @@ export const SCENARIOS: Scenario[] = [
     id: 'return-code',
     title: 'Return: code comes back',
     description:
-      'A newer desktop host: the redirect flow brings the code back on its own after a short wait. Add a bank, List banks, pick a bank.',
+      'A newer desktop host: the redirect flow brings the code back on its own after a short wait, and the found accounts come next. Add a bank, pick a bank, open it.',
   },
   {
     id: 'return-error',
     title: 'Return: access_denied',
     description:
-      'A newer desktop host whose return page forwards error=access_denied from the bank: the sign-in area explains it in the user language, keeps the bank text under Details and offers Open my bank again, with nothing to paste. A toast announces it and the overview log keeps the bank text. Add a bank, List banks, pick a bank.',
+      'A newer desktop host whose return page forwards error=access_denied from the bank: Add a bank says the bank did not give authorization, explains it in the user language, folds the bank text under What the bank answered and offers Try again and Choose another bank. A toast announces it and the overview log keeps the bank text. Add a bank, pick a bank, open it.',
     apply(world) {
       world.host = 'redirect-error';
     },
@@ -948,7 +1089,7 @@ export const SCENARIOS: Scenario[] = [
     id: 'return-server-error',
     title: 'Return: server_error',
     description:
-      'The same, but the bank answers error=server_error: the sentence says the bank or Enable Banking did not answer and to try again later. Add a bank, List banks, pick a bank.',
+      'The same, but the bank answers error=server_error: the sentence says the bank or Enable Banking did not answer and to try again later. Add a bank, pick a bank, open it.',
     apply(world) {
       world.host = 'redirect-server-error';
     },
@@ -957,7 +1098,7 @@ export const SCENARIOS: Scenario[] = [
     id: 'return-on-load-refused',
     title: 'Return: refused, read on load',
     description:
-      'The addon opens on a refusal in its address, as when the bank returns to the addon route an older web install saved: the add bank view explains it, and Open my bank again starts a new sign-in with Demo Credit Union, for the 30 days that bank allows.',
+      'The addon opens on a refusal in its address, as when the bank returns to the addon route an older web install saved: Add a bank explains it, and Try again starts a new sign-in with Demo Credit Union, for the 30 days that bank allows.',
     search: `?error=access_denied&error_description=Consent%20denied%20by%20the%20user&state=${REFUSED_STATE}`,
     apply(world) {
       world.host = 'web';
@@ -978,7 +1119,7 @@ export const SCENARIOS: Scenario[] = [
     id: 'return-timeout',
     title: 'Return: timed out',
     description:
-      'A newer desktop host that gives up waiting after a short wait, as the real one does after 10 minutes: the sentence says so in the user language, offers to paste, and keeps the host text under Details. Add a bank, List banks, pick a bank, then finish with the fictional bank below.',
+      'A newer desktop host that gives up waiting after a short wait, as the real one does after 10 minutes: the sentence says so in the user language, offers to paste under The return doesn’t happen on its own?, and keeps the host text under Details. Add a bank, pick a bank, open it, then finish with the fictional bank below.',
     apply(world) {
       world.host = 'redirect-timeout';
     },
@@ -987,7 +1128,7 @@ export const SCENARIOS: Scenario[] = [
     id: 'web-redirect',
     title: 'Web: return page saved',
     description:
-      'A newer web host, with its return page saved in Settings, which shows it as the address to declare: the redirect flow brings the code back on its own after a short wait, and nothing is offered to paste. Add a bank, List banks, pick a bank.',
+      'A newer web host, with its return page saved in Settings, which shows it as the address to declare: the redirect flow brings the code back on its own after a short wait, and nothing is offered to paste. Add a bank, pick a bank, open it.',
     apply(world) {
       world.host = 'web';
       world.redirectUrl = WEB_RETURN;
@@ -997,7 +1138,7 @@ export const SCENARIOS: Scenario[] = [
     id: 'web-redirect-declined',
     title: 'Web: user declines',
     description:
-      'The same web host with its return page saved, but the user declines its dialog: nothing can be pasted, so the reason and Open my bank again stay on screen. Add a bank, List banks, pick a bank.',
+      'The same web host with its return page saved, but the user declines its dialog: nothing can be pasted, so the reason and Reopen the bank page stay on screen. Add a bank, pick a bank, open it.',
     apply(world) {
       world.host = 'web-declined';
       world.redirectUrl = WEB_RETURN;
@@ -1007,7 +1148,7 @@ export const SCENARIOS: Scenario[] = [
     id: 'web-timeout',
     title: 'Web: timed out',
     description:
-      'The same web host with its return page saved, but it gives up waiting after a short wait: nothing can be pasted, so the sentence asks to open the bank again, with the host text under Details. Add a bank, List banks, pick a bank.',
+      'The same web host with its return page saved, but it gives up waiting after a short wait: nothing can be pasted, so the sentence asks to open the bank again, with the host text under Details. Add a bank, pick a bank, open it.',
     apply(world) {
       world.host = 'web-timeout';
       world.redirectUrl = WEB_RETURN;
@@ -1047,7 +1188,7 @@ export const SCENARIOS: Scenario[] = [
     id: 'api-host-unapproved',
     title: 'API host not approved',
     description:
-      'The user left api.enablebanking.com unticked: every API call is refused with the generic text Wealthfolio hands to addons. Check now, Sync and Add a bank, List banks all say Enable Banking could not be reached and name the host to tick.',
+      'The user left api.enablebanking.com unticked: every API call is refused with the generic text Wealthfolio hands to addons. Check now, Sync and the bank list of Add a bank all say Enable Banking could not be reached and name the host to tick.',
     apply(world) {
       connected(world);
       world.checked = false;

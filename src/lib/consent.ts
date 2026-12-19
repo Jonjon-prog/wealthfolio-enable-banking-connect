@@ -16,6 +16,10 @@ export function consentValidUntil(bankMaxSeconds: number | undefined, now: numbe
   return new Date(now + maximum - Math.min(HOUR_MS, maximum / 24));
 }
 
+/** The days of consent a sign-in asks the bank, as `consentValidUntil` asks them, for the user to read. */
+export const consentDays = (bankMaxSeconds: number | undefined) =>
+  !bankMaxSeconds || bankMaxSeconds < 0 ? DEFAULT_DAYS : Math.round(bankMaxSeconds / 86_400);
+
 /**
  * The maximum consent length (seconds) Enable Banking lists for a bank, found by its exact name and country,
  * which identify a bank there. Only an entry for a personal sign-in counts, since that is what the addon asks
