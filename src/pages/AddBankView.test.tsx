@@ -73,7 +73,7 @@ describe('Add a bank: choosing the bank', () => {
     expect(country().textContent).toBe('France');
     expect(app.loadBanks).toHaveBeenCalledWith('FR');
     expect(banks()).toEqual(['BOBoursorama', 'DCDemo Credit Unionup to 30 days', 'SGSociété Générale']);
-    expect(screen.getByRole('group', { name: 'Banks in France' })).toBeTruthy();
+    expect(screen.getByRole('group', { name: 'Banks in the selected country: France' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'List banks' })).toBeNull();
   });
 
@@ -94,6 +94,73 @@ describe('Add a bank: choosing the bank', () => {
     expect(screen.getByRole('searchbox', { name: 'Your bank' })).toHaveProperty('disabled', true);
     expect(openButton()).toHaveProperty('disabled', true);
     expect(openButton().textContent).toBe('Open the bank');
+  });
+
+  it('says when Enable Banking lists no country for the application, and reads them again on Retry', async () => {
+    const user = userEvent.setup();
+    const loadCountries = vi.fn().mockResolvedValueOnce([]).mockResolvedValue(['FR']);
+    renderIn(<AddBankView app={fakeApp({ loadCountries })} />);
+
+    expect(await screen.findByText('Enable Banking lists no country for your application')).toBeTruthy();
+    expect(screen.queryByText('Its banks show at once.')).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Retry' }));
+
+    await waitFor(() => expect(banks()).toHaveLength(3));
+    expect(loadCountries).toHaveBeenCalledTimes(2);
+  });
+
+  it('forgets the bank chosen once the list shown no longer holds it', async () => {
+    const user = userEvent.setup();
+    const { rerender } = renderIn(<AddBankView app={fakeApp()} />);
+    await user.click(await screen.findByRole('radio', { name: /Boursorama/ }));
+    expect(openButton().textContent).toBe('Open Boursorama');
+
+    // A bank added in another tab changes the country shown by default.
+    const added = { sessionId: 's', aspsp: { name: 'Example Bank', country: 'DE' }, validUntil: '', accounts: [] };
+    rerender(
+      <FormattingProvider locale="fr-FR" uiLocale="en">
+        <AddBankView app={fakeApp({ connections: [added] })} />
+      </FormattingProvider>,
+    );
+
+    await waitFor(() => expect(banks()).toEqual(['EBExample Bank']));
+    expect(openButton().textContent).toBe('Open the bank');
+    expect(openButton()).toHaveProperty('disabled', true);
+  });
+
+  it('forgets the bank chosen when another country shown by default lists a bank of the same name', async () => {
+    const user = userEvent.setup();
+    const loadBanks = vi.fn(async (code: string) =>
+      code === 'FR' ? FR_BANKS : [{ name: 'Boursorama', country: 'DE' }],
+    );
+    const { rerender } = renderIn(<AddBankView app={fakeApp({ loadBanks })} />);
+    await user.click(await screen.findByRole('radio', { name: /Boursorama/ }));
+
+    const added = { sessionId: 's', aspsp: { name: 'Example Bank', country: 'DE' }, validUntil: '', accounts: [] };
+    rerender(
+      <FormattingProvider locale="fr-FR" uiLocale="en">
+        <AddBankView app={fakeApp({ loadBanks, connections: [added] })} />
+      </FormattingProvider>,
+    );
+
+    await waitFor(() => expect(loadBanks).toHaveBeenLastCalledWith('DE'));
+    await waitFor(() => expect(banks()).toEqual(['BOBoursorama']));
+    expect(screen.getByRole('radio', { name: /Boursorama/ })).toHaveProperty('checked', false);
+    expect(openButton().textContent).toBe('Open the bank');
+  });
+
+  it('tells the unapproved host above the box while the credentials are missing', async () => {
+    renderIn(
+      <AddBankView
+        app={fakeApp({
+          configured: false,
+          apiHost: { approved: false, readAt: 1 },
+          approvals: { hosts: [], readAt: 1 },
+        })}
+      />,
+    );
+
+    expect(await screen.findAllByText(/api\.enablebanking\.com/)).toHaveLength(1);
   });
 
   it('reloads the list for another country, clearing the search and the bank chosen', async () => {
@@ -257,6 +324,47 @@ describe('Add a bank: waiting for the bank', () => {
     expect(screen.getByRole('status').textContent).toMatch(/^The sign-in did not finish within 10 minutes/);
   });
 
+  it('keeps the address pasted while the answer is tried, for a new try after a failure', async () => {
+    const user = userEvent.setup();
+    const app = waiting();
+    const { rerender } = renderIn(<AddBankView app={app} />);
+    await user.click(screen.getByRole('button', { name: "The return doesn't happen on its own?" }));
+    await user.type(screen.getByRole('textbox', { name: PASTE }), 'https://example.com/wf-callback?code=c&state=s');
+    const again = (more: Partial<BankSync>) =>
+      rerender(
+        <FormattingProvider locale="fr-FR" uiLocale="en">
+          <AddBankView app={{ ...app, ...more } as BankSync} />
+        </FormattingProvider>,
+      );
+
+    again({ flow: { step: 'connecting' } });
+    again({ flow: { step: 'signIn' } });
+
+    await user.click(screen.getByRole('button', { name: "The return doesn't happen on its own?" }));
+    expect(screen.getByRole('textbox', { name: PASTE })).toHaveProperty(
+      'value',
+      'https://example.com/wf-callback?code=c&state=s',
+    );
+  });
+
+  it('unfolds the field to paste once the host stopped waiting, even after the user folded it', async () => {
+    const user = userEvent.setup();
+    const app = waiting();
+    const { rerender } = renderIn(<AddBankView app={app} />);
+    const toggle = () => screen.getByRole('button', { name: "The return doesn't happen on its own?" });
+    await user.click(toggle());
+    await user.click(toggle());
+    expect(screen.queryByRole('textbox', { name: PASTE })).toBeNull();
+
+    rerender(
+      <FormattingProvider locale="fr-FR" uiLocale="en">
+        <AddBankView app={{ ...app, authStatus: 'manual' } as BankSync} />
+      </FormattingProvider>,
+    );
+
+    expect(screen.getByRole('textbox', { name: PASTE })).toBeTruthy();
+  });
+
   it('ends a sign-in under way when the user goes back by the arrow', async () => {
     const user = userEvent.setup();
     const app = waiting();
@@ -394,6 +502,42 @@ describe('Add a bank: the accounts found', () => {
     expect(app.linkAccounts).toHaveBeenCalledWith('session-1', [
       { uid: 'uid-1', patch: { accountId: 'wf-1', importFrom: '2026-12-01' } },
     ]);
+  });
+
+  it('keeps Link off until the start proposed for the account chosen is known', async () => {
+    const user = userEvent.setup();
+    let answer = (_found: unknown) => {};
+    const suggestImportStart = vi.fn(() => new Promise((resolve) => (answer = resolve)));
+    renderIn(<AddBankView app={found({ suggestImportStart } as Partial<BankSync>)} />);
+
+    await pick(user, 'JANE DOE', 'Checking');
+    expect(linkButton()).toHaveProperty('disabled', true);
+    answer({ suggested: '2026-12-01', last: '2026-11-30', count: 214 });
+
+    await waitFor(() => expect(linkButton()).toHaveProperty('disabled', false));
+  });
+
+  it('saves no start for a new account, whose date field does not show', async () => {
+    const user = userEvent.setup();
+    const suggestImportStart = vi.fn(async () => ({ suggested: '2026-12-01', last: '2026-11-30', count: 214 }));
+    const app = found({ suggestImportStart });
+    renderIn(<AddBankView app={app} />);
+    await pick(user, 'JANE DOE', 'Checking');
+    const date = await screen.findByRole('group', { name: 'Import transactions booked from' });
+    await user.type(within(date).getAllByRole('spinbutton')[0], '01112026');
+
+    await pick(user, 'JANE DOE', 'Create a Wealthfolio account');
+    await user.click(linkButton());
+
+    expect(app.linkAccounts).toHaveBeenCalledWith('session-1', [
+      { uid: 'uid-1', patch: { accountId: 'new', importFrom: undefined, name: 'Demo Bank JANE DOE' } },
+    ]);
+  });
+
+  it('keeps the arrow from leaving while the choices are saved', () => {
+    renderIn(<AddBankView app={found({ linking: 'session-1' } as Partial<BankSync>)} />);
+
+    expect(screen.getByRole('button', { name: 'Back to overview' })).toHaveProperty('disabled', true);
   });
 
   it('warns of an account Spending does not track, with the button that opens its settings', async () => {

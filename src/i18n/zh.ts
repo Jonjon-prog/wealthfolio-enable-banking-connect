@@ -259,6 +259,8 @@ export const zh = {
       retry: '重试',
       noCountry: '请选择国家',
       noCountryHint: '该国的银行会立即显示。',
+      noCountries: 'Enable Banking 没有为您的应用列出任何国家',
+      noCountriesHint: '请在 Control Panel 中检查您的应用，然后重试。',
       noMatch: '没有与“{{query}}”匹配的银行',
       noMatchHint: '请检查名称，或更换国家。',
       noBanks: 'Enable Banking 未列出{{country}}的任何银行。',

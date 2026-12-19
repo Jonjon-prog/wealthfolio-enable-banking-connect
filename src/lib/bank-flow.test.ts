@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { arrivalNote, arrivalOf, initialFlow, linkedArrival } from './bank-flow';
+import { arrivalNote, arrivalNow, arrivalOf, initialFlow, linkedArrival } from './bank-flow';
 import { formatEnglish } from './message';
 import type { Connection, LinkedAccount } from './state';
 
@@ -80,7 +80,22 @@ describe('arrivalOf', () => {
     const fresh = bank('new', [account('b', { iban: 'FR1', accountId: 'wf-1' }), account('c')]);
     expect(arrivalOf([fresh], [fresh], 'new')).toMatchObject({ kind: 'connected' });
     const arrival = arrivalOf([fresh], [fresh], 'new', true);
-    expect(arrival).toEqual({ kind: 'renewed', sessionId: 'new', bank: 'Example Bank', toLink: 1, lost: [] });
+    expect(arrival).toEqual({
+      kind: 'renewed',
+      sessionId: 'new',
+      bank: 'Example Bank',
+      linked: 1,
+      toLink: 1,
+      lost: [],
+    });
+  });
+
+  it('never says the accounts stay linked when the renewal keeps none linked', () => {
+    const before = bank('old', [account('a', { iban: 'FR1', ignored: true })]);
+    const after = bank('new', [account('b', { iban: 'FR1', ignored: true })]);
+    const arrival = arrivalOf([before], [after], 'new');
+    expect(arrival).toMatchObject({ kind: 'renewed', linked: 0, toLink: 0, lost: [] });
+    expect(formatEnglish(arrivalNote(arrival!))).toBe('Example Bank reconnected.');
   });
 
   it('takes a bank of the same name in another country for a new one', () => {
@@ -116,5 +131,23 @@ describe('initialFlow', () => {
     expect(initialFlow('?error=access_denied&state=s')).toEqual({ step: 'signIn' });
     expect(initialFlow('')).toEqual({ step: 'choose' });
     expect(initialFlow('?foo=bar')).toEqual({ step: 'choose' });
+  });
+});
+
+describe('arrivalNow', () => {
+  it('counts again what a sign-in brought as the list holds it now', () => {
+    const before = bank('s', [account('1'), account('2')]);
+    const told = linkedArrival(before);
+    const now = bank('s', [account('1', { accountId: 'wf-1' }), account('2')]);
+    expect(arrivalNow(told, [now])).toMatchObject({ kind: 'connected', linked: 1, toLink: 1 });
+    const renewed = arrivalOf([bank('old', [account('a', { accountId: 'wf-1' })])], [before], 's', true)!;
+    expect(arrivalNow(renewed, [now])).toMatchObject({ kind: 'renewed', linked: 1, toLink: 1 });
+  });
+
+  it('keeps the same arrival while its counts hold, and forgets it once its session left the list', () => {
+    const fresh = bank('s', [account('1')]);
+    const told = linkedArrival(fresh);
+    expect(arrivalNow(told, [fresh])).toBe(told);
+    expect(arrivalNow(told, [])).toBeUndefined();
   });
 });

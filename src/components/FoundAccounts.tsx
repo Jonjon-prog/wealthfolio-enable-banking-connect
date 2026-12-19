@@ -23,6 +23,8 @@ interface Draft {
   importFrom: string;
   typed: boolean;
   proposal?: ImportStart & { account: string };
+  /** The start proposed for the account chosen is being read: linking now would import from no start. */
+  looking?: boolean;
 }
 
 const initialDraft = (connection: Connection, account: LinkedAccount): Draft => ({
@@ -70,14 +72,21 @@ export function FoundAccounts({ app, sessionId }: { app: BankSync; sessionId: st
     const read = (reads.current.get(account.uid) ?? 0) + 1;
     reads.current.set(account.uid, read);
     const typed = draftOf(account).typed;
-    update(account.uid, (d) => ({ ...d, target, proposal: undefined, importFrom: d.typed ? d.importFrom : '' }));
-    if (typed || target === '' || target === NEW || target === DONT_IMPORT) return;
-    const found = await app.suggestImportStart(target);
-    if (!found || reads.current.get(account.uid) !== read || !shown.current) return;
+    const looking = !typed && target !== '' && target !== NEW && target !== DONT_IMPORT;
     update(account.uid, (d) => ({
       ...d,
-      importFrom: found.suggested,
-      proposal: { ...found, account: app.wfAccountName(target) ?? '' },
+      target,
+      proposal: undefined,
+      importFrom: d.typed ? d.importFrom : '',
+      looking,
+    }));
+    if (!looking) return;
+    const found = await app.suggestImportStart(target);
+    if (reads.current.get(account.uid) !== read || !shown.current) return;
+    update(account.uid, (d) => ({
+      ...d,
+      looking: false,
+      ...(found && { importFrom: found.suggested, proposal: { ...found, account: app.wfAccountName(target) ?? '' } }),
     }));
   };
 
@@ -91,7 +100,13 @@ export function FoundAccounts({ app, sessionId }: { app: BankSync; sessionId: st
   ];
   const label = (value: unknown) =>
     options.find((o) => o.value === value)?.label ?? <span className="ebs-muted">{t('editAccount.choose')}</span>;
-  const ready = count > 0 && !linking && accounts.every((a) => draftOf(a).target !== NEW || draftOf(a).name.trim());
+  const ready =
+    count > 0 &&
+    !linking &&
+    accounts.every((a) => {
+      const d = draftOf(a);
+      return !d.looking && (d.target !== NEW || d.name.trim());
+    });
 
   const link = async () => {
     if (linkingRef.current) return;
@@ -109,7 +124,9 @@ export function FoundAccounts({ app, sessionId }: { app: BankSync; sessionId: st
               uid: a.uid,
               patch: {
                 accountId: d.target,
-                importFrom: d.importFrom || undefined,
+                // A new account holds nothing yet, and its date field does not show: a date typed for another
+                // account before would skip transactions unseen.
+                importFrom: d.target === NEW ? undefined : d.importFrom || undefined,
                 ...(d.target === NEW && { name: d.name.trim() }),
               },
             },
@@ -204,7 +221,12 @@ export function FoundAccounts({ app, sessionId }: { app: BankSync; sessionId: st
                       disabled={linking}
                       onChange={(date) => {
                         reads.current.set(account.uid, (reads.current.get(account.uid) ?? 0) + 1);
-                        update(account.uid, (now) => ({ ...now, typed: true, importFrom: date ? isoDay(date) : '' }));
+                        update(account.uid, (now) => ({
+                          ...now,
+                          typed: true,
+                          looking: false,
+                          importFrom: date ? isoDay(date) : '',
+                        }));
                       }}
                     />
                   </div>

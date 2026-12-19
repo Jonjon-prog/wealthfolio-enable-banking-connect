@@ -2,6 +2,7 @@ import { Icons } from '@wealthfolio/ui';
 import type { BankSync } from '../hooks/useBankSync';
 import { useI18n } from '../i18n';
 import { BankChoice } from '../components/BankChoice';
+import { useHandoffEntry } from '../components/AuthHandoff';
 import { BankWait } from '../components/BankWait';
 import { FoundAccounts } from '../components/FoundAccounts';
 import { NoAccounts, NotSaved, Refused } from '../components/FlowStops';
@@ -16,6 +17,9 @@ export function AddBankView({ app }: { app: BankSync }) {
   const { t } = useI18n();
   const { flow } = app;
   const refused = flow.step === 'signIn' && app.authStatus === 'refused';
+  // The address pasted outlives the wait, which the session opening replaces until it fails or succeeds.
+  const entry = useHandoffEntry();
+  const linking = flow.step === 'accounts' && app.linking === flow.sessionId;
 
   // Nothing is connected by leaving: a sign-in under way ends, and a bank already saved keeps its accounts to link.
   const back = () => {
@@ -31,7 +35,7 @@ export function AddBankView({ app }: { app: BankSync }) {
       step = <BankChoice app={app} />;
       break;
     case 'signIn':
-      step = refused ? <Refused app={app} /> : <BankWait app={app} />;
+      step = refused ? <Refused app={app} /> : <BankWait app={app} entry={entry} />;
       break;
     case 'connecting':
       step = (
@@ -62,6 +66,7 @@ export function AddBankView({ app }: { app: BankSync }) {
             className="ebs-btn ebs-btn-ghost ebs-ib ebs-back"
             aria-label={t('common.backToOverview')}
             title={t('common.backToOverview')}
+            disabled={linking}
             onClick={back}
           >
             <Icons.ArrowLeft />
@@ -72,7 +77,7 @@ export function AddBankView({ app }: { app: BankSync }) {
           </div>
         </header>
         <div className="ebs-af-body">
-          <HostWarnings app={app} signIn apiTold={flow.step === 'choose'} />
+          <HostWarnings app={app} signIn apiTold={flow.step === 'choose' && app.configured !== false} />
           {app.configured && !app.redirectUrl && (
             <Note tone="warn">
               <span>

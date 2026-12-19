@@ -420,6 +420,18 @@ describe('Edit account dialog: the import start proposed for the chosen account'
     ).toBeTruthy();
   });
 
+  it('keeps Save off until the start proposed for the account chosen is known', async () => {
+    const { reads, suggestImportStart } = heldReads();
+    const { user } = await open(ACCOUNT, appWith({ suggestImportStart }));
+    await pick(user, 'Savings');
+    const save = screen.getByRole('button', { name: 'Save' });
+
+    expect(save).toHaveProperty('disabled', true);
+    await act(async () => reads[0].answer(SAVINGS));
+
+    await waitFor(() => expect(save).toHaveProperty('disabled', false));
+  });
+
   it('proposes nothing when the account holds no activity from elsewhere', async () => {
     const { user, app } = await open(ACCOUNT, appWith({ suggestImportStart: vi.fn(async () => undefined) }));
     await pick(user, 'Savings');
