@@ -1,11 +1,28 @@
 import { describe, expect, it } from 'vitest';
 import type { Aspsp } from './client';
 import { daysLeft } from './bank';
-import { awaitsConsentStart, bankConsentMaximum, consentValidUntil, sessionStart, withConsentStart } from './consent';
+import {
+  awaitsConsentStart,
+  bankConsentMaximum,
+  consentDays,
+  consentValidUntil,
+  sessionStart,
+  withConsentStart,
+} from './consent';
 import type { Connection } from './state';
 
 const now = Date.parse('2026-11-27T00:00:00Z');
 const DAY = 86_400;
+
+describe('consentDays', () => {
+  it('tells the days a sign-in asks: the bank maximum, else the 90 days asked by default', () => {
+    expect(consentDays(30 * 86_400)).toBe(30);
+    expect(consentDays(180 * 86_400)).toBe(180);
+    expect(consentDays(undefined)).toBe(90);
+    expect(consentDays(0)).toBe(90);
+    expect(consentDays(-5)).toBe(90);
+  });
+});
 
 describe('consentValidUntil', () => {
   it.each([

@@ -1,0 +1,290 @@
+import { DatePickerInput, Input, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@wealthfolio/ui';
+import { useEffect, useId, useRef, useState } from 'react';
+import type { BankSync } from '../hooks/useBankSync';
+import { useI18n } from '../i18n';
+import { accountWithCurrency, defaultAccountName, maskIban, numbersUnnamed } from '../lib/accounts';
+import { bankInitials, connectionColor } from '../lib/bank';
+import { calendarDate, isoDay } from '../lib/formatting';
+import type { ImportStart } from '../lib/import-start';
+import { msg } from '../lib/message';
+import { accountState, type Connection, type LinkedAccount } from '../lib/state';
+import { BankMark, DONT_IMPORT, Note } from './ui';
+
+/** The choice of the menu that creates a Wealthfolio account: never a Wealthfolio id, a UUID. */
+const NEW = 'new';
+
+/**
+ * What the user chose for one bank account, not saved yet. `typed`: the date is the user's, which no later choice
+ * replaces; `proposal`: the start proposed for the Wealthfolio account chosen, which the date holds until then.
+ */
+interface Draft {
+  target: string;
+  name: string;
+  importFrom: string;
+  typed: boolean;
+  proposal?: ImportStart & { account: string };
+  /** The start proposed for the account chosen is being read: linking now would import from no start. */
+  looking?: boolean;
+}
+
+const initialDraft = (connection: Connection, account: LinkedAccount): Draft => ({
+  target: account.accountId ?? (accountState(account) === 'ignored' ? DONT_IMPORT : ''),
+  name: defaultAccountName(connection.aspsp.name, account),
+  importFrom: account.importFrom ?? '',
+  typed: account.importFrom !== undefined,
+});
+
+/** A choice that links the account: an existing Wealthfolio account or a new one. */
+const links = (draft: Draft) => draft.target !== '' && draft.target !== DONT_IMPORT;
+
+/**
+ * The accounts a new bank sent, each with the Wealthfolio account it is to feed, a new one, or none. Nothing is
+ * saved before "Link and sync": then each choice is saved in turn, and the bank syncs. Back keeps the bank, its
+ * accounts to link.
+ */
+export function FoundAccounts({ app, sessionId }: { app: BankSync; sessionId: string }) {
+  const { t, text } = useI18n();
+  const id = useId();
+  const connection = app.connections.find((c) => c.sessionId === sessionId);
+  const [drafts, setDrafts] = useState<Record<string, Draft>>({});
+  // A save under way: a second click would save again. The ref holds it at once, before React renders the button off.
+  const [linking, setLinking] = useState(false);
+  const linkingRef = useRef(false);
+  // Each choice outdates the proposal read for that account before it.
+  const reads = useRef(new Map<string, number>());
+  const shown = useRef(true);
+  useEffect(() => {
+    shown.current = true;
+    return () => {
+      shown.current = false;
+    };
+  }, []);
+  if (!connection) return null;
+
+  const draftOf = (account: LinkedAccount) => drafts[account.uid] ?? initialDraft(connection, account);
+  const update = (uid: string, change: (draft: Draft) => Draft) =>
+    setDrafts((now) => {
+      const account = connection.accounts.find((a) => a.uid === uid)!;
+      return { ...now, [uid]: change(now[uid] ?? initialDraft(connection, account)) };
+    });
+
+  const choose = async (account: LinkedAccount, target: string) => {
+    const read = (reads.current.get(account.uid) ?? 0) + 1;
+    reads.current.set(account.uid, read);
+    const typed = draftOf(account).typed;
+    const looking = !typed && target !== '' && target !== NEW && target !== DONT_IMPORT;
+    update(account.uid, (d) => ({
+      ...d,
+      target,
+      proposal: undefined,
+      importFrom: d.typed ? d.importFrom : '',
+      looking,
+    }));
+    if (!looking) return;
+    const found = await app.suggestImportStart(target);
+    if (reads.current.get(account.uid) !== read || !shown.current) return;
+    update(account.uid, (d) => ({
+      ...d,
+      looking: false,
+      ...(found && { importFrom: found.suggested, proposal: { ...found, account: app.wfAccountName(target) ?? '' } }),
+    }));
+  };
+
+  const accounts = connection.accounts;
+  const count = accounts.filter((a) => links(draftOf(a))).length;
+  const named = (a: LinkedAccount) => text(accountWithCurrency(a, accounts));
+  const options = [
+    ...app.accounts.filter((a) => a.isActive && !a.isArchived).map((a) => ({ value: a.id, label: a.name })),
+    { value: NEW, label: t('editAccount.createCash') },
+    { value: DONT_IMPORT, label: t('common.dontImport') },
+  ];
+  const label = (value: unknown) =>
+    options.find((o) => o.value === value)?.label ?? <span className="ebs-muted">{t('editAccount.choose')}</span>;
+  const ready =
+    count > 0 &&
+    !linking &&
+    accounts.every((a) => {
+      const d = draftOf(a);
+      return !d.looking && (d.target !== NEW || d.name.trim());
+    });
+
+  const link = async () => {
+    if (linkingRef.current) return;
+    linkingRef.current = true;
+    setLinking(true);
+    try {
+      await app.linkAccounts(
+        sessionId,
+        accounts.flatMap((a): Array<{ uid: string; patch: Parameters<BankSync['saveAccount']>[2] }> => {
+          const d = draftOf(a);
+          if (d.target === '') return [];
+          if (d.target === DONT_IMPORT) return [{ uid: a.uid, patch: { ignored: true } }];
+          return [
+            {
+              uid: a.uid,
+              patch: {
+                accountId: d.target,
+                // A new account holds nothing yet, and its date field does not show: a date typed for another
+                // account before would skip transactions unseen.
+                importFrom: d.target === NEW ? undefined : d.importFrom || undefined,
+                ...(d.target === NEW && { name: d.name.trim() }),
+              },
+            },
+          ];
+        }),
+      );
+    } finally {
+      linkingRef.current = false;
+      if (shown.current) setLinking(false);
+    }
+  };
+
+  return (
+    <>
+      <section className="ebs-card ebs-af-card" aria-labelledby={`${id}-title`}>
+        <div className="ebs-col" style={{ gap: '0.25rem' }}>
+          <h2 id={`${id}-title`}>
+            {t('addBank.found.title', { count: accounts.length, bank: connection.aspsp.name })}
+          </h2>
+          <p className="ebs-muted">{t('addBank.found.hint')}</p>
+        </div>
+        {numbersUnnamed(accounts) && (
+          <Note tone="info">{t('addBank.found.unnamed', { bank: connection.aspsp.name })}</Note>
+        )}
+        <ul className="ebs-found">
+          {accounts.map((account) => {
+            const d = draftOf(account);
+            const existing = links(d) && d.target !== NEW ? d.target : undefined;
+            const warning = app.warningFor(existing, { button: true });
+            const iban = maskIban(account.iban);
+            const dated = existing !== undefined && (d.typed || d.proposal !== undefined);
+            const proposed = d.proposal !== undefined && d.importFrom === d.proposal.suggested;
+            const menuId = `${id}-${account.uid}-menu`;
+            // Two accounts may share a name: what tells them apart on screen tells them apart when read aloud.
+            const whoId = `${id}-${account.uid}-who`;
+            const ibanId = `${id}-${account.uid}-iban`;
+            return (
+              <li key={account.uid} className={`ebs-found-row${dated ? ' dated' : ''}`}>
+                <div className="ebs-found-who">
+                  <BankMark
+                    initials={bankInitials(connection.aspsp.name)}
+                    color={connectionColor(connection, app.connections.indexOf(connection))}
+                  />
+                  <div id={whoId}>
+                    <strong>{named(account)}</strong>
+                    {iban && (
+                      <span id={ibanId} className="ebs-mono ebs-muted">
+                        {iban}
+                      </span>
+                    )}
+                  </div>
+                </div>
+                <div className="ebs-col ebs-found-menu">
+                  <span className="ebs-label" aria-hidden="true">
+                    {t('addBank.found.menu')}
+                  </span>
+                  <Select
+                    value={d.target === '' ? null : d.target}
+                    items={options}
+                    onValueChange={(value) => {
+                      if (typeof value === 'string') void choose(account, value);
+                    }}
+                    disabled={linking}
+                  >
+                    <SelectTrigger
+                      id={menuId}
+                      className="ebs-select"
+                      aria-label={t('addBank.found.menuFor', { account: named(account) })}
+                      aria-describedby={iban ? ibanId : undefined}
+                    >
+                      <SelectValue>{label}</SelectValue>
+                    </SelectTrigger>
+                    <SelectContent className="ebs-menu" alignItemWithTrigger={false} align="start">
+                      {options.map((o) => (
+                        <SelectItem key={o.value} value={o.value}>
+                          {o.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                {dated && (
+                  <div className="ebs-col ebs-found-date">
+                    <span className="ebs-label" aria-hidden="true">
+                      {t('editAccount.importFromShort')}
+                    </span>
+                    <DatePickerInput
+                      aria-label={t('editAccount.importFrom')}
+                      aria-describedby={whoId}
+                      value={d.importFrom || undefined}
+                      name={`importFrom-${account.uid}`}
+                      disabled={linking}
+                      onChange={(date) => {
+                        reads.current.set(account.uid, (reads.current.get(account.uid) ?? 0) + 1);
+                        update(account.uid, (now) => ({
+                          ...now,
+                          typed: true,
+                          looking: false,
+                          importFrom: date ? isoDay(date) : '',
+                        }));
+                      }}
+                    />
+                  </div>
+                )}
+                {(d.target === NEW || proposed || warning) && (
+                  <div className="ebs-col ebs-found-more">
+                    {d.target === NEW && (
+                      <div className="ebs-col">
+                        <label className="ebs-label" htmlFor={`${id}-${account.uid}-name`}>
+                          {t('editAccount.newName')}
+                        </label>
+                        <Input
+                          id={`${id}-${account.uid}-name`}
+                          value={d.name}
+                          disabled={linking}
+                          onChange={(e) => update(account.uid, (now) => ({ ...now, name: e.target.value }))}
+                        />
+                      </div>
+                    )}
+                    {proposed && (
+                      <p className="ebs-small ebs-muted">
+                        {text(
+                          msg('editAccount.importFromSuggested', {
+                            account: d.proposal!.account,
+                            count: d.proposal!.count,
+                            date: calendarDate(d.proposal!.last),
+                          }),
+                        )}
+                      </p>
+                    )}
+                    {warning && (
+                      <div className="ebs-col" style={{ alignItems: 'flex-start' }}>
+                        <Note tone="warn">{text(warning)}</Note>
+                        <button
+                          className="ebs-btn ebs-btn-sm"
+                          aria-label={t('overview.account.openSpending', { account: named(account) })}
+                          onClick={() => void app.openSpending()}
+                        >
+                          {t('spending.open')}
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      </section>
+      {count === 0 && <p className="ebs-muted ebs-af-note">{t('addBank.found.atLeastOne')}</p>}
+      <div className="ebs-af-actions">
+        <button className="ebs-btn" disabled={linking} onClick={() => app.leaveFoundAccounts(sessionId)}>
+          {t('addBank.choice.back')}
+        </button>
+        <button className="ebs-btn ebs-btn-primary" disabled={!ready} onClick={() => void link()}>
+          {t('addBank.found.link', { count })}
+        </button>
+      </div>
+    </>
+  );
+}

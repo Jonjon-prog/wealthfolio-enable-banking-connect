@@ -9,10 +9,11 @@ const banks = [
 ];
 
 describe('filterAspsps', () => {
-  it('returns everything, sorted by name, for an empty query', () => {
+  // The list comes sorted in the interface language (`banksIn`): a filter must not sort it again in another.
+  it('returns everything, in the order given, for an empty query', () => {
     expect(filterAspsps(banks, '').map((b) => b.name)).toEqual([
-      'Boursorama',
       'Crédit Agricole de Centre-Est',
+      'Boursorama',
       'Crédit Mutuel',
       'Société Générale',
     ]);

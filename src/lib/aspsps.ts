@@ -6,7 +6,5 @@ const normalize = (value: string) =>
 
 export function filterAspsps<T extends { name: string }>(aspsps: T[], query: string): T[] {
   const words = normalize(query).split(/\s+/).filter(Boolean);
-  return aspsps
-    .filter((a) => words.every((w) => normalize(a.name).includes(w)))
-    .sort((a, b) => a.name.localeCompare(b.name));
+  return aspsps.filter((a) => words.every((w) => normalize(a.name).includes(w)));
 }

@@ -9,6 +9,7 @@ import { spanAhead } from '../lib/formatting';
 import { logWording, type LogEntry } from '../lib/log';
 import { msg } from '../lib/message';
 import { bandState, historyView, newImports, scheduleState, type Band, type Schedule } from '../lib/overview';
+import { arrivalNote } from '../lib/bank-flow';
 import { MIN_INTERVAL_HOURS } from '../lib/settings';
 
 const INTERVALS = [MIN_INTERVAL_HOURS, 24];
@@ -30,6 +31,7 @@ export function OverviewView({ app }: { app: BankSync }) {
     schedule,
     names: app.accountNames,
     credentialsCheckedAt: app.application?.checkedAt,
+    arrival: app.arrival && arrivalNote(app.arrival),
   });
 
   return (

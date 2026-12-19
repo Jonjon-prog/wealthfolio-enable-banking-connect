@@ -3,7 +3,7 @@ import { useId } from 'react';
 import type { BankSync } from '../hooks/useBankSync';
 import { useI18n } from '../i18n';
 import { accountLabel, maskIban } from '../lib/accounts';
-import { BANK_COLORS, bankInitials, colorName, connectionColor } from '../lib/bank';
+import { BANK_COLORS, bankInitials, colorName, connectionColor, sameBank } from '../lib/bank';
 import { bankMeta, countryName } from '../lib/overview';
 import { accountState } from '../lib/state';
 import { AuthHandoff, type HandoffEntry } from './AuthHandoff';
@@ -44,7 +44,8 @@ export function ManageBankDialog({
         </div>
       </div>
 
-      <AuthHandoff app={app} entry={handoff} />
+      {/* Only the sign-in to this bank: another bank's, started from Add a bank, shows there. */}
+      {app.authBank && sameBank(app.authBank, connection.aspsp) && <AuthHandoff app={app} entry={handoff} />}
 
       <div className="ebs-col" style={{ gap: '0.625rem' }}>
         <span className="ebs-label" aria-hidden="true">

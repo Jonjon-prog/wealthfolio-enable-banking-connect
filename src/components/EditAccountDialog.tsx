@@ -55,8 +55,11 @@ export function EditAccountDialog({
   const menuId = useId();
   const hintId = useId();
   const moreId = useId();
+  const nameId = useId();
   // The start proposed for the Wealthfolio account chosen here, which the field holds until the user changes it.
   const [proposal, setProposal] = useState<ImportStart & { account: string }>();
+  // The start proposed for the account chosen is being read: saving now would import from no start.
+  const [looking, setLooking] = useState(false);
   // Each choice and each typed date outdate the read under way: only the read of the last choice may fill the field.
   const read = useRef(0);
   // A save can end once this editor is gone, after Cancel and a reopen of the same account: it must not close
@@ -82,7 +85,7 @@ export function EditAccountDialog({
     target !== initial ||
     (creating && name !== defaultAccountName(connection.aspsp.name, account)) ||
     (!ignoring && (syncEnabled !== (account.syncEnabled !== false) || importFrom !== (account.importFrom ?? '')));
-  const ready = target !== '' && (!creating || name.trim() !== '');
+  const ready = target !== '' && !looking && (!creating || name.trim() !== '');
 
   const proposed = proposal !== undefined && importFrom === proposal.suggested;
 
@@ -106,15 +109,20 @@ export function EditAccountDialog({
     if (proposed) setImportFrom('');
     // A date saved on this bank account or typed here is the user's: it is never replaced.
     const free = !account.importFrom && (importFrom === '' || proposed);
-    if (!free || value === '' || value === NEW || value === DONT_IMPORT) return;
+    const lookup = free && value !== '' && value !== NEW && value !== DONT_IMPORT;
+    setLooking(lookup);
+    if (!lookup) return;
     const found = await app.suggestImportStart(value);
-    if (!found || current !== read.current || !shown.current) return;
+    if (current !== read.current || !shown.current) return;
+    setLooking(false);
+    if (!found) return;
     setImportFrom(found.suggested);
     setProposal({ ...found, account: app.wfAccountName(value) ?? '' });
   };
 
   const type = (value: string) => {
     read.current++;
+    setLooking(false);
     // A typed date is the user's, even one equal to the proposal: no later choice replaces it.
     setProposal(undefined);
     setImportFrom(value);
@@ -200,7 +208,10 @@ export function EditAccountDialog({
         </Select>
         {creating && (
           <>
-            <Input aria-label={t('editAccount.newName')} value={name} onChange={(e) => setName(e.target.value)} />
+            <label className="ebs-label" htmlFor={nameId}>
+              {t('editAccount.newName')}
+            </label>
+            <Input id={nameId} value={name} onChange={(e) => setName(e.target.value)} />
             <span className="ebs-small ebs-muted">
               {text(
                 sentences(
@@ -228,7 +239,7 @@ export function EditAccountDialog({
             <button
               className="ebs-btn ebs-btn-sm"
               style={{ alignSelf: 'flex-start' }}
-              disabled={saving}
+              disabled={saving || (edited && looking)}
               onClick={openSpending}
             >
               {edited ? t('spending.saveAndOpen') : t('spending.open')}

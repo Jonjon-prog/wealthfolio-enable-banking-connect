@@ -136,8 +136,11 @@ export function AuthHandoff({
   const finish = async () => {
     const sent = returned;
     setBusy(true);
-    if (await app.submitReturnUrl(sent)) clear(sent);
-    setBusy(false);
+    try {
+      if (await app.submitReturnUrl(sent)) clear(sent);
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (
