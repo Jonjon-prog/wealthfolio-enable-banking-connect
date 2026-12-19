@@ -2432,6 +2432,28 @@ describe('useBankSync: a sign-in finished in another tab', () => {
     expect(result.current.view).toBe('overview');
   });
 
+  it('keeps Add a bank when the renewal finished there while a sign-in of Add a bank starts here', async () => {
+    const current = { sessionId: 'sess-demo', aspsp: DEMO, validUntil: '2027-01-01T00:00:00Z', accounts: [] };
+    const { result, data, state } = await openedInBrowser([current]);
+    act(() => result.current.setView('add'));
+    let start = (_value: { url: string }) => {};
+    startAuth.mockImplementationOnce(() => new Promise((resolve) => (start = resolve)));
+    void result.current.connect({ name: 'Other Bank', country: 'FR' });
+    await waitFor(() => expect(startAuth).toHaveBeenCalledTimes(2));
+    data.set('eb-connections', '[]');
+    otherTab(data, state);
+
+    await comeBack('focus');
+    expect(result.current.arrival).toMatchObject({ kind: 'renewed', sessionId: 'sess-other' });
+    expect(result.current.view).toBe('add');
+
+    await act(async () => start({ url: 'https://tilisy.enablebanking.com/ais/start?sessionid=other' }));
+
+    await waitFor(() => expect(result.current.authBank?.name).toBe('Other Bank'));
+    expect(result.current.flow).toEqual({ step: 'signIn' });
+    expect(result.current.view).toBe('add');
+  });
+
   it('keeps an editor that already follows the renewed consent when the sign-in is told finished later', async () => {
     const current = { sessionId: 'sess-demo', aspsp: DEMO, validUntil: '2027-01-01T00:00:00Z', accounts: [] };
     const { result, data, state } = await openedInBrowser([current]);
