@@ -85,6 +85,13 @@ export function BankChoice({ app }: { app: BankSync }) {
   );
   const [query, setQuery] = useState('');
   const [bankPicked, setChosen] = useState<Aspsp>();
+  // Another country shown, by the user or by default after a bank was added elsewhere, forgets the bank chosen,
+  // even once the country shown comes back.
+  const [pickedIn, setPickedIn] = useState(country);
+  if (pickedIn !== country) {
+    setPickedIn(country);
+    setChosen(undefined);
+  }
   // Kept while the search hides it, as the button names it; gone once the list shown no longer holds it, such as
   // for another country shown by default after a bank was added elsewhere.
   const chosen = bankPicked && listed.some((b) => sameAspsp(b, bankPicked)) ? bankPicked : undefined;

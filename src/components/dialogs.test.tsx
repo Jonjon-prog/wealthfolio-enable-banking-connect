@@ -179,6 +179,19 @@ describe('Account dialog: the Spending tracker', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 
+  it('keeps Save and open Spending tracker off until the start proposed is known', async () => {
+    let answer = (_found: unknown) => {};
+    const suggestImportStart = vi.fn(() => new Promise((resolve) => (answer = resolve)));
+    const { user } = await open(ACCOUNT, fakeApp({ warningFor: untracked, suggestImportStart } as Partial<BankSync>));
+    await pick(user, 'Savings');
+    const button = screen.getByRole('button', { name: 'Save and open Spending tracker' });
+
+    expect(button).toHaveProperty('disabled', true);
+    await act(async () => answer(undefined));
+
+    await waitFor(() => expect(button).toHaveProperty('disabled', false));
+  });
+
   it('counts a paused sync as a change too', async () => {
     const { user } = await open(ACCOUNT, fakeApp({ warningFor: () => msg('spending.untracked') }));
     await user.click(screen.getByRole('switch', { name: 'Sync this account' }));

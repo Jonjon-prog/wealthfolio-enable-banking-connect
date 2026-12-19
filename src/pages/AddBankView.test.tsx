@@ -163,6 +163,26 @@ describe('Add a bank: choosing the bank', () => {
     expect(await screen.findAllByText(/api\.enablebanking\.com/)).toHaveLength(1);
   });
 
+  it('forgets the bank chosen once the country shown changed, even when it changes back', async () => {
+    const user = userEvent.setup();
+    const { rerender } = renderIn(<AddBankView app={fakeApp()} />);
+    await user.click(await screen.findByRole('radio', { name: /Boursorama/ }));
+    const showWith = (connections: Connection[]) =>
+      rerender(
+        <FormattingProvider locale="fr-FR" uiLocale="en">
+          <AddBankView app={fakeApp({ connections })} />
+        </FormattingProvider>,
+      );
+    showWith([{ sessionId: 's', aspsp: { name: 'Example Bank', country: 'DE' }, validUntil: '', accounts: [] }]);
+    await waitFor(() => expect(banks()).toEqual(['EBExample Bank']));
+
+    showWith([]);
+
+    await waitFor(() => expect(banks()).toHaveLength(3));
+    expect(screen.getByRole('radio', { name: /Boursorama/ })).toHaveProperty('checked', false);
+    expect(openButton().textContent).toBe('Open the bank');
+  });
+
   it('reloads the list for another country, clearing the search and the bank chosen', async () => {
     const user = userEvent.setup();
     const app = fakeApp();
@@ -363,6 +383,41 @@ describe('Add a bank: waiting for the bank', () => {
     );
 
     expect(screen.getByRole('textbox', { name: PASTE })).toBeTruthy();
+  });
+
+  it('unfolds the field to paste again when a new wait stops, whatever the user chose in the one before', async () => {
+    const user = userEvent.setup();
+    const app = waiting({ authStatus: 'manual' });
+    const { rerender } = renderIn(<AddBankView app={app} />);
+    await user.click(screen.getByRole('button', { name: "The return doesn't happen on its own?" }));
+    expect(screen.queryByRole('textbox', { name: PASTE })).toBeNull();
+    const again = (more: Partial<BankSync>) =>
+      rerender(
+        <FormattingProvider locale="fr-FR" uiLocale="en">
+          <AddBankView app={{ ...app, ...more } as BankSync} />
+        </FormattingProvider>,
+      );
+
+    again({ authUrl: 'https://tilisy.enablebanking.com/ais/start?sessionid=new', authStatus: 'opened' });
+    again({ authUrl: 'https://tilisy.enablebanking.com/ais/start?sessionid=new', authStatus: 'manual' });
+
+    expect(screen.getByRole('textbox', { name: PASTE })).toBeTruthy();
+  });
+
+  it('shows only the wheel while its sign-in starts, never the link of a sign-in to another bank', () => {
+    renderIn(
+      <AddBankView
+        app={waiting({
+          authBank: { name: 'Other Bank', country: 'FR' },
+          authShown: { name: 'Demo Bank', country: 'FR' },
+          authStatus: 'manual',
+        } as Partial<BankSync>)}
+      />,
+    );
+
+    expect(screen.getByRole('heading', { name: 'Waiting for Other Bank' })).toBeTruthy();
+    expect(screen.queryByRole('textbox', { name: PASTE })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Reopen the bank page' })).toBeNull();
   });
 
   it('ends a sign-in under way when the user goes back by the arrow', async () => {
