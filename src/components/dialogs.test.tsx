@@ -688,7 +688,24 @@ describe('Manage bank dialog: the state of each account', () => {
 
 describe('Manage bank dialog', () => {
   const pending = () =>
-    fakeApp({ authUrl: 'https://bank.example/authorize', authStatus: 'manual' } as Partial<BankSync>);
+    fakeApp({
+      authUrl: 'https://bank.example/authorize',
+      authStatus: 'manual',
+      authBank: { name: 'Demo Bank', country: 'FR' },
+    } as Partial<BankSync>);
+
+  it('shows no sign-in under way to another bank, which Add a bank shows', async () => {
+    await open(
+      BANK,
+      fakeApp({
+        authUrl: 'https://bank.example/authorize',
+        authStatus: 'manual',
+        authBank: { name: 'Other Bank', country: 'FR' },
+      } as Partial<BankSync>),
+    );
+    expect(screen.queryByRole('textbox', { name: 'Address the bank returned to' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Open my bank again' })).toBeNull();
+  });
 
   it('is named by its hidden title', async () => {
     await open(BANK);
@@ -1083,7 +1100,14 @@ describe('Manage bank dialog: colors, accounts and the sign-in under way', () =>
     expect(screen.queryByRole('button', { name: /Renew/ })).toBeNull();
     expect(document.body.textContent).not.toContain('Consent ends');
     cleanup();
-    await open(BANK, fakeApp({ authUrl: 'https://bank.example/authorize', authStatus: 'manual' } as Partial<BankSync>));
+    await open(
+      BANK,
+      fakeApp({
+        authUrl: 'https://bank.example/authorize',
+        authStatus: 'manual',
+        authBank: { name: 'Demo Bank', country: 'FR' },
+      } as Partial<BankSync>),
+    );
     expect(screen.getByRole('textbox', { name: 'Address the bank returned to' })).toBeTruthy();
   });
 });

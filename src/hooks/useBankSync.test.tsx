@@ -9,6 +9,7 @@ import { autoSyncIfDue } from '../lib/auto-sync';
 import { ApiError, UnreachableError } from '../lib/client';
 import { msg } from '../lib/message';
 import { bandState, consentGauge } from '../lib/overview';
+import { banksIn } from '../lib/countries';
 import { cancelPending, savePending } from '../lib/pending';
 import { DEFAULT_SETTINGS } from '../lib/settings';
 import { MissingCredentialsError } from '../lib/token';
@@ -22,10 +23,19 @@ const startAuth = vi.fn();
 const listAspsps = vi.fn();
 const getSession = vi.fn();
 const getTransactions = vi.fn();
+const getApplication = vi.fn();
 let syncDeps: object = {};
 
 vi.mock('../lib/api-deps', () => ({
-  createClient: async () => ({ createSession, deleteSession, startAuth, listAspsps, getSession, getTransactions }),
+  createClient: async () => ({
+    createSession,
+    deleteSession,
+    startAuth,
+    listAspsps,
+    getSession,
+    getTransactions,
+    getApplication,
+  }),
   createSyncDeps: async () => {
     if (syncDeps instanceof Error) throw syncDeps;
     return syncDeps;
@@ -90,6 +100,8 @@ beforeEach(() => {
   getSession.mockImplementation(() => new Promise(() => {}));
   getTransactions.mockReset();
   getTransactions.mockResolvedValue([]);
+  getApplication.mockReset();
+  getApplication.mockResolvedValue({ ...APPLICATION, countries: ['FR', 'DE'] });
   syncDeps = {};
   createSession.mockResolvedValue({
     session_id: 'sess-1',
@@ -176,6 +188,9 @@ const APPLICATION = {
   redirect_urls: ['https://example.com/wf-callback'],
   active: true,
 };
+/** Waits for a sign-in to finish here: a new bank shows its accounts, a renewal the overview's sentence. */
+const landed = (result: { current: BankSync }) =>
+  waitFor(() => expect(result.current.flow.step === 'accounts' || result.current.arrival !== undefined).toBe(true));
 const stored = (data: Map<string, string>) => JSON.parse(data.get('eb-connections') ?? '[]') as Connection[];
 /** A bank connected earlier: its first account linked, the second not. */
 const BANK_A: Connection = {
@@ -224,14 +239,15 @@ const SANDBOX_CHECK = {
 };
 
 describe('useBankSync: the bank answer read on load', () => {
-  it('finishes a valid answer once: session, pending state, connection, toast and view', async () => {
+  it('finishes a valid answer once: session, pending state, connection and the accounts to link', async () => {
     const { ctx, api, data } = makeCtx();
     await savePending(api.storage, 's', DEMO);
 
     const { result } = renderHook(() => useBankSync(ctx, '?code=c&state=s'));
 
-    await waitFor(() => expect(api.toast.success).toHaveBeenCalledTimes(1));
-    expect(api.toast.success).toHaveBeenCalledWith('Connected Demo Bank. Link its accounts below.');
+    await landed(result);
+    expect(api.toast.success).not.toHaveBeenCalled();
+    expect(result.current.flow).toEqual({ step: 'accounts', sessionId: 'sess-1' });
     expect(createSession).toHaveBeenCalledTimes(1);
     expect(createSession).toHaveBeenCalledWith('c');
     expect(data.has('eb-pending:s')).toBe(false);
@@ -254,7 +270,7 @@ describe('useBankSync: the bank answer read on load', () => {
 
     const { result } = renderHook(() => useBankSync(ctx, '?code=c&state=s'));
 
-    await waitFor(() => expect(api.toast.success).toHaveBeenCalledTimes(1));
+    await landed(result);
     expect(stored(data)).toHaveLength(1);
     release();
     await waitFor(() => expect(result.current.configured).toBe(true));
@@ -265,8 +281,8 @@ describe('useBankSync: the bank answer read on load', () => {
     const { ctx, api } = makeCtx();
     await savePending(api.storage, 's', DEMO);
 
-    const { rerender } = renderHook(() => useBankSync(ctx, '?code=c&state=s'));
-    await waitFor(() => expect(api.toast.success).toHaveBeenCalledTimes(1));
+    const { result, rerender } = renderHook(() => useBankSync(ctx, '?code=c&state=s'));
+    await landed(result);
 
     // A new language gives `text`, `fail` and `completeAuthorization` new identities.
     // The pending state is saved again, so only the guard can stop a second sign-in.
@@ -276,7 +292,7 @@ describe('useBankSync: the bank answer read on load', () => {
     await new Promise((resolve) => setTimeout(resolve, 50));
 
     expect(createSession).toHaveBeenCalledTimes(1);
-    expect(api.toast.success).toHaveBeenCalledTimes(1);
+    expect(result.current.flow).toEqual({ step: 'accounts', sessionId: 'sess-1' });
     expect(api.toast.error).not.toHaveBeenCalled();
   });
 
@@ -341,9 +357,9 @@ describe('useBankSync: the bank answer read on load', () => {
     const { ctx, api, data } = makeCtx();
     await savePending(api.storage, 's', { ...DEMO, maximum_consent_validity: 2_592_000 });
 
-    renderHook(() => useBankSync(ctx, '?code=c&state=s'));
+    const { result } = renderHook(() => useBankSync(ctx, '?code=c&state=s'));
 
-    await waitFor(() => expect(api.toast.success).toHaveBeenCalledTimes(1));
+    await landed(result);
     expect(stored(data)[0].aspsp).toEqual(DEMO);
   });
 
@@ -360,9 +376,9 @@ describe('useBankSync: the bank answer read on load', () => {
       ],
     });
 
-    renderHook(() => useBankSync(ctx, '?code=c&state=s'));
+    const { result } = renderHook(() => useBankSync(ctx, '?code=c&state=s'));
 
-    await waitFor(() => expect(api.toast.success).toHaveBeenCalledTimes(1));
+    await landed(result);
     expect(stored(data)[0].accounts.map((a) => a.name)).toEqual(['Joint account', 'FR7600000000000000000000009', '']);
   });
 
@@ -420,7 +436,7 @@ describe('useBankSync: the bank answer read on load', () => {
     expect(createSession).toHaveBeenCalledTimes(2);
     expect(stored(data).map((c) => c.sessionId)).toEqual(['sess-1']);
     expect(data.has('eb-pending:s')).toBe(false);
-    expect(api.toast.success).toHaveBeenCalledWith('Connected Demo Bank. Link its accounts below.');
+    expect(result.current.flow).toEqual({ step: 'accounts', sessionId: 'sess-1' });
   });
 
   it('says an answer Enable Banking refused cannot be used again, and drops it', async () => {
@@ -449,8 +465,6 @@ describe('useBankSync: the bank answer read on load', () => {
 });
 
 describe('useBankSync: a session the bank list could not record', () => {
-  const NOT_SAVED =
-    'Wealthfolio could not save Demo Bank, so nothing was connected. Open the bank again to start a new sign-in.';
   it('closes the session, tells the bank was not saved, and keeps the sign-in from waiting', async () => {
     const { ctx, api, data } = makeCtx();
     await savePending(api.storage, 's', DEMO);
@@ -458,8 +472,8 @@ describe('useBankSync: a session the bank list could not record', () => {
 
     const { result } = renderHook(() => useBankSync(ctx, '?code=c&state=s'));
 
-    await waitFor(() => expect(api.toast.error).toHaveBeenCalledTimes(1));
-    expect(api.toast.error).toHaveBeenCalledWith(NOT_SAVED);
+    await waitFor(() => expect(result.current.flow).toEqual({ step: 'notSaved', bank: DEMO, renewal: false }));
+    expect(api.toast.error).not.toHaveBeenCalled();
     expect(deleteSession).toHaveBeenCalledTimes(1);
     expect(deleteSession).toHaveBeenCalledWith('sess-1');
     expect(stored(data)).toEqual([]);
@@ -481,13 +495,13 @@ describe('useBankSync: a session the bank list could not record', () => {
     refuseWrites(api, 'eb-connections');
     deleteSession.mockRejectedValue(new Error('Bank unreachable'));
 
-    renderHook(() => useBankSync(ctx, '?code=c&state=s'));
+    const { result } = renderHook(() => useBankSync(ctx, '?code=c&state=s'));
 
-    await waitFor(() => expect(api.toast.error).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(result.current.flow).toMatchObject({ step: 'notSaved' }));
+    expect(api.toast.error).toHaveBeenCalledTimes(1);
     expect(api.toast.error).toHaveBeenCalledWith(
       'The consent at Demo Bank could not be closed. Revoke it from your bank.',
     );
-    expect(api.toast.error).toHaveBeenCalledWith(NOT_SAVED);
     const log = JSON.parse(data.get('eb-sync-log')!) as Array<{ ok: boolean; detail: string }>;
     expect(log).toHaveLength(1);
     expect(log[0].ok).toBe(false);
@@ -504,9 +518,9 @@ describe('useBankSync: a session the bank list could not record', () => {
     });
     deleteSession.mockRejectedValue(new Error('Bank unreachable'));
 
-    renderHook(() => useBankSync(ctx, '?code=c&state=s'));
+    const { result } = renderHook(() => useBankSync(ctx, '?code=c&state=s'));
 
-    await waitFor(() => expect(api.toast.error).toHaveBeenCalledWith(NOT_SAVED));
+    await waitFor(() => expect(result.current.flow).toMatchObject({ step: 'notSaved' }));
     expect(api.toast.error).toHaveBeenCalledWith(
       'The consent at Demo Bank could not be closed. Revoke it from your bank.',
     );
@@ -520,8 +534,8 @@ describe('useBankSync: a session the bank list could not record', () => {
 
     const { result } = renderHook(() => useBankSync(ctx, '?code=c&state=s'));
 
-    await waitFor(() => expect(api.toast.success).toHaveBeenCalledTimes(1));
-    expect(api.toast.success).toHaveBeenCalledWith('Connected Demo Bank. Link its accounts below.');
+    await landed(result);
+    expect(result.current.flow).toEqual({ step: 'accounts', sessionId: 'sess-1' });
     expect(api.toast.error).not.toHaveBeenCalled();
     expect(deleteSession).not.toHaveBeenCalled();
     expect(stored(data).map((c) => c.sessionId)).toEqual(['sess-1']);
@@ -543,7 +557,7 @@ describe('useBankSync: a session the bank list could not record', () => {
 
     const { result } = renderHook(() => useBankSync(ctx, '?code=c&state=s'));
 
-    await waitFor(() => expect(api.toast.success).toHaveBeenCalledTimes(1));
+    await landed(result);
     expect(JSON.parse(data.get('eb-connected')!)).toEqual(['s']);
     expect(result.current.log).toEqual([expect.objectContaining({ kind: 'bank', title: 'Bank connected' })]);
     expect(readBack).toBe(0);
@@ -554,9 +568,9 @@ describe('useBankSync: a session the bank list could not record', () => {
     await savePending(api.storage, 's', DEMO);
     refuseWrites(api, 'eb-connected');
 
-    renderHook(() => useBankSync(ctx, '?code=c&state=s'));
+    const { result } = renderHook(() => useBankSync(ctx, '?code=c&state=s'));
 
-    await waitFor(() => expect(api.toast.success).toHaveBeenCalledTimes(1));
+    await landed(result);
     expect(api.toast.error).not.toHaveBeenCalled();
     expect(deleteSession).not.toHaveBeenCalled();
     expect(stored(data).map((c) => c.sessionId)).toEqual(['sess-1']);
@@ -569,9 +583,9 @@ describe('useBankSync: a session the bank list could not record', () => {
     refuseWrites(api, 'eb-sync-log');
     deleteSession.mockRejectedValue(new Error('Bank unreachable'));
 
-    renderHook(() => useBankSync(ctx, '?code=c&state=s'));
+    const { result } = renderHook(() => useBankSync(ctx, '?code=c&state=s'));
 
-    await waitFor(() => expect(api.toast.success).toHaveBeenCalledTimes(1));
+    await landed(result);
     expect(api.toast.error).toHaveBeenCalledTimes(1);
     expect(api.toast.error).toHaveBeenCalledWith(
       'The consent at Demo Bank could not be closed. Revoke it from your bank.',
@@ -586,9 +600,9 @@ describe('useBankSync: a session the bank list could not record', () => {
     await savePending(api.storage, 's', DEMO);
     deleteSession.mockRejectedValue(new Error('Bank unreachable'));
 
-    renderHook(() => useBankSync(ctx, '?code=c&state=s'));
+    const { result } = renderHook(() => useBankSync(ctx, '?code=c&state=s'));
 
-    await waitFor(() => expect(api.toast.success).toHaveBeenCalledTimes(1));
+    await landed(result);
     expect(deleteSession).toHaveBeenCalledTimes(1);
     expect(deleteSession).toHaveBeenCalledWith('old');
     expect(stored(data).map((c) => c.sessionId)).toEqual(['sess-1']);
@@ -716,7 +730,7 @@ describe('useBankSync: every change applies to the stored bank list', () => {
     await waitFor(() => expect(deps.getTransactions).toHaveBeenCalled());
 
     const { result } = renderHook(() => useBankSync(ctx, '?code=c&state=s'));
-    await waitFor(() => expect(api.toast.success).toHaveBeenCalledTimes(1));
+    await landed(result);
     await act(async () => {
       release();
       await autoSync;
@@ -2316,8 +2330,9 @@ describe('useBankSync: a sign-in finished in another tab', () => {
       expect(result.current.authUrl).toBeUndefined();
       expect(result.current.authStatus).toBeUndefined();
       expect(result.current.connections.map((c) => c.sessionId)).toEqual(['sess-other']);
-      expect(api.toast.success).toHaveBeenCalledTimes(1);
-      expect(api.toast.success).toHaveBeenCalledWith('Connected Demo Bank. Link its accounts below.');
+      expect(result.current.flow).toEqual({ step: 'accounts', sessionId: 'sess-other' });
+      expect(result.current.view).toBe('add');
+      expect(api.toast.success).not.toHaveBeenCalled();
     },
   );
 
@@ -2349,7 +2364,7 @@ describe('useBankSync: a sign-in finished in another tab', () => {
     }
     await act(() => submitting);
 
-    expect(api.toast.success).toHaveBeenCalledTimes(1);
+    expect(result.current.flow).toEqual({ step: 'accounts', sessionId: 'sess-1' });
     expect(result.current.authStatus).toBeUndefined();
   });
 
@@ -2381,7 +2396,7 @@ describe('useBankSync: a sign-in finished in another tab', () => {
     }
     await act(() => submitting);
 
-    expect(api.toast.success).toHaveBeenCalledTimes(1);
+    expect(result.current.flow).toEqual({ step: 'accounts', sessionId: 'sess-1' });
     expect(result.current.authStatus).toBeUndefined();
   });
 
@@ -2412,7 +2427,8 @@ describe('useBankSync: a sign-in finished in another tab', () => {
     expect(result.current.connections.map((c) => c.sessionId)).toEqual(['sess-other']);
     expect(result.current.dialog).toBeNull();
     expect(api.toast.warning).not.toHaveBeenCalled();
-    expect(api.toast.success).toHaveBeenCalledTimes(1);
+    expect(result.current.arrival).toMatchObject({ kind: 'renewed', sessionId: 'sess-other', lost: [] });
+    expect(result.current.view).toBe('overview');
   });
 
   it('keeps an editor that already follows the renewed consent when the sign-in is told finished later', async () => {
@@ -2457,7 +2473,7 @@ describe('useBankSync: a sign-in finished in another tab', () => {
   });
 
   it('keeps a change made here while it reads what the other tab saved', async () => {
-    const { result, api, data, state, holdConnectionsRead } = await openedInBrowser([BANK_A]);
+    const { result, data, state, holdConnectionsRead } = await openedInBrowser([BANK_A]);
     otherTab(data, state);
     const release = holdConnectionsRead();
 
@@ -2469,7 +2485,7 @@ describe('useBankSync: a sign-in finished in another tab', () => {
     });
 
     expect(result.current.authStatus).toBeUndefined();
-    expect(api.toast.success).toHaveBeenCalledWith('Connected Demo Bank. Link its accounts below.');
+    expect(result.current.flow).toEqual({ step: 'accounts', sessionId: 'sess-other' });
     expect(stored(data).map((c) => [c.sessionId, c.color])).toEqual([
       ['sess-a', '#8a1c14'],
       ['sess-other', '#234e78'],
@@ -2497,7 +2513,7 @@ describe('useBankSync: a sign-in finished in another tab', () => {
   });
 
   it('says it once when the focus and the visibility change arrive together', async () => {
-    const { result, api, data, state } = await openedInBrowser();
+    const { result, data, state } = await openedInBrowser();
     otherTab(data, state);
 
     await act(async () => {
@@ -2507,7 +2523,7 @@ describe('useBankSync: a sign-in finished in another tab', () => {
     });
 
     expect(result.current.authStatus).toBeUndefined();
-    expect(api.toast.success).toHaveBeenCalledTimes(1);
+    expect(result.current.flow).toEqual({ step: 'accounts', sessionId: 'sess-other' });
   });
 
   it('keeps the sign-in while nothing is connected, or when another sign-in connected the same bank', async () => {
@@ -2525,7 +2541,7 @@ describe('useBankSync: a sign-in finished in another tab', () => {
   });
 
   it('closes the sign-in even when the bank list was reloaded before the user came back', async () => {
-    const { result, api, data, state, rerender } = await openedInBrowser();
+    const { result, data, state, rerender } = await openedInBrowser();
     otherTab(data, state);
     // A language change reloads what storage holds, the new bank included.
     language = 'fr';
@@ -2535,7 +2551,7 @@ describe('useBankSync: a sign-in finished in another tab', () => {
     await comeBack('visibilitychange');
 
     expect(result.current.authStatus).toBeUndefined();
-    expect(api.toast.success).toHaveBeenCalledTimes(1);
+    expect(result.current.flow).toEqual({ step: 'accounts', sessionId: 'sess-other' });
   });
 
   it('closes the sign-in once the other tab finishes saving the bank after the user came back', async () => {
@@ -2751,7 +2767,7 @@ describe('useBankSync: a sign-in refused in another tab', () => {
     await comeBack('focus');
 
     expect(result.current.authStatus).toBeUndefined();
-    expect(api.toast.success).toHaveBeenCalledTimes(1);
+    expect(result.current.flow).toEqual({ step: 'accounts', sessionId: 'sess-other' });
     expect(api.toast.warning).not.toHaveBeenCalled();
   });
 });
@@ -3495,9 +3511,9 @@ describe('useBankSync: the consent length of a bank the addon was not told about
 
     let banks: Aspsp[] = [];
     await act(async () => {
-      banks = await result.current.listBanks('FR');
+      banks = banksIn(await result.current.loadBanks('FR'), 'FR', 'en');
     });
-    expect(banks.map((b) => b.maximum_consent_validity)).toEqual([180 * DAY_S, 180 * DAY_S]);
+    expect(banks.map((b) => b.maximum_consent_validity)).toEqual([180 * DAY_S]);
 
     await signIn(() => result.current.connect(banks[0]));
     expect(asked().days).toBeCloseTo(under(180), 2);
@@ -3823,24 +3839,6 @@ describe('useBankSync: a manual sync that cannot start', () => {
   });
 });
 
-describe('useBankSync: an Enable Banking error outside a sync', () => {
-  it('explains refused credentials when the bank list is read', async () => {
-    listAspsps.mockRejectedValue(
-      new ApiError({ status: 401, method: 'GET', path: '/aspsps?country=FR', apiMessage: 'Unauthorized access' }),
-    );
-    const { ctx, api } = makeCtx();
-    const { result } = renderHook(() => useBankSync(ctx, ''));
-
-    await act(() => result.current.listBanks('FR'));
-
-    expect(api.toast.error).toHaveBeenCalledWith(
-      expect.stringMatching(
-        /^Enable Banking refused this application ID and key: .* Check the saved credentials in Settings\. Details: error 401, Unauthorized access$/,
-      ),
-    );
-  });
-});
-
 describe('useBankSync: the transactions of every bank account', () => {
   it('numbers the accounts a bank gives no name, as every screen does', async () => {
     const { ctx, data } = makeCtx();
@@ -4003,9 +4001,9 @@ describe('useBankSync: when each consent started', () => {
     });
     const before = new Date().toISOString();
 
-    renderHook(() => useBankSync(ctx, '?code=c&state=s'));
+    const { result } = renderHook(() => useBankSync(ctx, '?code=c&state=s'));
 
-    await waitFor(() => expect(api.toast.success).toHaveBeenCalledTimes(1));
+    await landed(result);
     const { consentStart } = stored(data)[0];
     expect(consentStart).toBeDefined();
     expect(consentStart! >= before && consentStart! <= new Date().toISOString()).toBe(true);
@@ -4026,9 +4024,9 @@ describe('useBankSync: when each consent started', () => {
     });
     const before = new Date().toISOString();
 
-    renderHook(() => useBankSync(ctx, '?code=c&state=s'));
+    const { result } = renderHook(() => useBankSync(ctx, '?code=c&state=s'));
 
-    await waitFor(() => expect(api.toast.success).toHaveBeenCalledTimes(1));
+    await landed(result);
     expect(stored(data).map((c) => c.sessionId)).toEqual(['start-renew-new']);
     expect(stored(data)[0].consentStart! >= before).toBe(true);
   });
@@ -4420,29 +4418,29 @@ describe('useBankSync: a consent Enable Banking already closed', () => {
 
   it('counts the previous consent closed at a renewal when Enable Banking says it already is', async () => {
     const { ctx, api, data } = makeCtx();
-    data.set('eb-connections', JSON.stringify([{ ...BANK_A, sessionId: 'old', aspsp: DEMO }]));
+    data.set('eb-connections', JSON.stringify([{ ...BANK_A, sessionId: 'old', aspsp: DEMO, accounts: [] }]));
     await savePending(api.storage, 's', DEMO);
     deleteSession.mockRejectedValue(alreadyClosed());
 
-    renderHook(() => useBankSync(ctx, '?code=c&state=s'));
+    const { result } = renderHook(() => useBankSync(ctx, '?code=c&state=s'));
 
-    await waitFor(() => expect(api.toast.success).toHaveBeenCalledTimes(1));
+    await landed(result);
     expect(deleteSession).toHaveBeenCalledWith('old');
     expect(api.toast.error).not.toHaveBeenCalled();
-    expect(log(data)).toEqual([expect.objectContaining({ ok: true, title: 'Bank connected', detail: 'Demo Bank' })]);
+    expect(log(data)).toEqual([expect.objectContaining({ ok: true, title: 'Consent renewed', detail: 'Demo Bank' })]);
   });
 
   it('still tells a previous consent left open when Enable Banking fails to close it', async () => {
     const { ctx, api, data } = makeCtx();
-    data.set('eb-connections', JSON.stringify([{ ...BANK_A, sessionId: 'old', aspsp: DEMO }]));
+    data.set('eb-connections', JSON.stringify([{ ...BANK_A, sessionId: 'old', aspsp: DEMO, accounts: [] }]));
     await savePending(api.storage, 's', DEMO);
     deleteSession.mockRejectedValue(
       new ApiError({ status: 503, method: 'DELETE', path: '/sessions/old', apiMessage: 'Service Unavailable' }),
     );
 
-    renderHook(() => useBankSync(ctx, '?code=c&state=s'));
+    const { result } = renderHook(() => useBankSync(ctx, '?code=c&state=s'));
 
-    await waitFor(() => expect(api.toast.success).toHaveBeenCalledTimes(1));
+    await landed(result);
     expect(log(data)).toEqual([
       expect.objectContaining({
         ok: false,
@@ -4473,13 +4471,11 @@ describe('useBankSync: a consent Enable Banking already closed', () => {
     refuseWrites(api, 'eb-connections');
     deleteSession.mockRejectedValue(alreadyClosed());
 
-    renderHook(() => useBankSync(ctx, '?code=c&state=s'));
+    const { result } = renderHook(() => useBankSync(ctx, '?code=c&state=s'));
 
-    await waitFor(() => expect(api.toast.error).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(result.current.flow).toMatchObject({ step: 'notSaved' }));
     expect(deleteSession).toHaveBeenCalledWith('sess-1');
-    expect(api.toast.error).toHaveBeenCalledWith(
-      'Wealthfolio could not save Demo Bank, so nothing was connected. Open the bank again to start a new sign-in.',
-    );
+    expect(api.toast.error).not.toHaveBeenCalled();
     expect(data.has('eb-sync-log')).toBe(false);
   });
 
@@ -4503,5 +4499,339 @@ describe('useBankSync: a consent Enable Banking already closed', () => {
       'The consent at Bank A could not be closed. Revoke it from your bank.',
     );
     expect(stored(data)).toEqual([]);
+  });
+});
+
+describe('useBankSync: Add a bank, from the bank answer to what comes next', () => {
+  const SESSION = {
+    session_id: 'sess-1',
+    access: { valid_until: '2027-03-01T00:00:00Z' },
+    accounts: [{ uid: 'uid-1', name: 'JANE DOE', currency: 'EUR' }],
+  };
+  /** Sync deps that import nothing and answer at once. */
+  const quietSync = () => ({ ...heldSync().deps, getTransactions: vi.fn(async () => []) });
+
+  it('shows Add a bank at once for an answer read on load, before the session opens, then its accounts', async () => {
+    const { ctx, api } = makeCtx();
+    await savePending(api.storage, 's', DEMO);
+    let open = (_session: unknown) => {};
+    createSession.mockImplementationOnce(() => new Promise((resolve) => (open = resolve)));
+
+    const { result } = renderHook(() => useBankSync(ctx, '?code=c&state=s'));
+
+    expect(result.current.view).toBe('add');
+    expect(result.current.flow).toEqual({ step: 'connecting' });
+    await waitFor(() => expect(createSession).toHaveBeenCalledTimes(1));
+    await act(async () => open(SESSION));
+    await waitFor(() => expect(result.current.flow).toEqual({ step: 'accounts', sessionId: 'sess-1' }));
+    expect(result.current.view).toBe('add');
+    expect(api.toast.success).not.toHaveBeenCalled();
+    expect(result.current.arrival).toBeUndefined();
+  });
+
+  it('brings a renewal back to the overview, the band telling it, with no screen to link accounts', async () => {
+    const { ctx, api, data } = makeCtx();
+    const before: Connection = {
+      ...BANK_A,
+      aspsp: DEMO,
+      accounts: [{ uid: 'old-1', name: 'JANE DOE', currency: 'EUR', accountId: 'wf-1' }],
+    };
+    data.set('eb-connections', JSON.stringify([before]));
+    await savePending(api.storage, 's', DEMO);
+
+    const { result } = renderHook(() => useBankSync(ctx, '?code=c&state=s'));
+
+    await waitFor(() =>
+      expect(result.current.arrival).toMatchObject({ kind: 'renewed', bank: 'Demo Bank', toLink: 0 }),
+    );
+    expect(result.current.view).toBe('overview');
+    expect(result.current.flow).toEqual({ step: 'choose' });
+    expect(stored(data)[0].accounts[0]).toMatchObject({ uid: 'uid-1', accountId: 'wf-1' });
+    await waitFor(() => expect(result.current.log[0]).toMatchObject({ title: 'Consent renewed', detail: 'Demo Bank' }));
+    expect(api.toast.success).not.toHaveBeenCalled();
+  });
+
+  it('names in the log the linked accounts a renewal no longer brings', async () => {
+    const { ctx, api, data } = makeCtx();
+    const before: Connection = {
+      ...BANK_A,
+      aspsp: DEMO,
+      accounts: [
+        { uid: 'old-1', name: 'JANE DOE', currency: 'EUR', iban: 'FR1', accountId: 'wf-1' },
+        { uid: 'old-2', name: 'JANE DOE CARD', currency: 'EUR', iban: 'FR2', accountId: 'wf-2' },
+      ],
+    };
+    data.set('eb-connections', JSON.stringify([before]));
+    await savePending(api.storage, 's', DEMO);
+    createSession.mockResolvedValueOnce({
+      ...SESSION,
+      accounts: [{ uid: 'uid-1', name: 'JANE DOE', currency: 'EUR', account_id: { iban: 'FR1' } }],
+    });
+
+    const { result } = renderHook(() => useBankSync(ctx, '?code=c&state=s'));
+
+    await waitFor(() => expect(result.current.arrival).toMatchObject({ kind: 'renewed', lost: [before.accounts[1]] }));
+    await waitFor(() =>
+      expect(result.current.log[0]).toMatchObject({
+        title: 'Consent renewed',
+        detail: 'Demo Bank. JANE DOE CARD is no longer provided by the bank.',
+      }),
+    );
+  });
+
+  it('closes a session that brings no account, saves nothing and shows why on Add a bank', async () => {
+    const { ctx, api, data } = makeCtx();
+    await savePending(api.storage, 's', DEMO);
+    createSession.mockResolvedValueOnce({ ...SESSION, accounts: [] });
+    deleteSession.mockResolvedValue(undefined);
+
+    const { result } = renderHook(() => useBankSync(ctx, '?code=c&state=s'));
+
+    await waitFor(() => expect(result.current.flow).toEqual({ step: 'noAccounts', bank: DEMO, renewal: false }));
+    expect(deleteSession).toHaveBeenCalledWith('sess-1');
+    expect(stored(data)).toEqual([]);
+    expect(result.current.view).toBe('add');
+    expect(api.toast.error).not.toHaveBeenCalled();
+  });
+
+  it('keeps the consent of a renewal that brings no account, its links with it', async () => {
+    const { ctx, api, data } = makeCtx();
+    data.set('eb-connections', JSON.stringify([{ ...BANK_A, aspsp: DEMO }]));
+    await savePending(api.storage, 's', DEMO);
+    createSession.mockResolvedValueOnce({ ...SESSION, accounts: [] });
+    deleteSession.mockResolvedValue(undefined);
+
+    const { result } = renderHook(() => useBankSync(ctx, '?code=c&state=s'));
+
+    await waitFor(() => expect(result.current.flow).toMatchObject({ step: 'noAccounts', renewal: true }));
+    expect(deleteSession).toHaveBeenCalledWith('sess-1');
+    expect(deleteSession).not.toHaveBeenCalledWith('sess-a');
+    expect(stored(data)).toEqual([{ ...BANK_A, aspsp: DEMO }]);
+  });
+
+  it('shows on Add a bank a bank it could not save, without a toast on top', async () => {
+    const { ctx, api, data } = makeCtx();
+    await savePending(api.storage, 's', DEMO);
+    deleteSession.mockResolvedValue(undefined);
+    refuseWrites(api, 'eb-connections');
+
+    const { result } = renderHook(() => useBankSync(ctx, '?code=c&state=s'));
+
+    await waitFor(() => expect(result.current.flow).toEqual({ step: 'notSaved', bank: DEMO, renewal: false }));
+    expect(deleteSession).toHaveBeenCalledWith('sess-1');
+    expect(data.has('eb-connections')).toBe(false);
+    expect(api.toast.error).not.toHaveBeenCalled();
+  });
+
+  it('links the accounts chosen, then syncs that bank and lands on the overview, which tells it', async () => {
+    const { ctx, api, data } = makeCtx();
+    syncDeps = quietSync();
+    await savePending(api.storage, 's', DEMO);
+    const { result } = renderHook(() => useBankSync(ctx, '?code=c&state=s'));
+    await waitFor(() => expect(result.current.flow).toEqual({ step: 'accounts', sessionId: 'sess-1' }));
+
+    await act(() =>
+      result.current.linkAccounts('sess-1', [
+        { uid: 'uid-1', patch: { accountId: 'new', name: 'Demo Bank JANE DOE' } },
+      ]),
+    );
+
+    expect(api.accounts.create).toHaveBeenCalledWith(expect.objectContaining({ name: 'Demo Bank JANE DOE' }));
+    expect(stored(data)[0].accounts[0]).toMatchObject({ accountId: 'wf-new' });
+    expect(result.current.view).toBe('overview');
+    expect(result.current.flow).toEqual({ step: 'choose' });
+    expect(result.current.arrival).toMatchObject({ kind: 'connected', linked: 1, toLink: 0 });
+    await waitFor(() => expect(result.current.log[0]).toMatchObject({ kind: 'manual', title: 'First import' }));
+    expect(result.current.busy).toBeNull();
+  });
+
+  it('stays on the found accounts when a link cannot be saved', async () => {
+    const { ctx, api } = makeCtx();
+    await savePending(api.storage, 's', DEMO);
+    const { result } = renderHook(() => useBankSync(ctx, '?code=c&state=s'));
+    await waitFor(() => expect(result.current.flow).toEqual({ step: 'accounts', sessionId: 'sess-1' }));
+    api.accounts.create.mockRejectedValueOnce(new Error('Wealthfolio refused the account'));
+
+    await act(() => result.current.linkAccounts('sess-1', [{ uid: 'uid-1', patch: { accountId: 'new' } }]));
+
+    expect(result.current.view).toBe('add');
+    expect(result.current.flow).toEqual({ step: 'accounts', sessionId: 'sess-1' });
+    expect(result.current.arrival).toBeUndefined();
+    expect(api.toast.error).toHaveBeenCalledWith('Wealthfolio refused the account');
+  });
+
+  it('creates once an account an earlier try created and linked before it stopped at another', async () => {
+    const { ctx, api, data } = makeCtx();
+    syncDeps = quietSync();
+    await savePending(api.storage, 's', DEMO);
+    createSession.mockResolvedValueOnce({
+      ...SESSION,
+      accounts: [
+        { uid: 'uid-1', name: 'JANE DOE', currency: 'EUR' },
+        { uid: 'uid-2', name: 'JANE DOE CARD', currency: 'EUR' },
+      ],
+    });
+    const { result } = renderHook(() => useBankSync(ctx, '?code=c&state=s'));
+    await waitFor(() => expect(result.current.flow).toEqual({ step: 'accounts', sessionId: 'sess-1' }));
+    const choices = [
+      { uid: 'uid-1', patch: { accountId: 'new' } },
+      { uid: 'uid-2', patch: { accountId: 'new' } },
+    ];
+    api.accounts.create
+      .mockResolvedValueOnce({ id: 'wf-a', name: 'Demo Bank JANE DOE' })
+      .mockRejectedValueOnce(new Error('Wealthfolio refused the account'))
+      .mockResolvedValueOnce({ id: 'wf-b', name: 'Demo Bank JANE DOE CARD' });
+
+    await act(() => result.current.linkAccounts('sess-1', choices));
+    expect(result.current.flow).toEqual({ step: 'accounts', sessionId: 'sess-1' });
+    await act(() => result.current.linkAccounts('sess-1', choices));
+
+    expect(api.accounts.create).toHaveBeenCalledTimes(3);
+    expect(stored(data)[0].accounts.map((a) => a.accountId)).toEqual(['wf-a', 'wf-b']);
+    expect(result.current.view).toBe('overview');
+  });
+
+  it('keeps the bank on Back, its accounts to link, and tells it on the overview', async () => {
+    const { ctx, api, data } = makeCtx();
+    await savePending(api.storage, 's', DEMO);
+    const { result } = renderHook(() => useBankSync(ctx, '?code=c&state=s'));
+    await waitFor(() => expect(result.current.flow).toEqual({ step: 'accounts', sessionId: 'sess-1' }));
+
+    act(() => result.current.leaveFoundAccounts('sess-1'));
+
+    expect(result.current.view).toBe('overview');
+    expect(result.current.arrival).toMatchObject({ kind: 'connected', linked: 0, toLink: 1 });
+    expect(stored(data).map((c) => c.sessionId)).toEqual(['sess-1']);
+  });
+
+  it('forgets what a sign-in brought at the next sync the user starts', async () => {
+    const { ctx, api } = makeCtx();
+    syncDeps = quietSync();
+    await savePending(api.storage, 's', DEMO);
+    const { result } = renderHook(() => useBankSync(ctx, '?code=c&state=s'));
+    await waitFor(() => expect(result.current.flow).toEqual({ step: 'accounts', sessionId: 'sess-1' }));
+    act(() => result.current.leaveFoundAccounts('sess-1'));
+    expect(result.current.arrival).toBeDefined();
+
+    await act(() => result.current.sync({}, 'manual'));
+
+    expect(result.current.arrival).toBeUndefined();
+  });
+
+  it('ends the sign-in on screen when the user cancels it: its answer connects nothing afterwards', async () => {
+    const startRedirectFlow = vi.fn(() => new Promise(() => {}));
+    const { ctx, api, data } = makeCtx({ navigation: { startRedirectFlow } });
+    data.set('eb-redirect-url', 'https://example.com/wf-callback');
+    startAuth.mockResolvedValue({ url: 'https://tilisy.enablebanking.com/ais/start?sessionid=abc' });
+    const { result } = renderHook(() => useBankSync(ctx, ''));
+    await waitFor(() => expect(result.current.redirectUrl).not.toBe(''));
+    void result.current.connect(DEMO);
+    await waitFor(() => expect(result.current.authStatus).toBe('waiting'));
+    expect(result.current.flow).toEqual({ step: 'signIn' });
+    const { state } = startAuth.mock.calls[0][0] as { state: string };
+
+    await act(() => result.current.cancelSignIn());
+
+    expect(result.current.flow).toEqual({ step: 'choose' });
+    expect(result.current.authUrl).toBeUndefined();
+    expect(JSON.parse(data.get('eb-canceled')!)).toEqual([state]);
+    expect(data.has(`eb-pending:${state}`)).toBe(false);
+    await act(() => result.current.submitReturnUrl(`https://example.com/wf-callback?code=c&state=${state}`));
+    expect(createSession).not.toHaveBeenCalled();
+    expect(stored(data)).toEqual([]);
+    expect(api.toast.success).not.toHaveBeenCalled();
+  });
+
+  it('follows the found accounts to the consent another tab renewed, and tells it', async () => {
+    const { ctx, api, data } = makeCtx();
+    await savePending(api.storage, 's', DEMO);
+    const { result } = renderHook(() => useBankSync(ctx, '?code=c&state=s'));
+    await waitFor(() => expect(result.current.flow).toEqual({ step: 'accounts', sessionId: 'sess-1' }));
+
+    data.set('eb-connections', JSON.stringify([{ ...stored(data)[0], sessionId: 'sess-2' }]));
+    await act(() => result.current.reload());
+
+    expect(result.current.flow).toEqual({ step: 'accounts', sessionId: 'sess-2' });
+    expect(api.toast.warning).toHaveBeenCalledWith(
+      'The consent for Demo Bank was renewed in another tab, so nothing was changed: check the new consent, then make your change again if you still want to.',
+    );
+  });
+
+  it('goes back to the choice of a bank once another tab removed it, and forgets what it brought', async () => {
+    const { ctx, api, data } = makeCtx();
+    await savePending(api.storage, 's', DEMO);
+    const { result } = renderHook(() => useBankSync(ctx, '?code=c&state=s'));
+    await waitFor(() => expect(result.current.flow).toEqual({ step: 'accounts', sessionId: 'sess-1' }));
+    act(() => result.current.leaveFoundAccounts('sess-1'));
+    act(() => result.current.setFlow({ step: 'accounts', sessionId: 'sess-1' }));
+
+    data.set('eb-connections', '[]');
+    await act(() => result.current.reload());
+
+    expect(result.current.flow).toEqual({ step: 'choose' });
+    expect(result.current.arrival).toBeUndefined();
+    expect(api.toast.warning).toHaveBeenCalledWith('Demo Bank was removed in another tab, so nothing was changed.');
+  });
+
+  it('goes back to the choice of a bank when a sign-in cannot start and none is on screen', async () => {
+    const { ctx, api, data } = makeCtx();
+    data.set('eb-redirect-url', RELAY);
+    startAuth.mockRejectedValueOnce(new Error('Enable Banking is down'));
+    const { result } = renderHook(() => useBankSync(ctx, ''));
+    await waitFor(() => expect(result.current.redirectUrl).toBe(RELAY));
+
+    await act(() => result.current.connect(DEMO));
+
+    expect(result.current.flow).toEqual({ step: 'choose' });
+    expect(result.current.authBank).toBeUndefined();
+    expect(api.toast.error).toHaveBeenCalledWith('Enable Banking is down');
+  });
+
+  it('shows a refusal read on load on Add a bank, with a new sign-in to the same bank', async () => {
+    const { ctx, api } = makeCtx();
+    await savePending(api.storage, 's', DEMO);
+
+    const { result } = renderHook(() => useBankSync(ctx, '?error=access_denied&state=s'));
+
+    expect(result.current.view).toBe('add');
+    expect(result.current.flow).toEqual({ step: 'signIn' });
+    await waitFor(() => expect(result.current.authStatus).toBe('refused'));
+    expect(result.current.flow).toEqual({ step: 'signIn' });
+    expect(result.current.authBank).toEqual(DEMO);
+    expect(result.current.canReopen).toBe(true);
+  });
+
+  it('reads the countries of the application once, and each country banks once, until new credentials are saved', async () => {
+    const { ctx } = makeCtx();
+    listAspsps.mockResolvedValue([{ name: 'Demo Bank', country: 'FR' }]);
+    const { result } = renderHook(() => useBankSync(ctx, ''));
+    await waitFor(() => expect(result.current.configured).toBe(true));
+
+    expect(await result.current.loadCountries()).toEqual(['FR', 'DE']);
+    expect(await result.current.loadCountries()).toEqual(['FR', 'DE']);
+    expect(await result.current.loadBanks('FR')).toEqual([{ name: 'Demo Bank', country: 'FR' }]);
+    expect(await result.current.loadBanks('FR')).toEqual([{ name: 'Demo Bank', country: 'FR' }]);
+    expect(getApplication).toHaveBeenCalledTimes(1);
+    expect(listAspsps).toHaveBeenCalledTimes(1);
+
+    await act(async () => void (await result.current.saveCredentials({ appId: 'new-id', privateKey: 'pem' })));
+    await result.current.loadCountries();
+    await result.current.loadBanks('FR');
+    expect(getApplication).toHaveBeenCalledTimes(2);
+    expect(listAspsps).toHaveBeenCalledTimes(2);
+  });
+
+  it('asks again after a failed read, which it does not keep', async () => {
+    const { ctx } = makeCtx();
+    getApplication.mockRejectedValueOnce(new Error('Enable Banking is down'));
+    listAspsps.mockRejectedValueOnce(new Error('Enable Banking is down'));
+    listAspsps.mockResolvedValue([]);
+    const { result } = renderHook(() => useBankSync(ctx, ''));
+    await waitFor(() => expect(result.current.configured).toBe(true));
+
+    await expect(result.current.loadCountries()).rejects.toThrow('Enable Banking is down');
+    await expect(result.current.loadCountries()).resolves.toEqual(['FR', 'DE']);
+    await expect(result.current.loadBanks('FR')).rejects.toThrow('Enable Banking is down');
+    await expect(result.current.loadBanks('FR')).resolves.toEqual([]);
   });
 });

@@ -99,17 +99,20 @@ export function Details({ details }: { details: Message[] }) {
 
 /**
  * Each host the page needs that the user is known not to have approved, before anything is asked, with Wealthfolio's
- * add-ons page one click away. `signIn`: the page opens the bank's sign-in page too.
+ * add-ons page one click away. `signIn`: the page opens the bank's sign-in page too. `apiTold`: the page tells
+ * api.enablebanking.com itself, where its answer would show.
  */
 export function HostWarnings({
   app,
   signIn = false,
+  apiTold = false,
 }: {
   app: Pick<BankSync, 'approvals' | 'application' | 'openAddons'>;
   signIn?: boolean;
+  apiTold?: boolean;
 }) {
   const { t, text } = useI18n();
-  const warnings = hostWarnings(app.approvals, app.application?.environment, signIn);
+  const warnings = hostWarnings(app.approvals, app.application?.environment, signIn, { apiTold });
   if (!warnings.length) return null;
   return (
     <Note tone="warn">

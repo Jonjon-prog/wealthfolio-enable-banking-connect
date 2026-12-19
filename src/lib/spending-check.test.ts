@@ -17,6 +17,15 @@ describe('spendingWarning', () => {
     );
   });
 
+  it('leaves the way to Settings to the button that opens it, where the page shows one', () => {
+    expect(english(spendingWarning({ enabled: false, accountIds: [] }, 'a1', { button: true }))).toBe(
+      'Spending is disabled in Wealthfolio.',
+    );
+    expect(english(spendingWarning({ enabled: true, accountIds: ['a2'] }, 'a1', { button: true }))).toBe(
+      'This account is not tracked by Spending, so its transactions show under Investments.',
+    );
+  });
+
   it('is silent when the account is tracked', () => {
     expect(spendingWarning({ enabled: true, accountIds: ['a1'] }, 'a1')).toBeNull();
   });

@@ -28,8 +28,8 @@ const marked: Translate = (key, options) =>
 
 describe('formatEnglish', () => {
   it('fills the parameters of an en message', () => {
-    expect(formatEnglish(msg('auth.connected', { bank: 'Example Bank' }))).toBe(
-      'Connected Example Bank. Link its accounts below.',
+    expect(formatEnglish(msg('addBank.choice.authorizations', { bank: 'Example Bank' }))).toBe(
+      'Two authorizations await you: Enable Banking, then Example Bank.',
     );
   });
 
@@ -274,9 +274,9 @@ describe('sentenceBlocks', () => {
     const expired = blocks(msg('errors.consentExpired', { bank: santander, date: calendarDate('2026-12-24') }), 'ja');
     expect(expired).toHaveLength(2);
     expect(expired[0].text).toMatch(/^Banco Santander S\.A\. の/);
-    expect(blocks(msg('auth.connected', { bank: santander }))).toEqual([
-      { text: 'Connected Banco Santander S.A..', after: ' ' },
-      { text: 'Link its accounts below.', after: '' },
+    expect(blocks(msg('log.renewedLost', { bank: santander, count: 1, accounts: 'JANE DOE' }))).toEqual([
+      { text: 'Banco Santander S.A..', after: ' ' },
+      { text: 'JANE DOE is no longer provided by the bank.', after: '' },
     ]);
   });
 

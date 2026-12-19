@@ -55,6 +55,7 @@ export function EditAccountDialog({
   const menuId = useId();
   const hintId = useId();
   const moreId = useId();
+  const nameId = useId();
   // The start proposed for the Wealthfolio account chosen here, which the field holds until the user changes it.
   const [proposal, setProposal] = useState<ImportStart & { account: string }>();
   // Each choice and each typed date outdate the read under way: only the read of the last choice may fill the field.
@@ -200,7 +201,10 @@ export function EditAccountDialog({
         </Select>
         {creating && (
           <>
-            <Input aria-label={t('editAccount.newName')} value={name} onChange={(e) => setName(e.target.value)} />
+            <label className="ebs-label" htmlFor={nameId}>
+              {t('editAccount.newName')}
+            </label>
+            <Input id={nameId} value={name} onChange={(e) => setName(e.target.value)} />
             <span className="ebs-small ebs-muted">
               {text(
                 sentences(

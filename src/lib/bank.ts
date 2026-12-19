@@ -192,7 +192,8 @@ const isObject = (value: unknown): value is Record<string, unknown> => !!value &
 // Being left out of imports goes over like a link: only when the match is sure, else the account comes to link.
 const CARRIED = ['accountId', 'syncEnabled', 'importFrom', 'lastSyncedOn', 'lastSyncedAt', 'ignored'] as const;
 
-const sameBank = (a: Connection['aspsp'], b: Connection['aspsp']) => a.name === b.name && a.country === b.country;
+export const sameBank = (a: Connection['aspsp'], b: Connection['aspsp']) =>
+  a.name === b.name && a.country === b.country;
 
 /**
  * Whether two accounts stand for one across a renewal: the same IBAN when both have one, else the same name. An
@@ -263,6 +264,15 @@ export function renewConnection(connections: Connection[], fresh: Connection): C
   };
   return connections.map((c) => (c === old ? merged : c));
 }
+
+/**
+ * The linked accounts of `before` that the renewed consent no longer provides: no account of `after` is them, nor
+ * may be them. One that an account to link may be is not gone: it waits for the user.
+ */
+export const lostAtRenewal = (before: Connection, after: Connection): LinkedAccount[] =>
+  before.accounts.filter(
+    (old) => accountState(old) === 'linked' && !after.accounts.some((fresh) => maybeSame(fresh, old)),
+  );
 
 /**
  * The account's last result, if it holds for the Wealthfolio account linked now: a result kept for an earlier
