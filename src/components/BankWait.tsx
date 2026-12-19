@@ -2,6 +2,7 @@ import { Icons } from '@wealthfolio/ui';
 import { useId, useState } from 'react';
 import type { BankSync } from '../hooks/useBankSync';
 import { useI18n } from '../i18n';
+import { sameBank } from '../lib/bank';
 import { pasteAllowed } from '../lib/navigation';
 import type { HandoffEntry } from './AuthHandoff';
 import { CopyField } from './CopyField';
@@ -19,19 +20,22 @@ export function BankWait({ app, entry }: { app: BankSync; entry: HandoffEntry })
   const id = useId();
   const { draft, edit, clear, busy, setBusy } = entry;
   // Unfolded at once once the host stopped waiting, whatever the user chose while it waited: pasting is then the
-  // way on. The choice holds for the phase it was made in.
-  const [fold, setFold] = useState<{ manual: boolean; open: boolean }>();
+  // way on. The choice holds for the phase of the sign-in it was made in.
+  const [fold, setFold] = useState<{ link?: string; manual: boolean; open: boolean }>();
   const bank = app.authBank;
   if (!bank) return null;
-  const status = app.authStatus;
-  const link = app.authUrl;
+  // A sign-in still starting shows only the wheel: the link and status still are those of a sign-in to another bank.
+  const own = !app.authShown || sameBank(app.authShown, bank);
+  const status = own ? app.authStatus : undefined;
+  const link = own ? app.authUrl : undefined;
+  const note = own ? app.authNote : undefined;
   const paste = pasteAllowed(app.authMode);
   // The host waits for the bank's answer: the wheel turns until it comes, or the wait stops.
   const waiting = !link || status === 'waiting' || status === 'opened';
   // Without the paste field, a stopped sign-in can only start again.
   const stopped = !!link && !paste && status !== 'waiting';
   const manual = status === 'manual';
-  const open = fold?.manual === manual ? fold.open : manual;
+  const open = fold && fold.link === link && fold.manual === manual ? fold.open : manual;
   const returned = draft(link);
 
   const finish = async () => {
@@ -56,16 +60,16 @@ export function BankWait({ app, entry }: { app: BankSync; entry: HandoffEntry })
             </p>
           </div>
         </div>
-        {app.authNote ? (
-          <Note tone={app.authNote.tone === 'alert' ? 'warn' : 'info'}>
+        {note ? (
+          <Note tone={note.tone === 'alert' ? 'warn' : 'info'}>
             <span className="ebs-col" style={{ gap: '0.25rem', alignItems: 'flex-start' }}>
               <span role="status">
-                <Sentences wording={app.authNote.message} />
+                <Sentences wording={note.message} />
               </span>
-              {app.authNote.detail && (
+              {note.detail && (
                 <details className="ebs-small">
                   <summary>{t('auth.details')}</summary>
-                  <span dir="auto">{app.authNote.detail}</span>
+                  <span dir="auto">{note.detail}</span>
                 </details>
               )}
             </span>
@@ -79,7 +83,7 @@ export function BankWait({ app, entry }: { app: BankSync; entry: HandoffEntry })
               className="ebs-link"
               aria-expanded={open}
               aria-controls={open ? `${id}-fold` : undefined}
-              onClick={() => setFold({ manual, open: !open })}
+              onClick={() => setFold({ link, manual, open: !open })}
             >
               {t('addBank.wait.notBack')}
             </button>

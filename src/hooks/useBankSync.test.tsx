@@ -5246,6 +5246,141 @@ describe('useBankSync: the bank flow at its edges', () => {
     await act(async () => start({ url: 'https://tilisy.enablebanking.com/ais/start?sessionid=x' }));
   });
 
+  it('cancels the bank starting on Add a bank, not the renewal shown before it', async () => {
+    const { result, data } = await signingIn([BEFORE]);
+    void result.current.connect(DEMO);
+    await waitFor(() => expect(result.current.authStatus).toBe('waiting'));
+    const [renewal] = states();
+    act(() => result.current.setView('add'));
+    let start = (_value: { url: string }) => {};
+    startAuth.mockImplementationOnce(() => new Promise((resolve) => (start = resolve)));
+    void result.current.connect({ name: 'Other Bank', country: 'FR' });
+    await waitFor(() => expect(startAuth).toHaveBeenCalledTimes(2));
+
+    await act(() => result.current.cancelSignIn());
+    await act(async () => start({ url: 'https://tilisy.enablebanking.com/ais/start?sessionid=other' }));
+
+    expect(data.has(`eb-pending:${renewal}`)).toBe(true);
+    expect(result.current.authUrl).toContain(renewal);
+    expect(result.current.authBank?.name).toBe('Demo Bank');
+    expect(result.current.flow).toEqual({ step: 'choose' });
+  });
+
+  it('creates the account asked on a retry for one an earlier try linked to an existing account', async () => {
+    const { ctx, api, data } = makeCtx();
+    syncDeps = quietSync();
+    await savePending(api.storage, 's', DEMO);
+    createSession.mockResolvedValueOnce({
+      ...SESSION,
+      accounts: [
+        { uid: 'uid-1', name: 'JANE DOE', currency: 'EUR' },
+        { uid: 'uid-2', name: 'JANE DOE CARD', currency: 'EUR' },
+      ],
+    });
+    const { result } = renderHook(() => useBankSync(ctx, '?code=c&state=s'));
+    await waitFor(() => expect(result.current.flow).toEqual({ step: 'accounts', sessionId: 'sess-1' }));
+    api.accounts.create.mockRejectedValueOnce(new Error('Wealthfolio refused the account'));
+    await act(() =>
+      result.current.linkAccounts('sess-1', [
+        { uid: 'uid-1', patch: { accountId: 'wf-1' } },
+        { uid: 'uid-2', patch: { accountId: 'new' } },
+      ]),
+    );
+
+    await act(() =>
+      result.current.linkAccounts('sess-1', [
+        { uid: 'uid-1', patch: { accountId: 'new', name: 'Fresh' } },
+        { uid: 'uid-2', patch: { ignored: true } },
+      ]),
+    );
+
+    expect(api.accounts.create).toHaveBeenLastCalledWith(expect.objectContaining({ name: 'Fresh' }));
+    expect(stored(data)[0].accounts[0]).toMatchObject({ accountId: 'wf-new' });
+  });
+
+  it('tells the counts of a renewal as they are once its sign-in ends', async () => {
+    const { ctx, api, data } = makeCtx();
+    data.set('eb-connections', JSON.stringify([BEFORE]));
+    await savePending(api.storage, 's', DEMO);
+    createSession.mockResolvedValueOnce({
+      ...SESSION,
+      accounts: [
+        { uid: 'uid-1', name: 'JANE DOE', currency: 'EUR' },
+        { uid: 'uid-2', name: 'JANE DOE CARD', currency: 'EUR' },
+      ],
+    });
+    const write = api.storage.set.getMockImplementation()!;
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    api.storage.set.mockImplementation(async (key: string, value: string) => {
+      if (key === 'eb-sync-log') await held;
+      return write(key, value);
+    });
+    const { result } = renderHook(() => useBankSync(ctx, '?code=c&state=s'));
+    try {
+      await waitFor(() => expect(stored(data)[0]?.sessionId).toBe('sess-1'));
+      await act(() => result.current.saveAccount('sess-1', 'uid-2', { accountId: 'wf-2' }));
+    } finally {
+      release();
+    }
+
+    await waitFor(() => expect(result.current.arrival).toMatchObject({ kind: 'renewed', linked: 2, toLink: 0 }));
+  });
+
+  it("ends Add a bank's own sign-in too when Cancel finds a renewal starting from the overview", async () => {
+    const { result, data } = await signingIn([BEFORE]);
+    act(() => result.current.setView('add'));
+    void result.current.connect({ name: 'Other Bank', country: 'FR' });
+    await waitFor(() => expect(result.current.authStatus).toBe('waiting'));
+    const [own] = states();
+    act(() => result.current.setView('overview'));
+    let start = (_value: { url: string }) => {};
+    startAuth.mockImplementationOnce(() => new Promise((resolve) => (start = resolve)));
+    void result.current.connect(DEMO);
+    await waitFor(() => expect(startAuth).toHaveBeenCalledTimes(2));
+    act(() => result.current.setView('add'));
+
+    await act(() => result.current.cancelSignIn());
+    await act(async () => start({ url: 'https://tilisy.enablebanking.com/ais/start?sessionid=renewal' }));
+
+    expect(JSON.parse(data.get('eb-canceled')!)).toContain(own);
+    expect(result.current.authUrl).toBeUndefined();
+    expect(result.current.flow).toEqual({ step: 'choose' });
+  });
+
+  it('goes back to the choice of a bank when its sign-in cannot start while a renewal shows elsewhere', async () => {
+    const { result } = await signingIn([BEFORE]);
+    void result.current.connect(DEMO);
+    await waitFor(() => expect(result.current.authStatus).toBe('waiting'));
+    act(() => result.current.setView('add'));
+    startAuth.mockRejectedValueOnce(new Error('Enable Banking is down'));
+
+    await act(() => result.current.connect({ name: 'Other Bank', country: 'FR' }));
+
+    expect(result.current.flow).toEqual({ step: 'choose' });
+    expect(result.current.authBank?.name).toBe('Demo Bank');
+  });
+
+  it('shows the sign-in of Add a bank once ready, even after a renewal finished while it started', async () => {
+    const { result } = await signingIn([BEFORE]);
+    void result.current.connect(DEMO);
+    await waitFor(() => expect(result.current.authStatus).toBe('waiting'));
+    const [renewal] = states();
+    act(() => result.current.setView('add'));
+    let start = (_value: { url: string }) => {};
+    startAuth.mockImplementationOnce(() => new Promise((resolve) => (start = resolve)));
+    void result.current.connect({ name: 'Other Bank', country: 'FR' });
+    await waitFor(() => expect(startAuth).toHaveBeenCalledTimes(2));
+    await act(() => result.current.submitReturnUrl(`${RELAY}?code=c&state=${renewal}`));
+    expect(result.current.arrival).toMatchObject({ kind: 'renewed' });
+
+    await act(async () => start({ url: 'https://tilisy.enablebanking.com/ais/start?sessionid=other' }));
+
+    await waitFor(() => expect(result.current.authStatus).toBe('waiting'));
+    expect(result.current.authBank?.name).toBe('Other Bank');
+    expect(result.current.flow).toEqual({ step: 'signIn' });
+  });
+
   it('logs no first import when the sync found no account to sync', async () => {
     const { ctx, data } = makeCtx();
     syncDeps = quietSync();

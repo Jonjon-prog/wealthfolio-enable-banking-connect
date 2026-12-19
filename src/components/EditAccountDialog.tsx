@@ -239,7 +239,7 @@ export function EditAccountDialog({
             <button
               className="ebs-btn ebs-btn-sm"
               style={{ alignSelf: 'flex-start' }}
-              disabled={saving}
+              disabled={saving || (edited && looking)}
               onClick={openSpending}
             >
               {edited ? t('spending.saveAndOpen') : t('spending.open')}

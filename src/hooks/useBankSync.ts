@@ -225,6 +225,8 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
   const [canReopen, setCanReopen] = useState(false);
   /** The bank of the sign-in on screen, or of the one starting: only its own bank shows it. */
   const [authBank, setAuthBank] = useState<FlowBank>();
+  /** The bank of the sign-in whose link and status show, which a sign-in still starting has not replaced yet. */
+  const [authShown, setAuthShown] = useState<FlowBank>();
   const [now, setNow] = useState(() => Date.now());
   const connectionsRef = useRef<Connection[]>([]);
   const attemptRef = useRef(0);
@@ -646,6 +648,7 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
   const clearSignIn = useCallback(() => {
     shownRef.current = undefined;
     authAspspRef.current = undefined;
+    setAuthShown(undefined);
     setAuthUrl(undefined);
     setAuthStatus(undefined);
     setAuthMode(undefined);
@@ -695,7 +698,10 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
           api.toast.warning(text(note.message));
           return known && (await logStop(note, bank?.name));
         }
-        if (bank) authAspspRef.current = bank;
+        if (bank) {
+          authAspspRef.current = bank;
+          setAuthShown(bank);
+        }
         if (onLoad) setView('add');
         refuseOnScreen(note);
         return known && (await logStop(note, authAspspRef.current?.name));
@@ -896,7 +902,8 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
       if (arrived?.kind === 'renewed') {
         setView('overview');
         if (flowRef.current.step !== 'accounts') setFlow({ step: 'choose' });
-        if (!gone) setArrival(arrived);
+        // Counted again: an account linked or left out while the log was written changes what is left to link.
+        if (!gone) setArrival(arrivalNow(arrived, connectionsRef.current));
       } else if (gone) {
         leaveConnecting();
       } else {
@@ -1157,7 +1164,9 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
       fail(e);
       if (attempt === attemptRef.current) {
         setAuthBank(authAspspRef.current);
-        if (!authAspspRef.current && flowRef.current.step === 'signIn') setFlow({ step: 'choose' });
+        // A renewal shown elsewhere does not show on Add a bank.
+        const shownHere = authAspspRef.current !== undefined && authHereRef.current;
+        if (!shownHere && flowRef.current.step === 'signIn') setFlow({ step: 'choose' });
       }
       return;
     }
@@ -1171,11 +1180,14 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
     shownRef.current = attempt;
     shownStateRef.current = state;
     authAspspRef.current = target;
+    setAuthShown(target);
     authRenewalRef.current = listed !== undefined;
     authBeforeRef.current = listed;
     authHereRef.current = here;
-    // A sign-in of Add a bank it replaced no longer shows there.
+    // A sign-in of Add a bank it replaced no longer shows there. One of Add a bank shows there once ready, even if
+    // a renewal that finished while it started sent the flow back to the choice of a bank.
     if (!here && flowRef.current.step === 'signIn') setFlow({ step: 'choose' });
+    if (here && flowRef.current.step === 'choose') setFlow({ step: 'signIn' });
     setAuthBank(target);
     setAuthUrl(url);
     setAuthStatus('waiting');
@@ -1381,6 +1393,9 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
   // A creation under way, which a save starting meanwhile waits for rather than create a second account: the
   // dialog may have been closed and reopened, so its own guard is gone.
   const creatingRef = useRef(new Map<string, Promise<Account>>());
+  // Wealthfolio accounts the found accounts' "create" made and linked, by session and bank account: only those
+  // count as made by an earlier try, never a link to an existing account or one made elsewhere.
+  const linkedNewRef = useRef(new Map<string, string>());
 
   /**
    * Saves an account's settings on its session as storage holds it. Once another tab renewed or removed the bank,
@@ -1482,15 +1497,20 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
     setLinking(sessionId);
     try {
       for (const { uid, patch } of choices) {
-        const account = connectionsRef.current
-          .find((c) => c.sessionId === sessionId)
-          ?.accounts.find((a) => a.uid === uid);
+        const key = `${sessionId}:${uid}`;
+        const linkedTo = () =>
+          connectionsRef.current.find((c) => c.sessionId === sessionId)?.accounts.find((a) => a.uid === uid)?.accountId;
+        const creating = 'accountId' in patch && patch.accountId === 'new';
         // Created and linked by an earlier try that stopped at a later account: another would be a duplicate, so
         // the rest of the choice goes to the account it created.
-        const created = account?.accountId && 'accountId' in patch && patch.accountId === 'new';
+        const made = linkedNewRef.current.get(key);
+        const again = creating && made !== undefined && linkedTo() === made;
         const { name: _name, ...rest } = patch as { name?: string };
-        const choice = created ? { ...rest, accountId: account.accountId } : patch;
-        if ((await saveAccount(sessionId, uid, choice)) !== 'saved') return false;
+        if ((await saveAccount(sessionId, uid, again ? { ...rest, accountId: made } : patch)) !== 'saved') {
+          return false;
+        }
+        const now = linkedTo();
+        if (creating && now) linkedNewRef.current.set(key, now);
       }
     } finally {
       setLinking(undefined);
@@ -1548,11 +1568,19 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
    * another bank, which does not show there, goes on.
    */
   const cancelSignIn = async () => {
-    const bank = authAspspRef.current ?? authBank;
-    // Its own sign-ins only, ended at once: a newer one the user starts while the records are written stays.
-    const ending = bank ? endSignIns(bank) : Promise.resolve();
-    clearSignIn();
-    setAuthBank(undefined);
+    // The bank on screen, the one still starting included, rather than a sign-in shown before it.
+    const shown = authAspspRef.current;
+    const bank = authBank ?? shown;
+    // A renewal of another bank shown from the overview or Manage bank keeps its link there; a sign-in of Add a
+    // bank ends with the one the user cancels.
+    const keep = shown !== undefined && bank !== undefined && !sameBank(shown, bank) && !authHereRef.current;
+    const banks = [bank, keep ? undefined : shown].filter((b): b is FlowBank => b !== undefined);
+    // Their own sign-ins only, ended at once: a newer one the user starts while the records are written stays.
+    const ending = Promise.all(
+      banks.filter((b, i) => banks.findIndex((o) => sameBank(o, b)) === i).map((b) => endSignIns(b)),
+    );
+    if (!keep) clearSignIn();
+    setAuthBank(authAspspRef.current);
     setFlow({ step: 'choose' });
     await ending;
   };
@@ -1779,6 +1807,7 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
     authNote,
     canReopen,
     authBank,
+    authShown,
     now,
     spending,
     saveCredentials,
