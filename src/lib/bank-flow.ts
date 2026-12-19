@@ -38,7 +38,7 @@ export function initialFlow(search: string): Flow {
  */
 export type Arrival =
   | { kind: 'connected'; sessionId: string; bank: string; linked: number; toLink: number }
-  | { kind: 'renewed'; sessionId: string; bank: string; toLink: number; lost: LinkedAccount[] };
+  | { kind: 'renewed'; sessionId: string; bank: string; linked: number; toLink: number; lost: LinkedAccount[] };
 
 const count = (connection: Connection, state: 'linked' | 'toLink') =>
   connection.accounts.filter((a) => accountState(a) === state).length;
@@ -71,9 +71,24 @@ export function arrivalOf(
     kind: 'renewed',
     sessionId,
     bank: fresh.aspsp.name,
+    linked: count(fresh, 'linked'),
     toLink: count(fresh, 'toLink'),
     lost: before ? lostAtRenewal(before, fresh) : [],
   };
+}
+
+/**
+ * What a sign-in brought, counted again on the list as it is now: accounts linked or left out since, from Manage
+ * bank or another tab, change what is left to link. The same arrival while nothing changed; none once its session
+ * left the list.
+ */
+export function arrivalNow(arrival: Arrival, list: Connection[]): Arrival | undefined {
+  const fresh = list.find((c) => c.sessionId === arrival.sessionId);
+  if (!fresh) return undefined;
+  const linked = count(fresh, 'linked');
+  const toLink = count(fresh, 'toLink');
+  if (linked === arrival.linked && toLink === arrival.toLink) return arrival;
+  return { ...arrival, linked, toLink };
 }
 
 /** The band's sentence once a sign-in ends: what is still to link comes first, as it is what to do next. */
@@ -87,7 +102,7 @@ export function arrivalNote(arrival: Arrival): Message {
   const lost = arrival.lost.length;
   const first = arrival.toLink
     ? msg('arrival.renewedToLink', { bank, count: arrival.toLink })
-    : lost
+    : lost || !arrival.linked
       ? msg('arrival.renewedOnly', { bank })
       : msg('arrival.renewed', { bank });
   return sentences(first, lost ? msg('arrival.lost', { count: lost }) : undefined);

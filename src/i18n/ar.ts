@@ -370,6 +370,8 @@ export const ar = {
       retry: 'إعادة المحاولة',
       noCountry: 'اختر دولة',
       noCountryHint: 'تظهر بنوكها فورًا.',
+      noCountries: 'لا يدرج Enable Banking أي بلد لتطبيقك',
+      noCountriesHint: 'تحقق من تطبيقك في Control Panel، ثم أعد المحاولة.',
       noMatch: 'لا يوجد بنك يطابق «{{query}}»',
       noMatchHint: 'تحقّق من الاسم، أو غيّر الدولة.',
       noBanks: 'لا يسرد Enable Banking أي بنك في {{country}}.',

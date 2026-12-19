@@ -231,7 +231,7 @@ describe('OverviewView: the status band and its buttons', () => {
 
 describe('OverviewView: what a sign-in brought', () => {
   it('tells it once in the band, in place of the last sync', () => {
-    const arrival: Arrival = { kind: 'renewed', sessionId: 's1', bank: 'Demo Bank', toLink: 1, lost: [] };
+    const arrival: Arrival = { kind: 'renewed', sessionId: 's1', bank: 'Demo Bank', linked: 0, toLink: 1, lost: [] };
     render(<OverviewView app={appWith({ arrival })} />);
 
     expect(document.querySelector('.ebs-band')!.textContent).toContain('Demo Bank reconnected. 1 account to link.');

@@ -3,7 +3,7 @@ import { useId, useState } from 'react';
 import type { BankSync } from '../hooks/useBankSync';
 import { useI18n } from '../i18n';
 import { pasteAllowed } from '../lib/navigation';
-import { useHandoffEntry } from './AuthHandoff';
+import type { HandoffEntry } from './AuthHandoff';
 import { CopyField } from './CopyField';
 import { Note, Sentences } from './ui';
 
@@ -11,14 +11,16 @@ import { Note, Sentences } from './ui';
  * Waiting for the bank: the sign-in opened in the browser, or is starting. The way back, when the host cannot bring
  * it, is folded under a question: the link to open by hand and, where the answer can be pasted, the field for the
  * address the bank returned to. The web host's own return page leaves nothing to paste, so after a stop only a new
- * sign-in can follow.
+ * sign-in can follow. `entry`: the address pasted, kept by Add a bank, which stays while the answer is tried, so a
+ * failure that can be tried again finds it still there.
  */
-export function BankWait({ app }: { app: BankSync }) {
+export function BankWait({ app, entry }: { app: BankSync; entry: HandoffEntry }) {
   const { t } = useI18n();
   const id = useId();
-  const { draft, edit, clear, busy, setBusy } = useHandoffEntry();
-  // Unfolded at once once the host stopped waiting: pasting is then the way on.
-  const [unfolded, setUnfolded] = useState<boolean>();
+  const { draft, edit, clear, busy, setBusy } = entry;
+  // Unfolded at once once the host stopped waiting, whatever the user chose while it waited: pasting is then the
+  // way on. The choice holds for the phase it was made in.
+  const [fold, setFold] = useState<{ manual: boolean; open: boolean }>();
   const bank = app.authBank;
   if (!bank) return null;
   const status = app.authStatus;
@@ -28,7 +30,8 @@ export function BankWait({ app }: { app: BankSync }) {
   const waiting = !link || status === 'waiting' || status === 'opened';
   // Without the paste field, a stopped sign-in can only start again.
   const stopped = !!link && !paste && status !== 'waiting';
-  const open = unfolded ?? status === 'manual';
+  const manual = status === 'manual';
+  const open = fold?.manual === manual ? fold.open : manual;
   const returned = draft(link);
 
   const finish = async () => {
@@ -76,7 +79,7 @@ export function BankWait({ app }: { app: BankSync }) {
               className="ebs-link"
               aria-expanded={open}
               aria-controls={open ? `${id}-fold` : undefined}
-              onClick={() => setUnfolded(!open)}
+              onClick={() => setFold({ manual, open: !open })}
             >
               {t('addBank.wait.notBack')}
             </button>

@@ -30,6 +30,9 @@ type Read<T> = { status: 'loading' } | { status: 'failed'; error: unknown } | { 
  * Reads `load()` whenever `key` changes, and again on `retry()`; nothing while `key` is undefined. Only the read of
  * the latest key and try shows, whichever ends first.
  */
+/** The same bank of the list: a bank of the same name may be listed in another country. */
+const sameAspsp = (a: Aspsp, b: Aspsp) => a.name === b.name && a.country === b.country;
+
 function useRead<T>(key: string | undefined, load: (key: string) => Promise<T>) {
   const [tries, setTries] = useState(0);
   const [read, setRead] = useState<{ key: string; tries: number; read: Read<T> }>();
@@ -81,7 +84,10 @@ export function BankChoice({ app }: { app: BankSync }) {
     [banks.read, country, language],
   );
   const [query, setQuery] = useState('');
-  const [chosen, setChosen] = useState<Aspsp>();
+  const [bankPicked, setChosen] = useState<Aspsp>();
+  // Kept while the search hides it, as the button names it; gone once the list shown no longer holds it, such as
+  // for another country shown by default after a bank was added elsewhere.
+  const chosen = bankPicked && listed.some((b) => sameAspsp(b, bankPicked)) ? bankPicked : undefined;
   const shown = useMemo(() => filterAspsps(listed, query), [listed, query]);
 
   const pickCountry = (code: string) => {
@@ -131,6 +137,14 @@ export function BankChoice({ app }: { app: BankSync }) {
     );
   } else if (countries.read.status === 'failed') {
     content = failure(t('addBank.choice.failed'), apiProblem(countries.read.error, 'other'), retry(countries.retry));
+  } else if (countries.read.status === 'ready' && !options.length) {
+    content = (
+      <div className="ebs-bx-state" role="alert">
+        <strong>{t('addBank.choice.noCountries')}</strong>
+        <span>{t('addBank.choice.noCountriesHint')}</span>
+        {retry(countries.retry)}
+      </div>
+    );
   } else if (countries.read.status === 'ready' && !country) {
     content = quiet(t('addBank.choice.noCountry'), t('addBank.choice.noCountryHint'));
   } else if (banks.read.status === 'failed') {
@@ -159,7 +173,7 @@ export function BankChoice({ app }: { app: BankSync }) {
                 type="radio"
                 name={`${fieldsId}-bank`}
                 className="ebs-sr"
-                checked={chosen?.name === bank.name}
+                checked={chosen !== undefined && sameAspsp(chosen, bank)}
                 onChange={() => setChosen(bank)}
               />
               <BankMark initials={bankInitials(bank.name)} color={defaultBankColor(app.connections.length)} />

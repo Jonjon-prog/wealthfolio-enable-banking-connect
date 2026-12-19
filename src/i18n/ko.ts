@@ -260,6 +260,8 @@ export const ko = {
       retry: '다시 시도',
       noCountry: '국가를 선택하세요',
       noCountryHint: '해당 국가의 은행이 바로 표시됩니다.',
+      noCountries: 'Enable Banking에 애플리케이션용 국가가 하나도 없습니다',
+      noCountriesHint: 'Control Panel에서 애플리케이션을 확인한 후 다시 시도하세요.',
       noMatch: '“{{query}}”와(과) 일치하는 은행이 없습니다',
       noMatchHint: '이름을 확인하거나 국가를 바꾸세요.',
       noBanks: 'Enable Banking에 {{country}}의 은행이 없습니다.',

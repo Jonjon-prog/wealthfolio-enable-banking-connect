@@ -262,6 +262,8 @@ export const ja = {
       retry: '再試行',
       noCountry: '国を選択してください',
       noCountryHint: 'その国の銀行がすぐに表示されます。',
+      noCountries: 'Enable Banking はこのアプリケーションに国を一つも登録していません',
+      noCountriesHint: 'Control Panel でアプリケーションを確認してから、再試行してください。',
       noMatch: '「{{query}}」に一致する銀行はありません',
       noMatchHint: '名前を確認するか、国を変更してください。',
       noBanks: 'Enable Banking には {{country}} の銀行がありません。',

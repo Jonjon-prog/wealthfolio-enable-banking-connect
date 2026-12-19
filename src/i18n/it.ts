@@ -310,6 +310,8 @@ export const it = {
       retry: 'Riprova',
       noCountry: 'Scegli un paese',
       noCountryHint: 'Le sue banche compaiono subito.',
+      noCountries: 'Enable Banking non elenca alcun paese per la tua applicazione',
+      noCountriesHint: 'Controlla la tua applicazione nel Control Panel, poi riprova.',
       noMatch: 'Nessuna banca corrisponde a «{{query}}»',
       noMatchHint: 'Controlla il nome, o cambia paese.',
       noBanks: 'Enable Banking non elenca banche in questo paese ({{country}}).',

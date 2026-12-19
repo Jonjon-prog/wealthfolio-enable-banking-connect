@@ -260,6 +260,8 @@ export const zhHant = {
       retry: '重試',
       noCountry: '請選擇國家',
       noCountryHint: '該國的銀行會立即顯示。',
+      noCountries: 'Enable Banking 沒有為您的應用程式列出任何國家',
+      noCountriesHint: '請在 Control Panel 中檢查您的應用程式，然後重試。',
       noMatch: '沒有與「{{query}}」相符的銀行',
       noMatchHint: '請檢查名稱，或更換國家。',
       noBanks: 'Enable Banking 未列出{{country}}的任何銀行。',

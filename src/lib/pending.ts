@@ -188,6 +188,12 @@ async function readStates(store: Pick<Store, 'get'>, key: string): Promise<strin
 export type StateRefusal = Refusal & { state: string };
 
 /**
+ * A sign-in that ended after the bank's answer without connecting the bank, recorded with the refusals under a code
+ * no bank sends: a tab still showing it shows the same stop. An older version reads it as a refusal.
+ */
+export const SIGN_IN_STOPPED = { noAccounts: 'eb_no_accounts', notSaved: 'eb_not_saved' } as const;
+
+/**
  * The last refusals of sign-ins started here, written once logged: a tab still showing one of them shows the
  * refusal too. Only the state and the bank's text, nothing secret.
  */
