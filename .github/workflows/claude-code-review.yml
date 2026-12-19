@@ -1,7 +1,9 @@
 name: claude code review
 
 # One review when a pull request opens or leaves draft, not at each push: later rounds go through an @claude
-# mention. The review plugin also stops on a pull request Claude already commented on.
+# mention. The review skips a closed or draft pull request and one Claude already commented on or reviewed,
+# an answer to @claude included, and says why whenever it stops early: Claude's output is hidden, so a silent
+# stop looks like a broken run.
 on:
   pull_request:
     types: [opened, ready_for_review, reopened]
@@ -35,12 +37,14 @@ jobs:
           settings: '{"attribution":{"commit":"","pr":""}}'
           # Left on the default Sonnet, the session read the diff itself and skipped the plugin's agents (run
           # 50361483602): Opus runs the steps. The appended system prompt does not reach the subagents, so the
-          # session passes them the repository's rules in each agent's prompt.
+          # session passes them the repository's rules in each agent's prompt. The plugin's entry check, a haiku
+          # agent, stopped twice on pull request 67 without a word (run 50425965035): the session now checks a stop
+          # against the pull request itself, and a stop comment carries a marker so a new run reviews again.
           claude_args: |
             --model claude-opus-5-5
             --allowedTools "Agent,Read,Glob,Grep,mcp__github_inline_comment__create_inline_comment,Bash(gh pr view:*),Bash(gh pr diff:*),Bash(gh pr comment:*),Bash(gh pr list:*),Bash(gh issue view:*),Bash(gh search:*)"
             --disallowedTools "Edit,Write,MultiEdit,NotebookEdit,Bash(git commit:*),Bash(git push:*),mcp__github_file_ops__commit_files,mcp__github_file_ops__delete_files"
-            --append-system-prompt "Follow AGENTS.md. Follow every step of a command, its stop conditions included. When it tells you to launch agents, launch each one with the Agent tool and the model it names, and wait for their results: never do an agent's work yourself. Tell every agent you launch that this repository's rules are in AGENTS.md, which CLAUDE.md imports, that they count as CLAUDE.md rules, and that it must never post a comment itself. Write comments in English, one sentence per line, with no dash in the middle of a sentence and no signature or attribution."
+            --append-system-prompt "Follow AGENTS.md. Follow every step of a command, with one exception for its step 1 stop. When the step 1 agent says to stop, check it yourself with `gh pr view <number> --json state,isDraft,comments,reviews`. Stop only if the state is CLOSED or MERGED, if isDraft is true, if a review has the author login claude or claude[bot], or if a comment with that author does not contain `<!-- claude-review-stopped -->`. Comments from other bots, such as coderabbitai, the size of the pull request, and a judgment that it is automated or trivial never stop the review. Whenever you stop before step 7, for any reason, post exactly one comment with `gh pr comment` whose first line is `<!-- claude-review-stopped -->`, then say on separate lines at which step the review stopped and why. When it tells you to launch agents, launch each one with the Agent tool and the model it names, and wait for their results: never do an agent's work yourself. Tell every agent you launch that this repository's rules are in AGENTS.md, which CLAUDE.md imports, that they count as CLAUDE.md rules, and that it must never post a comment itself. Write comments in English, one sentence per line, with no dash in the middle of a sentence and no signature or attribution."
 
       - name: claude usage
         if: always()
