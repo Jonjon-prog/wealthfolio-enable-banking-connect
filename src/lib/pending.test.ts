@@ -5,11 +5,14 @@ import {
   cancelPending,
   consumePending,
   dropPending,
+  listPending,
   peekPending,
   refusedFor,
   saveConnected,
   savePending,
   saveRefused,
+  settlePending,
+  SIGN_IN_STOPPED,
   wasCanceled,
   wasConnected,
 } from './pending';
@@ -442,5 +445,86 @@ describe('sign-ins a removal ended', () => {
 
     expect(await wasCanceled(s, 'st-1')).toBe(true);
     expect(await wasCanceled(s, 'st-2')).toBe(true);
+  });
+});
+
+describe('the sign-ins still waiting for the bank', () => {
+  it('lists each sign-in of the index with its bank, the newest first', async () => {
+    const s = memory();
+    await savePending(s, 'st-1', BANK, NOW - 2 * 60_000);
+    await savePending(s, 'st-2', { name: 'Bank B', country: 'DE', maximum_consent_validity: 7_776_000 }, NOW);
+
+    expect(await listPending(s)).toEqual([
+      { state: 'st-2', at: NOW, bank: { name: 'Bank B', country: 'DE', maximum_consent_validity: 7_776_000 } },
+      { state: 'st-1', at: NOW - 2 * 60_000, bank: BANK },
+    ]);
+  });
+
+  it('leaves out the sign-ins a removal or a cancel ended, those that connected their bank, and those refused or stopped', async () => {
+    const s = memory();
+    for (const state of ['canceled', 'connected', 'refused', 'stopped', 'waiting'])
+      await savePending(s, state, BANK, NOW);
+    await s.set('eb-canceled', JSON.stringify(['canceled']));
+    await saveConnected(s, 'connected');
+    await saveRefused(s, { state: 'refused', error: 'access_denied' });
+    await saveRefused(s, { state: 'stopped', error: SIGN_IN_STOPPED.notSaved });
+
+    expect((await listPending(s)).map((p) => p.state)).toEqual(['waiting']);
+  });
+
+  it('leaves out a sign-in its bank answered for good, whose bank still tells what to open again', async () => {
+    const s = memory();
+    await savePending(s, 'refused', BANK, NOW - 60_000);
+    await savePending(s, 'waiting', BANK, NOW - 30_000);
+
+    await settlePending(s, 'refused');
+    // A later sign-in tidies the index and keeps the mark.
+    await savePending(s, 'later', BANK, NOW);
+
+    expect((await listPending(s)).map((p) => p.state)).toEqual(['later', 'waiting']);
+    expect(await peekPending(s, 'refused')).toEqual(BANK);
+    // Nothing to mark: no write.
+    const before = await s.get('eb-pending-index');
+    await settlePending(s, 'unknown');
+    expect(await s.get('eb-pending-index')).toBe(before);
+  });
+
+  it('still drops a sign-in answered for good with the others, once too old', async () => {
+    const s = memory();
+    await savePending(s, 'refused', BANK, NOW - 8 * 86_400_000);
+    await settlePending(s, 'refused');
+
+    await savePending(s, 'next', BANK, NOW);
+
+    expect(await peekPending(s, 'refused')).toBeNull();
+  });
+
+  it('leaves out a sign-in whose bank is gone or unreadable, and reads a corrupt index as none', async () => {
+    const s = memory();
+    await savePending(s, 'consumed', BANK, NOW);
+    await savePending(s, 'corrupt', BANK, NOW);
+    await savePending(s, 'nameless', BANK, NOW);
+    await savePending(s, 'kept', BANK, NOW);
+    await s.delete('eb-pending:consumed');
+    await s.set('eb-pending:corrupt', '{oops');
+    await s.set('eb-pending:nameless', JSON.stringify({ country: 'FR' }));
+
+    expect((await listPending(s)).map((p) => p.state)).toEqual(['kept']);
+    await s.set('eb-pending-index', '{oops');
+    expect(await listPending(s)).toEqual([]);
+  });
+
+  it('only reads: nothing is written or deleted, whatever it leaves out', async () => {
+    const s = memory();
+    await savePending(s, 'st-1', BANK, NOW);
+    await saveConnected(s, 'st-1');
+    const readOnly = {
+      get: s.get,
+      set: async () => Promise.reject(new Error('written')),
+      delete: async () => Promise.reject(new Error('deleted')),
+    };
+
+    await expect(listPending(readOnly)).resolves.toEqual([]);
+    expect(await peekPending(s, 'st-1')).toEqual(BANK);
   });
 });

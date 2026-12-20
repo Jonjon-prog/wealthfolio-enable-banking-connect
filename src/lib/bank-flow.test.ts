@@ -1,6 +1,20 @@
 import { describe, expect, it } from 'vitest';
-import { arrivalNote, arrivalNow, arrivalOf, initialFlow, linkedArrival } from './bank-flow';
+import {
+  answerLanding,
+  arrivalNote,
+  arrivalNow,
+  arrivalOf,
+  initialFlow,
+  linkedArrival,
+  pendingBanks,
+  pendingNote,
+  stopTitle,
+  waitingSignIns,
+  type Flow,
+  type View,
+} from './bank-flow';
 import { formatEnglish } from './message';
+import type { PendingAspsp } from './pending';
 import type { Connection, LinkedAccount } from './state';
 
 const account = (uid: string, more: Partial<LinkedAccount> = {}): LinkedAccount => ({
@@ -126,9 +140,9 @@ describe('linkedArrival', () => {
 });
 
 describe('initialFlow', () => {
-  it('opens on the session being opened for an answer, on the refusal for a refusal, else on the choice', () => {
+  it('opens on the answer being read, its bank not known yet, for an answer or a refusal, else on the choice', () => {
     expect(initialFlow('?code=c&state=s')).toEqual({ step: 'connecting' });
-    expect(initialFlow('?error=access_denied&state=s')).toEqual({ step: 'signIn' });
+    expect(initialFlow('?error=access_denied&state=s')).toEqual({ step: 'connecting' });
     expect(initialFlow('')).toEqual({ step: 'choose' });
     expect(initialFlow('?foo=bar')).toEqual({ step: 'choose' });
   });
@@ -149,5 +163,119 @@ describe('arrivalNow', () => {
     const told = linkedArrival(fresh);
     expect(arrivalNow(told, [fresh])).toBe(told);
     expect(arrivalNow(told, [])).toBeUndefined();
+  });
+});
+
+describe('answerLanding', () => {
+  const DEMO = { name: 'Demo Bank', country: 'FR' };
+  const screen = (view: View, flow: Flow = { step: 'choose' }, starting = false) => ({ view, flow, starting });
+  const found: Flow = { step: 'accounts', sessionId: 'other' };
+
+  it('brings a renewal to the overview from its own page, the overview or another page of the addon', () => {
+    for (const view of ['renew', 'overview', 'settings', 'entries'] as const) {
+      expect(answerLanding({ kind: 'renewed' }, screen(view, { step: 'signIn' }))).toEqual({
+        view: 'overview',
+        flow: { step: 'choose' },
+      });
+    }
+    expect(answerLanding({ kind: 'renewed' }, screen('add'))).toEqual({ view: 'overview', flow: { step: 'choose' } });
+  });
+
+  it('keeps the page on screen while a sign-in of its own still starts, and Add a bank with found accounts', () => {
+    expect(answerLanding({ kind: 'renewed' }, screen('add', { step: 'signIn' }, true))).toEqual({ stay: true });
+    expect(answerLanding({ kind: 'renewed' }, screen('renew', { step: 'signIn' }, true))).toEqual({ stay: true });
+    expect(answerLanding({ kind: 'renewed' }, screen('add', found))).toEqual({ stay: true });
+  });
+
+  it('opens the found accounts of a new bank, unless those of another bank are on screen', () => {
+    const accounts = { view: 'add', flow: { step: 'accounts', sessionId: 'new' } };
+    expect(answerLanding({ kind: 'connected', sessionId: 'new' }, screen('overview'))).toEqual(accounts);
+    expect(answerLanding({ kind: 'connected', sessionId: 'new' }, screen('add', { step: 'signIn' }))).toEqual(accounts);
+    expect(answerLanding({ kind: 'connected', sessionId: 'new' }, screen('add', found))).toEqual({ stay: true });
+    expect(
+      answerLanding({ kind: 'connected', sessionId: 'new' }, screen('add', { step: 'accounts', sessionId: 'new' })),
+    ).toEqual(accounts);
+  });
+
+  it('shows a stop on the page of its sign-in: Renew for a bank already listed, Add a bank otherwise', () => {
+    const renewal: Flow = { step: 'noAccounts', bank: DEMO, renewal: true };
+    const added: Flow = { step: 'spent', bank: DEMO, renewal: false };
+    expect(answerLanding({ kind: 'stopped', flow: renewal }, screen('overview'))).toEqual({
+      view: 'renew',
+      flow: renewal,
+    });
+    expect(answerLanding({ kind: 'stopped', flow: added }, screen('renew'))).toEqual({ view: 'add', flow: added });
+    expect(answerLanding({ kind: 'stopped', flow: { step: 'signIn' }, renewal: true }, screen('overview'))).toEqual({
+      view: 'renew',
+      flow: { step: 'signIn' },
+    });
+  });
+
+  it('never puts a stop over found accounts on screen', () => {
+    const stop: Flow = { step: 'notSaved', bank: DEMO, renewal: false };
+    expect(answerLanding({ kind: 'stopped', flow: stop }, screen('add', found))).toEqual({ stay: true });
+    expect(answerLanding({ kind: 'stopped', flow: { step: 'signIn' } }, screen('add', found))).toEqual({
+      stay: true,
+    });
+  });
+});
+
+describe('stopTitle', () => {
+  it('words each stop after the answer as its page titles it', () => {
+    const bank = { name: 'Demo Bank', country: 'FR' };
+    expect(formatEnglish(stopTitle({ step: 'noAccounts', bank, renewal: false }))).toBe('Demo Bank sent no account');
+    expect(formatEnglish(stopTitle({ step: 'notSaved', bank, renewal: true }))).toBe(
+      'Wealthfolio could not save Demo Bank: nothing was connected.',
+    );
+    expect(formatEnglish(stopTitle({ step: 'spent', bank, renewal: false }))).toBe(
+      'The answer from Demo Bank is no longer valid',
+    );
+  });
+});
+
+describe('the sign-ins the overview tells waiting', () => {
+  const NOW = Date.parse('2026-12-20T12:00:00Z');
+  const HOUR = 3_600_000;
+  const A = { name: 'Bank A', country: 'FR' };
+  const B = { name: 'Bank B', country: 'DE', maximum_consent_validity: 7_776_000 };
+  const pending = (state: string, hoursAgo: number, bank: PendingAspsp = A) => ({
+    state,
+    at: NOW - hoursAgo * HOUR,
+    bank,
+  });
+  const listed = (consentStart?: string): Connection => ({ ...bank('s', [], 'Bank A'), consentStart });
+
+  it('keeps those of the last 24 hours, never one this tab still shows or starts', () => {
+    const list = [pending('fresh', 1), pending('day', 24), pending('old', 24.01), pending('mine', 0)];
+    expect(waitingSignIns(list, { now: NOW, connections: [], started: new Set(['mine']) }).map((p) => p.state)).toEqual(
+      ['fresh', 'day'],
+    );
+  });
+
+  it('drops one whose bank has a consent that started after it, as a later sign-in renewed it', () => {
+    const list = [pending('before', 2)];
+    const at = (hoursAgo: number) => new Date(NOW - hoursAgo * HOUR).toISOString();
+    const shown = (connections: Connection[]) =>
+      waitingSignIns(list, { now: NOW, connections, started: new Set() }).length;
+    expect(shown([listed(at(1))])).toBe(0);
+    expect(shown([listed(at(2))])).toBe(0);
+    expect(shown([listed(at(3))])).toBe(1);
+    expect(shown([listed()])).toBe(1);
+    expect(shown([listed('not a date')])).toBe(1);
+    expect(shown([{ ...listed(at(1)), aspsp: { name: 'Bank A', country: 'DE' } }])).toBe(1);
+  });
+
+  it('names each bank once, the newest sign-in first, with the consent length it asked for', () => {
+    const list = [pending('b', 1, B), pending('a1', 2), pending('a2', 3, { ...A, maximum_consent_validity: 1 })];
+    expect(pendingBanks(list)).toEqual([B, A]);
+  });
+
+  it('tells one bank waiting, or several in one sentence', () => {
+    expect(formatEnglish(pendingNote([pending('a1', 1), pending('a2', 2)]))).toBe(
+      "A sign-in to Bank A is still waiting for the bank's answer.",
+    );
+    expect(formatEnglish(pendingNote([pending('a', 1), pending('b', 2, B)]))).toBe(
+      "Sign-ins to Bank A and Bank B are still waiting for the banks' answers.",
+    );
   });
 });

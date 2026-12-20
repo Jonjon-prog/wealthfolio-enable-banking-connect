@@ -346,26 +346,26 @@ export const de = {
       title: 'Wealthfolio konnte {{bank}} nicht speichern: Es wurde nichts verbunden.',
       hint: 'Öffnen Sie die Bank erneut, um die Verbindung neu zu starten.',
     },
+    spent: {
+      title: 'Die Antwort von {{bank}} ist nicht mehr gültig',
+      why: 'Enable Banking nimmt sie nicht mehr an: Sie wurde bereits verwendet oder ist abgelaufen. Es wurde nichts verbunden.',
+    },
+  },
+  renew: {
+    title: '{{bank}} erneuern',
+  },
+  pending: {
+    waiting_one: 'Eine Anmeldung bei {{banks}} wartet noch auf die Antwort der Bank.',
+    waiting_other: 'Anmeldungen bei {{banks}} warten noch auf die Antworten der Banken.',
+    abandon: 'Verwerfen',
   },
   auth: {
-    waiting: 'Warten auf Ihre Bank… Sobald Sie dort zustimmen, bringt Wealthfolio Sie hierher zurück.',
-    waitingWeb:
-      'Warten auf Ihre Bank in einem anderen Tab… Sobald Sie dort zustimmen, bittet Sie der andere Tab, hierher zurückzukehren.',
-    opening: 'Ihre Bank wird in einem neuen Tab geöffnet…',
-    opened: 'Ihre Bank wurde im Browser geöffnet. Erteilen Sie dort den Zugriff.',
     manual: 'Öffnen Sie diesen Link im Browser und erteilen Sie den Zugriff bei Ihrer Bank.',
-    openAgain: 'Meine Bank erneut öffnen',
     linkLabel: 'Autorisierungslink der Bank',
     linkCopied: 'Link kopiert',
     copyBlocked: 'Kopieren ist hier blockiert: Der Link ist markiert, drücken Sie Cmd+C oder Strg+C',
-    pasteHint:
-      'Wenn Sie nicht hierher zurückgeleitet werden, hat Ihre Bank Sie zu Ihrer Weiterleitungsseite geschickt. Fügen Sie die dort angezeigte vollständige Adresse ein.',
-    keepTabHint:
-      'Lassen Sie diesen Tab geöffnet und autorisieren Sie den Zugriff bei Ihrer Bank innerhalb von 10 Minuten: Die Verbindung wird hier abgeschlossen.',
     restartHint: 'Diese Anmeldung wurde nicht abgeschlossen. Öffnen Sie Ihre Bank erneut, um eine neue zu starten.',
-    returnedLabel: 'Adresse, zu der die Bank zurückgeleitet hat',
     connecting: 'Verbindung wird hergestellt…',
-    finish: 'Abschließen',
     declined:
       'Sie haben entschieden, Ihre Bank nicht zu öffnen. Um trotzdem zu verbinden, kopieren Sie den Link in Ihren Browser und fügen Sie dann die Adresse ein, zu der Ihre Bank zurückleitet.',
     stopped: '{{reason}}. Sie können weiterhin die Adresse einfügen, zu der Ihre Bank zurückgeleitet hat.',
@@ -398,8 +398,6 @@ export const de = {
     },
     details: 'Details',
     unknownState: 'Unbekannter Autorisierungsstatus; starten Sie die Verbindung erneut',
-    answerRejected:
-      'Enable Banking hat die Antwort von {{bank}} nicht angenommen: Sie wurde bereits verwendet oder ist abgelaufen. Öffnen Sie die Bank erneut, um eine neue Anmeldung zu starten.',
     noAnswerInAddress:
       'Diese Adresse enthält keine Antwort der Bank. Fügen Sie die vollständige Adresse der Seite ein, auf die Sie zurückgekehrt sind.',
   },

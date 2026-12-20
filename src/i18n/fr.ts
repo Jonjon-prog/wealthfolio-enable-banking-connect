@@ -367,26 +367,27 @@ export const fr = {
       title: 'Wealthfolio n’a pas pu enregistrer {{bank}} : rien n’a été connecté.',
       hint: 'Rouvrez la banque pour relancer la connexion.',
     },
+    spent: {
+      title: 'La réponse de {{bank}} n’est plus valable',
+      why: 'Enable Banking ne l’accepte plus : elle a déjà servi, ou elle a expiré. Rien n’a été connecté.',
+    },
+  },
+  renew: {
+    title: 'Renouveler {{bank}}',
+  },
+  pending: {
+    waiting_one: 'Une connexion à {{banks}} attend son retour.',
+    waiting_many: 'Des connexions à {{banks}} attendent leur retour.',
+    waiting_other: 'Des connexions à {{banks}} attendent leur retour.',
+    abandon: 'Abandonner',
   },
   auth: {
-    waiting: 'En attente de votre banque… Une fois l’accès autorisé, Wealthfolio vous ramène ici.',
-    waitingWeb:
-      'En attente de votre banque dans un autre onglet… Une fois l’accès autorisé, l’autre onglet vous demandera de revenir ici.',
-    opening: 'Ouverture de votre banque dans un nouvel onglet…',
-    opened: 'Votre banque s’est ouverte dans votre navigateur. Autorisez l’accès là-bas.',
     manual: 'Ouvrez ce lien dans votre navigateur et autorisez l’accès auprès de votre banque.',
-    openAgain: 'Rouvrir ma banque',
     linkLabel: 'Lien d’autorisation bancaire',
     linkCopied: 'Lien copié',
     copyBlocked: 'La copie est bloquée ici : le lien est sélectionné, appuyez sur Cmd+C ou Ctrl+C',
-    pasteHint:
-      'Si vous n’êtes pas ramené ici, votre banque vous a envoyé vers votre page de redirection. Collez l’adresse complète qui s’y affiche.',
-    keepTabHint:
-      'Gardez cet onglet ouvert et autorisez l’accès auprès de votre banque dans les 10 minutes : la connexion se termine ici.',
     restartHint: 'Cette connexion n’a pas abouti. Rouvrez votre banque pour en lancer une nouvelle.',
-    returnedLabel: 'Adresse vers laquelle la banque vous a renvoyé',
     connecting: 'Connexion…',
-    finish: 'Terminer',
     declined:
       'Vous avez choisi de ne pas ouvrir votre banque. Pour vous connecter quand même, copiez le lien dans votre navigateur, puis collez l’adresse vers laquelle votre banque vous renvoie.',
     stopped: '{{reason}}. Vous pouvez encore coller l’adresse vers laquelle votre banque vous a renvoyé.',
@@ -419,8 +420,6 @@ export const fr = {
     },
     details: 'Détails',
     unknownState: 'État d’autorisation inconnu ; relancez la connexion',
-    answerRejected:
-      'Enable Banking n’a pas accepté la réponse de {{bank}} : elle a déjà servi ou a expiré. Rouvrez la banque pour relancer la connexion.',
     noAnswerInAddress:
       'Cette adresse ne contient aucune réponse de la banque. Collez l’adresse complète de la page sur laquelle vous êtes revenu.',
   },

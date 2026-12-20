@@ -2,6 +2,8 @@ import { useId, useState, type ReactNode } from 'react';
 import type { BankSync, FlowBank } from '../hooks/useBankSync';
 import { useI18n } from '../i18n';
 import { sameBank } from '../lib/bank';
+import { msg } from '../lib/message';
+import { sentences } from '../lib/overview';
 import { ControlPanelFallback, useControlPanel } from './ControlPanel';
 import { Sentences } from './ui';
 
@@ -97,6 +99,26 @@ export function NotSaved({ app, bank, renewal }: { app: BankSync; bank: FlowBank
   );
 }
 
+/**
+ * Enable Banking refused the bank's answer for good, already used or expired, so trying it again cannot help: a new
+ * sign-in is the way on.
+ */
+export function Spent({ app, bank, renewal }: { app: BankSync; bank: FlowBank; renewal: boolean }) {
+  const { t } = useI18n();
+  return (
+    <Stop
+      app={app}
+      title={t('addBank.spent.title', { bank: bank.name })}
+      renewal={renewal}
+      actions={reopen(app, bank, t('addBank.reopen', { bank: bank.name }))}
+    >
+      <p>
+        <Sentences wording={sentences(msg('addBank.spent.why'), msg('addBank.notSaved.hint'))} />
+      </p>
+    </Stop>
+  );
+}
+
 /** The bank refused the sign-in on screen: why, in our words, and what it answered, folded. */
 export function Refused({ app }: { app: BankSync }) {
   const { t } = useI18n();
@@ -104,7 +126,7 @@ export function Refused({ app }: { app: BankSync }) {
   const id = useId();
   const bank = app.authBank;
   const note = app.authNote;
-  const renewal = !!bank && app.connections.some((c) => sameBank(c.aspsp, bank));
+  const renewal = app.view === 'renew' || (!!bank && app.connections.some((c) => sameBank(c.aspsp, bank)));
   return (
     <Stop
       app={app}

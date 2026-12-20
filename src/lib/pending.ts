@@ -13,8 +13,9 @@ const DAY_MS = 86_400_000;
 // Enable Banking gives no lifetime for a sign-in link or its code, and a bank sign-in takes minutes: a week is
 // far past any answer still to come.
 const MAX_AGE_MS = 7 * DAY_MS;
-// Another tab may still wait for a sign-in this young: it is never dropped to keep the count.
-const RECENT_MS = DAY_MS;
+// Another tab may still wait for a sign-in this young: it is never dropped to keep the count. The overview tells
+// one left waiting for as long.
+export const RECENT_MS = DAY_MS;
 
 /** The bank a sign-in was started with, kept under its state until the bank answers. */
 export interface PendingAspsp {
@@ -33,6 +34,8 @@ interface Store {
 interface IndexEntry {
   state: string;
   at: number;
+  /** The bank answered it for good, a refusal: its bank is kept, for a new sign-in, but nothing waits for it. */
+  answered?: true;
 }
 
 // Every write of these keys reads a list and writes it back: one at a time in this module, or one is lost.
@@ -84,8 +87,9 @@ async function unindex(store: Store, state: string) {
 async function readIndex(store: Pick<Store, 'get'>): Promise<IndexEntry[]> {
   return (await readList(store, INDEX_KEY)).flatMap((entry): IndexEntry[] => {
     if (typeof entry !== 'object' || entry === null) return [];
-    const { state, at } = entry as Record<string, unknown>;
-    return typeof state === 'string' && typeof at === 'number' ? [{ state, at }] : [];
+    const { state, at, answered } = entry as Record<string, unknown>;
+    if (typeof state !== 'string' || typeof at !== 'number') return [];
+    return [answered === true ? { state, at, answered } : { state, at }];
   });
 }
 
@@ -98,6 +102,49 @@ export async function peekPending(store: Pick<Store, 'get'>, state: string): Pro
   } catch {
     return null;
   }
+}
+
+/** A sign-in started here or in another tab, its bank's answer still to come. */
+export interface PendingSignIn {
+  state: string;
+  /** When it started, in milliseconds. */
+  at: number;
+  bank: PendingAspsp;
+}
+
+/**
+ * The sign-ins still waiting for the bank, the newest first: those of the index whose bank is still kept, but the
+ * ones a removal or a cancel ended, those that connected their bank and those refused or stopped after the
+ * answer, recorded or marked. Only reads, outside the queue: what it lists is shown, and a write under way shows at the next read.
+ */
+export async function listPending(store: Pick<Store, 'get'>): Promise<PendingSignIn[]> {
+  const index = (await readIndex(store)).sort((a, b) => b.at - a.at);
+  const ended = new Set([
+    ...(await readStates(store, CANCELED_KEY)),
+    ...(await readConnected(store)),
+    ...(await readRefused(store)).map((r) => r.state),
+  ]);
+  const listed: PendingSignIn[] = [];
+  for (const { state, at, answered } of index) {
+    if (answered || ended.has(state)) continue;
+    const bank = await peekPending(store, state).catch(() => null);
+    if (typeof bank?.name !== 'string' || typeof bank.country !== 'string') continue;
+    listed.push({ state, at, bank });
+  }
+  return listed;
+}
+
+/**
+ * Marks a sign-in its bank refused: the overview no longer tells it waiting, even once the capped record of
+ * refusals has dropped it, while its bank stays readable, so the same refusal read again still offers a new sign-in.
+ */
+export function settlePending(store: Store, state: string): Promise<void> {
+  return queued(async () => {
+    const index = await readIndex(store);
+    if (!index.some((e) => e.state === state && !e.answered)) return;
+    const marked = index.map((e): IndexEntry => (e.state === state ? { ...e, answered: true } : e));
+    await store.set(INDEX_KEY, JSON.stringify(marked));
+  });
 }
 
 /** Takes a sign-in out of storage, so only one answer for it is ever handled in this module. */
@@ -191,7 +238,11 @@ export type StateRefusal = Refusal & { state: string };
  * A sign-in that ended after the bank's answer without connecting the bank, recorded with the refusals under a code
  * no bank sends: a tab still showing it shows the same stop. An older version reads it as a refusal.
  */
-export const SIGN_IN_STOPPED = { noAccounts: 'eb_no_accounts', notSaved: 'eb_not_saved' } as const;
+export const SIGN_IN_STOPPED = {
+  noAccounts: 'eb_no_accounts',
+  notSaved: 'eb_not_saved',
+  spent: 'eb_answer_spent',
+} as const;
 
 /**
  * The last refusals of sign-ins started here, written once logged: a tab still showing one of them shows the

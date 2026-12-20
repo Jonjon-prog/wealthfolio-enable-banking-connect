@@ -67,6 +67,11 @@ function appWith(over: Partial<BankSync> = {}): BankSync {
     setDialog: vi.fn(),
     sync: vi.fn(),
     connect: vi.fn(async () => {}),
+    renew: vi.fn(async () => {}),
+    waiting: [],
+    reopenPending: vi.fn(async () => {}),
+    abandonPending: vi.fn(async () => {}),
+    submitReturnUrl: vi.fn(async () => true),
     updateSettings: vi.fn(),
     ...over,
   } as unknown as BankSync;
@@ -218,14 +223,14 @@ describe('OverviewView: the status band and its buttons', () => {
     expect(bandButton()!.disabled).toBe(true);
   });
 
-  it('opens the bank dialog and its sign-in at once with Renew', () => {
+  it('renews the bank on its own page with Renew', () => {
     const app = appWith({ connections: [bank({ validUntil: iso(NOW - 3 * DAY) })] });
     render(<OverviewView app={app} />);
 
     fireEvent.click(screen.getByRole('button', { name: 'Renew' }));
 
-    expect(app.setDialog).toHaveBeenCalledWith({ kind: 'bank', sessionId: 'session-1' });
-    expect(app.connect).toHaveBeenCalledWith({ name: 'Example Bank', country: 'FR' });
+    expect(app.renew).toHaveBeenCalledWith('session-1');
+    expect(app.setDialog).not.toHaveBeenCalled();
   });
 });
 
@@ -364,8 +369,7 @@ describe('OverviewView: a failed sync', () => {
 
     fireEvent.click(band);
 
-    expect(app.setDialog).toHaveBeenCalledWith({ kind: 'bank', sessionId: 'session-1' });
-    expect(app.connect).toHaveBeenCalledWith({ name: 'Example Bank', country: 'FR' });
+    expect(app.renew).toHaveBeenCalledWith('session-1');
   });
 
   it('sends refused credentials to the settings, without a line of its own', () => {
@@ -790,5 +794,29 @@ describe('OverviewView: sentences set as blocks', () => {
     const blocks = [...screen.getByRole('alert').querySelectorAll('.ebs-sentence')].map((s) => s.textContent);
     expect(blocks).toContain('The bank received too many requests.');
     expect(blocks).toContain('Try again later.');
+  });
+});
+
+describe('OverviewView: sign-ins left waiting', () => {
+  const waiting = [{ state: 's1', at: NOW - 60_000, bank: { name: 'Demo Bank', country: 'FR' } }];
+
+  it('tells them first in the banks column, never in the band', () => {
+    render(<OverviewView app={appWith({ waiting })} />);
+
+    const column = document.querySelector('.ebs-ov-banks')!;
+    expect(column.firstElementChild!.className).toContain('ebs-pending');
+    expect(column.firstElementChild!.textContent).toContain(
+      "A sign-in to Demo Bank is still waiting for the bank's answer.",
+    );
+    expect(document.querySelector('.ebs-band')!.textContent).not.toContain('Demo Bank');
+    expect(filled()).toEqual(['Sync']);
+  });
+
+  it('tells them with no bank connected yet, above the empty card', () => {
+    render(<OverviewView app={appWith({ connections: [], waiting })} />);
+
+    const column = document.querySelector('.ebs-ov-banks')!;
+    expect(column.firstElementChild!.className).toContain('ebs-pending');
+    expect(column.querySelector('.ebs-empty')).not.toBeNull();
   });
 });

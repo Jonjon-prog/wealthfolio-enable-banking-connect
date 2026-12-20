@@ -109,6 +109,9 @@ export const STYLES = `
 .ebs-api{padding:.125rem .375rem;border-radius:calc(var(--radius) - .25rem);background-color:color-mix(in oklab,currentColor 10%,transparent);font-family:var(--font-mono);font-size:.75rem;overflow-wrap:anywhere}
 .ebs-ov-grid{display:grid;grid-template-columns:minmax(0,1fr);align-items:start;gap:1rem}
 .ebs-ov-col{display:flex;flex-direction:column;gap:1rem;min-width:0}
+.ebs-pending-note{display:flex;align-items:flex-start;gap:.625rem;overflow-wrap:anywhere}
+.ebs-pending-icon{flex:none;width:1.125rem;height:1.125rem;margin-block-start:.125rem;color:var(--muted-foreground)}
+.ebs-pending-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:.5rem}
 .ebs-bank{container:ebs-bank/inline-size;overflow:hidden}
 .ebs-bank-head{display:flex;align-items:center;gap:.75rem;padding:.875rem 1rem}
 .ebs-bank-badge{flex:none;width:2.25rem;height:2.25rem;padding:0;border:0;border-radius:9999px;background:none;cursor:pointer}
@@ -208,7 +211,7 @@ export const STYLES = `
 .ebs-ov-grid{grid-template-columns:minmax(0,1fr) 22rem;gap:1.5rem}
 .ebs-ov-banks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}
 .ebs-ov-banks.ebs-n1{grid-template-columns:minmax(0,1fr)}
-.ebs-ov-banks>.ebs-empty{grid-column:1/-1}
+.ebs-ov-banks>.ebs-empty,.ebs-ov-banks>.ebs-pending{grid-column:1/-1}
 .ebs-ov-banks:not(.ebs-n1)>.ebs-add{align-self:stretch;min-height:5.5rem}
 }
 @container ebs-page (width>34rem){@container ebs-bank (max-width:43rem){

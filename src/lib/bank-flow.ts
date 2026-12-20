@@ -1,35 +1,116 @@
 import { parseCallback } from './auth-callback';
 import { lostAtRenewal, sameBank } from './bank';
 import type { Aspsp } from './client';
-import { msg, type Message } from './message';
+import { andList, msg, type Message } from './message';
 import { sentences } from './overview';
+import { RECENT_MS, type PendingAspsp, type PendingSignIn } from './pending';
 import { accountState, type Connection, type LinkedAccount } from './state';
+
+/** The page the addon shows. Add a bank and Renew are the two pages of a bank sign-in. */
+export type View = 'overview' | 'add' | 'renew' | 'entries' | 'settings';
 
 /** A bank as a sign-in knows it: its name, its country and, once read, the longest consent it allows. */
 export type FlowBank = Pick<Aspsp, 'name' | 'country' | 'maximum_consent_validity'>;
 
 /**
- * Where Add a bank stands: choosing a bank; a sign-in on screen, waiting for the bank, to paste or refused; the
- * bank's answer read and its session opening; the accounts the bank sent, to link; or a stop after the answer: no
- * account sent, or the bank not saved. `renewal`: the bank was connected already, so choosing another one makes
- * no sense there.
+ * Where a sign-in stands on Add a bank or Renew: choosing a bank (Add a bank only); a sign-in on screen, waiting
+ * for the bank, to paste or refused; the bank's answer read and its session opening, its bank not known yet while
+ * an answer read on load is being looked up; the accounts the bank sent, to link (Add a bank only); or a stop
+ * after the answer: no account sent, the bank not saved, or an answer Enable Banking no longer accepts.
+ * `renewal`: the bank was connected already, so choosing another one makes no sense there.
  */
 export type Flow =
   | { step: 'choose' }
   | { step: 'signIn' }
-  | { step: 'connecting' }
+  | { step: 'connecting'; bank?: FlowBank }
   | { step: 'accounts'; sessionId: string }
-  | { step: 'noAccounts'; bank: FlowBank; renewal: boolean }
-  | { step: 'notSaved'; bank: FlowBank; renewal: boolean };
+  | StopFlow;
+
+/** A stop after the bank's answer, shown on the page of its sign-in. */
+export type StopFlow = { step: 'noAccounts' | 'notSaved' | 'spent'; bank: FlowBank; renewal: boolean };
 
 /**
- * The step the addon opens on: the bank's answer in its address shows on Add a bank at once, before its session
- * opens, so the overview never shows in between.
+ * The step the addon opens on: the bank's answer in its address shows at once, before its session opens, so the
+ * overview never shows in between; the wheel alone until its sign-in tells the bank, and so the page.
  */
 export function initialFlow(search: string): Flow {
-  const callback = parseCallback(search);
-  if (!callback) return { step: 'choose' };
-  return 'error' in callback ? { step: 'signIn' } : { step: 'connecting' };
+  return parseCallback(search) ? { step: 'connecting' } : { step: 'choose' };
+}
+
+/** What a stop after the answer is titled, on its page or in a toast when that page cannot show it. */
+export function stopTitle({ step, bank }: StopFlow): Message {
+  const params = { bank: bank.name };
+  if (step === 'noAccounts') return msg('addBank.noAccounts.title', params);
+  if (step === 'notSaved') return msg('addBank.notSaved.title', params);
+  return msg('addBank.spent.title', params);
+}
+
+/** What the bank's answer became, as far as where the user goes next is concerned. */
+export type Answer =
+  | { kind: 'renewed' }
+  | { kind: 'connected'; sessionId: string }
+  | { kind: 'stopped'; flow: StopFlow }
+  /** A refusal, its sign-in renewing a bank already listed or not. */
+  | { kind: 'stopped'; flow: { step: 'signIn' }; renewal?: boolean };
+
+/** Where the user is when an answer lands: the page, its step, and whether a sign-in of that page is starting. */
+export interface Screen {
+  view: View;
+  flow: Flow;
+  starting: boolean;
+}
+
+/** Where an answer takes the user, or nowhere: what is on screen stays, and the answer is told otherwise. */
+export type Landing = { view: 'overview' | 'add' | 'renew'; flow: Flow } | { stay: true };
+
+/**
+ * Where an answer takes the user, the same whichever tab got it. A renewal lands on the overview, which tells it;
+ * a new bank on its found accounts; a stop or a refusal on the page of its sign-in, Renew for a bank already
+ * listed. Found accounts on screen are never replaced, nor a sign-in still starting on the page on screen by a
+ * renewal: the user stays, and the overview shows the rest once back.
+ */
+export function answerLanding(answer: Answer, { view, flow, starting }: Screen): Landing {
+  const found = view === 'add' && flow.step === 'accounts';
+  if (answer.kind === 'renewed') {
+    if (found || starting) return { stay: true };
+    return { view: 'overview', flow: { step: 'choose' } };
+  }
+  if (answer.kind === 'connected') {
+    if (found && flow.sessionId !== answer.sessionId) return { stay: true };
+    return { view: 'add', flow: { step: 'accounts', sessionId: answer.sessionId } };
+  }
+  if (found) return { stay: true };
+  const renewal = 'renewal' in answer.flow ? answer.flow.renewal : 'renewal' in answer && answer.renewal === true;
+  return { view: renewal ? 'renew' : 'add', flow: answer.flow };
+}
+
+/**
+ * The sign-ins the overview tells waiting for their bank: those of the last day, but the ones this tab still
+ * shows or starts on their page, and the ones whose bank has a consent that started since, which a later sign-in
+ * opened.
+ */
+export function waitingSignIns(
+  pending: readonly PendingSignIn[],
+  { now, connections, started }: { now: number; connections: readonly Connection[]; started: ReadonlySet<string> },
+): PendingSignIn[] {
+  return pending.filter(({ state, at, bank }) => {
+    if (now - at > RECENT_MS || started.has(state)) return false;
+    return !connections.some((c) => sameBank(c.aspsp, bank) && Date.parse(c.consentStart ?? '') >= at);
+  });
+}
+
+/** The banks of the sign-ins waiting, each once, the newest first, with the consent length its sign-in asked. */
+export function pendingBanks(waiting: readonly PendingSignIn[]): PendingAspsp[] {
+  return waiting.reduce<PendingAspsp[]>(
+    (banks, { bank }) => (banks.some((b) => sameBank(b, bank)) ? banks : [...banks, bank]),
+    [],
+  );
+}
+
+/** The overview's sentence for the sign-ins waiting: their banks, in one list. */
+export function pendingNote(waiting: readonly PendingSignIn[]): Message {
+  const banks = pendingBanks(waiting);
+  return msg('pending.waiting', { count: banks.length, banks: andList(banks.map((b) => b.name)) });
 }
 
 /**

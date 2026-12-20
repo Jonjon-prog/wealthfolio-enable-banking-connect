@@ -1,6 +1,7 @@
 import { Icons } from '@wealthfolio/ui';
 import { useEffect, useRef, useState } from 'react';
-import { BankCard, renewBank, type Flash } from '../components/BankCard';
+import { BankCard, type Flash } from '../components/BankCard';
+import { PendingCard } from '../components/PendingCard';
 import { Details, Sentences, Switch } from '../components/ui';
 import type { BankSync } from '../hooks/useBankSync';
 import { useI18n } from '../i18n';
@@ -58,6 +59,7 @@ export function OverviewView({ app }: { app: BankSync }) {
 
         <div className="ebs-ov-grid">
           <div className={`ebs-ov-col ebs-ov-banks${connections.length === 1 ? ' ebs-n1' : ''}`}>
+            <PendingCard app={app} />
             {connections.map((c, i) => (
               <BankCard
                 key={c.sessionId}
@@ -170,7 +172,7 @@ function StatusBand({ app, band, schedule }: { app: BankSync; band: Band; schedu
     }
     const [label, go] =
       todo.kind === 'renew'
-        ? [t('overview.consent.renew'), () => renewBank(app, todo.sessionId)]
+        ? [t('overview.consent.renew'), () => void app.renew(todo.sessionId)]
         : todo.kind === 'settings'
           ? [t('addBank.openSettings'), () => app.setView('settings')]
           : [t('overview.failure.openAddons'), () => void app.openAddons()];

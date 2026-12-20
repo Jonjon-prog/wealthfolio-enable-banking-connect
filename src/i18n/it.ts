@@ -368,26 +368,27 @@ export const it = {
       title: 'Wealthfolio non ha potuto salvare {{bank}}: non è stato collegato nulla.',
       hint: 'Riapri la banca per avviare di nuovo il collegamento.',
     },
+    spent: {
+      title: 'La risposta di {{bank}} non è più valida',
+      why: 'Enable Banking non la accetta più: è già stata usata o è scaduta. Non è stato collegato nulla.',
+    },
+  },
+  renew: {
+    title: 'Rinnova {{bank}}',
+  },
+  pending: {
+    waiting_one: 'Un accesso a {{banks}} attende ancora la risposta della banca.',
+    waiting_many: 'Gli accessi a {{banks}} attendono ancora la risposta delle banche.',
+    waiting_other: 'Gli accessi a {{banks}} attendono ancora la risposta delle banche.',
+    abandon: 'Scarta',
   },
   auth: {
-    waiting: 'In attesa della tua banca… Appena autorizzi lì, Wealthfolio ti riporta qui.',
-    waitingWeb:
-      'In attesa della tua banca in un’altra scheda… Appena autorizzi lì, quella scheda ti chiederà di tornare qui.',
-    opening: 'Apertura della tua banca in una nuova scheda…',
-    opened: 'La tua banca si è aperta nel browser. Autorizza l’accesso lì.',
     manual: 'Apri questo link nel browser e autorizza l’accesso presso la tua banca.',
-    openAgain: 'Riapri la mia banca',
     linkLabel: 'Link di autorizzazione della banca',
     linkCopied: 'Link copiato',
     copyBlocked: 'Qui la copia è bloccata: il link è selezionato, premi Cmd+C o Ctrl+C',
-    pasteHint:
-      'Se non vieni riportato qui, la tua banca ti ha mandato alla tua pagina di reindirizzamento. Incolla l’indirizzo completo mostrato lì.',
-    keepTabHint:
-      'Tieni aperta questa scheda e autorizza l’accesso presso la tua banca entro 10 minuti: il collegamento si completa qui.',
     restartHint: 'Questo accesso non si è concluso. Riapri la tua banca per avviarne uno nuovo.',
-    returnedLabel: 'Indirizzo a cui la banca ti ha riportato',
     connecting: 'Connessione…',
-    finish: 'Termina',
     declined:
       'Hai scelto di non aprire la tua banca. Per collegarti comunque, copia il link nel browser, poi incolla l’indirizzo a cui la banca ti riporta.',
     stopped: '{{reason}}. Puoi ancora incollare l’indirizzo a cui la tua banca ti ha riportato.',
@@ -419,8 +420,6 @@ export const it = {
     },
     details: 'Dettagli',
     unknownState: 'Stato di autorizzazione sconosciuto; avvia di nuovo la connessione',
-    answerRejected:
-      'Enable Banking non ha accettato la risposta di {{bank}}: è già stata usata o è scaduta. Riapri la banca per avviare un nuovo accesso.',
     noAnswerInAddress:
       'Questo indirizzo non contiene alcuna risposta della banca. Incolla l’indirizzo completo della pagina a cui sei tornato.',
   },

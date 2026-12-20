@@ -337,25 +337,26 @@ export const en = {
       title: 'Wealthfolio could not save {{bank}}: nothing was connected.',
       hint: 'Reopen the bank to start the connection again.',
     },
+    spent: {
+      title: 'The answer from {{bank}} is no longer valid',
+      why: 'Enable Banking no longer accepts it: it was already used, or it expired. Nothing was connected.',
+    },
+  },
+  renew: {
+    title: 'Renew {{bank}}',
+  },
+  pending: {
+    waiting_one: "A sign-in to {{banks}} is still waiting for the bank's answer.",
+    waiting_other: "Sign-ins to {{banks}} are still waiting for the banks' answers.",
+    abandon: 'Give up',
   },
   auth: {
-    waiting: 'Waiting for your bank… Once you authorize there, Wealthfolio brings you back here.',
-    waitingWeb:
-      'Waiting for your bank in another tab… Once you authorize there, the other tab asks you to come back here.',
-    opening: 'Opening your bank in a new tab…',
-    opened: 'Your bank opened in your browser. Authorize access there.',
     manual: 'Open this link in your browser and authorize access at your bank.',
-    openAgain: 'Open my bank again',
     linkLabel: 'Bank authorization link',
     linkCopied: 'Link copied',
     copyBlocked: 'Copy is blocked here: the link is selected, press Cmd+C or Ctrl+C',
-    pasteHint:
-      'If you are not brought back here, your bank sent you to your redirect page. Paste the full address shown there.',
-    keepTabHint: 'Keep this tab open and authorize at your bank within 10 minutes: the connection finishes here.',
     restartHint: 'This sign-in did not finish. Open your bank again to start a new one.',
-    returnedLabel: 'Address the bank returned to',
     connecting: 'Connecting…',
-    finish: 'Finish',
     declined:
       'You chose not to open your bank. To connect anyway, copy the link into your browser, then paste the address your bank returns to.',
     stopped: '{{reason}}. You can still paste the address your bank returned to.',
@@ -386,8 +387,6 @@ export const en = {
     stateMismatch: 'The answer from the bank does not match this sign-in',
     noAnswer: 'The bank sent no answer back',
     unknownState: 'Unknown authorization state; start the connection again',
-    answerRejected:
-      'Enable Banking did not accept the answer from {{bank}}: it was already used or has expired. Open the bank again to start a new sign-in.',
     noAnswerInAddress: 'This address has no answer from the bank. Paste the full address of the page you came back to.',
   },
   arrival: {

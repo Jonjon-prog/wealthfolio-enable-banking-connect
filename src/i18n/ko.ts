@@ -312,24 +312,25 @@ export const ko = {
       title: 'Wealthfolio가 {{bank}}을(를) 저장하지 못했습니다. 아무것도 연결되지 않았습니다.',
       hint: '은행을 다시 열어 연결을 다시 시작하세요.',
     },
+    spent: {
+      title: '{{bank}}의 응답이 더 이상 유효하지 않습니다',
+      why: 'Enable Banking이 더 이상 이 응답을 받아들이지 않습니다. 이미 사용되었거나 만료되었습니다. 아무것도 연결되지 않았습니다.',
+    },
+  },
+  renew: {
+    title: '{{bank}} 갱신',
+  },
+  pending: {
+    waiting_other: '{{banks}} 로그인이 아직 은행의 응답을 기다리고 있습니다.',
+    abandon: '포기',
   },
   auth: {
-    waiting: '은행을 기다리는 중… 은행에서 승인하면 Wealthfolio가 이곳으로 다시 데려옵니다.',
-    waitingWeb: '다른 탭에서 은행을 기다리는 중… 은행에서 승인하면 그 탭이 이곳으로 돌아오라고 안내합니다.',
-    opening: '새 탭에서 은행을 여는 중…',
-    opened: '브라우저에서 은행이 열렸습니다. 그곳에서 접근을 승인하세요.',
     manual: '이 링크를 브라우저에서 열고 은행에서 접근을 승인하세요.',
-    openAgain: '은행 다시 열기',
     linkLabel: '은행 승인 링크',
     linkCopied: '링크 복사됨',
     copyBlocked: '여기서는 복사가 차단됩니다. 링크가 선택되어 있으니 Cmd+C 또는 Ctrl+C를 누르세요',
-    pasteHint:
-      '이곳으로 돌아오지 않으면 은행이 리디렉션 페이지로 보낸 것입니다. 그곳에 표시된 전체 주소를 붙여넣으세요.',
-    keepTabHint: '이 탭을 열어 둔 채 10분 안에 은행에서 승인하세요. 연결은 여기서 완료됩니다.',
     restartHint: '이 로그인은 완료되지 않았습니다. 은행을 다시 열어 새로 시작하세요.',
-    returnedLabel: '은행이 돌려보낸 주소',
     connecting: '연결 중…',
-    finish: '완료',
     declined:
       '은행을 열지 않기로 했습니다. 그래도 연결하려면 링크를 브라우저에 복사한 뒤, 은행이 돌려보내는 주소를 붙여넣으세요.',
     stopped: '{{reason}}. 은행이 돌려보낸 주소를 붙여넣을 수도 있습니다.',
@@ -358,8 +359,6 @@ export const ko = {
     },
     details: '세부정보',
     unknownState: '알 수 없는 승인 상태입니다. 연결을 다시 시작하세요',
-    answerRejected:
-      'Enable Banking이 {{bank}}의 응답을 받아들이지 않았습니다. 이미 사용되었거나 만료되었습니다. 은행을 다시 열어 새로 로그인하세요.',
     noAnswerInAddress: '이 주소에는 은행의 응답이 없습니다. 돌아온 페이지의 전체 주소를 붙여넣으세요.',
   },
   arrival: {

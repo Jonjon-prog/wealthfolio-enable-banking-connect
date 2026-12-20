@@ -366,26 +366,27 @@ export const es = {
       title: 'Wealthfolio no pudo guardar {{bank}}: no se conectó nada.',
       hint: 'Reabre el banco para volver a iniciar la conexión.',
     },
+    spent: {
+      title: 'La respuesta de {{bank}} ya no es válida',
+      why: 'Enable Banking ya no la acepta: ya se usó o ha caducado. No se conectó nada.',
+    },
+  },
+  renew: {
+    title: 'Renovar {{bank}}',
+  },
+  pending: {
+    waiting_one: 'Un inicio de sesión en {{banks}} sigue esperando la respuesta del banco.',
+    waiting_many: 'Los inicios de sesión en {{banks}} siguen esperando la respuesta de los bancos.',
+    waiting_other: 'Los inicios de sesión en {{banks}} siguen esperando la respuesta de los bancos.',
+    abandon: 'Descartar',
   },
   auth: {
-    waiting: 'Esperando a tu banco… En cuanto autorices allí, Wealthfolio te traerá de vuelta aquí.',
-    waitingWeb:
-      'Esperando a tu banco en otra pestaña… En cuanto autorices allí, esa pestaña te pedirá que vuelvas aquí.',
-    opening: 'Abriendo tu banco en una pestaña nueva…',
-    opened: 'Tu banco se abrió en el navegador. Autoriza el acceso allí.',
     manual: 'Abre este enlace en el navegador y autoriza el acceso en tu banco.',
-    openAgain: 'Abrir mi banco de nuevo',
     linkLabel: 'Enlace de autorización del banco',
     linkCopied: 'Enlace copiado',
     copyBlocked: 'Aquí no se puede copiar: el enlace está seleccionado, pulsa Cmd+C o Ctrl+C',
-    pasteHint:
-      'Si no vuelves aquí, tu banco te envió a tu página de redirección. Pega la dirección completa que aparece allí.',
-    keepTabHint:
-      'Mantén esta pestaña abierta y autoriza el acceso en tu banco en menos de 10 minutos: la conexión termina aquí.',
     restartHint: 'Este inicio de sesión no terminó. Abre tu banco de nuevo para empezar otro.',
-    returnedLabel: 'Dirección a la que te devolvió el banco',
     connecting: 'Conectando…',
-    finish: 'Finalizar',
     declined:
       'Elegiste no abrir tu banco. Para conectarte de todos modos, copia el enlace en el navegador y luego pega la dirección a la que te devuelve tu banco.',
     stopped: '{{reason}}. Aún puedes pegar la dirección a la que te devolvió tu banco.',
@@ -417,8 +418,6 @@ export const es = {
     },
     details: 'Detalles',
     unknownState: 'Estado de autorización desconocido; vuelve a iniciar la conexión',
-    answerRejected:
-      'Enable Banking no aceptó la respuesta de {{bank}}: ya se usó o ha caducado. Abre el banco de nuevo para iniciar sesión otra vez.',
     noAnswerInAddress:
       'Esta dirección no contiene ninguna respuesta del banco. Pega la dirección completa de la página a la que volviste.',
   },

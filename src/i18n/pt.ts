@@ -365,25 +365,27 @@ export const pt = {
       title: 'O Wealthfolio não conseguiu salvar {{bank}}: nada foi conectado.',
       hint: 'Reabra o banco para iniciar a conexão de novo.',
     },
+    spent: {
+      title: 'A resposta de {{bank}} não é mais válida',
+      why: 'O Enable Banking não a aceita mais: ela já foi usada ou expirou. Nada foi conectado.',
+    },
+  },
+  renew: {
+    title: 'Renovar {{bank}}',
+  },
+  pending: {
+    waiting_one: 'Um login em {{banks}} ainda aguarda a resposta do banco.',
+    waiting_many: 'Os logins em {{banks}} ainda aguardam a resposta dos bancos.',
+    waiting_other: 'Os logins em {{banks}} ainda aguardam a resposta dos bancos.',
+    abandon: 'Descartar',
   },
   auth: {
-    waiting: 'Aguardando seu banco… Assim que você autorizar lá, o Wealthfolio traz você de volta para cá.',
-    waitingWeb:
-      'Aguardando seu banco em outra aba… Assim que você autorizar lá, a outra aba pedirá que você volte para cá.',
-    opening: 'Abrindo seu banco em uma nova aba…',
-    opened: 'Seu banco foi aberto no navegador. Autorize o acesso lá.',
     manual: 'Abra este link no navegador e autorize o acesso no seu banco.',
-    openAgain: 'Abrir meu banco de novo',
     linkLabel: 'Link de autorização do banco',
     linkCopied: 'Link copiado',
     copyBlocked: 'A cópia está bloqueada aqui: o link está selecionado, pressione Cmd+C ou Ctrl+C',
-    pasteHint:
-      'Se você não for trazido de volta para cá, seu banco enviou você para sua página de redirecionamento. Cole o endereço completo mostrado lá.',
-    keepTabHint: 'Mantenha esta aba aberta e autorize o acesso no seu banco em até 10 minutos: a conexão termina aqui.',
     restartHint: 'Este login não foi concluído. Abra seu banco de novo para iniciar outro.',
-    returnedLabel: 'Endereço para onde o banco retornou',
     connecting: 'Conectando…',
-    finish: 'Concluir',
     declined:
       'Você escolheu não abrir seu banco. Para conectar mesmo assim, copie o link no navegador e depois cole o endereço para onde seu banco retorna.',
     stopped: '{{reason}}. Você ainda pode colar o endereço para onde seu banco retornou.',
@@ -415,8 +417,6 @@ export const pt = {
     },
     details: 'Detalhes',
     unknownState: 'Estado de autorização desconhecido; inicie a conexão de novo',
-    answerRejected:
-      'O Enable Banking não aceitou a resposta de {{bank}}: ela já foi usada ou expirou. Abra o banco de novo para iniciar um novo login.',
     noAnswerInAddress:
       'Este endereço não contém resposta do banco. Cole o endereço completo da página para onde você voltou.',
   },
