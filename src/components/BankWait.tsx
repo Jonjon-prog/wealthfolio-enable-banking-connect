@@ -4,15 +4,33 @@ import type { BankSync } from '../hooks/useBankSync';
 import { useI18n } from '../i18n';
 import { sameBank } from '../lib/bank';
 import { pasteAllowed } from '../lib/navigation';
-import type { HandoffEntry } from './AuthHandoff';
 import { CopyField } from './CopyField';
 import { Note, Sentences } from './ui';
+
+/**
+ * What the user typed, for the sign-in link it answers, and whether it is being sent. A new sign-in, or none, shows an
+ * empty field.
+ */
+export function useHandoffEntry() {
+  const [typed, setTyped] = useState<{ link?: string; text: string }>({ text: '' });
+  const [busy, setBusy] = useState(false);
+  return {
+    draft: (link: string | undefined) => (link !== undefined && typed.link === link ? typed.text : ''),
+    edit: (link: string | undefined, text: string) => setTyped({ link, text }),
+    /** The field may have changed while the address was sent: only the address sent is cleared. */
+    clear: (sent: string) => setTyped((now) => (now.text === sent ? { text: '' } : now)),
+    busy,
+    setBusy,
+  };
+}
+
+export type HandoffEntry = ReturnType<typeof useHandoffEntry>;
 
 /**
  * Waiting for the bank: the sign-in opened in the browser, or is starting. The way back, when the host cannot bring
  * it, is folded under a question: the link to open by hand and, where the answer can be pasted, the field for the
  * address the bank returned to. The web host's own return page leaves nothing to paste, so after a stop only a new
- * sign-in can follow. `entry`: the address pasted, kept by Add a bank, which stays while the answer is tried, so a
+ * sign-in can follow. `entry`: the address pasted, kept by the page, which stays while the answer is tried, so a
  * failure that can be tried again finds it still there.
  */
 export function BankWait({ app, entry }: { app: BankSync; entry: HandoffEntry }) {

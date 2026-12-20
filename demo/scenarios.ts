@@ -144,6 +144,11 @@ export interface DemoWorld {
   delayMs?: (request: ApiRequest) => number;
   /** Sign-ins started before the addon opened, by state, as the pending store keeps them. */
   pending: Record<string, PendingAspsp>;
+  /**
+   * By state, when each sign-in of `pending` left waiting in a tab closed since started: the overview tells it,
+   * and the fictional bank below can answer it. A state of `pending` not here started a minute ago, unanswerable.
+   */
+  pendingAt?: Record<string, number>;
   /** The countries `GET /application` lists, which Add a bank offers. */
   countries: string[];
   /** By country, the banks `GET /aspsps` lists. */
@@ -345,6 +350,15 @@ const pick = ({ uid, name, currency, account_id }: SessionAccountFixture) => ({
 const synced = (at: number) => ({ lastSyncedOn: new Date(at).toISOString().slice(0, 10), lastSyncedAt: at });
 
 /** Example Bank connected with both accounts linked, auto sync on and a few runs in the log. */
+/** Connected, but the consent ended 3 days ago: the auto sync waits, as its last run came before the end. */
+function expiredBank(world: DemoWorld) {
+  connected(world);
+  const now = Date.now();
+  world.connections = [exampleBank(now - 3 * DAY, now - 4 * DAY)];
+  world.log = world.log.map((entry) => ({ ...entry, at: entry.at - 4 * DAY }));
+  world.lastAutoSync = world.log[0].at;
+}
+
 function connected(world: DemoWorld) {
   const now = Date.now();
   const lastRun = now - 26 * MINUTE;
@@ -758,7 +772,7 @@ export const SCENARIOS: Scenario[] = [
     id: 'renew-account-gone',
     title: 'Renewal: an account gone, one new',
     description:
-      'Connected, but the renewed consent no longer brings the joint account, and brings a card account: Manage bank, Renew. Back on the overview, the band says Example Bank reconnected, 1 account to link, 1 linked account no longer provided; the history names it.',
+      'Connected, but the renewed consent no longer brings the joint account, and brings a card account: Renew on the card. Back on the overview, the band says Example Bank reconnected, 1 account to link, 1 linked account no longer provided; the history names it.',
     apply(world) {
       connected(world);
       world.bankAccounts = { [EXAMPLE_BANK]: [CHECKING, CARD] };
@@ -1059,15 +1073,98 @@ export const SCENARIOS: Scenario[] = [
     id: 'consent-expired',
     title: 'Consent expired',
     description:
-      'The consent ended 3 days ago: Renew on its card is the filled button, the band shows auto sync paused. Renew opens the bank dialog and connects again, keeping the links.',
+      'The consent ended 3 days ago: Renew on its card is the filled button, the band shows auto sync paused. Renew opens Renew Example Bank and connects again, keeping the links, then goes back to the overview.',
+    apply: expiredBank,
+  },
+  {
+    id: 'renew-wait',
+    title: 'Renew: waiting for the bank',
+    description:
+      'The consent ended 3 days ago, on a host that only opens the browser: Renew on the card opens Renew Example Bank at the wait, with the link to copy and the field to paste folded. Cancel or the arrow goes back to the overview. Finish with the fictional bank below: the overview says Example Bank reconnected.',
     apply(world) {
-      connected(world);
-      const now = Date.now();
-      const connection = exampleBank(now - 3 * DAY, now - 4 * DAY);
-      world.connections = [connection];
-      // The auto sync waits once every consent has ended: its last run came before the end.
-      world.log = world.log.map((entry) => ({ ...entry, at: entry.at - 4 * DAY }));
-      world.lastAutoSync = world.log[0].at;
+      expiredBank(world);
+      world.host = 'open-external';
+    },
+  },
+  {
+    id: 'renew-refused',
+    title: 'Renew: the bank refuses',
+    description:
+      'The consent ended, and the bank answers access_denied: Renew Example Bank says it did not give authorization, with Try again and no other bank to choose. Click Renew on the card.',
+    apply(world) {
+      expiredBank(world);
+      world.host = 'redirect-error';
+    },
+  },
+  {
+    id: 'renew-no-accounts',
+    title: 'Renew: no account',
+    description:
+      'The consent ended, and the renewed session comes back with no account: Renew Example Bank lists the Control Panel steps, with Reopen Example Bank and no other bank to choose. Click Renew on the card.',
+    apply(world) {
+      expiredBank(world);
+      world.bankAccounts = { [EXAMPLE_BANK]: [] };
+    },
+  },
+  {
+    id: 'renew-not-saved',
+    title: 'Renew: bank list not saved',
+    description:
+      'The consent ended, and Wealthfolio cannot write the bank list: Renew Example Bank says nothing was connected, with Reopen Example Bank only. Click Renew on the card.',
+    apply(world) {
+      expiredBank(world);
+      world.failListWrite = true;
+    },
+  },
+  {
+    id: 'renew-spent',
+    title: 'Renew: answer no longer valid',
+    description:
+      'The consent ended, and Enable Banking refuses the code the bank returned, as one already used or expired: Renew Example Bank says the answer is no longer valid, with Reopen Example Bank only. Click Renew on the card.',
+    apply(world) {
+      expiredBank(world);
+      world.fail = ({ method, path }) =>
+        method === 'POST' && path === '/sessions' ? apiError(422, 'Authorization code expired') : undefined;
+    },
+  },
+  {
+    id: 'pending-one',
+    title: 'Sign-in left waiting',
+    description:
+      'A renewal of Example Bank started 12 minutes ago in a tab closed since: the overview tells it above the banks, with the field to paste, Reopen Example Bank and Give up. Answer it with the fictional bank below and paste the address: the overview says Example Bank reconnected.',
+    apply(world) {
+      expiredBank(world);
+      world.host = 'open-external';
+      world.pending['demo-left-1'] = { name: EXAMPLE_BANK, country: 'FR', maximum_consent_validity: 90 * DAY_S };
+      world.pendingAt = { 'demo-left-1': Date.now() - 12 * MINUTE };
+    },
+  },
+  {
+    id: 'pending-two',
+    title: 'Sign-ins left waiting: two banks',
+    description:
+      'Two banks connected, and a renewal of Example Bank and a new Demo Credit Union of France, both left waiting in tabs closed since: one sentence names both banks, each with its Reopen, above both columns of banks from 80rem. Reopen Demo Credit Union opens Add a bank at its wait; Give up drops both.',
+    apply(world) {
+      manyBanks(world, 2);
+      world.host = 'open-external';
+      world.pending['demo-left-1'] = { name: EXAMPLE_BANK, country: 'FR', maximum_consent_validity: 90 * DAY_S };
+      world.pending['demo-left-2'] = { name: 'Demo Credit Union', country: 'FR', maximum_consent_validity: 30 * DAY_S };
+      world.pendingAt = { 'demo-left-1': Date.now() - 40 * MINUTE, 'demo-left-2': Date.now() - 6 * MINUTE };
+    },
+  },
+  {
+    id: 'return-on-load-renewal',
+    title: 'Return: renewal read on load',
+    description:
+      'The addon opens on the bank’s answer to a renewal of Example Bank in its address, as when the bank returns to the addon route an older web install saved: the page shows the wheel, titled Renew Example Bank once its sign-in is read, then the overview says Example Bank reconnected.',
+    search: '?code=demo-code-1&state=demo-left-1',
+    apply(world) {
+      expiredBank(world);
+      world.host = 'web';
+      world.redirectUrl = OLD_ROUTE;
+      world.pending['demo-left-1'] = { name: EXAMPLE_BANK, country: 'FR', maximum_consent_validity: 90 * DAY_S };
+      world.pendingAt = { 'demo-left-1': Date.now() - 3 * MINUTE };
+      world.delayMs = ({ method, path }) => (method === 'POST' && path === '/sessions' ? 2_000 : 0);
     },
   },
   {

@@ -23,14 +23,6 @@ export interface Flash {
   back: ReadonlySet<string>;
 }
 
-/** Opens a bank's dialog and its sign-in in one click, which the dialog then shows. */
-export function renewBank(app: BankSync, sessionId: string) {
-  const connection = app.connections.find((c) => c.sessionId === sessionId);
-  if (!connection) return;
-  app.setDialog({ kind: 'bank', sessionId });
-  void app.connect(connection.aspsp);
-}
-
 /** Whether a sync under way covers this bank account: all of them, its bank, or this one alone. */
 const syncing = (busy: string | null, connection: Connection, account: LinkedAccount) =>
   busy === 'all' || busy === connection.sessionId || busy === account.uid;
@@ -107,7 +99,7 @@ function ConsentLine({ app, connection, filled }: { app: BankSync; connection: C
   const { t, text } = useI18n();
   const gauge = consentGauge(connection, app.now);
   const date = calendarDate(gauge.until);
-  const renew = () => renewBank(app, connection.sessionId);
+  const renew = () => void app.renew(connection.sessionId);
   // Expired or revoked before its end date, as a sync found: no days are left to count, whatever the date says.
   const failed = gauge.tone !== 'expired' && consentFailed(connection, app.now);
 

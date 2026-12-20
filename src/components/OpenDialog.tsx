@@ -1,5 +1,4 @@
-import type { BankSync, Dialog } from '../hooks/useBankSync';
-import { useHandoffEntry } from './AuthHandoff';
+import type { BankSync } from '../hooks/useBankSync';
 import { EditAccountDialog } from './EditAccountDialog';
 import { ManageBankDialog } from './ManageBankDialog';
 import { RemoveBankDialog } from './RemoveBankDialog';
@@ -9,15 +8,8 @@ import { RemoveBankDialog } from './RemoveBankDialog';
  * from that consent's saved values, never from a draft made for the old one.
  */
 export function OpenDialog({ app }: { app: BankSync }) {
-  return app.dialog ? <Shown app={app} dialog={app.dialog} /> : null;
-}
-
-/** Mounted while a dialog is open, from one to the next, and gone once none is. */
-function Shown({ app, dialog }: { app: BankSync; dialog: Exclude<Dialog, null> }) {
-  // The return address pasted in Manage bank and its Finish under way, kept here, above the dialogs: the removal
-  // and the account dialog replace Manage bank, and going back brings the address back. Closing forgets both, as
-  // the next dialog may be another bank's. It answers one sign-in link: a new one shows an empty field.
-  const handoff = useHandoffEntry();
+  const { dialog } = app;
+  if (!dialog) return null;
   if (dialog.kind === 'account') {
     return (
       <EditAccountDialog
@@ -29,7 +21,6 @@ function Shown({ app, dialog }: { app: BankSync; dialog: Exclude<Dialog, null> }
       />
     );
   }
-  if (dialog.kind === 'bank')
-    return <ManageBankDialog key={dialog.sessionId} app={app} sessionId={dialog.sessionId} handoff={handoff} />;
+  if (dialog.kind === 'bank') return <ManageBankDialog key={dialog.sessionId} app={app} sessionId={dialog.sessionId} />;
   return <RemoveBankDialog key={dialog.sessionId} app={app} sessionId={dialog.sessionId} />;
 }

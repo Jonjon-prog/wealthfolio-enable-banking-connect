@@ -26,6 +26,7 @@ const MISSING = 'Enable Banking return address is missing.';
 
 function fakeApp(overrides: Partial<BankSync> = {}): BankSync {
   return {
+    view: 'add',
     configured: true,
     redirectUrl: 'https://example.com/wf-callback',
     connections: [],
@@ -686,5 +687,118 @@ describe('Add a bank: a sign-in that stopped', () => {
     expect(screen.getByText('User canceled')).toBeTruthy();
     await user.click(screen.getByRole('button', { name: 'Try again' }));
     expect(app.reopenAuth).toHaveBeenCalled();
+  });
+});
+
+describe('Add a bank: an answer Enable Banking no longer accepts', () => {
+  it('says why, with a new sign-in to the bank and another bank to choose', async () => {
+    const user = userEvent.setup();
+    const bank = { name: 'Demo Bank', country: 'FR' };
+    const app = fakeApp({ flow: { step: 'spent', bank, renewal: false } });
+    renderIn(<AddBankView app={app} />);
+
+    expect(screen.getByRole('heading', { name: 'The answer from Demo Bank is no longer valid' })).toBeTruthy();
+    expect(screen.getByRole('alert').textContent).toContain(
+      'Enable Banking no longer accepts it: it was already used, or it expired. Nothing was connected.',
+    );
+    expect(screen.getByText('Reopen the bank to start the connection again.')).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Reopen Demo Bank' }));
+    expect(app.connect).toHaveBeenCalledWith(bank);
+    expect(screen.getByRole('button', { name: 'Choose another bank' })).toBeTruthy();
+  });
+});
+
+describe('Renew a bank', () => {
+  const BANK = { name: 'Demo Bank', country: 'FR' };
+  const LISTED: Connection = { sessionId: 's', aspsp: BANK, validUntil: '2027-03-01T00:00:00Z', accounts: [] };
+  const renewing = (more: Partial<BankSync> = {}) =>
+    fakeApp({
+      view: 'renew',
+      connections: [LISTED],
+      flow: { step: 'signIn' },
+      authBank: BANK,
+      authUrl: 'https://tilisy.enablebanking.com/ais/start?sessionid=abc',
+      authStatus: 'opened',
+      authMode: 'flow',
+      ...more,
+    });
+  const title = () => screen.queryByRole('heading', { level: 1 })?.textContent;
+
+  it('is titled after the bank it renews and starts at the wait, which Cancel ends', async () => {
+    const user = userEvent.setup();
+    const app = renewing();
+    renderIn(<AddBankView app={app} />);
+
+    expect(title()).toBe('Renew Demo Bank');
+    expect(screen.getByText('Enable Banking Connect')).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Waiting for Demo Bank' })).toBeTruthy();
+    expect(screen.queryByRole('combobox', { name: 'Country' })).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(app.cancelSignIn).toHaveBeenCalled();
+  });
+
+  it('ends the renewal under way when the user goes back by the arrow', async () => {
+    const user = userEvent.setup();
+    const app = renewing();
+    renderIn(<AddBankView app={app} />);
+
+    await user.click(screen.getByRole('button', { name: 'Back to overview' }));
+
+    expect(app.cancelSignIn).toHaveBeenCalled();
+    expect(app.setView).toHaveBeenCalledWith('overview');
+  });
+
+  it('offers only a new sign-in to the same bank on each of its stops', () => {
+    const stops: Flow[] = [
+      { step: 'noAccounts', bank: BANK, renewal: true },
+      { step: 'notSaved', bank: BANK, renewal: true },
+      { step: 'spent', bank: BANK, renewal: true },
+    ];
+    for (const flow of stops) {
+      renderIn(<AddBankView app={renewing({ flow })} />);
+      expect(title()).toBe('Renew Demo Bank');
+      expect(screen.getByRole('button', { name: 'Reopen Demo Bank' })).toBeTruthy();
+      expect(screen.queryByRole('button', { name: 'Choose another bank' })).toBeNull();
+      cleanup();
+    }
+    renderIn(
+      <AddBankView
+        app={renewing({
+          authStatus: 'refused',
+          authUrl: undefined,
+          canReopen: true,
+          authNote: { message: msg('auth.refused.accessDenied'), tone: 'alert' },
+        })}
+      />,
+    );
+    expect(screen.getByRole('heading', { name: 'Demo Bank did not give authorization' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Choose another bank' })).toBeNull();
+  });
+
+  it('shows an answer read on load with no title until its bank is known, then where it goes', () => {
+    const { rerender } = renderIn(<AddBankView app={fakeApp({ flow: { step: 'connecting' } })} />);
+    expect(title()).toBeUndefined();
+    expect(screen.getByRole('status').textContent).toBe('Connecting…');
+
+    rerender(
+      <FormattingProvider locale="fr-FR" uiLocale="en">
+        <AddBankView app={renewing({ flow: { step: 'connecting', bank: BANK } })} />
+      </FormattingProvider>,
+    );
+    expect(title()).toBe('Renew Demo Bank');
+    expect(screen.getByText('Connecting…')).toBeTruthy();
+  });
+
+  it('goes back to the overview by the arrow while its session opens, ending nothing', async () => {
+    const user = userEvent.setup();
+    const app = renewing({ flow: { step: 'connecting', bank: BANK } });
+    renderIn(<AddBankView app={app} />);
+
+    await user.click(screen.getByRole('button', { name: 'Back to overview' }));
+
+    expect(app.cancelSignIn).not.toHaveBeenCalled();
+    expect(app.setFlow).toHaveBeenCalledWith({ step: 'choose' });
+    expect(app.setView).toHaveBeenCalledWith('overview');
   });
 });

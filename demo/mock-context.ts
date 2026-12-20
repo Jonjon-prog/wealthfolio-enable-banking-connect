@@ -4,6 +4,7 @@ import { CONTROL_PANEL_URL, type RedirectFlowResult } from '../src/lib/navigatio
 import {
   baseWorld,
   DAY,
+  MINUTE,
   DESKTOP_RETURN,
   EXAMPLE_BANK,
   RETURN_PAGE,
@@ -147,6 +148,29 @@ export async function createDemoContext(scenario: Scenario): Promise<AddonContex
   }
   if (world.redirectUrl) storage.set('eb-redirect-url', world.redirectUrl);
   Object.entries(world.pending).forEach(([state, bank]) => storage.set(`eb-pending:${state}`, JSON.stringify(bank)));
+  const pendingAt = world.pendingAt ?? {};
+  const pendingStates = Object.keys(world.pending);
+  if (pendingStates.length) {
+    const index = pendingStates.map((state) => ({ state, at: pendingAt[state] ?? Date.now() - MINUTE }));
+    storage.set('eb-pending-index', JSON.stringify(index));
+  }
+  // A sign-in left waiting was started at the bank: the fictional bank can answer it, oldest first.
+  Object.entries(pendingAt)
+    .sort(([, a], [, b]) => a - b)
+    .forEach(([state]) => {
+      const bank = world.pending[state];
+      signIns.set([
+        ...signIns.get(),
+        {
+          n: signIns.get().length + 1,
+          bank: bank.name,
+          country: bank.country,
+          state,
+          validUntil: new Date(Date.now() + (bank.maximum_consent_validity ?? 90 * 86_400) * 1_000).toISOString(),
+          redirectUrl: world.redirectUrl ?? RETURN_PAGE,
+        },
+      ]);
+    });
   if (world.connections.length) storage.set('eb-connections', JSON.stringify(world.connections));
   if (world.settings) storage.set('eb-settings', JSON.stringify(world.settings));
   if (world.lastAutoSync) storage.set('eb-last-auto-sync', String(world.lastAutoSync));

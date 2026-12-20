@@ -2,27 +2,16 @@ import { DialogTitle, Icons } from '@wealthfolio/ui';
 import { useId } from 'react';
 import type { BankSync } from '../hooks/useBankSync';
 import { useI18n } from '../i18n';
-import { accountLabel, maskIban } from '../lib/accounts';
-import { BANK_COLORS, bankInitials, colorName, connectionColor, sameBank } from '../lib/bank';
+import { accountWithCurrency, maskIban } from '../lib/accounts';
+import { BANK_COLORS, bankInitials, colorName, connectionColor } from '../lib/bank';
 import { bankMeta, countryName } from '../lib/overview';
 import { accountState } from '../lib/state';
-import { AuthHandoff, type HandoffEntry } from './AuthHandoff';
 import { BankMark, HostDialog } from './ui';
 
-export function ManageBankDialog({
-  app,
-  sessionId,
-  handoff,
-}: {
-  app: BankSync;
-  sessionId: string;
-  /** The return address pasted here, kept by `OpenDialog` through the removal dialog. */
-  handoff: HandoffEntry;
-}) {
+/** A bank's color and accounts, and its removal. Its renewal has a page of its own, which shows its sign-in. */
+export function ManageBankDialog({ app, sessionId }: { app: BankSync; sessionId: string }) {
   const { t, text, language } = useI18n();
   const connection = app.connections.find((c) => c.sessionId === sessionId);
-  // The overview's Renew opens this dialog and starts the sign-in, which waits here. Its draft is kept above the
-  // host dialog, so a switch to or from the mobile sheet keeps it.
   const colorLabel = useId();
   const accountsLabel = useId();
   if (!connection) return null;
@@ -32,7 +21,7 @@ export function ManageBankDialog({
   const bank = connection.aspsp.name;
 
   return (
-    <HostDialog wide keep={handoff.draft(app.authUrl).trim() !== ''} onClose={close}>
+    <HostDialog wide keep={false} onClose={close}>
       <DialogTitle className="sr-only">{t('manageBank.label')}</DialogTitle>
       <div className="ebs-row" style={{ flexWrap: 'nowrap', gap: '0.75rem' }}>
         <BankMark initials={bankInitials(bank)} color={color} style={{ width: '2.5rem', height: '2.5rem' }} />
@@ -43,9 +32,6 @@ export function ManageBankDialog({
           </span>
         </div>
       </div>
-
-      {/* Only the sign-in to this bank: another bank's, started from Add a bank, shows there. */}
-      {app.authBank && sameBank(app.authBank, connection.aspsp) && <AuthHandoff app={app} entry={handoff} />}
 
       <div className="ebs-col" style={{ gap: '0.625rem' }}>
         <span className="ebs-label" aria-hidden="true">
@@ -74,7 +60,7 @@ export function ManageBankDialog({
         </span>
         <ul className="ebs-bkl" aria-labelledby={accountsLabel}>
           {connection.accounts.map((a) => {
-            const name = text(accountLabel(a, connection.accounts));
+            const name = text(accountWithCurrency(a, connection.accounts));
             const iban = maskIban(a.iban);
             const state = accountState(a);
             const edit = () => app.setDialog({ kind: 'account', sessionId, uid: a.uid, from: 'bank' });

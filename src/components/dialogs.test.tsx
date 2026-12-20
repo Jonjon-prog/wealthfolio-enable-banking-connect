@@ -152,7 +152,7 @@ describe('Account dialog: the Spending tracker', () => {
   it('closes Manage bank as well when opened from there', async () => {
     const openSpending = vi.fn(async () => {});
     const { user } = await open(BANK, fakeApp({ warningFor: () => msg('spending.untracked'), openSpending }));
-    await user.click(screen.getByRole('button', { name: 'Edit JANE DOE' }));
+    await user.click(screen.getByRole('button', { name: 'Edit JANE DOE · EUR' }));
     await screen.findByRole('dialog', { name: 'Edit account' });
 
     await user.click(screen.getByRole('button', { name: 'Open Spending tracker' }));
@@ -218,7 +218,7 @@ describe('Account dialog: the Spending tracker', () => {
 describe('Manage bank', () => {
   it('draws the pencil of a linked account as the overview does, with no outline', async () => {
     await open(BANK, fakeApp());
-    expect(screen.getByRole('button', { name: 'Edit JANE DOE' }).className).toBe('ebs-btn ebs-btn-ghost ebs-ib');
+    expect(screen.getByRole('button', { name: 'Edit JANE DOE · EUR' }).className).toBe('ebs-btn ebs-btn-ghost ebs-ib');
   });
 });
 
@@ -693,48 +693,48 @@ describe('Manage bank dialog: the state of each account', () => {
       expect.stringContaining('To link'),
       expect.stringContaining('Not imported'),
     ]);
-    expect(within(rows[0]).getByRole('button', { name: 'Edit JANE DOE' })).toBeTruthy();
-    const link = within(rows[1]).getByRole('button', { name: 'Link SAVINGS to a Wealthfolio account' });
+    expect(within(rows[0]).getByRole('button', { name: 'Edit JANE DOE · EUR' })).toBeTruthy();
+    const link = within(rows[1]).getByRole('button', { name: 'Link SAVINGS · EUR to a Wealthfolio account' });
     expect(link.textContent).toBe('Link');
     expect(link.className).toBe('ebs-btn ebs-btn-sm');
     expect(link.querySelector('svg')).not.toBeNull();
-    expect(within(rows[2]).getByRole('button', { name: 'Link SHARES to a Wealthfolio account' }).textContent).toBe(
-      'Link',
-    );
+    expect(
+      within(rows[2]).getByRole('button', { name: 'Link SHARES · EUR to a Wealthfolio account' }).textContent,
+    ).toBe('Link');
   });
 
   it('opens the account dialog from Link', async () => {
     const { user, dialog } = await open(BANK, three());
-    await user.click(within(dialog).getByRole('button', { name: 'Link SHARES to a Wealthfolio account' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Link SHARES · EUR to a Wealthfolio account' }));
     expect(await screen.findByRole('dialog', { name: 'Link account' })).toBeTruthy();
     expect(screen.getByText(/^SHARES · EUR, at Demo Bank\./)).toBeTruthy();
   });
 });
 
 describe('Manage bank dialog', () => {
-  const pending = () =>
-    fakeApp({
-      authUrl: 'https://bank.example/authorize',
-      authStatus: 'manual',
-      authBank: { name: 'Demo Bank', country: 'FR' },
-    } as Partial<BankSync>);
-
-  it('shows no sign-in under way to another bank, which Add a bank shows', async () => {
-    await open(
+  it('shows no sign-in, not even one under way to this bank, which its Renew page shows', async () => {
+    const { dialog } = await open(
       BANK,
       fakeApp({
         authUrl: 'https://bank.example/authorize',
         authStatus: 'manual',
-        authBank: { name: 'Other Bank', country: 'FR' },
+        authBank: { name: 'Demo Bank', country: 'FR' },
       } as Partial<BankSync>),
     );
-    expect(screen.queryByRole('textbox', { name: 'Address the bank returned to' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Open my bank again' })).toBeNull();
+    expect(within(dialog).queryByRole('textbox')).toBeNull();
+    expect(within(dialog).queryByRole('link')).toBeNull();
+    expect(dialog.textContent).not.toContain('https://bank.example/authorize');
   });
 
   it('is named by its hidden title', async () => {
     await open(BANK);
     expect(screen.getByRole('dialog', { name: 'Manage bank' })).toBeTruthy();
+  });
+
+  it('names each bank account with its currency, as the bank gives them', async () => {
+    const { dialog } = await open(BANK);
+    expect(within(dialog).getByText('JANE DOE · EUR')).toBeTruthy();
+    expect(within(dialog).getByRole('button', { name: 'Edit JANE DOE · EUR' })).toBeTruthy();
   });
 
   it('names its color choices, not their codes', async () => {
@@ -744,108 +744,18 @@ describe('Manage bank dialog', () => {
     expect(within(group).queryByRole('button', { name: /#/ })).toBeNull();
   });
 
-  it('stays open after a click outside, and closes on Escape with nothing pasted', async () => {
+  it('stays open after a click outside, and closes on Escape', async () => {
     const { user, opener } = await open(BANK);
     await clickOutside(user);
     expect(screen.getByRole('dialog')).toBeTruthy();
     await user.keyboard('{Escape}');
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    await waitFor(() => expect(document.activeElement).toBe(opener));
-  });
-
-  it('keeps a pasted return address through a click outside and Escape', async () => {
-    const { user } = await open(BANK, pending());
-    const field = screen.getByRole('textbox', { name: 'Address the bank returned to' });
-    await user.type(field, 'https://return.example/cb');
-    await clickOutside(user);
-    await user.keyboard('{Escape}');
-    expect(screen.getByRole('dialog')).toBeTruthy();
-    expect((screen.getByRole('textbox', { name: 'Address the bank returned to' }) as HTMLInputElement).value).toBe(
-      'https://return.example/cb',
-    );
-  });
-
-  it('keeps a pasted return address when the window crosses the mobile width', async () => {
-    const { user } = await open(BANK, pending());
-    const label = 'Address the bank returned to';
-    await user.type(screen.getByRole('textbox', { name: label }), 'https://return.example/cb');
-    await resizeTo(700);
-    await waitFor(() => expect(document.querySelector('[data-slot="sheet-content"]')).not.toBeNull());
-    const field = screen.getByRole('textbox', { name: label }) as HTMLInputElement;
-    expect(field.value).toBe('https://return.example/cb');
-    await user.keyboard('{Escape}');
-    expect(screen.getByRole('dialog')).toBeTruthy();
-    await user.clear(field);
-    await user.keyboard('{Escape}');
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-  });
-
-  it('keeps Finish locked while the address is sent, across the mobile width', async () => {
-    let settle: (done: boolean) => void = () => {};
-    const submitReturnUrl = vi.fn(() => new Promise<boolean>((resolve) => (settle = resolve)));
-    const { user } = await open(BANK, { ...pending(), submitReturnUrl } as BankSync);
-    await user.type(screen.getByRole('textbox', { name: 'Address the bank returned to' }), 'https://return.example/cb');
-    await user.click(screen.getByRole('button', { name: 'Finish' }));
-    await resizeTo(700);
-    await waitFor(() => expect(document.querySelector('[data-slot="sheet-content"]')).not.toBeNull());
-    const sending = screen.getByRole('button', { name: 'Connecting…' }) as HTMLButtonElement;
-    expect(sending.disabled).toBe(true);
-    await act(async () => settle(false));
-    expect((screen.getByRole('button', { name: 'Finish' }) as HTMLButtonElement).disabled).toBe(false);
-    expect(submitReturnUrl).toHaveBeenCalledTimes(1);
-  });
-
-  it('keeps a pasted return address through the removal and Keep it', async () => {
-    const { user } = await open(BANK, { ...pending(), removeBank: vi.fn(async () => {}) } as BankSync);
-    const label = 'Address the bank returned to';
-    await user.type(screen.getByRole('textbox', { name: label }), 'https://return.example/cb');
-    await user.click(screen.getByRole('button', { name: 'Remove…' }));
-    await user.click(await screen.findByRole('button', { name: 'Keep it' }));
-    await screen.findByRole('dialog', { name: 'Manage bank' });
-    expect((screen.getByRole('textbox', { name: label }) as HTMLInputElement).value).toBe('https://return.example/cb');
-  });
-
-  it('forgets a pasted return address and a Finish under way once closed, as another bank may open next', async () => {
-    let answer: (done: boolean) => void = () => {};
-    const submitReturnUrl = vi.fn(() => new Promise<boolean>((resolve) => (answer = resolve)));
-    const { user, opener } = await open(BANK, { ...pending(), submitReturnUrl } as BankSync);
-    const label = 'Address the bank returned to';
-    await user.type(screen.getByRole('textbox', { name: label }), 'https://return.example/cb');
-    await user.click(screen.getByRole('button', { name: 'Finish' }));
-    expect(screen.getByRole('button', { name: 'Connecting…' })).toBeTruthy();
-    const closeButtons = screen.getAllByRole('button', { name: 'Close' });
-    await user.click(closeButtons[closeButtons.length - 1]);
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-
-    await user.click(opener);
-    await screen.findByRole('dialog', { name: 'Manage bank' });
-    expect((screen.getByRole('textbox', { name: label }) as HTMLInputElement).value).toBe('');
-    await user.type(screen.getByRole('textbox', { name: label }), 'https://return.example/other');
-    expect((screen.getByRole('button', { name: 'Finish' }) as HTMLButtonElement).disabled).toBe(false);
-    await act(async () => answer(false));
-  });
-
-  it('closes on Escape again once the bank answer came back on its own', async () => {
-    const { user, rerender } = await open(BANK, pending());
-    await user.type(screen.getByRole('textbox', { name: 'Address the bank returned to' }), 'x');
-    rerender(fakeApp());
-    expect(screen.queryByRole('textbox', { name: 'Address the bank returned to' })).toBeNull();
-    await user.keyboard('{Escape}');
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-  });
-
-  it('closes from its Close button with an address pasted', async () => {
-    const { user, opener } = await open(BANK, pending());
-    await user.type(screen.getByRole('textbox', { name: 'Address the bank returned to' }), 'x');
-    const closeButtons = screen.getAllByRole('button', { name: 'Close' });
-    await user.click(closeButtons[closeButtons.length - 1]);
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     await waitFor(() => expect(document.activeElement).toBe(opener));
   });
 
   it('gives focus back to the first opener after a visit to the account dialog', async () => {
     const { user, opener } = await open(BANK);
-    await user.click(screen.getByRole('button', { name: 'Edit JANE DOE' }));
+    await user.click(screen.getByRole('button', { name: 'Edit JANE DOE · EUR' }));
     await screen.findByRole('dialog', { name: 'Edit account' });
     await user.click(screen.getByRole('button', { name: 'Cancel' }));
     await screen.findByRole('dialog', { name: 'Manage bank' });
@@ -878,7 +788,7 @@ describe('An account the bank gives no name', () => {
 
   it('is called an unnamed account in its bank dialog, never by its id', async () => {
     const { dialog } = await open(BANK, legacy());
-    expect(within(dialog).getByText('Unnamed account')).toBeTruthy();
+    expect(within(dialog).getByText('Unnamed account · EUR')).toBeTruthy();
     expect(dialog.textContent).not.toContain('uid-1');
   });
 
@@ -905,8 +815,8 @@ describe('An account the bank gives no name', () => {
 
   it('gets its rank among those of its bank in the bank dialog', async () => {
     const { dialog } = await open(BANK, twins());
-    expect(within(dialog).getByText('Unnamed account 1')).toBeTruthy();
-    expect(within(dialog).getByText('Unnamed account 2')).toBeTruthy();
+    expect(within(dialog).getByText('Unnamed account 1 · EUR')).toBeTruthy();
+    expect(within(dialog).getByText('Unnamed account 2 · EUR')).toBeTruthy();
   });
 });
 
@@ -1053,7 +963,7 @@ describe('Account dialog opened from Manage bank', () => {
     ],
   ])('goes back to Manage bank on %s', async (_, leave) => {
     const { user } = await open(BANK);
-    await user.click(screen.getByRole('button', { name: 'Edit JANE DOE' }));
+    await user.click(screen.getByRole('button', { name: 'Edit JANE DOE · EUR' }));
     await screen.findByRole('dialog', { name: 'Edit account' });
 
     await leave(user);
@@ -1120,20 +1030,10 @@ describe('Manage bank dialog: colors, accounts and the sign-in under way', () =>
     expect(screen.getByRole('button', { name: en.manageBank.colors.blue, pressed: true })).toBeTruthy();
   });
 
-  it('has no consent block and no Renew, and shows the sign-in the overview started', async () => {
+  it('has no consent block and no Renew', async () => {
     await open(BANK);
     expect(screen.queryByRole('button', { name: /Renew/ })).toBeNull();
     expect(document.body.textContent).not.toContain('Consent ends');
-    cleanup();
-    await open(
-      BANK,
-      fakeApp({
-        authUrl: 'https://bank.example/authorize',
-        authStatus: 'manual',
-        authBank: { name: 'Demo Bank', country: 'FR' },
-      } as Partial<BankSync>),
-    );
-    expect(screen.getByRole('textbox', { name: 'Address the bank returned to' })).toBeTruthy();
   });
 });
 
