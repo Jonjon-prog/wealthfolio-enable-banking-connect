@@ -2449,7 +2449,9 @@ describe('useBankSync: a sign-in finished in another tab', () => {
 
     await act(async () => start({ url: 'https://tilisy.enablebanking.com/ais/start?sessionid=other' }));
 
-    await waitFor(() => expect(result.current.authBank?.name).toBe('Other Bank'));
+    await waitFor(() => expect(result.current.authShown?.name).toBe('Other Bank'));
+    expect(result.current.authUrl).toBe('https://tilisy.enablebanking.com/ais/start?sessionid=other');
+    await waitFor(() => expect(result.current.authStatus).toBe('opened'));
     expect(result.current.flow).toEqual({ step: 'signIn' });
     expect(result.current.view).toBe('add');
   });
