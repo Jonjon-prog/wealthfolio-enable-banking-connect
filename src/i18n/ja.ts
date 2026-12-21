@@ -274,6 +274,10 @@ export const ja = {
       back: '戻る',
       open: '{{bank}} を開く',
       openAny: '銀行を開く',
+      connected: '接続済み',
+      connectedNote: '{{bank}} はすでに接続されています。口座は概要で管理できます。',
+      connectedEnded: '{{bank}} はすでに接続されていますが、同意は終了しています。',
+      viewAccounts: '口座を表示',
     },
     wait: {
       title: '{{bank}} を待っています',

@@ -271,6 +271,10 @@ export const zh = {
       back: '返回',
       open: '打开 {{bank}}',
       openAny: '打开银行',
+      connected: '已连接',
+      connectedNote: '{{bank}} 已连接：可在概览中管理其账户。',
+      connectedEnded: '{{bank}} 已连接，但其授权已结束。',
+      viewAccounts: '查看其账户',
     },
     wait: {
       title: '正在等待 {{bank}}',

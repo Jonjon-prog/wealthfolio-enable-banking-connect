@@ -27,30 +27,45 @@ export function bankColor(stored: string): string {
   return LEGACY_COLORS.get(color) ?? color;
 }
 
-/** The color mixed with 35% white, channel by channel in sRGB. */
-export const lighten = (hex: string) =>
+/** The color mixed with a share of white (255) or black (0), channel by channel in sRGB. */
+const mixed = (hex: string, toward: 0 | 255, share: number) =>
   '#' +
   [1, 3, 5]
     .map((i) =>
-      Math.round(parseInt(hex.slice(i, i + 2), 16) * 0.65 + 255 * 0.35)
+      Math.round(parseInt(hex.slice(i, i + 2), 16) * (1 - share) + toward * share)
         .toString(16)
         .padStart(2, '0'),
     )
     .join('');
+
+/** The color mixed with 35% white. */
+export const lighten = (hex: string) => mixed(hex, 255, 0.35);
 
 export interface BankTint {
   ink: string;
   fill: string;
   inkDark: string;
   fillDark: string;
+  text: string;
+  textDark: string;
 }
 
-/** The initials and fill of a badge: the color at 12% in light, the lightened color at 18% in dark. */
+/**
+ * The initials and fill of a badge: the color at 12% in light, the lightened color at 18% in dark. `text`: the words
+ * of a label on that fill, darker in light and lighter in dark than the initials, to stay readable at a small size.
+ */
 export function bankTint(stored: string): BankTint {
   const color = bankColor(stored);
   const ink = HEX.test(color) ? color : BANK_COLORS[0];
   const inkDark = lighten(ink);
-  return { ink, fill: `${ink}1F`, inkDark, fillDark: `${inkDark}2E` };
+  return {
+    ink,
+    fill: `${ink}1F`,
+    inkDark,
+    fillDark: `${inkDark}2E`,
+    text: mixed(ink, 0, 0.35),
+    textDark: mixed(ink, 255, 0.6),
+  };
 }
 
 /** What a screen reader says for a bank color; a color from elsewhere is shown as stored. */

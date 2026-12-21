@@ -324,6 +324,10 @@ export const it = {
       back: 'Indietro',
       open: 'Apri {{bank}}',
       openAny: 'Apri la banca',
+      connected: 'Già collegata',
+      connectedNote: '{{bank}} è già collegata: i suoi conti si gestiscono dalla panoramica.',
+      connectedEnded: '{{bank}} è già collegata, ma il suo consenso è terminato.',
+      viewAccounts: 'Vedi i suoi conti',
     },
     wait: {
       title: 'In attesa di {{bank}}',

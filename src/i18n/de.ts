@@ -304,6 +304,10 @@ export const de = {
       back: 'Zurück',
       open: '{{bank}} öffnen',
       openAny: 'Bank öffnen',
+      connected: 'Bereits verbunden',
+      connectedNote: '{{bank}} ist bereits verbunden: Die Konten werden in der Übersicht verwaltet.',
+      connectedEnded: '{{bank}} ist bereits verbunden, aber die Einwilligung gilt nicht mehr.',
+      viewAccounts: 'Konten anzeigen',
     },
     wait: {
       title: 'Warten auf {{bank}}',

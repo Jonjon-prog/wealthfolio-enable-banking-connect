@@ -1,8 +1,8 @@
 import { parseCallback } from './auth-callback';
-import { lostAtRenewal, sameBank } from './bank';
+import { consentEnded, lostAtRenewal, sameBank } from './bank';
 import type { Aspsp } from './client';
 import { andList, msg, type Message } from './message';
-import { sentences } from './overview';
+import { consentFailed, sentences } from './overview';
 import { RECENT_MS, type PendingAspsp, type PendingSignIn } from './pending';
 import { accountState, type Connection, type LinkedAccount } from './state';
 
@@ -25,6 +25,26 @@ export type Flow =
   | { step: 'connecting'; bank?: FlowBank }
   | { step: 'accounts'; sessionId: string }
   | StopFlow;
+
+/** A bank of Enable Banking's list that is connected already. */
+export interface BankAccess {
+  connection: Connection;
+  /** Its place in the list, which gives a connection without a stored color its default one. */
+  index: number;
+  /** Its consent has ended, or a sync found it expired or revoked before its end date: only a renewal helps. */
+  renew: boolean;
+}
+
+/**
+ * The connection of `bank`, if it is connected: one access per bank, so Add a bank opens or renews that one rather
+ * than connect again. The first when an older list holds two, as it is the one a renewal replaces.
+ */
+export function bankAccess(connections: Connection[], bank: FlowBank, now: number): BankAccess | undefined {
+  const index = connections.findIndex((c) => sameBank(c.aspsp, bank));
+  if (index < 0) return undefined;
+  const connection = connections[index];
+  return { connection, index, renew: consentEnded(connection, now) || consentFailed(connection, now) };
+}
 
 /** A stop after the bank's answer, shown on the page of its sign-in. */
 export type StopFlow = { step: 'noAccounts' | 'notSaved' | 'spent'; bank: FlowBank; renewal: boolean };

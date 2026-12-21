@@ -321,6 +321,10 @@ export const pt = {
       back: 'Voltar',
       open: 'Abrir {{bank}}',
       openAny: 'Abrir o banco',
+      connected: 'Já conectado',
+      connectedNote: '{{bank}} já está conectado: as contas são gerenciadas no resumo.',
+      connectedEnded: '{{bank}} já está conectado, mas o consentimento terminou.',
+      viewAccounts: 'Ver as contas',
     },
     wait: {
       title: 'Aguardando {{bank}}',

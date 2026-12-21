@@ -323,6 +323,10 @@ export const fr = {
       back: 'Retour',
       open: 'Ouvrir {{bank}}',
       openAny: 'Ouvrir la banque',
+      connected: 'Déjà connectée',
+      connectedNote: '{{bank}} est déjà connectée : ses comptes se gèrent depuis l’aperçu.',
+      connectedEnded: '{{bank}} est déjà connectée, mais son consentement a pris fin.',
+      viewAccounts: 'Voir ses comptes',
     },
     wait: {
       title: 'En attente de {{bank}}',

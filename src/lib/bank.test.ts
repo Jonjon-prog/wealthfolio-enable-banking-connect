@@ -113,8 +113,32 @@ describe('colors', () => {
       fill: '#2b88db1F',
       inkDark: '#75b2e8',
       fillDark: '#75b2e82E',
+      text: '#1c588e',
+      textDark: '#aacff1',
     });
     expect(bankTint('#234e78')).toEqual(bankTint('#2b88db'));
+  });
+
+  // The cards and the accents, behind the bank chosen, of Wealthfolio's eight themes.
+  it.each([
+    ['light', ['#fdfdfd', '#faf6eb', '#fbfaf6', '#ebebeb', '#e7e6da', '#e2dfd6', '#d5eae8', '#c9e8ce', '#e0d7ff']],
+    ['dark', ['#1a1a1c', '#2e2d2a', '#111820', '#29292c', '#33291d', '#2c2c2e', '#17222d', '#122c1a', '#2a2440']],
+  ])('keeps the text of a label readable on its tint, on every %s background', (mode, backgrounds) => {
+    const channels = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+    const luminance = (color: number[]) => {
+      const [r, g, b] = color.map((v) => (v / 255 <= 0.03928 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4));
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    for (const color of BANK_COLORS) {
+      const tint = bankTint(color);
+      const [fill, text] = mode === 'dark' ? [tint.fillDark, tint.textDark] : [tint.fill, tint.text];
+      const alpha = parseInt(fill.slice(7), 16) / 255;
+      for (const background of backgrounds) {
+        const under = channels(background).map((v, i) => v * (1 - alpha) + channels(fill)[i] * alpha);
+        const [low, high] = [luminance(under), luminance(channels(text))].sort((a, b) => a - b);
+        expect((high + 0.05) / (low + 0.05), `${color} on ${background}`).toBeGreaterThanOrEqual(4.5);
+      }
+    }
   });
 
   it('tints a stored value that is not a color like the first palette color', () => {

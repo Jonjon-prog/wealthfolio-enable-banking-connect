@@ -387,6 +387,10 @@ export const ar = {
       back: 'رجوع',
       open: 'فتح {{bank}}',
       openAny: 'فتح البنك',
+      connected: 'مربوط بالفعل',
+      connectedNote: '{{bank}} مربوط بالفعل: تُدار حساباته من النظرة العامة.',
+      connectedEnded: '{{bank}} مربوط بالفعل، لكن موافقته انتهت.',
+      viewAccounts: 'عرض حساباته',
     },
     wait: {
       title: 'بانتظار {{bank}}',

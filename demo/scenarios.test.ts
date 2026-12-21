@@ -9,7 +9,7 @@ const world = (id: string) => {
 
 describe('the scenarios with several banks', () => {
   it('store no session id a new sign-in could be given', () => {
-    for (const connection of world('banks-4').connections) {
+    for (const connection of [...world('banks-4').connections, ...world('add-connected').connections]) {
       expect(connection.sessionId).not.toMatch(/^demo-session-\d+$/);
     }
   });

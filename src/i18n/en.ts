@@ -295,6 +295,10 @@ export const en = {
       back: 'Back',
       open: 'Open {{bank}}',
       openAny: 'Open the bank',
+      connected: 'Already connected',
+      connectedNote: '{{bank}} is already connected: manage its accounts from the overview.',
+      connectedEnded: '{{bank}} is already connected, but its consent has ended.',
+      viewAccounts: 'View its accounts',
     },
     wait: {
       title: 'Waiting for {{bank}}',

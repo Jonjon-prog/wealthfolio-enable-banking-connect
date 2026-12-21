@@ -473,6 +473,35 @@ function manyBanks(world: DemoWorld, count: number) {
   };
 }
 
+const LONG_NAME_BANK = 'Mutual Credit and Investment Bank of the Northern Provinces';
+
+/**
+ * Four banks of France already connected, among banks that are not: a consent that runs, one of a bank with a long
+ * name, one that ended 3 days ago, and one a sync found revoked before its end date.
+ */
+function banksToChooseAgain(world: DemoWorld) {
+  connected(world);
+  const now = Date.now();
+  const bank = (id: string, name: string, end: number, color: string, more: object = {}): Connection => ({
+    sessionId: `demo-session-${id}`,
+    aspsp: { name, country: 'FR' },
+    validUntil: new Date(end).toISOString(),
+    color,
+    accounts: [
+      { uid: `uid-${id}`, name: 'JANE DOE', currency: 'EUR', accountId: 'wf-savings', ...synced(now - DAY), ...more },
+    ],
+  });
+  world.connections = [
+    ...world.connections,
+    bank('long', LONG_NAME_BANK, now + 40 * DAY, '#10938f'),
+    bank('savings', 'Example Savings', now - 3 * DAY, '#b2005e'),
+    bank('dcu', 'Demo Credit Union', now + 20 * DAY, '#b57728', {
+      lastResult: { at: now - HOUR, accountId: 'wf-savings', failure: { cause: 'consent', status: 401 } },
+    }),
+  ];
+  world.banks.FR = [...world.banks.FR, { name: LONG_NAME_BANK, country: 'FR' }];
+}
+
 /** A second account under the same name as CHECKING, which only its IBAN tells apart. */
 const HOMONYM_IBAN = 'FR7630006000011234567890422';
 /** A savings account the bank sends without an IBAN. */
@@ -742,6 +771,13 @@ export const SCENARIOS: Scenario[] = [
       world.countries = ['FR', ...world.countries.filter((c) => c !== 'FR')];
       world.banks.FR = sixtyBanks();
     },
+  },
+  {
+    id: 'add-connected',
+    title: 'Add a bank: banks already connected',
+    description:
+      'Four of the five banks of France are connected and say so, one of them with a long name. Add a bank, pick Example Bank: View its accounts opens Manage bank on the overview. The consent of Example Savings ended 3 days ago, and a sync found the one of Demo Credit Union revoked: both offer Renew, which opens the page of that bank. Sample Online Bank is the only one to open.',
+    apply: banksToChooseAgain,
   },
   {
     id: 'add-found-accounts',

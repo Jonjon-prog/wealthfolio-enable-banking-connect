@@ -4,6 +4,7 @@ import {
   arrivalNote,
   arrivalNow,
   arrivalOf,
+  bankAccess,
   initialFlow,
   linkedArrival,
   pendingBanks,
@@ -286,5 +287,33 @@ describe('the sign-ins the overview tells waiting', () => {
     expect(formatEnglish(pendingNote([pending('a', 1), pending('b', 2, B)]))).toBe(
       "Sign-ins to Bank A and Bank B are still waiting for the banks' answers.",
     );
+  });
+});
+
+describe('bankAccess', () => {
+  const NOW = Date.parse('2026-12-21T10:00:00Z');
+  const EXAMPLE = { name: 'Example Bank', country: 'FR' };
+  const ended = { validUntil: '2026-12-20T10:00:00Z' };
+  const refused = account('1', {
+    accountId: 'wf-1',
+    lastResult: { at: NOW - 1000, accountId: 'wf-1', failure: { cause: 'consent', status: 401 } },
+  });
+
+  it('finds the connection of a listed bank and its place in the list, by its name and its country', () => {
+    const example = bank('b', []);
+    const list = [bank('a', [], 'Other Bank'), example];
+    expect(bankAccess(list, EXAMPLE, NOW)).toEqual({ connection: example, index: 1, renew: false });
+    expect(bankAccess(list, { ...EXAMPLE, country: 'DE' }, NOW)).toBeUndefined();
+    expect(bankAccess([], EXAMPLE, NOW)).toBeUndefined();
+  });
+
+  it('renews a consent that has ended, or that a sync found revoked before its end date', () => {
+    expect(bankAccess([{ ...bank('a', []), ...ended }], EXAMPLE, NOW)).toMatchObject({ renew: true });
+    expect(bankAccess([bank('a', [refused])], EXAMPLE, NOW)).toMatchObject({ renew: true });
+  });
+
+  it('takes the first of two connections already stored for one bank, the one a renewal replaces', () => {
+    const list = [{ ...bank('first', []), ...ended }, bank('second', [])];
+    expect(bankAccess(list, EXAMPLE, NOW)).toMatchObject({ connection: { sessionId: 'first' }, renew: true });
   });
 });

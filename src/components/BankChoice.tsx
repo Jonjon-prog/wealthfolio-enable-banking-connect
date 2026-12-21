@@ -12,14 +12,15 @@ import type { BankSync } from '../hooks/useBankSync';
 import { useI18n } from '../i18n';
 import { apiProblem } from '../lib/api-problem';
 import { filterAspsps } from '../lib/aspsps';
-import { bankInitials, defaultBankColor } from '../lib/bank';
+import { bankInitials, connectionColor, defaultBankColor, sameBank } from '../lib/bank';
+import { bankAccess } from '../lib/bank-flow';
 import type { Aspsp } from '../lib/client';
 import { consentDays } from '../lib/consent';
 import { banksIn, countryOptions, initialCountry } from '../lib/countries';
 import { API_HOST } from '../lib/host-approval';
-import { msg, type Wording } from '../lib/message';
+import { msg, type Message, type Wording } from '../lib/message';
 import { countryName, sentences } from '../lib/overview';
-import { BankMark, Sentences } from './ui';
+import { BankLabel, BankMark, Sentences } from './ui';
 
 // The consent length every bank allows at least: a shorter one is worth telling before the user picks the bank.
 const USUAL_DAYS = 90;
@@ -30,9 +31,6 @@ type Read<T> = { status: 'loading' } | { status: 'failed'; error: unknown } | { 
  * Reads `load()` whenever `key` changes, and again on `retry()`; nothing while `key` is undefined. Only the read of
  * the latest key and try shows, whichever ends first.
  */
-/** The same bank of the list: a bank of the same name may be listed in another country. */
-const sameAspsp = (a: Aspsp, b: Aspsp) => a.name === b.name && a.country === b.country;
-
 function useRead<T>(key: string | undefined, load: (key: string) => Promise<T>) {
   const [tries, setTries] = useState(0);
   const [read, setRead] = useState<{ key: string; tries: number; read: Read<T> }>();
@@ -56,7 +54,8 @@ function useRead<T>(key: string | undefined, load: (key: string) => Promise<T>) 
  * Choosing the bank to connect: the countries of the application first, then the banks of the chosen country in a
  * box of fixed height that scrolls, so the way on stays in sight below it whatever the number of banks. Every state
  * of the list shows in that box: loading, its failure, a host not approved, missing credentials, no country, no
- * match.
+ * match. A bank already connected is labeled, and choosing it leads to its accounts or to its renewal, never to a
+ * second connection.
  */
 export function BankChoice({ app }: { app: BankSync }) {
   const { t, language } = useI18n();
@@ -94,7 +93,7 @@ export function BankChoice({ app }: { app: BankSync }) {
   }
   // Kept while the search hides it, as the button names it; gone once the list shown no longer holds it, such as
   // for another country shown by default after a bank was added elsewhere.
-  const chosen = bankPicked && listed.some((b) => sameAspsp(b, bankPicked)) ? bankPicked : undefined;
+  const chosen = bankPicked && listed.some((b) => sameBank(b, bankPicked)) ? bankPicked : undefined;
   const shown = useMemo(() => filterAspsps(listed, query), [listed, query]);
 
   const pickCountry = (code: string) => {
@@ -174,20 +173,29 @@ export function BankChoice({ app }: { app: BankSync }) {
         <legend className="ebs-sr">{t('addBank.choice.banksIn', { country: countryName(country!, language) })}</legend>
         {shown.map((bank) => {
           const days = consentDays(bank.maximum_consent_validity);
+          const access = bankAccess(app.connections, bank, app.now);
+          const color = access
+            ? connectionColor(access.connection, access.index)
+            : defaultBankColor(app.connections.length);
           return (
             <label key={bank.name} className="ebs-bx-bank">
               <input
                 type="radio"
                 name={`${fieldsId}-bank`}
                 className="ebs-sr"
-                checked={chosen !== undefined && sameAspsp(chosen, bank)}
+                checked={chosen !== undefined && sameBank(chosen, bank)}
                 onChange={() => setChosen(bank)}
               />
-              <BankMark initials={bankInitials(bank.name)} color={defaultBankColor(app.connections.length)} />
-              <span className="ebs-bx-name">{bank.name}</span>
-              {bank.maximum_consent_validity !== undefined && days < USUAL_DAYS && (
-                <span className="ebs-bx-days">{t('addBank.choice.upTo', { count: days })}</span>
-              )}
+              <BankMark initials={bankInitials(bank.name)} color={color} />
+              <span className="ebs-bx-who">
+                <span className="ebs-bx-name">{bank.name}</span>
+                {access ? (
+                  <BankLabel color={color}>{t('addBank.choice.connected')}</BankLabel>
+                ) : (
+                  bank.maximum_consent_validity !== undefined &&
+                  days < USUAL_DAYS && <span className="ebs-bx-days">{t('addBank.choice.upTo', { count: days })}</span>
+                )}
+              </span>
             </label>
           );
         })}
@@ -195,7 +203,28 @@ export function BankChoice({ app }: { app: BankSync }) {
     );
   }
   const listing = banks.read.status === 'ready' && listed.length > 0;
+  const access = chosen && bankAccess(app.connections, chosen, app.now);
   const ready = chosen !== undefined && !!app.redirectUrl && canAsk;
+
+  let note: Message;
+  if (access) {
+    const params = { bank: access.connection.aspsp.name };
+    note = access.renew
+      ? sentences(msg('addBank.choice.connectedEnded', params), msg('overview.consent.failedNote'))
+      : msg('addBank.choice.connectedNote', params);
+  } else if (chosen) {
+    note = sentences(
+      msg('addBank.choice.authorizations', { bank: chosen.name }),
+      msg('addBank.choice.readOnlyDays', { count: consentDays(chosen.maximum_consent_validity) }),
+    );
+  } else {
+    note = sentences(msg('addBank.choice.authorizationsAny'), msg('addBank.choice.readOnly'));
+  }
+
+  const viewAccounts = (sessionId: string) => {
+    app.setDialog({ kind: 'bank', sessionId });
+    app.setView('overview');
+  };
 
   return (
     <>
@@ -258,28 +287,34 @@ export function BankChoice({ app }: { app: BankSync }) {
         </div>
       </section>
       <p className="ebs-muted ebs-af-note">
-        <Sentences
-          wording={
-            chosen
-              ? sentences(
-                  msg('addBank.choice.authorizations', { bank: chosen.name }),
-                  msg('addBank.choice.readOnlyDays', { count: consentDays(chosen.maximum_consent_validity) }),
-                )
-              : sentences(msg('addBank.choice.authorizationsAny'), msg('addBank.choice.readOnly'))
-          }
-        />
+        <Sentences wording={note} />
       </p>
       <div className="ebs-af-actions">
         <button className="ebs-btn" onClick={() => app.setView('overview')}>
           {t('addBank.choice.back')}
         </button>
-        <button
-          className="ebs-btn ebs-btn-primary"
-          disabled={!ready}
-          onClick={() => chosen && void app.connect(chosen)}
-        >
-          {chosen ? t('addBank.choice.open', { bank: chosen.name }) : t('addBank.choice.openAny')}
-        </button>
+        {access && !access.renew ? (
+          <button className="ebs-btn ebs-btn-primary" onClick={() => viewAccounts(access.connection.sessionId)}>
+            {t('addBank.choice.viewAccounts')}
+          </button>
+        ) : access ? (
+          <button
+            className="ebs-btn ebs-btn-primary"
+            disabled={!ready}
+            onClick={() => void app.renew(access.connection.sessionId)}
+          >
+            {t('overview.consent.renew')}
+          </button>
+        ) : (
+          <button
+            className="ebs-btn ebs-btn-primary"
+            disabled={!ready}
+            onClick={() => chosen && void app.connect(chosen)}
+          >
+            {chosen ? t('addBank.choice.open', { bank: chosen.name }) : t('addBank.choice.openAny')}
+            <Icons.ExternalLink aria-hidden="true" />
+          </button>
+        )}
       </div>
     </>
   );
