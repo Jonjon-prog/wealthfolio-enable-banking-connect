@@ -820,7 +820,7 @@ export const SCENARIOS: Scenario[] = [
     id: 'consent-ending',
     title: 'Consent ending soon',
     description:
-      'Connected, but the bank consent ends in 9 days and the card account is not linked: two items need attention. Renew opens the bank dialog and its sign-in; Link opens the account editor.',
+      "Connected, but the bank consent ends in 9 days and the card account is not linked: two items need attention. Renew opens the bank's own page at its sign-in; Link opens the account editor.",
     apply(world) {
       connected(world);
       const lastRun = world.lastAutoSync!;
