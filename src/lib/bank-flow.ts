@@ -87,9 +87,11 @@ export type Landing = { view: 'overview' | 'add' | 'renew'; flow: Flow } | { sta
  * Where an answer takes the user, the same whichever tab got it. A renewal lands on the overview, which tells it;
  * a new bank on its found accounts; a stop or a refusal on the page of its sign-in, Renew for a bank already
  * listed. Found accounts on screen are never replaced, nor a sign-in still starting on the page on screen by a
- * renewal, a stop or a refusal: the user stays, and the overview or a toast tells the rest.
+ * renewal, a stop or a refusal: the user stays, and the overview or a toast tells the rest. They stay on Settings too,
+ * where leaving would lose a key or an address not saved yet.
  */
 export function answerLanding(answer: Answer, { view, flow, starting }: Screen): Landing {
+  if (view === 'settings') return { stay: true };
   const found = view === 'add' && flow.step === 'accounts';
   if (answer.kind === 'renewed') {
     if (found || starting) return { stay: true };

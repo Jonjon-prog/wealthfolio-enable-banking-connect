@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
-import { act, cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import type { BankSync } from '../hooks/useBankSync';
-import { msg } from '../lib/message';
+import type { BankSync, OtherApplication, SaveOutcome } from '../hooks/useBankSync';
+import { msg, type Wording } from '../lib/message';
 import type { CheckedApplication } from '../lib/credentials';
 import { installTestI18n } from '../test-utils/i18n';
 import { SettingsView } from './SettingsView';
@@ -16,350 +16,524 @@ const WEB_RETURN = 'https://wealthfolio.example.com/addon-callback/enable-bankin
 const OLD_ROUTE = 'https://wealthfolio.example.com/addons/enable-banking-connect';
 const DESKTOP_RETURN = 'wealthfolio://addon/enable-banking-connect/callback';
 const RELAY = 'https://example.com/wf-callback';
-const FIELD = 'Redirect URL declared at Enable Banking';
-const DIFFERS = /Your saved address is different/;
-
-function fakeApp(overrides: Partial<BankSync> = {}): BankSync {
-  return {
-    configured: true,
-    redirectUrl: '',
-    hostRedirectUri: undefined,
-    settings: { rewrites: [] },
-    setView: vi.fn(),
-    updateSettings: vi.fn(async () => {}),
-    savedAppId: undefined,
-    application: undefined,
-    saveCredentials: vi.fn(async () => undefined),
-    checkSavedCredentials: vi.fn(async () => undefined),
-    saveRedirectUrl: vi.fn(async () => true),
-    api: { toast: { success: vi.fn(), info: vi.fn(), error: vi.fn() } },
-    ...overrides,
-  } as unknown as BankSync;
-}
-
-const field = () => screen.getByLabelText<HTMLInputElement>(FIELD);
-const appIdField = () => screen.getByLabelText<HTMLInputElement>('Application ID');
-const keyField = () => screen.getByLabelText<HTMLTextAreaElement>('Private key');
-const saveCredentials = () => screen.getByRole('button', { name: 'Save credentials' });
-const PEM = '-----BEGIN PRIVATE KEY-----\nMIIB\n-----END PRIVATE KEY-----';
-const saveAddress = () => screen.getByRole('button', { name: 'Save address' });
-
-describe('SettingsView: the return address card', () => {
-  it('shows the address a web host expects, to copy or to use', async () => {
-    const user = userEvent.setup();
-    const app = fakeApp({ hostRedirectUri: WEB_RETURN });
-    render(<SettingsView app={app} />);
-
-    expect(screen.getByText('The address to declare at Enable Banking for this Wealthfolio:')).toBeTruthy();
-    expect(screen.getByLabelText<HTMLInputElement>('Address Wealthfolio expects').value).toBe(WEB_RETURN);
-    expect(field().placeholder).toBe(`e.g. ${WEB_RETURN}`);
-
-    await user.click(screen.getByRole('button', { name: 'Copy' }));
-    await expect(navigator.clipboard.readText()).resolves.toBe(WEB_RETURN);
-    expect(app.api.toast.success).toHaveBeenCalledWith('Address copied');
-
-    await user.click(screen.getByRole('button', { name: 'Use this address' }));
-    expect(field().value).toBe(WEB_RETURN);
-    // Filling the field saves nothing: the address must be declared at Enable Banking first.
-    expect(app.saveRedirectUrl).not.toHaveBeenCalled();
-  });
-
-  it('warns when the saved address is not the one the web host expects', () => {
-    render(<SettingsView app={fakeApp({ hostRedirectUri: WEB_RETURN, redirectUrl: OLD_ROUTE })} />);
-    expect(screen.getByText(DIFFERS)).toBeTruthy();
-    expect(field().value).toBe(OLD_ROUTE);
-  });
-
-  it('does not warn when the saved address is the one the web host expects', () => {
-    render(<SettingsView app={fakeApp({ hostRedirectUri: WEB_RETURN, redirectUrl: WEB_RETURN })} />);
-    expect(screen.queryByText(DIFFERS)).toBeNull();
-  });
-
-  it('does not warn before any address is saved', () => {
-    render(<SettingsView app={fakeApp({ hostRedirectUri: WEB_RETURN })} />);
-    expect(screen.queryByText(DIFFERS)).toBeNull();
-  });
-
-  it('tells the desktop app where the return page forwards the answer', async () => {
-    const user = userEvent.setup();
-    render(<SettingsView app={fakeApp({ hostRedirectUri: DESKTOP_RETURN, redirectUrl: RELAY })} />);
-
-    expect(screen.getByText(/On the desktop app, that page forwards the bank's answer to:/)).toBeTruthy();
-    expect(screen.getByLabelText<HTMLInputElement>('Address Wealthfolio expects').value).toBe(DESKTOP_RETURN);
-    expect(screen.queryByRole('button', { name: 'Use this address' })).toBeNull();
-    expect(screen.queryByText(DIFFERS)).toBeNull();
-    expect(field().placeholder).toBe(`e.g. ${RELAY}`);
-
-    await user.click(screen.getByRole('button', { name: 'Copy' }));
-    await expect(navigator.clipboard.readText()).resolves.toBe(DESKTOP_RETURN);
-  });
-
-  it('shows no host address on a host without getRedirectUri, and a neutral example', () => {
-    render(<SettingsView app={fakeApp({ redirectUrl: OLD_ROUTE })} />);
-    expect(screen.queryByLabelText('Address Wealthfolio expects')).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Copy' })).toBeNull();
-    expect(screen.queryByText(DIFFERS)).toBeNull();
-    expect(field().placeholder).toBe(`e.g. ${RELAY}`);
-  });
-
-  it('saves the address alone, without the credentials', async () => {
-    const user = userEvent.setup();
-    const app = fakeApp({ hostRedirectUri: WEB_RETURN, configured: false });
-    render(<SettingsView app={app} />);
-
-    expect(saveAddress()).toHaveProperty('disabled', true);
-    await user.type(field(), ` ${WEB_RETURN}/ `);
-    await user.click(saveAddress());
-
-    // The spaces around go, the trailing slash stays: Enable Banking compares it as typed.
-    expect(app.saveRedirectUrl).toHaveBeenCalledWith(`${WEB_RETURN}/`);
-    expect(app.saveCredentials).not.toHaveBeenCalled();
-  });
-
-  it('lets the credentials be saved without an address', async () => {
-    const user = userEvent.setup();
-    const app = fakeApp();
-    render(<SettingsView app={app} />);
-
-    await user.type(appIdField(), 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee');
-    await user.click(keyField());
-    await user.paste(PEM);
-    await user.click(saveCredentials());
-
-    expect(app.saveCredentials).toHaveBeenCalledWith({
-      appId: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',
-      privateKey: expect.stringContaining('BEGIN PRIVATE KEY'),
-    });
-    expect(app.saveRedirectUrl).not.toHaveBeenCalled();
-  });
-
-  it('refuses the wealthfolio:// address and says why', async () => {
-    const user = userEvent.setup();
-    const app = fakeApp({ hostRedirectUri: DESKTOP_RETURN });
-    render(<SettingsView app={app} />);
-
-    await user.type(field(), DESKTOP_RETURN);
-    await user.click(saveAddress());
-
-    expect(app.saveRedirectUrl).not.toHaveBeenCalled();
-    expect(screen.getByText(/Enable Banking only accepts https:\/\/ addresses/)).toBeTruthy();
-
-    // The explanation goes once the address changes.
-    await user.clear(field());
-    await user.type(field(), RELAY);
-    expect(screen.queryByText(/Enable Banking only accepts https:\/\/ addresses/)).toBeNull();
-  });
-
-  it('refuses an http address unless it is the local host itself', async () => {
-    const user = userEvent.setup();
-    const local = 'http://localhost:8088/addon-callback/enable-banking-connect';
-    const app = fakeApp({ hostRedirectUri: local });
-    render(<SettingsView app={app} />);
-
-    await user.type(field(), 'http://localhost:8088/addons/enable-banking-connect');
-    await user.click(saveAddress());
-    expect(app.saveRedirectUrl).not.toHaveBeenCalled();
-    expect(screen.getByText('Enter a full address starting with https://, without spaces.')).toBeTruthy();
-
-    await user.click(screen.getByRole('button', { name: 'Use this address' }));
-    await user.click(saveAddress());
-    expect(app.saveRedirectUrl).toHaveBeenCalledWith(local);
-  });
-
-  it('keeps the address and its buttons still while the save is on its way', async () => {
-    const user = userEvent.setup();
-    let finish = (_saved: boolean) => {};
-    const saveRedirectUrl = vi.fn(() => new Promise<boolean>((resolve) => (finish = resolve)));
-    render(<SettingsView app={fakeApp({ hostRedirectUri: WEB_RETURN, saveRedirectUrl })} />);
-
-    await user.click(screen.getByRole('button', { name: 'Use this address' }));
-    await user.click(saveAddress());
-
-    expect(field()).toHaveProperty('disabled', true);
-    expect(saveAddress()).toHaveProperty('disabled', true);
-    expect(screen.getByRole('button', { name: 'Use this address' })).toHaveProperty('disabled', true);
-    await act(async () => finish(true));
-    expect(field()).toHaveProperty('disabled', false);
-    expect(saveRedirectUrl).toHaveBeenCalledTimes(1);
-  });
-});
-
 const SAVED_ID = '11111111-1111-4111-8111-111111111111';
-const FILE_ID = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
+const FILE_ID = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
+const PEM = '-----BEGIN PRIVATE KEY-----\nMIIB\n-----END PRIVATE KEY-----';
+const CHECKED_AT = Date.parse('2026-12-14T02:10:00Z');
 const CHECKED: CheckedApplication = {
   kid: SAVED_ID,
   name: 'My app',
   environment: 'SANDBOX',
   active: true,
   redirectUrls: [RELAY],
-  checkedOn: '2026-12-01',
+  checkedOn: '2026-12-14',
+  checkedAt: CHECKED_AT,
 };
-const REFUSED = /refused this application ID and key/;
-const UNKNOWN = /does not know this application ID\. Check that it was copied whole/;
-const NOT_DECLARED = /not among the redirect URLs declared/;
-const NOT_AN_ID = /does not look like an application ID/;
 
-describe('SettingsView: the credentials card', () => {
-  it('labels the id and the key fields, beyond their placeholder', () => {
-    render(<SettingsView app={fakeApp({ configured: false })} />);
-    expect(appIdField().tagName).toBe('INPUT');
-    expect(keyField().tagName).toBe('TEXTAREA');
-    expect(screen.getByLabelText('Choose a .pem file…')).toHaveProperty('type', 'file');
+type Outcome = Awaited<ReturnType<BankSync['checkSavedCredentials']>>;
+
+/** Credentials checked and an address declared, on the desktop app. */
+function fakeApp(overrides: Partial<BankSync> = {}): BankSync {
+  return {
+    configured: true,
+    savedAppId: SAVED_ID,
+    application: CHECKED,
+    refusedAt: undefined,
+    redirectUrl: RELAY,
+    hostRedirectUri: DESKTOP_RETURN,
+    connections: [],
+    settings: { rewrites: [] },
+    settingsLoaded: true,
+    setView: vi.fn(),
+    updateSettings: vi.fn(async () => true),
+    readBankTexts: vi.fn(async () => []),
+    saveCredentials: vi.fn(async (): Promise<SaveOutcome> => 'saved'),
+    checkSavedCredentials: vi.fn(async (): Promise<Outcome> => 'ok'),
+    saveRedirectUrl: vi.fn(async () => true),
+    api: { toast: { success: vi.fn(), info: vi.fn(), error: vi.fn() } },
+    ...overrides,
+  } as unknown as BankSync;
+}
+const nothingSaved = { configured: false, savedAppId: undefined, application: undefined };
+
+const credentials = () => within(screen.getByRole('region', { name: 'Enable Banking credentials' }));
+const address = () => within(screen.getByRole('region', { name: 'Return address' }));
+type Card = ReturnType<typeof credentials>;
+const press = (card: Card, name: string | RegExp) => card.getByRole<HTMLButtonElement>('button', { name });
+const filled = (card: Card) => card.queryAllByRole('button').filter((b) => b.className.includes('ebs-btn-primary'));
+const idField = () => credentials().queryByLabelText<HTMLInputElement>('Application ID');
+const chooser = () => credentials().getByLabelText<HTMLInputElement>(/Drop the \.pem file here/);
+
+describe('SettingsView: the page', () => {
+  it('offers no rule to write while the saved ones are not read, the credentials read or not', () => {
+    render(<SettingsView app={fakeApp({ settingsLoaded: false })} />);
+    const rules = screen.getByText('Description rewrite').closest('section')!;
+    expect(within(rules as HTMLElement).getByText('Loading…')).toBeTruthy();
+    expect(within(rules as HTMLElement).queryByRole('button', { name: 'Add a rule' })).toBeNull();
   });
 
-  it('says nothing is saved on a first run', () => {
-    render(<SettingsView app={fakeApp({ configured: false })} />);
-    expect(screen.getByText('No credentials saved yet.')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Check now' })).toBeNull();
-  });
-
-  it('shows the saved id and that a key is saved, never the key', () => {
-    render(<SettingsView app={fakeApp({ savedAppId: SAVED_ID })} />);
-    expect(appIdField().value).toBe(SAVED_ID);
-    expect(keyField().value).toBe('');
-    expect(screen.getByText('A private key is saved. Leave this field empty to keep it.')).toBeTruthy();
-    expect(screen.getByText('Saved, not checked yet.')).toBeTruthy();
-  });
-
-  it('shows the application the last check found', () => {
-    render(<SettingsView app={fakeApp({ savedAppId: SAVED_ID, application: CHECKED, redirectUrl: RELAY })} />);
-    expect(screen.getByText(/Connected to application My app \(Sandbox\), checked on/)).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Check again' })).toBeTruthy();
-    expect(screen.queryByText(NOT_DECLARED)).toBeNull();
-    expect(screen.queryByText('Enable Banking reports this application as inactive.')).toBeNull();
-  });
-
-  it('notes a saved return address the application does not declare', () => {
-    const application = { ...CHECKED, redirectUrls: ['https://other.example.com/callback'] };
-    render(<SettingsView app={fakeApp({ savedAppId: SAVED_ID, application, redirectUrl: RELAY })} />);
-    expect(screen.getByText(NOT_DECLARED)).toBeTruthy();
-  });
-
-  it('notes an inactive application', () => {
-    const application = { ...CHECKED, active: false };
-    render(<SettingsView app={fakeApp({ savedAppId: SAVED_ID, application })} />);
-    expect(screen.getByText('Enable Banking reports this application as inactive.')).toBeTruthy();
-  });
-
-  it('keeps a refused check on screen, in the card', async () => {
-    const user = userEvent.setup();
-    const app = fakeApp({
-      savedAppId: SAVED_ID,
-      checkSavedCredentials: vi.fn(async () => msg('settings.checkError.refused')),
-    });
+  it('goes back to the overview by its arrow', async () => {
+    const app = fakeApp();
     render(<SettingsView app={app} />);
-
-    await user.click(screen.getByRole('button', { name: 'Check now' }));
-
-    expect(screen.getByText(REFUSED)).toBeTruthy();
-    expect(app.api.toast.error).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole('button', { name: 'Back to overview' }));
+    expect(app.setView).toHaveBeenCalledWith('overview');
   });
 
-  it('keeps an unknown application on screen with what was typed, and saves nothing', async () => {
+  it('has one filled button in each card at most, whatever the state', () => {
+    const missing = { ...CHECKED, redirectUrls: [] };
+    const states: Partial<BankSync>[] = [
+      {},
+      nothingSaved,
+      { application: undefined },
+      { refusedAt: CHECKED_AT },
+      { application: { ...CHECKED, active: false } },
+      { application: missing },
+      { hostRedirectUri: WEB_RETURN, redirectUrl: '' },
+      { hostRedirectUri: WEB_RETURN, redirectUrl: OLD_ROUTE, application: missing },
+      { hostRedirectUri: WEB_RETURN, redirectUrl: WEB_RETURN, application: missing },
+      { hostRedirectUri: undefined },
+    ];
+    for (const state of states) {
+      render(<SettingsView app={fakeApp(state)} />);
+      expect(filled(credentials()).length).toBeLessThanOrEqual(1);
+      expect(filled(address()).length).toBeLessThanOrEqual(1);
+      cleanup();
+    }
+  });
+});
+
+describe('SettingsView: the credentials', () => {
+  it('shows the application checked, its id and that a key is saved, never a field for them', () => {
+    render(<SettingsView app={fakeApp()} />);
+    const card = credentials();
+    expect(card.getByText('My app')).toBeTruthy();
+    expect(card.getByText('Sandbox')).toBeTruthy();
+    expect(card.getByText(SAVED_ID)).toBeTruthy();
+    expect(card.getByText('Key saved, hidden')).toBeTruthy();
+    expect(card.getByText('Application active')).toBeTruthy();
+    expect(card.getByRole('status').textContent).toMatch(/^Checked with Enable Banking on .+ at .+/);
+    expect(card.queryByRole('textbox')).toBeNull();
+  });
+
+  it('gives the day alone of a check an older version made', () => {
+    const { checkedAt: _, ...older } = CHECKED;
+    render(<SettingsView app={fakeApp({ application: older })} />);
+    expect(credentials().getByRole('status').textContent).toMatch(/^Checked with Enable Banking on [^a]+$/);
+  });
+
+  it('says nothing of the credentials until they are read', () => {
+    render(<SettingsView app={fakeApp({ ...nothingSaved, configured: undefined })} />);
+    expect(credentials().getByText('Loading…')).toBeTruthy();
+    expect(credentials().queryByRole('button')).toBeNull();
+  });
+
+  it('asks for the key at once when nothing is saved, with nothing to cancel', async () => {
     const user = userEvent.setup();
-    const app = fakeApp({
-      savedAppId: SAVED_ID,
-      saveCredentials: vi.fn(async () => msg('settings.checkError.unknownApplication')),
-    });
+    const app = fakeApp(nothingSaved);
     render(<SettingsView app={app} />);
-
-    await user.clear(appIdField());
-    await user.type(appIdField(), FILE_ID);
-    await user.click(keyField());
-    await user.paste(PEM);
-    await user.click(saveCredentials());
-
-    expect(screen.getByText(UNKNOWN)).toBeTruthy();
-    expect(appIdField().value).toBe(FILE_ID);
-    expect(keyField().value).toBe(PEM);
-
-    // The explanation goes once the user changes something.
-    await user.type(appIdField(), 'x');
-    expect(screen.queryByText(UNKNOWN)).toBeNull();
+    expect(credentials().queryByRole('button', { name: 'Cancel' })).toBeNull();
+    await user.upload(chooser(), new File([PEM], `${FILE_ID}.pem`));
+    await user.click(press(credentials(), 'Check and save'));
+    expect(app.saveCredentials).toHaveBeenCalledWith({ appId: FILE_ID, privateKey: PEM }, undefined);
   });
 
-  it('says an id is not shaped like one and saves nothing', async () => {
-    const user = userEvent.setup();
-    const app = fakeApp({ savedAppId: SAVED_ID });
+  it('offers a first check of credentials an older version saved without one', async () => {
+    const app = fakeApp({ application: undefined });
     render(<SettingsView app={app} />);
-
-    await user.type(appIdField(), ')');
-    await user.click(keyField());
-    await user.paste(PEM);
-
-    expect(screen.getByText(NOT_AN_ID)).toBeTruthy();
-    expect(saveCredentials()).toHaveProperty('disabled', true);
-
-    await user.type(appIdField(), '{Backspace}');
-    expect(screen.queryByText(NOT_AN_ID)).toBeNull();
-    expect(saveCredentials()).toHaveProperty('disabled', false);
+    expect(credentials().getByText('Saved application')).toBeTruthy();
+    expect(credentials().getByText('Not checked yet')).toBeTruthy();
+    expect(credentials().queryByText('Application active')).toBeNull();
+    await userEvent.click(press(credentials(), 'Check now'));
+    expect(app.checkSavedCredentials).toHaveBeenCalled();
   });
 
-  it('corrects the id alone, keeping the saved key', async () => {
+  it('says when Enable Banking refused them, and what to do', async () => {
     const user = userEvent.setup();
-    const app = fakeApp({ savedAppId: SAVED_ID });
+    render(<SettingsView app={fakeApp({ refusedAt: CHECKED_AT + 60_000 })} />);
+    const card = credentials();
+    expect(card.getByRole('status').textContent).toMatch(/^Refused by Enable Banking on .+ at .+/);
+    expect(card.getByRole('alert').textContent).toContain('Enable Banking refuses these credentials');
+    expect(card.queryByText('Application active')).toBeNull();
+    expect(address().getByText('Not checked while the credentials are refused')).toBeTruthy();
+    await user.click(press(card, 'Replace the key'));
+    expect(idField()!.value).toBe('');
+  });
+
+  it('says an application is not active yet, and how to activate it', () => {
+    render(<SettingsView app={fakeApp({ application: { ...CHECKED, active: false } })} />);
+    expect(credentials().getByRole('alert').textContent).toContain('Activate by linking accounts');
+    expect(credentials().queryByText('Application active')).toBeNull();
+    expect(filled(credentials())[0].textContent).toBe('Check again');
+  });
+
+  it('shows the check at work in both cards, then when it was accepted, at each check of the same day', async () => {
+    const user = userEvent.setup();
+    let answer = (_: Outcome) => {};
+    const checkSavedCredentials = vi.fn(() => new Promise<Outcome>((r) => (answer = r)));
+    const app = fakeApp({ checkSavedCredentials, application: { ...CHECKED, redirectUrls: [] } });
+    const { rerender } = render(<SettingsView app={app} />);
+    const before = credentials().getByRole('status').textContent;
+
+    await user.click(press(credentials(), 'Check again'));
+    try {
+      expect(credentials().getByRole('status').textContent).toBe('Checking with Enable Banking…');
+      expect(press(credentials(), 'Checking…').disabled).toBe(true);
+      // Only the button pressed says so; the other waits.
+      expect(press(address(), 'Check again').disabled).toBe(true);
+      rerender(
+        <SettingsView
+          app={{ ...app, application: { ...app.application!, checkedAt: CHECKED_AT + 5 * 60_000 } } as BankSync}
+        />,
+      );
+    } finally {
+      await act(async () => answer('ok'));
+    }
+    const after = credentials().getByRole('status').textContent;
+    expect(after).toMatch(/^Checked with/);
+    expect(after).not.toBe(before);
+    expect(press(credentials(), 'Check again').disabled).toBe(false);
+  });
+
+  it('gives the buttons back when a check breaks off', async () => {
+    const user = userEvent.setup();
+    const checkSavedCredentials = vi.fn(async (): Promise<Outcome> => ({ problem: 'The vault is locked' }));
+    render(<SettingsView app={fakeApp({ checkSavedCredentials })} />);
+    await user.click(press(credentials(), 'Check again'));
+    expect(press(credentials(), 'Check again').disabled).toBe(false);
+    const alert = credentials().getByRole('alert').textContent;
+    expect(alert).toContain('The check did not go through');
+    expect(alert).toContain('Your saved credentials have not changed.');
+    expect(alert).toContain('The vault is locked');
+    // What the last check learned still stands.
+    expect(credentials().getByText('Application active')).toBeTruthy();
+  });
+
+  it('tells a check asked from the address card there', async () => {
+    const user = userEvent.setup();
+    const checkSavedCredentials = vi.fn(async (): Promise<Outcome> => ({ problem: msg('errors.unreachable') }));
+    render(<SettingsView app={fakeApp({ checkSavedCredentials, application: { ...CHECKED, redirectUrls: [] } })} />);
+    await user.click(press(address(), 'Check again'));
+    expect(address().getByRole('alert').textContent).toContain('The check did not go through');
+    expect(credentials().queryByRole('alert')).toBeNull();
+  });
+});
+
+describe('SettingsView: replacing the key', () => {
+  const OTHER: OtherApplication = {
+    application: { ...CHECKED, kid: FILE_ID, name: 'Demo application' },
+    replaces: { kid: SAVED_ID, name: 'My app' },
+  };
+  const give = async (user: ReturnType<typeof userEvent.setup>) => {
+    await user.click(press(credentials(), 'Replace'));
+    await user.upload(chooser(), new File([PEM], `${FILE_ID}.pem`));
+    await user.click(press(credentials(), 'Check and save'));
+  };
+
+  it('opens an empty form, and gives the focus back once it is canceled', async () => {
+    const user = userEvent.setup();
+    render(<SettingsView app={fakeApp()} />);
+    await user.click(press(credentials(), 'Replace'));
+    expect(idField()!.value).toBe('');
+    expect(document.activeElement).toBe(chooser());
+    await user.click(press(credentials(), 'Cancel'));
+    expect(idField()).toBeNull();
+    expect(document.activeElement).toBe(press(credentials(), 'Replace'));
+  });
+
+  it('closes the form once the key is saved', async () => {
+    const user = userEvent.setup();
+    const app = fakeApp();
     render(<SettingsView app={app} />);
-
-    expect(saveCredentials()).toHaveProperty('disabled', true);
-    await user.clear(appIdField());
-    await user.type(appIdField(), FILE_ID);
-    await user.click(saveCredentials());
-
-    expect(app.saveCredentials).toHaveBeenCalledWith({ appId: FILE_ID });
+    await give(user);
+    expect(idField()).toBeNull();
+    expect(document.activeElement).toBe(press(credentials(), 'Replace'));
   });
 
-  it('replaces the key alone, keeping the saved id, and empties the key field afterwards', async () => {
+  it('keeps the form and says why when the key is refused, without calling the saved one refused', async () => {
     const user = userEvent.setup();
-    const app = fakeApp({ savedAppId: SAVED_ID });
+    const saveCredentials = vi.fn(async (): Promise<SaveOutcome> => ({ problem: msg('settings.checkError.refused') }));
+    render(<SettingsView app={fakeApp({ saveCredentials })} />);
+    await give(user);
+    expect(credentials().getByRole('alert').textContent).toMatch(/refused this application ID and key/);
+    expect(idField()!.value).toBe(FILE_ID);
+    await user.click(press(credentials(), 'Cancel'));
+    expect(credentials().queryByRole('alert')).toBeNull();
+    expect(credentials().getByText('Application active')).toBeTruthy();
+  });
+
+  it('asks before another application replaces the saved one, naming both', async () => {
+    const user = userEvent.setup();
+    const saveCredentials = vi
+      .fn<BankSync['saveCredentials']>()
+      .mockResolvedValueOnce({ other: OTHER })
+      .mockResolvedValueOnce('saved');
+    render(<SettingsView app={fakeApp({ saveCredentials, connections: [{ accounts: [] }] as never })} />);
+    await give(user);
+
+    const alert = credentials().getByRole('alert').textContent;
+    expect(alert).toContain(`for “Demo application” (${FILE_ID}), not for My app (${SAVED_ID})`);
+    expect(alert).toContain('the banks already connected may have to be reconnected');
+    expect(filled(credentials()).map((b) => b.textContent)).toEqual(['Change application']);
+
+    await user.click(press(credentials(), 'Change application'));
+    expect(saveCredentials).toHaveBeenLastCalledWith({ appId: FILE_ID, privateKey: PEM }, OTHER);
+    expect(credentials().queryByRole('alert')).toBeNull();
+  });
+
+  it('keeps the saved application and forgets the key given', async () => {
+    const user = userEvent.setup();
+    const saveCredentials = vi.fn(async (): Promise<SaveOutcome> => ({ other: OTHER }));
+    render(<SettingsView app={fakeApp({ saveCredentials })} />);
+    await give(user);
+    // No bank connected: nothing to reconnect.
+    expect(credentials().getByRole('alert').textContent).not.toContain('reconnected');
+    await user.click(press(credentials(), 'Keep My app'));
+    expect(saveCredentials).toHaveBeenCalledTimes(1);
+    expect(credentials().getByText('Application active')).toBeTruthy();
+    await user.click(press(credentials(), 'Replace'));
+    expect(idField()!.value).toBe('');
+  });
+
+  it('names an application without a name by its id, and an unchecked one as the saved one', async () => {
+    const user = userEvent.setup();
+    const other: OtherApplication = {
+      application: { ...OTHER.application, name: '' },
+      replaces: { kid: SAVED_ID },
+    };
+    render(<SettingsView app={fakeApp({ saveCredentials: vi.fn(async () => ({ other })) })} />);
+    await give(user);
+    expect(credentials().getByRole('alert').textContent).toContain(
+      `for “${FILE_ID}” (${FILE_ID}), not for the saved application (${SAVED_ID})`,
+    );
+    expect(press(credentials(), 'Keep the saved application')).toBeTruthy();
+  });
+
+  it('says why the change could not be saved, still offering it', async () => {
+    const user = userEvent.setup();
+    const saveCredentials = vi
+      .fn<BankSync['saveCredentials']>()
+      .mockResolvedValueOnce({ other: OTHER })
+      .mockResolvedValueOnce({ problem: 'The vault is locked' as Wording });
+    render(<SettingsView app={fakeApp({ saveCredentials })} />);
+    await give(user);
+    await user.click(press(credentials(), 'Change application'));
+    expect(credentials().getByText('The vault is locked')).toBeTruthy();
+    expect(press(credentials(), 'Change application').disabled).toBe(false);
+  });
+});
+
+describe('SettingsView: the return address of an app', () => {
+  const field = () => address().getByRole<HTMLInputElement>('textbox', { name: 'Address of your return page' });
+  const save = () => press(address(), 'Save address');
+
+  it('shows the saved address in its field and that it is declared, with nothing to save', () => {
+    render(<SettingsView app={fakeApp()} />);
+    expect(field().value).toBe(RELAY);
+    expect(address().getByText('Return address declared')).toBeTruthy();
+    expect(save().disabled).toBe(true);
+  });
+
+  it('saves the address alone, as typed but for the spaces around it', async () => {
+    const user = userEvent.setup();
+    const app = fakeApp({ redirectUrl: '' });
     render(<SettingsView app={app} />);
-
-    await user.click(keyField());
-    await user.paste(PEM);
-    await user.click(saveCredentials());
-
-    expect(app.saveCredentials).toHaveBeenCalledWith({ appId: SAVED_ID, privateKey: expect.any(String) });
-    expect(keyField().value).toBe('');
+    expect(address().getByText('No return address saved yet')).toBeTruthy();
+    expect(field().placeholder).toBe(`e.g. ${RELAY}`);
+    await user.type(field(), ` ${RELAY}/ `);
+    await user.click(save());
+    expect(app.saveRedirectUrl).toHaveBeenCalledWith(`${RELAY}/`);
+    expect(app.saveCredentials).not.toHaveBeenCalled();
   });
 
-  it('takes the id from the name of a .pem file of another application, and says so', async () => {
+  it('no longer says declared of an address being changed', async () => {
     const user = userEvent.setup();
-    render(<SettingsView app={fakeApp({ savedAppId: SAVED_ID })} />);
-
-    await user.upload(screen.getByLabelText('Choose a .pem file…'), new File([PEM], `${FILE_ID}.pem`));
-
-    expect(appIdField().value).toBe(FILE_ID);
-    expect(screen.getByText('Application ID taken from the file name.')).toBeTruthy();
-    expect(keyField().value).toBe(PEM);
-
-    await user.type(appIdField(), 'x');
-    expect(screen.queryByText('Application ID taken from the file name.')).toBeNull();
+    render(<SettingsView app={fakeApp()} />);
+    await user.type(field(), '/');
+    expect(address().queryByText('Return address declared')).toBeNull();
+    expect(save().disabled).toBe(false);
+    await user.type(field(), '{Backspace}');
+    expect(address().getByText('Return address declared')).toBeTruthy();
+    expect(save().disabled).toBe(true);
   });
 
-  it('shows one card once the first credentials are saved, before any return address', () => {
-    const { rerender } = render(<SettingsView app={fakeApp({ configured: false })} />);
-    rerender(<SettingsView app={fakeApp({ savedAppId: FILE_ID, application: { ...CHECKED, kid: FILE_ID } })} />);
-
-    expect(screen.getAllByLabelText('Application ID')).toHaveLength(1);
-    expect(appIdField().value).toBe(FILE_ID);
-    expect(screen.queryByText('No credentials saved yet.')).toBeNull();
-  });
-
-  it('leaves the id alone when the file holds the same id or none', async () => {
+  it('takes the saved address once it is read, and keeps what was typed before', async () => {
     const user = userEvent.setup();
-    render(<SettingsView app={fakeApp({ savedAppId: SAVED_ID })} />);
+    const { rerender } = render(<SettingsView app={fakeApp({ redirectUrl: '' })} />);
+    rerender(<SettingsView app={fakeApp()} />);
+    expect(field().value).toBe(RELAY);
+    await user.type(field(), '/2');
+    rerender(<SettingsView app={fakeApp({ application: { ...CHECKED } })} />);
+    expect(field().value).toBe(`${RELAY}/2`);
+  });
 
-    await user.upload(screen.getByLabelText('Choose a .pem file…'), new File([PEM], `${SAVED_ID}.pem`));
-    await user.upload(screen.getByLabelText('Choose a .pem file…'), new File([PEM], 'private.pem'));
+  it('refuses the wealthfolio:// address and says why, until it changes', async () => {
+    const user = userEvent.setup();
+    const app = fakeApp({ redirectUrl: '' });
+    render(<SettingsView app={app} />);
+    await user.type(field(), DESKTOP_RETURN);
+    await user.click(save());
+    expect(app.saveRedirectUrl).not.toHaveBeenCalled();
+    expect(address().getByRole('alert').textContent).toMatch(/Enable Banking only accepts https:\/\/ addresses/);
+    await user.clear(field());
+    expect(address().queryByRole('alert')).toBeNull();
+  });
 
-    expect(appIdField().value).toBe(SAVED_ID);
-    expect(screen.queryByText('Application ID taken from the file name.')).toBeNull();
+  it('keeps the address still while it is saved, and what was typed when that fails', async () => {
+    const user = userEvent.setup();
+    let finish = (_saved: boolean) => {};
+    const saveRedirectUrl = vi.fn(() => new Promise<boolean>((resolve) => (finish = resolve)));
+    render(<SettingsView app={fakeApp({ saveRedirectUrl })} />);
+    await user.type(field(), '/2');
+    await user.click(save());
+    try {
+      expect(field().disabled).toBe(true);
+      expect(save().disabled).toBe(true);
+    } finally {
+      await act(async () => finish(false));
+    }
+    expect(field().disabled).toBe(false);
+    expect(field().value).toBe(`${RELAY}/2`);
+    expect(save().disabled).toBe(false);
+  });
+
+  it('says the address is not declared, and which ones are', () => {
+    const declared = 'https://other.example.com/callback';
+    render(<SettingsView app={fakeApp({ application: { ...CHECKED, redirectUrls: [declared] } })} />);
+    expect(address().getByText('The return address is not declared')).toBeTruthy();
+    expect(address().getByText(declared)).toBeTruthy();
+    expect(filled(address()).map((b) => b.textContent)).toEqual(['Check again']);
+    cleanup();
+    render(<SettingsView app={fakeApp({ application: { ...CHECKED, redirectUrls: [] } })} />);
+    expect(address().getByText('No address was declared at the last check.')).toBeTruthy();
+  });
+
+  it('explains the return page, folded, with its code and the address it must call to copy', async () => {
+    const user = userEvent.setup();
+    render(<SettingsView app={fakeApp()} />);
+    expect(address().queryByText('Host the return page')).toBeNull();
+    await user.click(press(address(), 'How it works'));
+    await user.click(press(address(), 'Copy the page code'));
+    const code = await navigator.clipboard.readText();
+    expect(code).toContain('<!doctype html>');
+    expect(code).toContain('wealthfolio:');
+    expect(address().getByRole('textbox', { name: 'The address the return page must call' }).textContent).toBe(
+      DESKTOP_RETURN,
+    );
+  });
+
+  it('selects the address the alert could not copy, as it says it did', async () => {
+    const user = userEvent.setup();
+    const app = fakeApp({ application: { ...CHECKED, redirectUrls: [] } });
+    render(<SettingsView app={app} />);
+    const blocked = vi.spyOn(navigator.clipboard, 'writeText').mockRejectedValue(new Error('blocked'));
+    try {
+      await user.click(press(address(), 'Copy the address'));
+    } finally {
+      blocked.mockRestore();
+    }
+    const field = address().getByRole<HTMLInputElement>('textbox');
+    expect(document.activeElement).toBe(field);
+    expect(field.value.slice(field.selectionStart ?? 0, field.selectionEnd ?? 0)).toBe(RELAY);
+    expect(app.api.toast.info).toHaveBeenCalledWith(expect.stringMatching(/^Copy is blocked here/));
+  });
+
+  it('shows the code to copy by hand where the frame blocks the clipboard', async () => {
+    const user = userEvent.setup();
+    const app = fakeApp();
+    render(<SettingsView app={app} />);
+    await user.click(press(address(), 'How it works'));
+    const blocked = vi.spyOn(navigator.clipboard, 'writeText').mockRejectedValue(new Error('blocked'));
+    try {
+      await user.click(press(address(), 'Copy the page code'));
+    } finally {
+      blocked.mockRestore();
+    }
+    const code = address().getByRole<HTMLTextAreaElement>('textbox', { name: 'Code of the return page' });
+    expect(code.readOnly).toBe(true);
+    expect(code.selectionEnd).toBe(code.value.length);
+    expect(app.api.toast.info).toHaveBeenCalledWith(expect.stringContaining('the code is selected'));
+  });
+
+  it('names the address neutrally on a host that does not say its own', () => {
+    render(<SettingsView app={fakeApp({ hostRedirectUri: undefined, redirectUrl: OLD_ROUTE })} />);
+    expect(address().getByRole<HTMLInputElement>('textbox', { name: 'Return address' }).value).toBe(OLD_ROUTE);
+  });
+});
+
+describe('SettingsView: the return address on the web', () => {
+  const fixed = () => address().getByRole('textbox', { name: "Wealthfolio's return address" });
+  const web = (over: Partial<BankSync> = {}) => fakeApp({ hostRedirectUri: WEB_RETURN, redirectUrl: '', ...over });
+
+  it('shows the address of Wealthfolio, read-only, and saves it as it is', async () => {
+    const user = userEvent.setup();
+    const app = web();
+    render(<SettingsView app={app} />);
+    expect(fixed().textContent).toBe(WEB_RETURN);
+    expect(fixed().getAttribute('aria-readonly')).toBe('true');
+    expect(address().queryByRole('button', { name: 'Save address' })).toBeNull();
+    await user.click(press(address(), 'Use this address'));
+    expect(app.saveRedirectUrl).toHaveBeenCalledWith(WEB_RETURN);
+  });
+
+  it('has nothing left to do once it is saved and declared', () => {
+    const application = { ...CHECKED, redirectUrls: [WEB_RETURN] };
+    render(<SettingsView app={web({ redirectUrl: WEB_RETURN, application })} />);
+    expect(address().getByText('Return address declared')).toBeTruthy();
+    expect(address().queryByRole('button', { name: 'Use this address' })).toBeNull();
+    expect(filled(address())).toHaveLength(0);
+  });
+
+  it('says another address is saved, without changing it', async () => {
+    const user = userEvent.setup();
+    const app = web({ redirectUrl: OLD_ROUTE });
+    render(<SettingsView app={app} />);
+    expect(address().getByText('Another address is saved')).toBeTruthy();
+    expect(address().getByText(OLD_ROUTE)).toBeTruthy();
+    expect(app.saveRedirectUrl).not.toHaveBeenCalled();
+    await user.click(press(address(), 'Use this address'));
+    expect(app.saveRedirectUrl).toHaveBeenCalledWith(WEB_RETURN);
+  });
+
+  it('lets another address be typed, and canceled', async () => {
+    const user = userEvent.setup();
+    const app = web();
+    render(<SettingsView app={app} />);
+    await user.click(press(address(), 'Enter another address'));
+    const field = () => address().getByRole<HTMLInputElement>('textbox', { name: 'Return address' });
+    expect(document.activeElement).toBe(field());
+    await user.type(field(), RELAY);
+    await user.click(press(address(), 'Cancel'));
+    expect(fixed()).toBeTruthy();
+
+    await user.click(press(address(), 'Enter another address'));
+    expect(field().value).toBe('');
+    await user.type(field(), RELAY);
+    await user.click(press(address(), 'Save address'));
+    expect(app.saveRedirectUrl).toHaveBeenCalledWith(RELAY);
+    expect(fixed()).toBeTruthy();
+  });
+
+  it('takes the plain http address of a local host as it is', async () => {
+    const user = userEvent.setup();
+    const local = 'http://localhost:8088/addon-callback/enable-banking-connect';
+    const app = web({ hostRedirectUri: local });
+    render(<SettingsView app={app} />);
+    await user.click(press(address(), 'Use this address'));
+    expect(app.saveRedirectUrl).toHaveBeenCalledWith(local);
+  });
+
+  it('explains it without a page to host', async () => {
+    render(<SettingsView app={web()} />);
+    await userEvent.click(press(address(), 'How it works'));
+    expect(address().queryByText('Host the return page')).toBeNull();
+    expect(address().getByText('Declare it at Enable Banking')).toBeTruthy();
   });
 });
 
 describe('SettingsView: the Control Panel button', () => {
   const PANEL = 'https://enablebanking.com/cp/applications';
-  const open = () => screen.getByRole('button', { name: 'Open the Enable Banking Control Panel' });
-  const copyField = () => screen.queryByLabelText<HTMLInputElement>('Enable Banking Control Panel address');
+  const open = () => press(credentials(), 'Open the Control Panel');
+  const copyField = () => screen.queryByLabelText<HTMLInputElement>('Address of the Control Panel');
   const withOpen = (openExternal: () => Promise<void>) =>
     fakeApp({
       api: { toast: { success: vi.fn(), info: vi.fn(), error: vi.fn() }, navigation: { openExternal } },
@@ -405,9 +579,10 @@ describe('SettingsView: the Control Panel button', () => {
 
     expect(screen.getByText('Wealthfolio cannot open it from here. Copy this address into your browser:')).toBeTruthy();
     expect(copyField()!.value).toBe(PANEL);
-    await user.click(screen.getByRole('button', { name: 'Copy' }));
+    await user.click(press(credentials(), 'Copy'));
     await expect(navigator.clipboard.readText()).resolves.toBe(PANEL);
-    expect(app.api.toast.success).toHaveBeenCalledWith('Address copied');
+    expect(press(credentials(), 'Copied')).toBeTruthy();
+    expect(app.api.toast.success).not.toHaveBeenCalled();
   });
 
   it('takes the address away once a later attempt opens the Control Panel', async () => {

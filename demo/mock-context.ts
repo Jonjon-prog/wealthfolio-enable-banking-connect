@@ -7,6 +7,7 @@ import {
   MINUTE,
   DESKTOP_RETURN,
   EXAMPLE_BANK,
+  OLD_ROUTE,
   RETURN_PAGE,
   sessionAccountsFor,
   WEB_RETURN,
@@ -36,6 +37,8 @@ export const codeFor = (signIn: DemoSignIn) => `demo-code-${signIn.n}`;
 
 export const DEMO_APP_ID = '00000000-0000-0000-0000-000000000000';
 const DEMO_APP_NAME = 'Demo application';
+/** The application of any other id, such as the one a demo key is named after. */
+const OTHER_APP_NAME = 'Second demo application';
 
 /** A fresh RSA key in the PKCS#8 PEM Enable Banking hands out. It opens nothing: the demo never checks signatures. */
 export async function demoPrivateKey() {
@@ -125,7 +128,7 @@ export async function createDemoContext(scenario: Scenario): Promise<AddonContex
   const storage = new Map<string, string>();
   const secrets = new Map<string, string>();
   // Every return address a scenario saves is declared on the demo application.
-  const declared = [RETURN_PAGE, WEB_RETURN];
+  const declared = [RETURN_PAGE, WEB_RETURN, OLD_ROUTE];
   if (world.credentials) {
     secrets.set('eb-app-id', DEMO_APP_ID);
     secrets.set('eb-private-key', await demoPrivateKey());
@@ -137,14 +140,19 @@ export async function createDemoContext(scenario: Scenario): Promise<AddonContex
           kid: DEMO_APP_ID,
           name: DEMO_APP_NAME,
           environment: 'PRODUCTION',
-          active: true,
-          redirectUrls: declared,
+          active: world.lastCheck?.active ?? true,
+          redirectUrls: world.lastCheck?.redirectUrls ?? declared,
+          checkedAt: yesterday.getTime(),
           checkedOn: [yesterday.getFullYear(), yesterday.getMonth() + 1, yesterday.getDate()]
             .map((n) => String(n).padStart(2, '0'))
             .join('-'),
         }),
       );
     }
+  }
+  if (world.refusedSince !== undefined) {
+    const refusal = { kid: DEMO_APP_ID, at: Date.now() - world.refusedSince };
+    storage.set('eb-credentials-refused', JSON.stringify(refusal));
   }
   if (world.redirectUrl) storage.set('eb-redirect-url', world.redirectUrl);
   Object.entries(world.pending).forEach(([state, bank]) => storage.set(`eb-pending:${state}`, JSON.stringify(bank)));
@@ -204,6 +212,7 @@ export async function createDemoContext(scenario: Scenario): Promise<AddonContex
               currency: tx.transaction_amount.currency,
               date: new Date(tx.booking_date as string),
               sourceRecordId: `${SOURCE_PREFIX}${tx.entry_reference}`,
+              metadata: { raw: tx } as Record<string, unknown>,
               importRunId: IMPORT_RUN_ID,
             }))
         : [],
@@ -236,6 +245,7 @@ export async function createDemoContext(scenario: Scenario): Promise<AddonContex
         currency: row.currency ?? 'EUR',
         date: new Date(String(row.date)),
         sourceRecordId,
+        metadata: row.metadata ?? {},
         importRunId: IMPORT_RUN_ID,
       });
       imported++;
@@ -274,10 +284,11 @@ export async function createDemoContext(scenario: Scenario): Promise<AddonContex
         { code: 'ADDON_HOST_NOT_APPROVED' },
       );
     }
-    const failure = world.fail?.({ method, path, params });
-    if (failure) return reply(failure.status, failure.body);
     const wait = world.delayMs?.({ method, path, params });
     if (wait) await delay(wait);
+    if (world.offline) throw new Error('error sending request');
+    const failure = world.fail?.({ method, path, params });
+    if (failure) return reply(failure.status, failure.body);
 
     if (method === 'GET' && path === '/application') {
       // The application the token names in its key id, as Enable Banking reads it.
@@ -285,7 +296,7 @@ export async function createDemoContext(scenario: Scenario): Promise<AddonContex
       if (!token) return reply(401, { code: 401, message: 'Unauthorized' });
       const { kid } = JSON.parse(atob(token.split('.')[0].replace(/-/g, '+').replace(/_/g, '/')));
       return reply(200, {
-        name: DEMO_APP_NAME,
+        name: kid === DEMO_APP_ID ? DEMO_APP_NAME : OTHER_APP_NAME,
         description: 'Made up for the demo',
         kid,
         environment: 'PRODUCTION',

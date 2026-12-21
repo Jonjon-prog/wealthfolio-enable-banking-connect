@@ -1,110 +1,240 @@
-import { useState } from 'react';
+import { Icons, useNumberFormatting } from '@wealthfolio/ui';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useI18n } from '../i18n';
-import { applyRewrites, isValidPattern, type Rewrite } from '../lib/rewrite';
+import type { BankText } from '../lib/mapping';
+import { msg } from '../lib/message';
+import { isValidPattern, type Rewrite } from '../lib/rewrite';
+import { rewriteBankText } from '../lib/rewrite-preview';
+import { Note, Sentences } from './ui';
 
 // Sample bank texts for the preview: data, like what a bank sends, so they are not translated.
-const EXAMPLES = [
-  'LA BOULANGERIE DU MARCHE — PAIEMENT PAR CARTE X3480 25/11',
-  'SUPERMARCHE CENTRAL — PAIEMENT PAR CARTE X3480 24/11 PARIS',
-  'Atelier Martin — VIREMENT EN VOTRE FAVEUR Loyer novembre',
+const EXAMPLES: BankText[] = [
+  { counterparty: 'LA BOULANGERIE DU MARCHE', remittance: 'PAIEMENT PAR CARTE X3480 25/11' },
+  { counterparty: 'SUPERMARCHE CENTRAL', remittance: 'PAIEMENT PAR CARTE X3480 24/11 PARIS' },
+  { counterparty: 'Atelier Martin', remittance: 'VIREMENT EN VOTRE FAVEUR Loyer novembre' },
 ];
 
-export function RewriteRulesCard({ rules, onSave }: { rules: Rewrite[]; onSave: (rules: Rewrite[]) => Promise<void> }) {
+/**
+ * The description rewrite, folded on what it does. The rules being written stay in the card, folded or not, until they
+ * are saved; `rules` are the saved ones, missing until they are read, when nothing can be written yet.
+ */
+export function RewriteRulesCard({
+  rules,
+  onSave,
+  readTexts,
+}: {
+  rules: Rewrite[] | undefined;
+  /** Says whether they were saved. */
+  onSave: (rules: Rewrite[]) => Promise<boolean>;
+  /** The bank's texts of the latest transactions, to try the rules on. */
+  readTexts: () => Promise<BankText[]>;
+}) {
   const { t } = useI18n();
-  const [draft, setDraft] = useState(rules);
-  const dirty = JSON.stringify(draft) !== JSON.stringify(rules);
+  const { formatDecimal } = useNumberFormatting();
+  const id = useId();
+  const [draft, setDraft] = useState<Rewrite[]>();
+  const [open, setOpen] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [texts, setTexts] = useState<BankText[]>();
+  const addButton = useRef<HTMLButtonElement>(null);
+  /** The rule just added, whose field takes the focus. */
+  const added = useRef<number>(undefined);
+
+  const saved = rules ?? [];
+  const current = draft ?? saved;
+  const dirty = draft !== undefined && JSON.stringify(draft) !== JSON.stringify(saved);
+  const empty = !current.length && !dirty;
+  const shown = open && !empty;
+
+  useEffect(() => {
+    if (!shown || texts) return;
+    let wanted = true;
+    void readTexts().then((read) => {
+      if (wanted) setTexts(read);
+    });
+    return () => {
+      wanted = false;
+    };
+  }, [shown, texts, readTexts]);
 
   const change = (index: number, patch: Partial<Rewrite>) =>
-    setDraft(draft.map((rule, i) => (i === index ? { ...rule, ...patch } : rule)));
+    setDraft(current.map((rule, i) => (i === index ? { ...rule, ...patch } : rule)));
+
+  const add = () => {
+    added.current = current.length;
+    setDraft([...current, { pattern: '', replacement: '' }]);
+    setOpen(true);
+  };
+
+  const save = async () => {
+    setSaving(true);
+    try {
+      // Kept when the save failed: the rules typed are still to save.
+      if (await onSave(current.filter((rule) => rule.pattern))) setDraft(undefined);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const addRule = (
+    <button ref={addButton} className="ebs-btn ebs-btn-sm" disabled={saving} onClick={add}>
+      <Icons.Plus aria-hidden="true" />
+      {t('rewrite.add')}
+    </button>
+  );
+  const summary = !rules
+    ? t('common.loading')
+    : saved.length
+      ? t('rewrite.summary', { count: saved.length })
+      : t('rewrite.empty');
+  const heading = (
+    <span className="ebs-adv-t">
+      <strong>{t('rewrite.title')}</strong>
+      <span>{summary}</span>
+    </span>
+  );
+  const previewed = texts?.length ? texts : EXAMPLES;
 
   return (
-    <div className="ebs-card" style={{ maxWidth: '47.5rem' }}>
-      <div className="ebs-row ebs-between">
-        <div className="ebs-col" style={{ gap: '0.125rem' }}>
-          <strong style={{ fontSize: '0.9375rem' }}>{t('rewrite.title')}</strong>
-          <span className="ebs-muted ebs-small">{t('rewrite.subtitle')}</span>
-        </div>
-        <span className="ebs-pill">{t('rewrite.rules', { count: draft.length })}</span>
+    <section className="ebs-adv">
+      <div className="ebs-adv-head">
+        {empty ? (
+          <div className="ebs-adv-toggle">{heading}</div>
+        ) : (
+          <button
+            className="ebs-adv-toggle"
+            aria-expanded={open}
+            aria-controls={open ? `${id}-body` : undefined}
+            onClick={() => setOpen(!open)}
+          >
+            <Icons.ChevronRight className="ebs-caret" aria-hidden="true" />
+            {heading}
+          </button>
+        )}
+        {dirty && <span className="ebs-badge warn">{t('rewrite.unsaved')}</span>}
+        <span className="ebs-badge plain ebs-adv-tag">{t('rewrite.advanced')}</span>
+        {empty && rules && addRule}
       </div>
 
-      {draft.map((rule, i) => {
-        const invalid = rule.pattern !== '' && !isValidPattern(rule.pattern);
-        return (
-          <div key={i} className="ebs-col" style={{ gap: '0.25rem' }}>
-            <div className="ebs-row" style={{ flexWrap: 'nowrap', gap: '0.5rem' }}>
-              <input
-                className="ebs-input"
-                aria-label={t('rewrite.patternLabel', { n: i + 1 })}
-                aria-invalid={invalid}
-                placeholder={t('rewrite.patternPlaceholder')}
-                value={rule.pattern}
-                onChange={(e) => change(i, { pattern: e.target.value })}
-                style={invalid ? { borderColor: 'var(--warning)' } : undefined}
-              />
-              <span className="ebs-muted ebs-flow" aria-hidden="true" />
-              <input
-                className="ebs-input"
-                aria-label={t('rewrite.replacementLabel', { n: i + 1 })}
-                placeholder={t('rewrite.replacementPlaceholder')}
-                value={rule.replacement}
-                onChange={(e) => change(i, { replacement: e.target.value })}
-              />
-              <button
-                className="ebs-btn"
-                aria-label={t('rewrite.removeLabel', { n: i + 1 })}
-                onClick={() => setDraft(draft.filter((_, j) => j !== i))}
-              >
-                ×
-              </button>
-            </div>
-            {invalid && (
-              <span className="ebs-small" style={{ color: 'var(--warning)' }}>
-                {t('rewrite.invalid')}
-              </span>
-            )}
-          </div>
-        );
-      })}
-      {!draft.length && <span className="ebs-muted ebs-small">{t('rewrite.empty')}</span>}
-
-      <div className="ebs-row ebs-between">
-        <button className="ebs-btn" onClick={() => setDraft([...draft, { pattern: '', replacement: '' }])}>
-          {t('rewrite.add')}
-        </button>
-        <span className="ebs-muted ebs-small">{t('rewrite.syntax')}</span>
-      </div>
-
-      {draft.some((rule) => rule.pattern) && (
-        <div
-          className="ebs-col"
-          style={{ gap: '0.375rem', borderTop: '1px solid var(--border)', paddingTop: '0.875rem' }}
-        >
-          <span className="ebs-label">{t('rewrite.preview')}</span>
-          {EXAMPLES.map((example) => {
-            const after = applyRewrites(example, draft);
-            return (
-              <div key={example} className="ebs-row" style={{ gap: '0.625rem' }}>
-                <span className="ebs-small" style={{ flex: '1 1 15rem' }}>
-                  {example}
+      {shown && (
+        <div id={`${id}-body`} className="ebs-adv-body">
+          <p className="ebs-muted">
+            <Sentences wording={msg('rewrite.intro')} />
+          </p>
+          <div className="ebs-rg">
+            <div className="ebs-rules">
+              {current.length ? (
+                <div className="ebs-rule head" aria-hidden="true">
+                  <span />
+                  <span>{t('rewrite.find')}</span>
+                  <span>{t('rewrite.replaceWith')}</span>
+                  <span />
+                </div>
+              ) : (
+                <span className="ebs-muted">
+                  <Sentences wording={msg('rewrite.empty')} />
                 </span>
-                <span className="ebs-small" style={{ flex: '1 1 15rem', fontWeight: 600 }}>
-                  {after === example ? t('rewrite.unchanged') : after}
+              )}
+              {current.map((rule, i) => {
+                const n = formatDecimal(i + 1);
+                const invalid = rule.pattern !== '' && !isValidPattern(rule.pattern);
+                return (
+                  <div key={i} className="ebs-rule">
+                    <span className="ebs-rule-n" aria-hidden="true">
+                      {n}
+                    </span>
+                    <input
+                      ref={(field) => {
+                        if (!field || added.current !== i) return;
+                        added.current = undefined;
+                        field.focus();
+                      }}
+                      className="ebs-input ebs-mono ebs-rule-f"
+                      dir="ltr"
+                      aria-label={t('rewrite.patternLabel', { n })}
+                      aria-invalid={invalid}
+                      value={rule.pattern}
+                      disabled={saving}
+                      spellCheck={false}
+                      onChange={(e) => change(i, { pattern: e.target.value })}
+                    />
+                    <input
+                      className="ebs-input ebs-mono ebs-rule-r"
+                      dir="auto"
+                      aria-label={t('rewrite.replacementLabel', { n })}
+                      placeholder={t('rewrite.replacementPlaceholder')}
+                      value={rule.replacement}
+                      disabled={saving}
+                      spellCheck={false}
+                      onChange={(e) => change(i, { replacement: e.target.value })}
+                    />
+                    <button
+                      className="ebs-btn ebs-btn-ghost ebs-ib ebs-rule-x"
+                      aria-label={t('rewrite.removeLabel', { n })}
+                      title={t('rewrite.removeLabel', { n })}
+                      disabled={saving}
+                      onClick={() => {
+                        setDraft(current.filter((_, j) => j !== i));
+                        addButton.current?.focus();
+                      }}
+                    >
+                      <Icons.X aria-hidden="true" />
+                    </button>
+                    {invalid && (
+                      <span className="ebs-rule-e">
+                        <Note tone="warn">{t('rewrite.invalid')}</Note>
+                      </span>
+                    )}
+                  </div>
+                );
+              })}
+              <div className="ebs-rules-foot">
+                {addRule}
+                <span className="ebs-small ebs-muted">
+                  <Sentences wording={msg('rewrite.syntax')} />
                 </span>
               </div>
-            );
-          })}
+            </div>
+            <div className="ebs-prev" aria-busy={!texts}>
+              <h3>
+                {!texts ? t('common.loading') : texts.length ? t('rewrite.preview') : t('rewrite.previewExamples')}
+              </h3>
+              {texts && (
+                <ul>
+                  {previewed.map((text) => {
+                    const before = rewriteBankText(text, []);
+                    const after = rewriteBankText(text, current);
+                    const same = after === before;
+                    return (
+                      <li key={before} className={same ? 'same' : undefined}>
+                        <span className="ebs-mono ebs-muted">
+                          <bdi>{before}</bdi>
+                        </span>
+                        <span className="ebs-prev-b">
+                          <Icons.ArrowRight aria-hidden="true" />
+                          <span dir="auto">{same ? t('rewrite.unchanged') : after || t('rewrite.emptied')}</span>
+                        </span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </div>
+          </div>
+          <div className="ebs-adv-foot">
+            <p className="ebs-small ebs-muted">
+              <Sentences wording={msg('rewrite.scope')} />
+            </p>
+            <button
+              className="ebs-btn ebs-btn-sm ebs-btn-primary"
+              disabled={!dirty || saving}
+              onClick={() => void save()}
+            >
+              {t('rewrite.save')}
+            </button>
+          </div>
         </div>
       )}
-
-      <span className="ebs-muted ebs-small">{t('rewrite.scope')}</span>
-      <button
-        className="ebs-btn ebs-btn-primary"
-        style={{ alignSelf: 'flex-end' }}
-        disabled={!dirty}
-        onClick={() => onSave(draft.filter((rule) => rule.pattern))}
-      >
-        {t('rewrite.save')}
-      </button>
-    </div>
+    </section>
   );
 }

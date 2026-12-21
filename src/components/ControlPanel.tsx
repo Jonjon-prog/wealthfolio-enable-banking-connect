@@ -1,3 +1,4 @@
+import { Icons } from '@wealthfolio/ui';
 import { useState } from 'react';
 import type { BankSync } from '../hooks/useBankSync';
 import { useI18n } from '../i18n';
@@ -21,6 +22,17 @@ export function useControlPanel(app: Pick<BankSync, 'api'>) {
   return { open, toCopy, unapproved };
 }
 
+/** `link`: as a link among the words of an alert, whose one filled button is another. */
+export function ControlPanelButton({ panel, link }: { panel: ReturnType<typeof useControlPanel>; link?: boolean }) {
+  const { t } = useI18n();
+  return (
+    <button className={link ? 'ebs-link' : 'ebs-btn ebs-btn-sm'} onClick={() => void panel.open()}>
+      {t('settings.controlPanel.open')}
+      <Icons.ExternalLink aria-hidden="true" />
+    </button>
+  );
+}
+
 /** The Control Panel's address to copy, once Wealthfolio could not open it. */
 export function ControlPanelFallback({
   app,
@@ -38,7 +50,6 @@ export function ControlPanelFallback({
       <CopyField
         value={CONTROL_PANEL_URL}
         label={t('settings.controlPanel.label')}
-        copied={t('settings.returnAddress.copied')}
         blocked={t('settings.returnAddress.copyBlocked')}
         toast={app.api.toast}
       />

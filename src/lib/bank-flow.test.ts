@@ -168,12 +168,21 @@ describe('arrivalNow', () => {
 });
 
 describe('answerLanding', () => {
+  it('keeps the user on Settings whatever the answer: what they typed there stays', () => {
+    const settings = { view: 'settings' as const, flow: { step: 'choose' as const }, starting: false };
+    const flow = { step: 'spent' as const, bank: { name: 'Example Bank', country: 'FR' }, renewal: false };
+    expect(answerLanding({ kind: 'renewed' }, settings)).toEqual({ stay: true });
+    expect(answerLanding({ kind: 'connected', sessionId: 's' }, settings)).toEqual({ stay: true });
+    expect(answerLanding({ kind: 'stopped', flow }, settings)).toEqual({ stay: true });
+    expect(answerLanding({ kind: 'stopped', flow: { step: 'signIn' } }, settings)).toEqual({ stay: true });
+  });
+
   const DEMO = { name: 'Demo Bank', country: 'FR' };
   const screen = (view: View, flow: Flow = { step: 'choose' }, starting = false) => ({ view, flow, starting });
   const found: Flow = { step: 'accounts', sessionId: 'other' };
 
-  it('brings a renewal to the overview from its own page, the overview or another page of the addon', () => {
-    for (const view of ['renew', 'overview', 'settings', 'entries'] as const) {
+  it('brings a renewal to the overview from its own page, the overview or the transactions', () => {
+    for (const view of ['renew', 'overview', 'entries'] as const) {
       expect(answerLanding({ kind: 'renewed' }, screen(view, { step: 'signIn' }))).toEqual({
         view: 'overview',
         flow: { step: 'choose' },

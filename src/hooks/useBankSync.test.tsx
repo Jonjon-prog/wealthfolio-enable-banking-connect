@@ -157,7 +157,7 @@ function makeCtx(
     secrets: {
       get: vi.fn(async (key: string) => secrets.get(key) ?? null),
       set: vi.fn(async (key: string, value: string) => void secrets.set(key, value)),
-      delete: vi.fn(async () => {}),
+      delete: vi.fn(async (key: string) => void secrets.delete(key)),
     },
     // Enable Banking, for the credentials check; the token secret is read when the request goes out.
     network: {
@@ -1665,7 +1665,7 @@ describe('useBankSync: the return address', () => {
     await waitFor(() => expect(result.current.redirectUrl).toBe(WEB_RETURN));
 
     await act(async () => {
-      await expect(result.current.saveCredentials({ appId: 'app-id', privateKey: 'pem' })).resolves.toBeUndefined();
+      await expect(result.current.saveCredentials({ appId: 'app-id', privateKey: 'pem' })).resolves.toBe('saved');
     });
 
     expect(api.secrets.set).toHaveBeenCalledWith('eb-private-key', 'pem');
@@ -1959,7 +1959,9 @@ describe('useBankSync: the credentials', () => {
       problem = await result.current.saveCredentials({ appId: 'new-id', privateKey: 'new-key' });
     });
 
-    expect(problem).toEqual(msg('settings.checkError.unknownApplication'));
+    expect(problem).toEqual({ problem: msg('settings.checkError.unknownApplication') });
+    // Refused as typed in the form: it says nothing of the saved credentials.
+    expect(result.current.refusedAt).toBeUndefined();
     expect(secrets.get('eb-app-id')).toBe('app-id');
     expect(secrets.get('eb-private-key')).toBe('key');
     expect(api.secrets.set).not.toHaveBeenCalledWith('eb-app-id', expect.anything());
@@ -1967,6 +1969,50 @@ describe('useBankSync: the credentials', () => {
     expect(data.has('eb-application')).toBe(false);
     expect(result.current.savedAppId).toBe('app-id');
     expect(api.toast.success).not.toHaveBeenCalled();
+  });
+
+  it('puts the settings back and says so when they cannot be written', async () => {
+    const { ctx, api } = makeCtx();
+    const { result } = renderHook(() => useBankSync(ctx, ''));
+    await waitFor(() => expect(result.current.settingsLoaded).toBe(true));
+    const before = result.current.settings;
+    api.storage.set.mockRejectedValueOnce(new Error('Storage unavailable'));
+
+    await expect(
+      act(() => result.current.updateSettings({ rewrites: [{ pattern: 'a', replacement: '' }] })),
+    ).resolves.toBe(false);
+
+    expect(result.current.settings).toEqual(before);
+    expect(api.toast.error).toHaveBeenCalledTimes(1);
+    await expect(act(() => result.current.updateSettings({ intervalHours: 24 }))).resolves.toBe(true);
+  });
+
+  it('reads the credentials and the settings on load even when an earlier read fails', async () => {
+    const { ctx, api, data } = makeCtx();
+    data.set(
+      'eb-settings',
+      JSON.stringify({ autoSync: false, intervalHours: 6, rewrites: [{ pattern: 'a', replacement: 'b' }] }),
+    );
+    api.accounts.getAll.mockRejectedValueOnce(new Error('Host busy'));
+    const { result } = renderHook(() => useBankSync(ctx, ''));
+
+    await waitFor(() => expect(result.current.configured).toBe(true));
+    expect(result.current.settingsLoaded).toBe(true);
+    expect(result.current.settings.rewrites).toEqual([{ pattern: 'a', replacement: 'b' }]);
+    expect(api.toast.error).toHaveBeenCalledTimes(1);
+  });
+
+  it('says the settings are not read while their read fails, so nothing replaces them', async () => {
+    const { ctx, api } = makeCtx();
+    const read = api.storage.get.getMockImplementation()!;
+    api.storage.get.mockImplementation(async (key: string) => {
+      if (key === 'eb-settings') throw new Error('Storage unavailable');
+      return read(key);
+    });
+    const { result } = renderHook(() => useBankSync(ctx, ''));
+
+    await waitFor(() => expect(result.current.configured).toBe(true));
+    expect(result.current.settingsLoaded).toBe(false);
   });
 
   it('replaces the key alone, keeping the saved id', async () => {
@@ -1981,20 +2027,103 @@ describe('useBankSync: the credentials', () => {
     expect(secrets.get('eb-private-key')).toBe('new-key');
   });
 
-  it('corrects the id alone, checked with the key in the vault', async () => {
-    const { ctx, api, secrets, sent } = makeCtx();
+  it('writes nothing for another application until the user confirms, and names both', async () => {
+    const { ctx, api, data, secrets, sent } = makeCtx();
+    data.set('eb-application', JSON.stringify(SUMMARY));
     const { result } = renderHook(() => useBankSync(ctx, ''));
-    await waitFor(() => expect(result.current.savedAppId).toBe('app-id'));
+    await waitFor(() => expect(result.current.application).toEqual(SUMMARY));
+    const candidate = { appId: 'new-id', privateKey: 'new-key' };
 
-    await act(() => result.current.saveCredentials({ appId: 'new-id' }));
+    const outcome = await act(() => result.current.saveCredentials(candidate));
 
-    expect(sent).toEqual(['jwt(new-id,key)']);
-    expect(secrets.get('eb-app-id')).toBe('new-id');
+    expect(outcome).toEqual({
+      other: {
+        application: expect.objectContaining({ kid: 'new-id', name: 'My app' }),
+        replaces: { kid: 'app-id', name: 'Saved app' },
+      },
+    });
+    expect(secrets.get('eb-app-id')).toBe('app-id');
     expect(secrets.get('eb-private-key')).toBe('key');
-    expect(api.secrets.set).not.toHaveBeenCalledWith('eb-private-key', expect.anything());
+    expect(JSON.parse(data.get('eb-application')!)).toEqual(SUMMARY);
+    expect(result.current.application).toEqual(SUMMARY);
+
+    if (typeof outcome !== 'object' || !('other' in outcome)) throw new Error('No other application');
+    const confirmedAt = Date.now() + 60_000;
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(confirmedAt);
+    try {
+      await expect(act(() => result.current.saveCredentials(candidate, outcome.other))).resolves.toBe('saved');
+    } finally {
+      clock.mockRestore();
+    }
+
+    // Checked again when confirmed: a refusal of the saved credentials meanwhile does not outdate it.
+    expect(sent).toEqual(['jwt(new-id,new-key)', 'jwt(new-id,new-key)']);
+    expect(result.current.application?.checkedAt).toBe(confirmedAt);
+    expect(secrets.get('eb-app-id')).toBe('new-id');
+    expect(secrets.get('eb-private-key')).toBe('new-key');
     expect(result.current.savedAppId).toBe('new-id');
     expect(result.current.application).toEqual(expect.objectContaining({ kid: 'new-id', name: 'My app' }));
     expect(api.toast.success).toHaveBeenCalledWith('Application checked and credentials saved');
+  });
+
+  it('leaves the credentials free while the user thinks about another application', async () => {
+    const { ctx, sent } = makeCtx();
+    const { result } = renderHook(() => useBankSync(ctx, ''));
+    await waitFor(() => expect(result.current.savedAppId).toBe('app-id'));
+
+    await act(() => result.current.saveCredentials({ appId: 'new-id', privateKey: 'new-key' }));
+    await expect(act(() => result.current.checkSavedCredentials())).resolves.toBe('ok');
+
+    expect(sent).toEqual(['jwt(new-id,new-key)', 'jwt(app-id,key)']);
+  });
+
+  it('asks again when the saved application changed while the user was thinking', async () => {
+    const { ctx, secrets } = makeCtx();
+    const { result } = renderHook(() => useBankSync(ctx, ''));
+    await waitFor(() => expect(result.current.savedAppId).toBe('app-id'));
+    const candidate = { appId: 'new-id', privateKey: 'new-key' };
+    const first = await act(() => result.current.saveCredentials(candidate));
+    if (typeof first !== 'object' || !('other' in first)) throw new Error('No other application');
+    // Another tab replaced it meanwhile.
+    secrets.set('eb-app-id', 'third-id');
+
+    const second = await act(() => result.current.saveCredentials(candidate, first.other));
+
+    expect(second).toMatchObject({ other: { replaces: { kid: 'third-id' } } });
+    expect(secrets.get('eb-app-id')).toBe('third-id');
+    expect(secrets.get('eb-private-key')).toBe('key');
+  });
+
+  it('answers with the host message when the vault cannot say what is saved', async () => {
+    const { ctx, api, secrets } = makeCtx();
+    const { result } = renderHook(() => useBankSync(ctx, ''));
+    await waitFor(() => expect(result.current.savedAppId).toBe('app-id'));
+    api.secrets.get.mockRejectedValue(new Error('The secret store is unavailable'));
+
+    await expect(
+      act(() => result.current.saveCredentials({ appId: 'new-id', privateKey: 'new-key' })),
+    ).resolves.toEqual({ problem: 'The secret store is unavailable' });
+    expect(secrets.get('eb-app-id')).toBe('app-id');
+  });
+
+  it('shows what the vault holds once the previous credentials could not be put back', async () => {
+    const { ctx, api, data, secrets } = makeCtx();
+    data.set('eb-application', JSON.stringify(SUMMARY));
+    const { result } = renderHook(() => useBankSync(ctx, ''));
+    await waitFor(() => expect(result.current.application).toEqual(SUMMARY));
+    api.secrets.set.mockImplementation(async (key: string, value: string) => {
+      if (secrets.get('eb-private-key') === 'new-key') throw new Error('The secret store is unavailable');
+      secrets.set(key, value);
+    });
+
+    const outcome = await act(() => result.current.saveCredentials({ appId: 'app-id', privateKey: 'new-key' }));
+
+    expect(outcome).toEqual({
+      problem: msg('settings.notRestored', { error: 'The secret store is unavailable' }),
+    });
+    // No check mark is left on a pair that may not go together.
+    expect(result.current.application).toBeUndefined();
+    expect(result.current.savedAppId).toBe('app-id');
   });
 
   it('runs one credentials check at a time, so two never share the check token', async () => {
@@ -2013,7 +2142,7 @@ describe('useBankSync: the credentials', () => {
     let first: Promise<unknown> = Promise.resolve();
     let second: Promise<unknown> = Promise.resolve();
     act(() => {
-      first = result.current.saveCredentials({ appId: 'new-id', privateKey: 'k1' });
+      first = result.current.saveCredentials({ appId: 'app-id', privateKey: 'k1' });
       second = result.current.saveCredentials({ appId: 'app-id', privateKey: 'k2' });
     });
     await waitFor(() => expect(api.network.request).toHaveBeenCalledTimes(1));
@@ -2024,7 +2153,7 @@ describe('useBankSync: the credentials', () => {
     await act(async () => {
       await Promise.all([first, second]);
     });
-    expect(sent).toEqual(['jwt(new-id,k1)', 'jwt(app-id,k2)']);
+    expect(sent).toEqual(['jwt(app-id,k1)', 'jwt(app-id,k2)']);
     expect(secrets.get('eb-app-id')).toBe('app-id');
     expect(secrets.get('eb-private-key')).toBe('k2');
   });
@@ -2036,7 +2165,9 @@ describe('useBankSync: the credentials', () => {
     api.secrets.get.mockRejectedValue(new Error('The secret store is unavailable'));
 
     await act(async () => {
-      await expect(result.current.checkSavedCredentials()).resolves.toBe('The secret store is unavailable');
+      await expect(result.current.checkSavedCredentials()).resolves.toEqual({
+        problem: 'The secret store is unavailable',
+      });
     });
   });
 
@@ -2060,15 +2191,113 @@ describe('useBankSync: the credentials', () => {
     await waitFor(() => expect(result.current.application).toEqual(SUMMARY));
 
     await act(async () => {
-      await expect(result.current.checkSavedCredentials()).resolves.toBeUndefined();
+      await expect(result.current.checkSavedCredentials()).resolves.toBe('ok');
     });
     expect(result.current.application).toEqual(expect.objectContaining({ kid: 'app-id', name: 'My app' }));
 
     network.reply = () => ({ status: 401, headers: {}, body: JSON.stringify({ message: 'Unauthorized' }) });
     await act(async () => {
-      await expect(result.current.checkSavedCredentials()).resolves.toEqual(msg('settings.checkError.refused'));
+      await expect(result.current.checkSavedCredentials()).resolves.toBe('refused');
     });
     expect(result.current.application).toEqual(expect.objectContaining({ name: 'My app' }));
+  });
+
+  const refuse = (network: ReturnType<typeof makeCtx>['network']) => {
+    network.reply = () => ({ status: 401, headers: {}, body: JSON.stringify({ message: 'Unauthorized' }) });
+  };
+
+  it('keeps a refusal of the saved credentials over a reload, until Enable Banking accepts them', async () => {
+    const { ctx, data, network } = makeCtx();
+    const accept = network.reply;
+    data.set('eb-application', JSON.stringify(SUMMARY));
+    const first = renderHook(() => useBankSync(ctx, ''));
+    await waitFor(() => expect(first.result.current.application).toEqual(SUMMARY));
+    refuse(network);
+    await act(() => first.result.current.checkSavedCredentials());
+    const at = first.result.current.refusedAt;
+    expect(at).toBeTypeOf('number');
+    first.unmount();
+
+    const { result } = renderHook(() => useBankSync(ctx, ''));
+    await waitFor(() => expect(result.current.refusedAt).toBe(at));
+
+    network.reply = accept;
+    await act(() => result.current.checkSavedCredentials());
+    expect(result.current.refusedAt).toBeUndefined();
+    expect(data.has('eb-credentials-refused')).toBe(false);
+  });
+
+  it('forgets the refusal once other credentials are saved', async () => {
+    const { ctx, data, network } = makeCtx();
+    const accept = network.reply;
+    const { result } = renderHook(() => useBankSync(ctx, ''));
+    await waitFor(() => expect(result.current.savedAppId).toBe('app-id'));
+    refuse(network);
+    await act(() => result.current.checkSavedCredentials());
+    network.reply = accept;
+
+    await act(() => result.current.saveCredentials({ appId: 'app-id', privateKey: 'new-key' }));
+
+    expect(result.current.refusedAt).toBeUndefined();
+    expect(data.has('eb-credentials-refused')).toBe(false);
+  });
+
+  it('shows a refusal that could not be written down, and warns without a detail', async () => {
+    const { ctx, api, network } = makeCtx();
+    const { result } = renderHook(() => useBankSync(ctx, ''));
+    await waitFor(() => expect(result.current.savedAppId).toBe('app-id'));
+    refuseWrites(api, 'eb-credentials-refused');
+    refuse(network);
+
+    await expect(act(() => result.current.checkSavedCredentials())).resolves.toBe('refused');
+
+    expect(result.current.refusedAt).toBeTypeOf('number');
+    expect(api.logger.warn).toHaveBeenCalledWith('The refusal of the credentials could not be kept');
+  });
+
+  it('keeps no refusal for a check that got no answer', async () => {
+    const { ctx, data, network } = makeCtx();
+    const { result } = renderHook(() => useBankSync(ctx, ''));
+    await waitFor(() => expect(result.current.savedAppId).toBe('app-id'));
+    network.reply = () => Promise.reject(new Error('offline'));
+
+    await expect(act(() => result.current.checkSavedCredentials())).resolves.toEqual({
+      problem: msg('errors.unreachable'),
+    });
+
+    expect(result.current.refusedAt).toBeUndefined();
+    expect(data.has('eb-credentials-refused')).toBe(false);
+  });
+
+  it("reads the bank's last texts from the linked accounts, without asking the bank", async () => {
+    const { ctx, api, data } = makeCtx();
+    data.set('eb-connections', JSON.stringify([BANK_A]));
+    api.activities.getAll.mockResolvedValue([
+      {
+        sourceRecordId: 'addon:enable-banking-connect:r1',
+        date: '2026-12-01T12:00:00Z',
+        metadata: { raw: { credit_debit_indicator: 'DBIT', remittance_information: ['CARD PAYMENT'] } },
+      },
+    ]);
+    const { result } = renderHook(() => useBankSync(ctx, ''));
+    await waitFor(() => expect(result.current.connections).toHaveLength(1));
+    api.activities.getAll.mockClear();
+
+    await expect(result.current.readBankTexts()).resolves.toEqual([{ counterparty: '', remittance: 'CARD PAYMENT' }]);
+
+    expect(api.activities.getAll.mock.calls).toEqual([['wf-1']]);
+    expect(getTransactions).not.toHaveBeenCalled();
+  });
+
+  it('gives no text when Wealthfolio cannot read the activities', async () => {
+    const { ctx, api, data } = makeCtx();
+    data.set('eb-connections', JSON.stringify([BANK_A]));
+    const { result } = renderHook(() => useBankSync(ctx, ''));
+    await waitFor(() => expect(result.current.connections).toHaveLength(1));
+    api.activities.getAll.mockRejectedValue(new Error('Database is locked'));
+
+    await expect(result.current.readBankTexts()).resolves.toEqual([]);
+    expect(api.logger.warn).toHaveBeenCalledWith('The last transactions could not be read for the preview');
   });
 });
 
@@ -4847,7 +5076,7 @@ describe('useBankSync: Add a bank, from the bank answer to what comes next', () 
     expect(getApplication).toHaveBeenCalledTimes(1);
     expect(listAspsps).toHaveBeenCalledTimes(1);
 
-    await act(async () => void (await result.current.saveCredentials({ appId: 'new-id', privateKey: 'pem' })));
+    await act(async () => void (await result.current.saveCredentials({ appId: 'app-id', privateKey: 'pem' })));
     await result.current.loadCountries();
     await result.current.loadBanks('FR');
     expect(getApplication).toHaveBeenCalledTimes(2);
@@ -5505,12 +5734,84 @@ describe('useBankSync: the bank flow at its edges', () => {
     await waitFor(() => expect(startAuth).toHaveBeenCalledTimes(2));
     act(() => result.current.setView('settings'));
     await act(() => result.current.submitReturnUrl(`${RELAY}?code=c&state=${renewal}`));
-    expect(result.current.view).toBe('overview');
+    expect(result.current.view).toBe('settings');
 
     await act(async () => start({ url: 'https://tilisy.enablebanking.com/ais/start?sessionid=other' }));
 
     await waitFor(() => expect(result.current.authStatus).toBe('waiting'));
-    expect(result.current.view).toBe('overview');
+    expect(result.current.view).toBe('settings');
+  });
+
+  it('keeps the user on Settings when a new bank answers, with its accounts to link on the overview', async () => {
+    const { result } = await signingIn();
+    void result.current.connect(DEMO);
+    await waitFor(() => expect(result.current.authStatus).toBe('waiting'));
+    const [state] = states();
+    const seen: string[] = [];
+    act(() => result.current.setView('settings'));
+    createSession.mockImplementationOnce(async () => {
+      seen.push(result.current.view);
+      return SESSION;
+    });
+
+    await act(() => result.current.submitReturnUrl(`${RELAY}?code=c&state=${state}`));
+
+    expect(seen).toEqual(['settings']);
+    expect(result.current.view).toBe('settings');
+    expect(result.current.connections).toHaveLength(1);
+    // Add a bank starts afresh: its sign-in is over.
+    expect(result.current.flow).toEqual({ step: 'choose' });
+  });
+
+  it('leaves no wheel on Add a bank when its answer lands while the user is on Settings', async () => {
+    const { result } = await signingIn();
+    void result.current.connect(DEMO);
+    await waitFor(() => expect(result.current.authStatus).toBe('waiting'));
+    const [state] = states();
+    act(() => result.current.setView('add'));
+    let open = () => {};
+    createSession.mockImplementationOnce(() => new Promise((resolve) => (open = () => resolve(SESSION))));
+    const answered = result.current.submitReturnUrl(`${RELAY}?code=c&state=${state}`);
+    await waitFor(() => expect(result.current.flow.step).toBe('connecting'));
+    act(() => result.current.setView('settings'));
+
+    await act(async () => {
+      open();
+      await answered;
+    });
+
+    expect(result.current.view).toBe('settings');
+    expect(result.current.connections).toHaveLength(1);
+    expect(result.current.flow).toEqual({ step: 'choose' });
+  });
+
+  it('tells a renewal in the band once the user leaves Settings', async () => {
+    const { result } = await signingIn([BEFORE]);
+    void result.current.connect(DEMO);
+    await waitFor(() => expect(result.current.authStatus).toBe('waiting'));
+    const [state] = states();
+    act(() => result.current.setView('settings'));
+
+    await act(() => result.current.submitReturnUrl(`${RELAY}?code=c&state=${state}`));
+    expect(result.current.view).toBe('settings');
+    act(() => result.current.setView('overview'));
+
+    expect(result.current.arrival).toMatchObject({ kind: 'renewed' });
+  });
+
+  it('tells a stop by a toast on Settings', async () => {
+    const { result, api } = await signingIn();
+    void result.current.connect(DEMO);
+    await waitFor(() => expect(result.current.authStatus).toBe('waiting'));
+    const [state] = states();
+    act(() => result.current.setView('settings'));
+    createSession.mockResolvedValueOnce({ ...SESSION, accounts: [] });
+
+    await act(() => result.current.submitReturnUrl(`${RELAY}?code=c&state=${state}`));
+
+    expect(result.current.view).toBe('settings');
+    expect(api.toast.warning).toHaveBeenCalledTimes(1);
+    expect(result.current.flow).toEqual({ step: 'choose' });
   });
 
   it('logs no first import when the sync found no account to sync', async () => {

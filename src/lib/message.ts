@@ -56,7 +56,7 @@ function isListParam(param: unknown): param is ListParam {
 }
 
 const isFormattedShape = (wording: Message | Formatted): wording is Formatted =>
-  'calendarDate' in wording || 'relativeTime' in wording;
+  'calendarDate' in wording || 'relativeTime' in wording || 'moment' in wording;
 
 const knownItem = (item: unknown): boolean => typeof item === 'string' || isStorable(item) || isKnown(item);
 

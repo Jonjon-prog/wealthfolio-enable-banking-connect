@@ -3,6 +3,7 @@ import type { LogEntry } from '../src/lib/log';
 import { formatEnglish, msg, type Message } from '../src/lib/message';
 import type { BankTransaction } from '../src/lib/mapping';
 import type { PendingAspsp } from '../src/lib/pending';
+import type { Rewrite } from '../src/lib/rewrite';
 import { summarizeRun } from '../src/lib/run-summary';
 import type { Connection } from '../src/lib/state';
 import { recordSyncs, storedFailure, type AccountOutcome } from '../src/lib/sync';
@@ -107,9 +108,15 @@ export interface DemoWorld {
   credentials: boolean;
   /** Whether the saved credentials were checked, so Settings shows the application without a call. */
   checked: boolean;
+  /** What the last check learned, when it is not what `GET /application` answers now. */
+  lastCheck?: { active?: boolean; redirectUrls?: string[] };
+  /** How long ago Settings got a refusal of the saved credentials, in milliseconds. */
+  refusedSince?: number;
+  /** No call reaches Enable Banking. */
+  offline?: boolean;
   redirectUrl: string | null;
   connections: Connection[];
-  settings: { autoSync: boolean; intervalHours: number } | null;
+  settings: { autoSync: boolean; intervalHours: number; rewrites?: Rewrite[] } | null;
   lastAutoSync: number | null;
   log: LogEntry[];
   wfAccounts: WfAccount[];
@@ -635,6 +642,12 @@ function failing(world: DemoWorld, failure: Failure | Error, uids = ['uid-checki
 const isTransactions = ({ method, path }: ApiRequest) =>
   method === 'GET' && /^\/accounts\/[^/]+\/transactions$/.test(path);
 
+/** A bank that syncs, and an application slow enough to answer for the check to show. */
+function checkedSettings(world: DemoWorld) {
+  connected(world);
+  world.delayMs = ({ path }) => (path === '/application' ? 900 : 0);
+}
+
 export const DEFAULT_SCENARIO = 'connected';
 
 /** Every host of the manifest, as a user who ticked them all. */
@@ -685,7 +698,7 @@ export const SCENARIOS: Scenario[] = [
     id: 'first-run',
     title: 'First run',
     description:
-      'No credentials, no bank, no settings: what a new user sees after installing the addon. In Settings, choose the file from Download a demo key below, then Save credentials: the check finds the demo application.',
+      'No credentials, no bank, no settings: what a new user sees after installing the addon. Settings asks for the key at once: drop the file from Download a demo key below, then Check and save.',
     apply(world) {
       world.credentials = false;
       world.redirectUrl = null;
@@ -695,7 +708,7 @@ export const SCENARIOS: Scenario[] = [
     id: 'no-return-address',
     title: 'No return address',
     description:
-      'Credentials saved on a newer web host, but no return address yet: Add a bank says so and the banks cannot be picked. Settings shows the address to declare at Enable Banking, with Use this address.',
+      'Credentials saved on a newer web host, but no return address yet: Add a bank says so and the banks cannot be picked. Settings shows the address of Wealthfolio, read-only: Use this address saves it, Enter another address opens a field.',
     apply(world) {
       world.host = 'web';
       world.redirectUrl = null;
@@ -705,7 +718,7 @@ export const SCENARIOS: Scenario[] = [
     id: 'credentials-refused',
     title: 'Credentials refused',
     description:
-      'Credentials are saved but never checked, and every API call answers 401, as for a key that does not match the id, such as a production id with a Sandbox key. Settings, Check now: the refusal stays in the card. Add a bank: the box says the credentials were refused, with Retry.',
+      'Credentials are saved but never checked, and every API call answers 401, as for a key that does not match the id, such as a production id with a Sandbox key. Settings, Check now: the card says the credentials are refused, and since when. Add a bank: the box says the credentials were refused, with Retry.',
     apply(world) {
       world.checked = false;
       world.fail = () => apiError(401, 'Unauthorized');
@@ -719,6 +732,82 @@ export const SCENARIOS: Scenario[] = [
     apply(world) {
       world.checked = false;
       world.fail = () => apiError(403, 'Application does not exist');
+    },
+  },
+  {
+    id: 'settings-other-application',
+    title: 'Settings: everything checked, another application',
+    description:
+      'Settings with every line checked, on the desktop app. Check again: the marks fade, then come back one by one with a new time. Replace, then drop the file from Download a demo key below and Check and save: the key opens another application, which changes only after Change application. Type an ID before dropping the file: the form says they do not go together.',
+    apply: checkedSettings,
+  },
+  {
+    id: 'settings-unchecked',
+    title: 'Settings: never checked',
+    description:
+      'Credentials saved by an older version, never checked: Settings names neither the application nor its state, and Check now is the filled button.',
+    apply(world) {
+      checkedSettings(world);
+      world.checked = false;
+    },
+  },
+  {
+    id: 'settings-refused',
+    title: 'Settings: credentials refused',
+    description:
+      'A check was refused five minutes ago, after the last sync, and Settings still says so after a reload, with when. The return address cannot be checked meanwhile. Check again is refused too.',
+    apply(world) {
+      checkedSettings(world);
+      world.refusedSince = 5 * MINUTE;
+      world.fail = () => apiError(401, 'Unauthorized');
+    },
+  },
+  {
+    id: 'settings-inactive',
+    title: 'Settings: application not active',
+    description:
+      'The last check found an application not active yet: Settings says how to activate it. Check again finds it active.',
+    apply(world) {
+      checkedSettings(world);
+      world.lastCheck = { active: false };
+    },
+  },
+  {
+    id: 'settings-undeclared',
+    title: 'Settings: return address not declared',
+    description:
+      'The last check did not find the saved return address on the application: Settings says so and lists the ones that are declared. Check again finds it.',
+    apply(world) {
+      checkedSettings(world);
+      world.lastCheck = { redirectUrls: ['https://example.com/old-callback', 'https://example.org/wealthfolio'] };
+    },
+  },
+  {
+    id: 'settings-offline',
+    title: 'Settings: Enable Banking unreached',
+    description:
+      'No call reaches Enable Banking. Settings, Check again: the check did not go through, and what the last one learned still shows.',
+    apply(world) {
+      checkedSettings(world);
+      world.offline = true;
+    },
+  },
+  {
+    id: 'settings-rules',
+    title: 'Settings: three rewrite rules',
+    description:
+      'Three description rewrite rules, folded at the bottom of Settings. Open them: the preview tries them on the latest transactions as they are written. Folding keeps the unsaved ones.',
+    apply(world) {
+      checkedSettings(world);
+      world.settings = {
+        autoSync: true,
+        intervalHours: 6,
+        rewrites: [
+          { pattern: '^CARD PAYMENT \\d+ ', replacement: '' },
+          { pattern: '^DIRECT DEBIT (.+)$', replacement: '$1 (direct debit)' },
+          { pattern: '^TRANSFER FROM (.+) SALARY$', replacement: 'Salary $1' },
+        ],
+      };
     },
   },
   {
@@ -1261,7 +1350,7 @@ export const SCENARIOS: Scenario[] = [
     id: 'web-redirect',
     title: 'Web: return page saved',
     description:
-      'A newer web host, with its return page saved in Settings, which shows it as the address to declare: the redirect flow brings the code back on its own after a short wait, and nothing is offered to paste. Add a bank, pick a bank, open it.',
+      'A newer web host, with its return page saved in Settings, which shows it read-only and declared: the redirect flow brings the code back on its own after a short wait, and nothing is offered to paste. Add a bank, pick a bank, open it.',
     apply(world) {
       world.host = 'web';
       world.redirectUrl = WEB_RETURN;
@@ -1291,7 +1380,7 @@ export const SCENARIOS: Scenario[] = [
     id: 'web-old-address',
     title: 'Web: old address saved',
     description:
-      'A newer web host, with the addon route still saved in Settings, which warns that it differs from the address to declare: the bank page opens in the browser, then the user pastes the return address. Finish with the fictional bank below.',
+      'A newer web host, with the addon route still saved in Settings, which says another address is saved and offers Wealthfolio’s own: the bank page opens in the browser, then the user pastes the return address. Finish with the fictional bank below.',
     apply(world) {
       world.host = 'web';
       world.redirectUrl = OLD_ROUTE;
@@ -1301,7 +1390,7 @@ export const SCENARIOS: Scenario[] = [
     id: 'host-unapproved',
     title: 'Bank host not approved',
     description:
-      'The user left tilisy.enablebanking.com unticked: Wealthfolio refuses to open the bank, and the sign-in names the host to tick, with the address to copy and paste. In Settings, Open the Enable Banking Control Panel is refused the same way for enablebanking.com. Connect any bank.',
+      'The user left tilisy.enablebanking.com unticked: Wealthfolio refuses to open the bank, and the sign-in names the host to tick, with the address to copy and paste. In Settings, Open the Control Panel is refused the same way for enablebanking.com. Connect any bank.',
     apply(world) {
       world.host = 'redirect-unapproved';
       world.authHost = 'tilisy.enablebanking.com';

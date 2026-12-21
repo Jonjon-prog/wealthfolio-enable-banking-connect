@@ -8,7 +8,7 @@ const APPLICATION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f
 const RSA_ALGORITHM = [0x30, 0x0d, 0x06, 0x09, 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x01, 0x05, 0x00];
 const NOT_A_PEM = msg('settings.keyError.notPem');
 
-export type NormalizedKey = { pem: string; converted: boolean } | { error: Message };
+export type NormalizedKey = { pem: string } | { error: Message };
 
 function derLength(length: number): number[] {
   if (length < 0x80) return [length];
@@ -50,7 +50,7 @@ export function normalizePrivateKey(input: string): NormalizedKey {
   }
 
   const isRsa = Boolean(match[1]);
-  return { pem: toPem(isRsa ? pkcs1ToPkcs8(bytes) : bytes), converted: isRsa };
+  return { pem: toPem(isRsa ? pkcs1ToPkcs8(bytes) : bytes) };
 }
 
 export function applicationIdFromFileName(fileName: string): string | null {
@@ -60,10 +60,4 @@ export function applicationIdFromFileName(fileName: string): string | null {
 /** Whether the text is shaped like an application id, so a typo is caught before Enable Banking answers 403. */
 export function isApplicationId(text: string): boolean {
   return APPLICATION_ID.test(text.trim());
-}
-
-/** The id to put in the field when a key file is chosen: the file's own, unless the field already holds it. */
-export function appIdFromKeyFile(fileName: string, current: string): string | null {
-  const id = applicationIdFromFileName(fileName);
-  return id && id.toLowerCase() !== current.trim().toLowerCase() ? id : null;
 }

@@ -488,7 +488,8 @@ describe('Add a bank: waiting for the bank', () => {
     renderIn(<AddBankView app={waiting({ authStatus: 'manual', authNote: note })} />);
 
     expect(screen.getByRole('textbox', { name: PASTE })).toBeTruthy();
-    expect(screen.getByRole('status').textContent).toMatch(/^The sign-in did not finish within 10 minutes/);
+    const said = screen.getAllByRole('status').map((status) => status.textContent);
+    expect(said).toContainEqual(expect.stringMatching(/^The sign-in did not finish within 10 minutes/));
   });
 
   it('keeps the address pasted while the answer is tried, for a new try after a failure', async () => {
