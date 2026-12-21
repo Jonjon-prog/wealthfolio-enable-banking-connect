@@ -155,7 +155,7 @@ export const STYLES = `
 .ebs-badge{display:inline-flex;align-items:center;gap:.25rem;white-space:nowrap;padding:.125rem .5rem;border:1px solid transparent;border-radius:var(--badge-radius);font-size:.75rem;line-height:1rem;font-weight:500}
 .ebs-badge svg{flex:none;width:.75rem;height:.75rem}
 .ebs-badge.warn{background-color:var(--warning-subtle);color:var(--warning-subtle-foreground)}
-.ebs-badge.outline{border-color:var(--border);color:var(--foreground)}
+.ebs-badge.plain{border-color:var(--border);color:var(--foreground)}
 .ebs-badge.bank{background-color:var(--bank-fill);color:var(--bank-text)}
 .dark .ebs-badge.bank{background-color:var(--bank-fill-dark);color:var(--bank-text-dark)}
 .ebs-add{display:flex;align-items:center;justify-content:center;gap:.375rem;width:100%;min-height:2.75rem;border:1px dashed var(--border);border-radius:var(--card-radius);background:none;color:var(--muted-foreground);font:inherit;cursor:pointer}

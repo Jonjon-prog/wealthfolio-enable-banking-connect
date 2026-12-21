@@ -84,7 +84,7 @@ export function ManageBankDialog({ app, sessionId }: { app: BankSync; sessionId:
                   </span>
                 ) : (
                   <span className="ebs-bkl-e">
-                    <span className={`ebs-badge ${state === 'toLink' ? 'warn' : 'outline'}`}>
+                    <span className={`ebs-badge ${state === 'toLink' ? 'warn' : 'plain'}`}>
                       {state === 'toLink' ? t('common.toLink') : t('common.notImported')}
                     </span>
                     <button
