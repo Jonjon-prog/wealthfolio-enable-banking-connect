@@ -157,6 +157,12 @@ describe('host theme', () => {
     expect(narrow).toMatch(/\.ebs-cnt,\.ebs-last\{[^}]*white-space:normal/);
   });
 
+  // Wealthfolio's stylesheet has a utility of that name, which drew a second, dark border around the badge.
+  it('names no variant of a badge after a Tailwind utility', () => {
+    expect(STYLES).not.toMatch(/\.outline\b/);
+    expect(STYLES).toContain('.ebs-badge.plain{');
+  });
+
   it('gives the pencil of Manage bank the color of the overview one', () => {
     const color = (selector: string) =>
       STYLES.match(

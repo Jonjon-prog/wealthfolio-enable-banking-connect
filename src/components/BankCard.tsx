@@ -266,14 +266,14 @@ function AccountLine({
       {(paused || untracked) && (
         <span className="ebs-tags">
           {paused && (
-            <span className="ebs-badge outline">
+            <span className="ebs-badge plain">
               <Icons.PauseCircle />
               {t('overview.tag.paused')}
             </span>
           )}
           {untracked && (
             <>
-              <span className="ebs-badge outline">{t('overview.tag.untracked')}</span>
+              <span className="ebs-badge plain">{t('overview.tag.untracked')}</span>
               <button
                 className="ebs-btn ebs-btn-sm"
                 aria-label={t('overview.account.openSpending', { account: title })}
