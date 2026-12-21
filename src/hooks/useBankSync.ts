@@ -784,6 +784,23 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
   );
 
   /**
+   * The answer opened no bank: back to the sign-in on screen, on its page, or still starting there, or to the choice
+   * of a bank when none is.
+   * Renew has no choice of a bank: it gives way to the overview, which tells a sign-in still waiting.
+   */
+  const leaveConnecting = useCallback(() => {
+    if (flowRef.current.step !== 'connecting') return;
+    const page = viewRef.current;
+    const shownHere = (shownRef.current !== undefined || authAspspRef.current) && authPageRef.current === page;
+    if (shownHere || screen().starting) {
+      setFlow({ step: 'signIn' });
+      return;
+    }
+    setFlow({ step: 'choose' });
+    if (page === 'renew') setView('overview');
+  }, [screen, setFlow, setView]);
+
+  /**
    * The bank refused: the sign-in is over, whether its answer came from the host, the address on load or a
    * paste. It stays on screen with a new sign-in to the same bank, which the pending state names even when
    * this tab did not start it. With no sign-in on screen, its page shows it: Renew for a bank already listed,
@@ -794,6 +811,8 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
   const showRefusal = useCallback(
     async (refusal: Refusal) => {
       const shown = shownRef.current;
+      const canceled = () => refusal.state !== undefined && canceledRef.current.has(refusal.state);
+      const canceledBefore = canceled();
       const note = bankRefusal(refusal, { sandbox: await isSandbox() });
       // Only the bank to open again depends on it: the refusal shows without it.
       const bank = refusal.state ? await peekPending(api.storage, refusal.state).catch(() => null) : null;
@@ -804,6 +823,12 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
       const settle = async () => {
         // A newer sign-in took the screen meanwhile: it speaks for itself, and the refusal is only kept.
         if (shownRef.current !== shown) return bank !== null && (await logStop(note, bank.name));
+        // Given up, or its bank removed, during the reads above: nothing is told of it. Read on load, it leaves the
+        // wait it opened, unless another bank's answer is opening there.
+        if (canceled() && !canceledBefore) {
+          if (flowRef.current.step === 'connecting' && !flowRef.current.bank) leaveConnecting();
+          return false;
+        }
         const onScreen = shown !== undefined && refusal.state === shownStateRef.current;
         // Only a refusal for a sign-in started here is logged: anything else pasted or opened is told, not kept.
         const known = bank !== null || onScreen;
@@ -830,7 +855,7 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
       // Over for good, even without that record, or once its cap drops it: the overview no longer tells it waiting.
       if (bank && refusal.state) await settlePending(api.storage, refusal.state).catch(() => undefined);
     },
-    [api, isSandbox, logStop, refuseOnScreen, text, screen],
+    [api, isSandbox, leaveConnecting, logStop, refuseOnScreen, text, screen],
   );
 
   /**
@@ -857,23 +882,6 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
     },
     [api],
   );
-
-  /**
-   * The answer opened no bank: back to the sign-in on screen, on its page, or still starting there, or to the choice
-   * of a bank when none is.
-   * Renew has no choice of a bank: it gives way to the overview, which tells a sign-in still waiting.
-   */
-  const leaveConnecting = useCallback(() => {
-    if (flowRef.current.step !== 'connecting') return;
-    const page = viewRef.current;
-    const shownHere = (shownRef.current !== undefined || authAspspRef.current) && authPageRef.current === page;
-    if (shownHere || screen().starting) {
-      setFlow({ step: 'signIn' });
-      return;
-    }
-    setFlow({ step: 'choose' });
-    if (page === 'renew') setView('overview');
-  }, [screen, setFlow, setView]);
 
   const finishAuthorization = useCallback(
     async (callback: Grant) => {
@@ -1355,9 +1363,13 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
     // A double click: the later sign-in opens the bank, this one stays valid for pasting.
     if (attempt !== attemptRef.current) return;
     // It replaces the older ones to its bank, which the overview no longer tells.
+    let replaced = false;
     for (const [older, signIn] of started) {
-      if (signIn.offScreen && sameBank(signIn.bank, bank)) started.set(older, { ...signIn, offScreen: undefined });
+      if (!signIn.offScreen || !sameBank(signIn.bank, bank)) continue;
+      started.set(older, { ...signIn, offScreen: undefined });
+      replaced = true;
     }
+    if (replaced) void readPending();
     started.set(state, { bank, attempt });
     shownRef.current = attempt;
     shownStateRef.current = state;
