@@ -26,6 +26,9 @@ jobs:
         with:
           fetch-depth: 1
 
+      - id: start
+        run: echo "at=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
+
       - id: claude
         uses: anthropics/claude-code-action@v1
         with:
@@ -34,7 +37,9 @@ jobs:
           plugins: 'code-review@claude-code-plugins'
           prompt: '/code-review:code-review --comment ${{ github.repository }}/pull/${{ github.event.pull_request.number }}'
           # An empty attribution drops the "Generated with Claude Code" line the default prompt asks for.
-          settings: '{"attribution":{"commit":"","pr":""}}'
+          # Agents start in the background by default, and the action ends the session at Claude's first result,
+          # before they report (anthropics/claude-code-action issue 1646): the environment keeps them in the foreground.
+          settings: '{"attribution":{"commit":"","pr":""},"env":{"CLAUDE_CODE_DISABLE_BACKGROUND_TASKS":"1"}}'
           # Left on the default Sonnet, the session read the diff itself and skipped the plugin's agents (run
           # 50361483602): Opus runs the steps. The appended system prompt does not reach the subagents, so the
           # session passes them the repository's rules in each agent's prompt. The plugin's entry check, a haiku
@@ -110,3 +115,28 @@ jobs:
             fi
           } >> "$summary"
           exit 0
+
+      # A finished review always posts, findings or not, and so does an early stop: nothing posted means the
+      # session was cut short. No execution file means the action skipped the run itself, as it does on a pull
+      # request that changes this workflow.
+      - name: check that Claude posted
+        if: steps.claude.outputs.execution_file != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          SINCE: ${{ steps.start.outputs.at }}
+        run: |
+          posted=0
+          for path in "issues/$PR/comments" "pulls/$PR/comments"; do
+            dates=$(gh api --paginate "repos/$REPO/$path?since=$SINCE&per_page=100" \
+              --jq '.[] | select(.user.login == "claude[bot]") | .created_at')
+            for date in $dates; do
+              if [[ ! "$date" < "$SINCE" ]]; then posted=$((posted + 1)); fi
+            done
+          done
+          echo "Comments posted by Claude: $posted"
+          if [ "$posted" -eq 0 ]; then
+            echo "::error::Claude ended without posting a review or the reason it stopped."
+            exit 1
+          fi
