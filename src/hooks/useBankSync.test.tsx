@@ -6490,6 +6490,67 @@ describe('useBankSync: sign-ins left waiting', () => {
     expect(waiting(result)).toEqual([]);
   });
 
+  it('no longer tells that sign-in as soon as a new one to its bank takes the screen', async () => {
+    const { result } = await overtaken([LISTED]);
+    expect(waiting(result)).toHaveLength(1);
+    act(() => result.current.setView('add'));
+    act(() => void result.current.connect(OTHER));
+    await waitFor(() => expect(result.current.authStatus).toBe('waiting'));
+    await pause();
+
+    expect(waiting(result)).toEqual([]);
+  });
+
+  it('tells nothing of a refusal of that sign-in given up while the refusal is being read', async () => {
+    const answers: Array<(answer: object) => void> = [];
+    const { result, api, newer } = await overtaken([LISTED], answers);
+    const read = api.secrets.get.getMockImplementation()!;
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    api.secrets.get.mockImplementationOnce(async (key: string) => {
+      await held;
+      return read(key);
+    });
+
+    await act(async () => answers[0]({ state: newer, error: 'access_denied' }));
+    await act(() => result.current.abandonPending());
+    await act(async () => release());
+    await pause();
+
+    expect(result.current.view).toBe('overview');
+    expect(result.current.authStatus).toBeUndefined();
+    expect(api.toast.warning).not.toHaveBeenCalled();
+  });
+
+  it('leaves the choice of a bank when a refusal read on load is given up while it is being read', async () => {
+    const { ctx, api } = makeCtx();
+    await savePending(api.storage, 'left', DEMO, Date.now() - 60_000);
+    const get = api.storage.get.getMockImplementation()!;
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    // The refusal is the first to read the application; its reads wait here, not those of the overview.
+    let first = true;
+    api.storage.get.mockImplementation(async (key: string) => {
+      if (key === 'eb-application' && first) {
+        first = false;
+        await held;
+      }
+      return get(key);
+    });
+    const { result } = renderHook(() => useBankSync(ctx, '?error=access_denied&state=left'));
+    await waitFor(() => expect(waiting(result)).toEqual(['left']));
+    expect(result.current.flow).toEqual({ step: 'connecting' });
+
+    act(() => result.current.setView('overview'));
+    await act(() => result.current.abandonPending());
+    await act(async () => release());
+    await pause();
+
+    expect(result.current.view).toBe('overview');
+    expect(result.current.flow).toEqual({ step: 'choose' });
+    expect(api.toast.warning).not.toHaveBeenCalled();
+  });
+
   it('gives up for good a sign-in started here that the overview tells, its late answer told nowhere', async () => {
     const { result, data, api, newer } = await overtaken([LISTED]);
     const session = heldSession();
