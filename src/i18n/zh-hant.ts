@@ -272,6 +272,10 @@ export const zhHant = {
       back: '返回',
       open: '開啟 {{bank}}',
       openAny: '開啟銀行',
+      connected: '已連線',
+      connectedNote: '{{bank}} 已連線：可在概覽中管理其帳戶。',
+      connectedEnded: '{{bank}} 已連線，但其授權已結束。',
+      viewAccounts: '檢視其帳戶',
     },
     wait: {
       title: '正在等待 {{bank}}',

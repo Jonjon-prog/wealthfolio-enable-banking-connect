@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { BankSync, Flow } from '../hooks/useBankSync';
+import { BANK_COLORS, bankTint } from '../lib/bank';
 import { ApiError } from '../lib/client';
 import { msg } from '../lib/message';
 import type { Connection } from '../lib/state';
@@ -22,6 +23,7 @@ const FR_BANKS = [
   { name: 'Demo Credit Union', country: 'FR', maximum_consent_validity: 30 * DAY_S },
 ];
 const DE_BANKS = [{ name: 'Example Bank', country: 'DE' }];
+const NOW = Date.parse('2026-12-21T10:00:00Z');
 const MISSING = 'Enable Banking return address is missing.';
 
 function fakeApp(overrides: Partial<BankSync> = {}): BankSync {
@@ -37,6 +39,9 @@ function fakeApp(overrides: Partial<BankSync> = {}): BankSync {
     setView: vi.fn(),
     setFlow: vi.fn(),
     connect: vi.fn(async () => {}),
+    renew: vi.fn(async () => {}),
+    setDialog: vi.fn(),
+    now: NOW,
     cancelSignIn: vi.fn(async () => {}),
     reopenAuth: vi.fn(async () => {}),
     submitReturnUrl: vi.fn(async () => true),
@@ -83,7 +88,7 @@ describe('Add a bank: choosing the bank', () => {
     renderIn(<AddBankView app={fakeApp({ connections: [added] })} />);
 
     await waitFor(() => expect(country().textContent).toBe('Germany'));
-    await waitFor(() => expect(banks()).toEqual(['EBExample Bank']));
+    await waitFor(() => expect(banks()).toEqual(['EBExample BankAlready connected']));
   });
 
   it('asks for a country when neither is one Enable Banking lists, nothing open', async () => {
@@ -124,7 +129,7 @@ describe('Add a bank: choosing the bank', () => {
       </FormattingProvider>,
     );
 
-    await waitFor(() => expect(banks()).toEqual(['EBExample Bank']));
+    await waitFor(() => expect(banks()).toEqual(['EBExample BankAlready connected']));
     expect(openButton().textContent).toBe('Open the bank');
     expect(openButton()).toHaveProperty('disabled', true);
   });
@@ -175,7 +180,7 @@ describe('Add a bank: choosing the bank', () => {
         </FormattingProvider>,
       );
     showWith([{ sessionId: 's', aspsp: { name: 'Example Bank', country: 'DE' }, validUntil: '', accounts: [] }]);
-    await waitFor(() => expect(banks()).toEqual(['EBExample Bank']));
+    await waitFor(() => expect(banks()).toEqual(['EBExample BankAlready connected']));
 
     showWith([]);
 
@@ -294,6 +299,147 @@ describe('Add a bank: choosing the bank', () => {
     expect(screen.getByText(MISSING)).toBeTruthy();
     await user.click(await screen.findByRole('radio', { name: /Boursorama/ }));
     expect(openButton()).toHaveProperty('disabled', true);
+  });
+});
+
+describe('Add a bank: a bank already connected', () => {
+  const LINKED = { uid: '1', name: 'JANE DOE', currency: 'EUR', accountId: 'wf-1' };
+  const connected = (more: Partial<Connection> = {}): Connection => ({
+    sessionId: 'sess-b',
+    aspsp: { name: 'Boursorama', country: 'FR' },
+    validUntil: '2027-03-01T00:00:00Z',
+    accounts: [LINKED],
+    ...more,
+  });
+  const ENDED = { validUntil: '2026-12-20T10:00:00Z' };
+  const REVOKED: Partial<Connection> = {
+    accounts: [
+      {
+        ...LINKED,
+        lastResult: { at: NOW - 1000, accountId: 'wf-1', failure: { cause: 'consent', status: 401 } },
+      },
+    ],
+  };
+  const in_ = (app: BankSync) => (
+    <FormattingProvider locale="fr-FR" uiLocale="en">
+      <AddBankView app={app} />
+    </FormattingProvider>
+  );
+  const choose = async (name: RegExp = /Boursorama/) =>
+    userEvent.setup().click(await screen.findByRole('radio', { name }));
+  const note = () => document.querySelector('.ebs-af-note')!.textContent;
+  const button = (name: string) => screen.getByRole('button', { name });
+
+  it('labels it in the list, read with its name, and only it', async () => {
+    renderIn(<AddBankView app={fakeApp({ connections: [connected()] })} />);
+
+    expect(await screen.findByRole('radio', { name: /^Boursorama ?Already connected$/ })).toBeTruthy();
+    expect(screen.getAllByText('Already connected')).toHaveLength(1);
+  });
+
+  it('labels no bank of the same name in another country', async () => {
+    const loadBanks = vi.fn(async (code: string) => [{ name: 'Boursorama', country: code }]);
+    renderIn(<AddBankView app={fakeApp({ loadBanks, connections: [connected()] })} />);
+    await screen.findByText('Already connected');
+
+    await userEvent.setup().click(country());
+    await userEvent.setup().click(await screen.findByRole('option', { name: 'Germany' }));
+
+    await waitFor(() => expect(loadBanks).toHaveBeenLastCalledWith('DE'));
+    await waitFor(() => expect(banks()).toEqual(['BOBoursorama']));
+    await choose();
+    expect(openButton().textContent).toBe('Open Boursorama');
+  });
+
+  it('shows its accounts on the overview, without a return address and without a sign-in', async () => {
+    const app = fakeApp({ connections: [connected()], redirectUrl: '' });
+    renderIn(<AddBankView app={app} />);
+    await choose();
+
+    expect(note()).toBe('Boursorama is already connected: manage its accounts from the overview.');
+    expect(screen.queryByRole('button', { name: /^Open / })?.textContent).toBe('Open settings');
+    await userEvent.setup().click(button('View its accounts'));
+
+    expect(app.setDialog).toHaveBeenCalledWith({ kind: 'bank', sessionId: 'sess-b' });
+    expect(app.setView).toHaveBeenCalledWith('overview');
+    expect(app.connect).not.toHaveBeenCalled();
+    expect(app.renew).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['ended', ENDED],
+    ['was revoked before its end date', REVOKED],
+  ])('renews it once its consent %s', async (_, more) => {
+    const app = fakeApp({ connections: [connected(more)] });
+    renderIn(<AddBankView app={app} />);
+    await choose();
+
+    expect(note()).toBe(
+      'Boursorama is already connected, but its consent has ended. Nothing is imported until it is renewed.',
+    );
+    await userEvent.setup().click(button('Renew'));
+
+    expect(app.renew).toHaveBeenCalledWith('sess-b');
+    expect(app.connect).not.toHaveBeenCalled();
+  });
+
+  it('cannot renew it without a return address', async () => {
+    renderIn(<AddBankView app={fakeApp({ connections: [connected(ENDED)], redirectUrl: '' })} />);
+    await choose();
+
+    expect(button('Renew')).toHaveProperty('disabled', true);
+  });
+
+  it('follows the bank list while it is open: added, renewed, ended, removed', async () => {
+    const { rerender } = render(in_(fakeApp()));
+    await choose();
+    expect(openButton().textContent).toBe('Open Boursorama');
+
+    rerender(in_(fakeApp({ connections: [connected(ENDED)] })));
+    expect(button('Renew')).toBeTruthy();
+
+    const renewed = fakeApp({ connections: [connected({ sessionId: 'sess-new' })] });
+    rerender(in_(renewed));
+    await userEvent.setup().click(button('View its accounts'));
+    expect(renewed.setDialog).toHaveBeenCalledWith({ kind: 'bank', sessionId: 'sess-new' });
+
+    // The consent ends with the clock alone.
+    rerender(in_(fakeApp({ connections: [connected()], now: Date.parse('2027-03-01T00:00:01Z') })));
+    expect(button('Renew')).toBeTruthy();
+
+    rerender(in_(fakeApp()));
+    expect(openButton().textContent).toBe('Open Boursorama');
+    expect(screen.queryByText('Already connected')).toBeNull();
+  });
+
+  it('shows its badge in its own color, and a bank not connected in the one it would get', async () => {
+    const list = [connected({ color: BANK_COLORS[4] })];
+    renderIn(<AddBankView app={fakeApp({ connections: list })} />);
+    const ink = async (name: RegExp) =>
+      (await screen.findByRole('radio', { name }))
+        .closest('label')!
+        .querySelector<SVGElement>('.ebs-mark')!
+        .style.getPropertyValue('--bank-ink');
+
+    expect(await ink(/Boursorama/)).toBe(BANK_COLORS[4]);
+    expect(await ink(/Société Générale/)).toBe(BANK_COLORS[1]);
+  });
+
+  it('tints its label in the color of its badge', async () => {
+    renderIn(<AddBankView app={fakeApp({ connections: [connected({ color: BANK_COLORS[4] })] })} />);
+    const label = await screen.findByText('Already connected');
+
+    expect(label.style.getPropertyValue('--bank-fill')).toBe(bankTint(BANK_COLORS[4]).fill);
+    expect(label.style.getPropertyValue('--bank-text')).toBe(bankTint(BANK_COLORS[4]).text);
+  });
+
+  it('marks only what opens the browser with the external link icon', async () => {
+    renderIn(<AddBankView app={fakeApp({ connections: [connected()] })} />);
+    await choose(/Société Générale/);
+    expect(openButton().querySelector('svg')).toBeTruthy();
+
+    await choose();
+    expect(button('View its accounts').querySelector('svg')).toBeNull();
   });
 });
 

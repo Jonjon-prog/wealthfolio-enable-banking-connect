@@ -5608,6 +5608,19 @@ describe('useBankSync: the Renew page', () => {
     expect(startAuth).toHaveBeenCalledWith(expect.objectContaining({ aspsp: expect.objectContaining(DEMO) }));
   });
 
+  it('opens on Renew from Add a bank too, for the bank already connected chosen there', async () => {
+    const { result } = await onOverview();
+    act(() => result.current.setView('add'));
+
+    act(() => void result.current.renew('sess-a'));
+
+    expect(result.current.view).toBe('renew');
+    await waitFor(() => expect(result.current.authStatus).toBe('waiting'));
+    expect(result.current.view).toBe('renew');
+    await act(() => result.current.cancelSignIn());
+    expect(result.current.view).toBe('overview');
+  });
+
   it('ends its wait when the user comes back from another tab that gave its sign-in up', async () => {
     const { result, api, state } = await renewingInBrowser();
 
@@ -6017,6 +6030,35 @@ describe('useBankSync: sign-ins left waiting', () => {
     access: { valid_until: '2099-01-01T00:00:00Z' },
     accounts: [{ uid: 'uid-new', name: 'Checking', currency: 'EUR' }],
   };
+
+  it.each([
+    ['chosen on Add a bank', true],
+    ['left waiting on the overview', false],
+  ])('renews a new bank %s that another tab connected meanwhile, never a second card', async (_, here) => {
+    const { result, data } = await loaded();
+    let state = 'left';
+    if (here) {
+      act(() => result.current.setView('add'));
+      act(() => void result.current.connect(DEMO));
+      await waitFor(() => expect(result.current.authStatus).toBe('waiting'));
+      ({ state } = startAuth.mock.calls.at(-1)![0] as { state: string });
+    }
+    let open = (_session: unknown) => {};
+    createSession.mockImplementationOnce(() => new Promise((resolve) => (open = resolve)));
+    act(() => void result.current.submitReturnUrl(`${RELAY}?code=c&state=${state}`));
+    await waitFor(() => expect(createSession).toHaveBeenCalled());
+
+    data.set('eb-connections', JSON.stringify([LISTED]));
+    await act(async () => open({ ...SESSION, accounts: [{ ...SESSION.accounts[0], name: 'Checking' }] }));
+    await waitFor(() => expect(result.current.arrival).toMatchObject({ kind: 'renewed', sessionId: 'sess-new' }));
+
+    expect(stored(data)).toHaveLength(1);
+    expect(stored(data)[0]).toMatchObject({ sessionId: 'sess-new', color: LISTED.color });
+    // The link another tab made goes over to the consent that replaces it, which is closed.
+    expect(stored(data)[0].accounts[0]).toMatchObject({ uid: 'uid-new', accountId: 'wf-1' });
+    expect(deleteSession.mock.calls).toEqual([[LISTED.sessionId]]);
+    expect(result.current.view).toBe('overview');
+  });
 
   it('keeps the older sign-in when the one that replaces it is canceled while it starts', async () => {
     const { result, data } = await loaded();

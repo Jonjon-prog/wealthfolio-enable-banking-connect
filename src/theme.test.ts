@@ -14,8 +14,15 @@ const LITERAL = [
 // Names from apps/frontend/src/globals.css and the generated themes in Wealthfolio v3.13.1, all
 // present since 3.13.0. Never --gain or --loss for a status: data-gain-colors="red-up" swaps them,
 // and an error would turn green.
-// A bank badge's tint is user data, computed in src/lib/bank.ts and set on the badge by BankMark.
-const BANK_VARIABLES = new Set(['bank-ink', 'bank-fill', 'bank-ink-dark', 'bank-fill-dark']);
+// A bank's tint is user data, computed in src/lib/bank.ts and set by BankMark and BankLabel.
+const BANK_VARIABLES = new Set([
+  'bank-ink',
+  'bank-fill',
+  'bank-ink-dark',
+  'bank-fill-dark',
+  'bank-text',
+  'bank-text-dark',
+]);
 // The width of a menu's button, which the positioner of Wealthfolio's Select sets on its list.
 const MENU_VARIABLES = new Set(['anchor-width']);
 

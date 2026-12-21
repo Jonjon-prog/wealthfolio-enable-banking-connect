@@ -156,6 +156,8 @@ export const STYLES = `
 .ebs-badge svg{flex:none;width:.75rem;height:.75rem}
 .ebs-badge.warn{background-color:var(--warning-subtle);color:var(--warning-subtle-foreground)}
 .ebs-badge.outline{border-color:var(--border);color:var(--foreground)}
+.ebs-badge.bank{background-color:var(--bank-fill);color:var(--bank-text)}
+.dark .ebs-badge.bank{background-color:var(--bank-fill-dark);color:var(--bank-text-dark)}
 .ebs-add{display:flex;align-items:center;justify-content:center;gap:.375rem;width:100%;min-height:2.75rem;border:1px dashed var(--border);border-radius:var(--card-radius);background:none;color:var(--muted-foreground);font:inherit;cursor:pointer}
 .ebs-add:hover{color:var(--foreground)}
 .ebs-add svg{flex:none;width:1rem;height:1rem}
@@ -278,9 +280,11 @@ export const STYLES = `
 .ebs-bx-bank:hover{background-color:var(--accent)}
 .ebs-bx-bank:has(:checked){background-color:var(--accent);box-shadow:inset 0 0 0 1.5px var(--foreground)}
 .ebs-bx-bank:has(:focus-visible){outline:2px solid var(--ring);outline-offset:-2px}
-.ebs-bx-name{flex:1;min-width:0;overflow-wrap:anywhere}
+.ebs-bx-who{display:flex;flex:1;flex-wrap:wrap;align-items:center;gap:.125rem .625rem;min-width:0}
+.ebs-bx-name{flex:1 1 7rem;min-width:0;overflow-wrap:anywhere}
 .ebs-bx-days{flex:none;color:var(--muted-foreground);font-size:.75rem}
 .ebs-af-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:.5rem}
+.ebs-af-actions svg{flex:none;width:1rem;height:1rem}
 .ebs-af-wait{display:flex;align-items:flex-start;gap:.75rem}
 .ebs-af-wheel{flex:none;width:1.5rem;height:1.5rem;margin-block-start:.125rem;color:var(--muted-foreground)}
 .ebs-af-fold{width:100%;gap:.5rem;margin-block-start:.25rem}

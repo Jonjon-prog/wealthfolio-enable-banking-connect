@@ -7,16 +7,21 @@ import { hostWarnings } from '../lib/host-approval';
 import type { Message, Wording } from '../lib/message';
 
 /** A bank's tinted badge; the stylesheet picks the light or dark tint from the custom properties. */
-export function BankMark({ initials, color, style }: { initials: string; color: string; style?: CSSProperties }) {
+const bankVariables = (color: string) => {
   const tint = bankTint(color);
-  const vars = {
+  return {
     '--bank-ink': tint.ink,
     '--bank-fill': tint.fill,
     '--bank-ink-dark': tint.inkDark,
     '--bank-fill-dark': tint.fillDark,
+    '--bank-text': tint.text,
+    '--bank-text-dark': tint.textDark,
   } as CSSProperties;
+};
+
+export function BankMark({ initials, color, style }: { initials: string; color: string; style?: CSSProperties }) {
   return (
-    <svg className="ebs-mark" viewBox="0 0 28 28" style={{ ...vars, ...style }} aria-hidden="true">
+    <svg className="ebs-mark" viewBox="0 0 28 28" style={{ ...bankVariables(color), ...style }} aria-hidden="true">
       <circle className="disc" cx="14" cy="14" r="14" />
       <text className="ini" x="14" y="18" textAnchor="middle" fontSize="11" fontWeight="700">
         {initials}
@@ -24,6 +29,13 @@ export function BankMark({ initials, color, style }: { initials: string; color: 
     </svg>
   );
 }
+
+/** A label in the color of its bank, as its badge. */
+export const BankLabel = ({ color, children }: { color: string; children: ReactNode }) => (
+  <span className="ebs-badge bank" style={bankVariables(color)}>
+    {children}
+  </span>
+);
 
 export function Switch({ on, label, onChange }: { on: boolean; label: string; onChange: (next: boolean) => void }) {
   return (

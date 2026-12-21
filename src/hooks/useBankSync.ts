@@ -1262,8 +1262,11 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
     }
   };
 
-  /** `ready`: called once the sign-in is saved, so its bank's answer can finish it. */
-  const connect = async (aspsp: FlowBank, { ready }: { ready?: () => void } = {}) => {
+  /**
+   * `ready`: called once the sign-in is saved, so its bank's answer can finish it. `on`: the page it shows on,
+   * whatever page it starts from.
+   */
+  const connect = async (aspsp: FlowBank, { ready, on }: { ready?: () => void; on?: FlowPage } = {}) => {
     // Enable Banking refuses a sign-in without a redirect URL, in words that do not say which one.
     if (!redirectUrl) {
       api.toast.error(text(msg('addBank.missingReturnAddress')));
@@ -1273,7 +1276,7 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
     // Add a bank. The page moves to the wait while it starts.
     const listed = connectionsRef.current.find((c) => sameBank(c.aspsp, aspsp));
     const current = viewRef.current;
-    const page: FlowPage = current === 'add' || current === 'renew' ? current : listed ? 'renew' : 'add';
+    const page: FlowPage = on ?? (current === 'add' || current === 'renew' ? current : listed ? 'renew' : 'add');
     setAuthBank(aspsp);
     if (current !== page) setView(page);
     setFlow({ step: 'signIn' });
@@ -1560,12 +1563,12 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
   /** A new sign-in, with a new state, since the provider ties each link to one state. */
   const reopenAuth = () => (authAspspRef.current ? connect(authAspspRef.current) : Promise.resolve());
 
-  /** Renews a bank on its own page, from any Renew of the overview: no dialog stays open over it. */
+  /** Renews a bank on its own page, from any Renew, of the overview or of Add a bank: no dialog stays open over it. */
   const renew = (sessionId: string) => {
     const connection = connectionsRef.current.find((c) => c.sessionId === sessionId);
     if (!connection) return Promise.resolve();
     setDialog(null);
-    return connect(connection.aspsp);
+    return connect(connection.aspsp, { on: 'renew' });
   };
 
   /** The sign-ins the overview tells waiting for their bank, as they stand now. */

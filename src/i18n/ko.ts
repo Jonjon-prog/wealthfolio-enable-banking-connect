@@ -272,6 +272,10 @@ export const ko = {
       back: '뒤로',
       open: '{{bank}} 열기',
       openAny: '은행 열기',
+      connected: '이미 연결됨',
+      connectedNote: '{{bank}}은(는) 이미 연결되어 있습니다. 계좌는 개요에서 관리합니다.',
+      connectedEnded: '{{bank}}은(는) 이미 연결되어 있지만 동의가 종료되었습니다.',
+      viewAccounts: '계좌 보기',
     },
     wait: {
       title: '{{bank}} 기다리는 중',
