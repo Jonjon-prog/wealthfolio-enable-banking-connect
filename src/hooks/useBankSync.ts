@@ -273,9 +273,12 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
   // Sign-ins a removal here ended, known at once: storage also records them (`cancelPending`) for other tabs and
   // for a reload, but only once written.
   const canceledRef = useRef(new Set<string>());
-  // Those of them the user gave up on the overview's card: an answer still opening then has nothing left to tell,
-  // while one left by the arrow still tells its stop, on its page.
+  // Those of them the user gave up on the overview's card, or whose bank they removed: an answer still opening then
+  // has nothing left to tell, while one left by the arrow still tells its stop, on its page.
   const silentRef = useRef(new Set<string>());
+  // The banks of the answers opening their session, wherever the sign-in started: removing the bank ends them too, or
+  // the answer would bring it back. By answer, not by state: a second one to the same sign-in ends before the first.
+  const openingRef = useRef(new Map<Grant, FlowBank>());
   // The latest sign-in request, the only one allowed to open the bank, and the one whose link is on screen,
   // the only one allowed to change it. They differ while a replacement waits for Enable Banking.
   const shownRef = useRef<number>(undefined);
@@ -881,6 +884,7 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
       const ended = async () => endedHere() || (await wasCanceled(api.storage, state).catch(() => false));
       // Consumed first, so a second answer to it, from a paste or another tab, cannot open a second session.
       const pending = await consumePending(api.storage, state);
+      if (pending) openingRef.current.set(callback, pending);
       if (!pending || (await ended())) throw new AddonError(msg('auth.unknownState'));
       // Read from storage too: an answer read on load comes before the list on screen.
       const listed = await loadConnections(api.storage).catch(() => connectionsRef.current);
@@ -1081,8 +1085,11 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
           leaveConnecting();
           throw e;
         })
-        // It may have taken a newer sign-in, to another bank, off the screen: the overview tells it from now on.
-        .finally(() => void readPending()),
+        .finally(() => {
+          openingRef.current.delete(callback);
+          // It may have taken a newer sign-in, to another bank, off the screen: the overview tells it from now on.
+          void readPending();
+        }),
     [finishAuthorization, leaveConnecting, readPending],
   );
 
@@ -1793,9 +1800,18 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
   /**
    * Ends the sign-ins started here to `bank`, and only those: a renewal answered after the removal would add the
    * bank back. Its answer then finds no sign-in, wherever it comes back. One still starting stops once started.
+   * `removed`: the bank goes too, so an answer opening its session ends as well, wherever its sign-in started, and
+   * tells nothing.
    */
-  const endSignIns = async (bank?: Connection['aspsp']) => {
-    const ending = [...startedRef.current].filter(([, signIn]) => !bank || sameBank(signIn.bank, bank));
+  const endSignIns = async (bank: Connection['aspsp'], { removed = false } = {}) => {
+    const opening = removed
+      ? [...openingRef.current].filter(([, opened]) => sameBank(opened, bank)).map(([{ state }]) => state)
+      : [];
+    for (const state of opening) {
+      canceledRef.current.add(state);
+      silentRef.current.add(state);
+    }
+    const ending = [...startedRef.current].filter(([, signIn]) => sameBank(signIn.bank, bank));
     const wasStarting = startingOn(viewRef.current, new Map(ending), attemptRef.current);
     let wasShown = false;
     // All of them before any wait, or one could finish meanwhile.
@@ -1813,7 +1829,9 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
     // goes on.
     if (wasShown || (wasStarting && shownRef.current === undefined && !authAspspRef.current)) leaveSignIn();
     // A record that cannot be written leaves this module knowing it all the same.
-    for (const [state] of ending) await cancelPending(api.storage, state).catch(() => undefined);
+    for (const state of new Set([...ending.map(([state]) => state), ...opening])) {
+      await cancelPending(api.storage, state).catch(() => undefined);
+    }
     void readPending();
   };
 
@@ -1869,7 +1887,7 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
       }
       const bank = stored.find((c) => c.sessionId === sessionId);
       if (!bank) return confirmAgain(stored, shown?.aspsp);
-      await endSignIns(bank.aspsp);
+      await endSignIns(bank.aspsp, { removed: true });
       let revokeFailed: Wording | null = null;
       if (!revokedRef.current.has(sessionId)) {
         try {
