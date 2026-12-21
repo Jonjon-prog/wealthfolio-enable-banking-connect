@@ -6507,6 +6507,63 @@ describe('useBankSync: sign-ins left waiting', () => {
     expect(JSON.parse(data.get('eb-canceled')!)).toContain(newer);
   });
 
+  it.each([
+    ['renewed here, then left by the arrow', true],
+    ['pasted on the overview', false],
+  ])('shows no page for a removed bank whose answer, %s, is refused after the removal', async (_, here) => {
+    const { result, api } = await loaded([LISTED]);
+    let state = 'left';
+    if (here) {
+      act(() => void result.current.renew(LISTED.sessionId));
+      await waitFor(() => expect(result.current.authStatus).toBe('waiting'));
+      state = lastState();
+    }
+    const session = heldSession();
+    act(() => void result.current.submitReturnUrl(`${RELAY}?code=c&state=${state}`));
+    await waitFor(() => expect(createSession).toHaveBeenCalled());
+    if (here) await act(() => result.current.cancelSignIn());
+
+    await act(() => result.current.removeBank(LISTED.sessionId));
+    await act(async () => session.refuse(refusedForGood()));
+    await pause();
+
+    expect(result.current.connections).toEqual([]);
+    expect(result.current.view).toBe('overview');
+    expect(result.current.flow).toEqual({ step: 'choose' });
+    expect(api.toast.warning).not.toHaveBeenCalled();
+  });
+
+  it('never brings a removed bank back when its answer was pasted twice', async () => {
+    const { result, data, api } = await loaded([LISTED]);
+    const session = heldSession();
+    act(() => void result.current.submitReturnUrl(`${RELAY}?code=c&state=left`));
+    await waitFor(() => expect(createSession).toHaveBeenCalled());
+    await act(() => result.current.submitReturnUrl(`${RELAY}?code=c&state=left`));
+    expect(api.toast.error).toHaveBeenCalledTimes(1);
+
+    await act(() => result.current.removeBank(LISTED.sessionId));
+    await act(async () => session.open(SESSION));
+    await pause();
+
+    expect(stored(data)).toEqual([]);
+  });
+
+  it('never brings a removed bank back from an answer pasted on the overview, and closes its session', async () => {
+    const { result, data } = await loaded([LISTED]);
+    const session = heldSession();
+    act(() => void result.current.submitReturnUrl(`${RELAY}?code=c&state=left`));
+    await waitFor(() => expect(createSession).toHaveBeenCalled());
+
+    await act(() => result.current.removeBank(LISTED.sessionId));
+    await act(async () => session.open(SESSION));
+    await pause();
+
+    expect(stored(data)).toEqual([]);
+    expect(deleteSession.mock.calls).toEqual([[LISTED.sessionId], [SESSION.session_id]]);
+    expect(result.current.view).toBe('overview');
+    expect(JSON.parse(data.get('eb-canceled')!)).toContain('left');
+  });
+
   it('marks a sign-in its bank refused answered once another replaced it on screen', async () => {
     const { result, api } = await loaded();
     const answers: Array<(answer: object) => void> = [];
