@@ -39,6 +39,7 @@ jobs:
           # Without a model, the token's default Sonnet answers: Opus, as in the automatic review.
           claude_args: |
             --model claude-opus-5-5
+            --effort high
             --allowedTools "Read,Glob,Grep,Bash(gh pr view:*),Bash(gh pr diff:*),Bash(gh pr checks:*),mcp__github_inline_comment__create_inline_comment"
             --disallowedTools "Edit,Write,MultiEdit,NotebookEdit,Bash(git commit:*),Bash(git push:*),mcp__github_file_ops__commit_files,mcp__github_file_ops__delete_files"
             --append-system-prompt "You review and answer only: never edit a file, commit, push, or open an issue. Follow AGENTS.md. Write in English, one sentence per line, with no dash in the middle of a sentence and no signature or attribution."
