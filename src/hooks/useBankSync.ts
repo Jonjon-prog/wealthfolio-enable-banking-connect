@@ -143,6 +143,8 @@ interface StartedSignIn {
   attempt?: number;
   /** The page it started on, until it shows there. */
   startingOn?: FlowPage;
+  /** The answer of another bank took it off the screen: no page shows it any more, so the overview tells it. */
+  offScreen?: boolean;
 }
 
 /** Whether the latest sign-in started on `page` is still starting: once ready, it shows there. */
@@ -271,6 +273,9 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
   // Sign-ins a removal here ended, known at once: storage also records them (`cancelPending`) for other tabs and
   // for a reload, but only once written.
   const canceledRef = useRef(new Set<string>());
+  // Those of them the user gave up on the overview's card: an answer still opening then has nothing left to tell,
+  // while one left by the arrow still tells its stop, on its page.
+  const silentRef = useRef(new Set<string>());
   // The latest sign-in request, the only one allowed to open the bank, and the one whose link is on screen,
   // the only one allowed to change it. They differ while a replacement waits for Enable Banking.
   const shownRef = useRef<number>(undefined);
@@ -403,7 +408,8 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
 
   /**
    * The sign-ins waiting for their bank, here or in another tab, but those this module started or ended: their page
-   * shows them, or they are over. The overview tells them, so one this tab lost track of can still finish.
+   * shows them, or they are over. The overview tells them, so one this tab lost track of can still finish, and so
+   * can one started here that the answer of another bank took off the screen.
    */
   const [pending, setPending] = useState<PendingSignIn[]>([]);
   // Each read outdates the ones before it, as for the Spending context; one that fails keeps what is shown.
@@ -421,7 +427,8 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
       return;
     }
     if (mine !== pendingReads.current) return;
-    const here = new Set([...startedRef.current.keys(), ...canceledRef.current]);
+    const here = new Set(canceledRef.current);
+    for (const [state, signIn] of startedRef.current) if (!signIn.offScreen) here.add(state);
     const answering = new Set([...answeringRef.current].filter((state) => !list.some((p) => p.state === state)));
     setPending((before) =>
       [...list, ...before.filter((p) => answering.has(p.state))]
@@ -870,10 +877,7 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
       const { state } = callback;
       // Ended by a removal, here or in another tab: an answer for it never connects the bank.
       const endedHere = () => canceledRef.current.has(state);
-      // Given up on the overview's card, which tells only the sign-ins this tab did not start: nothing is left to tell
-      // of it. One left by the arrow still tells its stop, on its page.
-      const startedHere = startedRef.current.has(state);
-      const givenUp = () => !startedHere && endedHere();
+      const givenUp = () => silentRef.current.has(state);
       const ended = async () => endedHere() || (await wasCanceled(api.storage, state).catch(() => false));
       // Consumed first, so a second answer to it, from a paste or another tab, cannot open a second session.
       const pending = await consumePending(api.storage, state);
@@ -898,6 +902,12 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
       // answered by pasting instead, no longer speak for the screen. A newer one still starting is not on screen yet
       // and keeps its attempt: it opens the bank once ready.
       const endShown = () => {
+        const shown = shownRef.current === undefined ? undefined : authAspspRef.current;
+        if (shown && !sameBank(shown, pending)) {
+          for (const [other, signIn] of startedRef.current) {
+            if (sameBank(signIn.bank, shown)) startedRef.current.set(other, { ...signIn, offScreen: true });
+          }
+        }
         if (shownRef.current === attemptRef.current) attemptRef.current++;
         clearSignIn();
       };
@@ -1066,11 +1076,14 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
 
   const completeAuthorization = useCallback(
     (callback: Grant) =>
-      finishAuthorization(callback).catch((e: unknown) => {
-        leaveConnecting();
-        throw e;
-      }),
-    [finishAuthorization, leaveConnecting],
+      finishAuthorization(callback)
+        .catch((e: unknown) => {
+          leaveConnecting();
+          throw e;
+        })
+        // It may have taken a newer sign-in, to another bank, off the screen: the overview tells it from now on.
+        .finally(() => void readPending()),
+    [finishAuthorization, leaveConnecting, readPending],
   );
 
   // The callbacks change with the language and formats; a rerun must not consume the same answer twice.
@@ -1334,6 +1347,10 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
     ready?.();
     // A double click: the later sign-in opens the bank, this one stays valid for pasting.
     if (attempt !== attemptRef.current) return;
+    // It replaces the older ones to its bank, which the overview no longer tells.
+    for (const [older, signIn] of started) {
+      if (signIn.offScreen && sameBank(signIn.bank, bank)) started.set(older, { ...signIn, offScreen: undefined });
+    }
     started.set(state, { bank, attempt });
     shownRef.current = attempt;
     shownStateRef.current = state;
@@ -1360,21 +1377,23 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
     });
     // Read when the outcome lands, not before: a newer sign-in may have taken the screen meanwhile.
     const onScreen = () => attempt === shownRef.current;
+    // Off the screen but told by the overview: the user did not replace it, so what its bank answers is told too.
+    const expected = () => onScreen() || started.get(state)?.offScreen;
     if (outcome.kind === 'returned') {
       const { callback } = outcome;
       // A refusal ends only this sign-in: once replaced on screen, the user already moved on, and it is only no longer
       // waiting for its bank.
       if ('error' in callback) {
-        if (onScreen()) await showRefusal(callback);
+        if (expected()) await showRefusal(callback);
         else await settlePending(api.storage, state).catch(() => undefined);
+        void readPending();
         return;
       }
       // An earlier sign-in that still comes back is valid: its state is in the pending store.
       // Once replaced on screen, its failure is not worth a toast: the user already moved on.
       await completeAuthorization(callback).catch((e: unknown) => {
-        if (!onScreen()) return;
-        fail(e);
-        setAuthStatus('manual');
+        if (expected()) fail(e);
+        if (onScreen()) setAuthStatus('manual');
       });
       return;
     }
@@ -1584,7 +1603,11 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
   const endPending = async (states: readonly string[]) => {
     let failed: { error: unknown } | undefined;
     // All of them before any wait, or one could finish meanwhile.
-    for (const state of states) canceledRef.current.add(state);
+    for (const state of states) {
+      startedRef.current.delete(state);
+      canceledRef.current.add(state);
+      silentRef.current.add(state);
+    }
     for (const state of states) {
       await cancelPending(api.storage, state).catch((error: unknown) => (failed ??= { error }));
     }

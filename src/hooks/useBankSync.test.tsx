@@ -6344,6 +6344,169 @@ describe('useBankSync: sign-ins left waiting', () => {
     expect(result.current.flow).toEqual({ step: 'spent', bank: OTHER, renewal: true });
   });
 
+  const lastState = () => (startAuth.mock.calls.at(-1)![0] as { state: string }).state;
+  /** The next answer opens its session only when told. */
+  const heldSession = () => {
+    const held = { open: (_session: unknown) => {}, refuse: (_error: unknown) => {} };
+    createSession.mockImplementationOnce(
+      () => new Promise((resolve, reject) => Object.assign(held, { open: resolve, refuse: reject })),
+    );
+    return held;
+  };
+
+  /** The older sign-in is answered on the overview; while its session opens, a newer one waits for another bank. */
+  async function overtaken(list: Connection[], answers: Array<(answer: object) => void> = []) {
+    const made = await loaded(list);
+    const { result, api } = made;
+    const { startRedirectFlow } = api.navigation as unknown as { startRedirectFlow: Mock<() => Promise<object>> };
+    startRedirectFlow.mockImplementation(() => new Promise((resolve) => void answers.push(resolve)));
+    const session = heldSession();
+    act(() => void result.current.submitReturnUrl(`${RELAY}?code=c&state=left`));
+    await waitFor(() => expect(createSession).toHaveBeenCalled());
+    act(() => result.current.setView('add'));
+    act(() => void result.current.connect(OTHER));
+    await waitFor(() => expect(result.current.authStatus).toBe('waiting'));
+    const newer = lastState();
+    await act(async () => session.open(SESSION));
+    await pause();
+    return { ...made, newer };
+  }
+
+  it.each([
+    ['a new bank', [] as Connection[]],
+    ['a renewal', [LISTED]],
+  ])(
+    'tells the sign-in to another bank that the answer of %s took off the screen, which can still finish',
+    async (_, list) => {
+      const { result, newer } = await overtaken(list);
+
+      expect(result.current.authStatus).toBeUndefined();
+      expect(waiting(result)).toEqual([newer]);
+
+      await act(() => result.current.submitReturnUrl(`${RELAY}?code=c2&state=${newer}`));
+      expect(result.current.connections.map((c) => c.aspsp.name)).toEqual(['Demo Bank', 'Other Bank']);
+      expect(waiting(result)).toEqual([]);
+    },
+  );
+
+  it('gives up both sign-ins a double click started, once the answer of an older one took them off the screen', async () => {
+    const { result } = await loaded([LISTED]);
+    const session = heldSession();
+    act(() => void result.current.submitReturnUrl(`${RELAY}?code=c&state=left`));
+    await waitFor(() => expect(createSession).toHaveBeenCalled());
+    act(() => result.current.setView('add'));
+    act(() => {
+      void result.current.connect(OTHER);
+      void result.current.connect(OTHER);
+    });
+    await waitFor(() => expect(result.current.authStatus).toBe('waiting'));
+    await act(async () => session.open(SESSION));
+    await pause();
+    expect(waiting(result)).toHaveLength(2);
+
+    await act(() => result.current.abandonPending());
+    const [[first]] = startAuth.mock.calls as Array<[{ state: string }]>;
+    await act(() => result.current.submitReturnUrl(`${RELAY}?code=c2&state=${first.state}`));
+
+    expect(result.current.connections.map((c) => c.aspsp.name)).toEqual(['Demo Bank']);
+  });
+
+  it('does not tell a sign-in the user replaced once the one that replaced it stopped', async () => {
+    const { result } = await loaded([LISTED]);
+    act(() => result.current.setView('add'));
+    act(() => void result.current.connect(OTHER));
+    await waitFor(() => expect(result.current.authStatus).toBe('waiting'));
+    act(() => void result.current.reopenAuth());
+    await waitFor(() => expect(startAuth).toHaveBeenCalledTimes(2));
+    await pause();
+    createSession.mockResolvedValueOnce({ ...SESSION, accounts: [] });
+
+    await act(() => result.current.submitReturnUrl(`${RELAY}?code=c&state=${lastState()}`));
+    await pause();
+
+    expect(result.current.flow).toMatchObject({ step: 'noAccounts' });
+    expect(waiting(result)).toEqual(['left']);
+  });
+
+  it('does not tell a newer sign-in to the bank an older answer just renewed', async () => {
+    const { result } = await loaded([LISTED]);
+    let close = () => {};
+    deleteSession.mockImplementationOnce(() => new Promise<void>((resolve) => (close = resolve)));
+    try {
+      act(() => void result.current.submitReturnUrl(`${RELAY}?code=c&state=left`));
+      await waitFor(() => expect(deleteSession).toHaveBeenCalled());
+      act(() => void result.current.renew('sess-1'));
+      await waitFor(() => expect(result.current.authStatus).toBe('waiting'));
+    } finally {
+      await act(async () => close());
+    }
+    await pause();
+
+    expect(result.current.arrival).toMatchObject({ kind: 'renewed' });
+    expect(waiting(result)).toEqual([]);
+  });
+
+  it('says why the bank refused that sign-in, as for a refusal pasted there, and no longer tells it', async () => {
+    const answers: Array<(answer: object) => void> = [];
+    const { result, api, newer } = await overtaken([LISTED], answers);
+    expect(waiting(result)).toEqual([newer]);
+
+    await act(async () => answers[0]({ state: newer, error: 'access_denied' }));
+    await pause();
+
+    expect(waiting(result)).toEqual([]);
+    expect(result.current.view).toBe('add');
+    expect(result.current.authStatus).toBe('refused');
+    expect(result.current.authBank).toEqual(expect.objectContaining(OTHER));
+    expect(api.toast.warning).toHaveBeenCalledTimes(1);
+  });
+
+  it('says why the answer of that sign-in failed, and keeps telling it for a new try', async () => {
+    const answers: Array<(answer: object) => void> = [];
+    const { result, api, newer } = await overtaken([LISTED], answers);
+    createSession.mockRejectedValueOnce(
+      new ApiError({ status: 503, method: 'POST', path: '/sessions', apiMessage: 'Down' }),
+    );
+
+    await act(async () => answers[0]({ state: newer, code: 'c2' }));
+    await pause();
+
+    expect(api.toast.error).toHaveBeenCalledTimes(1);
+    expect(result.current.authStatus).toBeUndefined();
+    expect(waiting(result)).toEqual([newer]);
+  });
+
+  it('no longer tells that sign-in once a new one to its bank took the screen, even after that one stopped', async () => {
+    const { result } = await overtaken([LISTED]);
+    act(() => result.current.setView('add'));
+    act(() => void result.current.connect(OTHER));
+    await waitFor(() => expect(result.current.authStatus).toBe('waiting'));
+    createSession.mockResolvedValueOnce({ ...SESSION, accounts: [] });
+
+    await act(() => result.current.submitReturnUrl(`${RELAY}?code=c&state=${lastState()}`));
+    await pause();
+
+    expect(result.current.flow).toMatchObject({ step: 'noAccounts' });
+    expect(waiting(result)).toEqual([]);
+  });
+
+  it('gives up for good a sign-in started here that the overview tells, its late answer told nowhere', async () => {
+    const { result, data, api, newer } = await overtaken([LISTED]);
+    const session = heldSession();
+    act(() => void result.current.submitReturnUrl(`${RELAY}?code=c2&state=${newer}`));
+    await waitFor(() => expect(createSession).toHaveBeenCalledTimes(2));
+    expect(waiting(result)).toEqual([newer]);
+
+    await act(() => result.current.abandonPending());
+    expect(waiting(result)).toEqual([]);
+    await act(async () => session.refuse(refusedForGood()));
+    await pause();
+
+    expect(result.current.view).toBe('overview');
+    expect(api.toast.warning).not.toHaveBeenCalled();
+    expect(JSON.parse(data.get('eb-canceled')!)).toContain(newer);
+  });
+
   it('marks a sign-in its bank refused answered once another replaced it on screen', async () => {
     const { result, api } = await loaded();
     const answers: Array<(answer: object) => void> = [];
