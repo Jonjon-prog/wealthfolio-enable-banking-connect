@@ -20,19 +20,33 @@ export interface RelativeTime {
   style?: 'short';
 }
 
-export type Formatted = CalendarDate | RelativeTime;
+/** A moment, in milliseconds since the epoch, shown as its day or its time in the user's time zone. */
+export interface Moment {
+  moment: number;
+  part: 'day' | 'time';
+}
+
+export type Formatted = CalendarDate | RelativeTime | Moment;
 
 export interface FormatSettings {
   /** The interface language, for words. */
   uiLocale: string;
   /** The region of the formats, for dates. */
   formatCalendarDate: (value: string) => string;
+  /** The day and the time of a moment, in the user's region and time zone. */
+  formatDate: (value: number) => string;
+  formatTime: (value: number) => string;
   /** How the screen isolates an inserted value, in a right-to-left language: each item of a list on its own. */
   isolate?: (value: string) => string;
 }
 
-/** Dates stay ISO and words English: what the log stores and `logger.warn` writes. */
-export const ENGLISH_FORMAT: FormatSettings = { uiLocale: 'en', formatCalendarDate: (value) => value };
+/** Dates stay ISO, moments in UTC, and words English: what the log stores and `logger.warn` writes. */
+export const ENGLISH_FORMAT: FormatSettings = {
+  uiLocale: 'en',
+  formatCalendarDate: (value) => value,
+  formatDate: (value) => new Date(value).toISOString().slice(0, 10),
+  formatTime: (value) => new Date(value).toISOString().slice(11, 16),
+};
 
 const CALENDAR_DATE = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
 const DATE_PART = /^\d{4}-\d{2}-\d{2}/;
@@ -60,6 +74,10 @@ export function isoDay(date: Date): string {
   const pad = (n: number, size = 2) => String(n).padStart(size, '0');
   return `${pad(date.getFullYear(), 4)}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
+
+/** The day of a moment, for a sentence that gives its time apart (`timeAt`). */
+export const dayAt = (moment: number): Moment => ({ moment, part: 'day' });
+export const timeAt = (moment: number): Moment => ({ moment, part: 'time' });
 
 export const relativeTime = (value: number, unit: RelativeUnit): RelativeTime => ({ relativeTime: value, unit });
 
@@ -90,6 +108,7 @@ export function isFormatted(value: unknown): value is Formatted {
   if (!value || typeof value !== 'object') return false;
   const v = value as Record<string, unknown>;
   if ('calendarDate' in v) return typeof v.calendarDate === 'string' && isCalendarDate(v.calendarDate);
+  if ('moment' in v) return Number.isFinite(v.moment) && (v.part === 'day' || v.part === 'time');
   return (
     typeof v.relativeTime === 'number' &&
     Number.isFinite(v.relativeTime) &&
@@ -128,6 +147,9 @@ export function joinAnd(items: readonly string[], locale: string): string {
 export function formatValue(value: Formatted, settings: FormatSettings): string {
   if ('calendarDate' in value) {
     return isCalendarDate(value.calendarDate) ? settings.formatCalendarDate(value.calendarDate) : value.calendarDate;
+  }
+  if ('moment' in value) {
+    return value.part === 'day' ? settings.formatDate(value.moment) : settings.formatTime(value.moment);
   }
   return relativeFormat(settings.uiLocale, value.style ?? 'long').format(value.relativeTime, value.unit);
 }

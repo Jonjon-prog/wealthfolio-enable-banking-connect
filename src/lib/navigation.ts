@@ -101,7 +101,8 @@ function refused(error: unknown, url: string, mode: ReturnMode, step: Step = 'wa
   return message ? manual({ message, tone: 'alert' }) : stopped(messageOf(error), mode, step);
 }
 
-const WEB_ADDRESS = /^https?:\/\//;
+/** Whether the address the host expects is on the web, where the desktop and mobile apps give `wealthfolio://`. */
+export const isWebAddress = (uri: string) => /^https?:\/\//.test(uri);
 
 /** The address the host expects the bank to return to, or nothing on a host without it. Never throws. */
 export async function readHostRedirectUri(nav: Partial<HostNavigation>): Promise<string | undefined> {
@@ -118,7 +119,7 @@ export async function readHostRedirectUri(nav: Partial<HostNavigation>): Promise
  * is never what Settings holds, and a host without `getRedirectUri` keeps the redirect flow.
  */
 export function returnMode(hostRedirectUri: string | undefined, redirectUrl: string): ReturnMode {
-  if (!hostRedirectUri || !WEB_ADDRESS.test(hostRedirectUri)) return 'flow';
+  if (!hostRedirectUri || !isWebAddress(hostRedirectUri)) return 'flow';
   return hostRedirectUri === redirectUrl ? 'web-host' : 'web-elsewhere';
 }
 

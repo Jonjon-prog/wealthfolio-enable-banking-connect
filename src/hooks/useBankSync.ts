@@ -44,12 +44,19 @@ import {
 } from '../lib/consent';
 import {
   checkCredentials,
+  clearRefusal,
+  credentialsRefusedAt,
   loadApplication,
+  loadRefusal,
+  replacedApplication,
   saveApplication,
+  saveRefusal,
   storeCredentials,
-  type Candidate,
   type CheckedApplication,
   type CredentialDeps,
+  type CredentialsRefusal,
+  type NewCredentials,
+  type SavedApplication,
 } from '../lib/credentials';
 import { importedRef, importedRefs, toEntryRows, type EntryRow } from '../lib/entries';
 import { importStartSuggestion, type ImportStart } from '../lib/import-start';
@@ -91,6 +98,7 @@ import {
   watchConnections,
   type Connection,
 } from '../lib/state';
+import { recentBankTexts } from '../lib/rewrite-preview';
 import {
   failureLine,
   failureMessages,
@@ -126,6 +134,13 @@ type FlowPage = 'add' | 'renew';
 const NONE = new Set<string>();
 /** What became of a change: made, not made since another tab renewed or removed the bank first, or failed. */
 export type ChangeOutcome = 'saved' | 'gone' | 'failed';
+/** An application Enable Banking accepted, and the saved one it would replace, for the user to confirm. */
+export interface OtherApplication {
+  application: CheckedApplication;
+  replaces: SavedApplication;
+}
+/** What saving new credentials came to: nothing is written for a problem, nor before another application is confirmed. */
+export type SaveOutcome = 'saved' | { problem: Wording } | { other: OtherApplication };
 export interface AccountStats {
   imported: number;
   recent: number;
@@ -227,6 +242,8 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
   /** The names of the Wealthfolio accounts by id: an account linked to one is named after it. */
   const accountNames = useMemo(() => new Map(accounts.map((a) => [a.id, a.name])), [accounts]);
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
+  /** The saved settings were read: until then, writing them would replace them with the defaults. */
+  const [settingsLoaded, setSettingsLoaded] = useState(false);
   const [spending, setSpending] = useState<SpendingContextLike | null>(null);
   const [log, setLog] = useState<LogEntry[]>([]);
   const [lastAutoRun, setLastAutoRun] = useState<number>();
@@ -236,6 +253,8 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
   const [savedAppId, setSavedAppId] = useState<string>();
   /** What the last successful check learned about the saved application. */
   const [application, setApplication] = useState<CheckedApplication>();
+  /** The last time a check of Settings was refused with the saved credentials. */
+  const [refusal, setRefusal] = useState<CredentialsRefusal>();
   const [redirectUrl, setRedirectUrl] = useState('');
   /** The address the host expects the bank to return to; none on a host without `getRedirectUri`. */
   const [hostRedirectUri, setHostRedirectUri] = useState<string>();
@@ -316,17 +335,6 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
       if (signIn.startingOn === page && sameBank(signIn.bank, bank)) started.delete(state);
     }
   }, []);
-  /** Takes the user where an answer leads; says whether it moved them, or left what is on screen. */
-  const land = useCallback(
-    (landing: Landing) => {
-      if ('stay' in landing) return false;
-      setView(landing.view);
-      setFlow(landing.flow);
-      return true;
-    },
-    [setView, setFlow],
-  );
-
   /**
    * The sign-in of the page on screen is over with nothing to show: back to the choice of a bank, or from Renew, which
    * has none, to the overview. One still starting there keeps the page.
@@ -336,6 +344,27 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
     if (flowRef.current.step === 'signIn') setFlow({ step: 'choose' });
     if (viewRef.current === 'renew') setView('overview');
   }, [screen, setFlow, setView]);
+
+  /**
+   * Takes the user where an answer leads; says whether it moved them, or left what is on screen. On Settings, which an
+   * answer never leaves, the page of the sign-in starts afresh behind it.
+   */
+  const land = useCallback(
+    (landing: Landing) => {
+      if ('stay' in landing) {
+        if (viewRef.current === 'settings') {
+          // Its found accounts, once the user went to Settings, wait on the overview to link.
+          if (flowRef.current.step === 'connecting') setFlow({ step: 'choose' });
+          leaveSignIn();
+        }
+        return false;
+      }
+      setView(landing.view);
+      setFlow(landing.flow);
+      return true;
+    },
+    [setView, setFlow, leaveSignIn],
+  );
 
   // Our own errors show translated, an answer of Enable Banking explained; anything else, such as a host or
   // network error, shows its raw message.
@@ -440,22 +469,48 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
     );
   }, [api]);
 
-  const reload = useCallback(async () => {
-    await refreshConnections(api.storage);
-    setAccounts(await api.accounts.getAll());
-    setSettings(await loadSettings(api.storage));
-    await readLog();
-    const last = await api.storage.get(LAST_AUTO_KEY);
-    setLastAutoRun(last ? Number(last) : undefined);
-    setRedirectUrl((await api.storage.get(REDIRECT_KEY)) ?? '');
+  /** What is saved of the credentials, never the key itself. */
+  const readCredentials = useCallback(async () => {
     const appId = await api.secrets.get(APP_ID_SECRET);
-    setSavedAppId(appId ?? undefined);
+    setSavedAppId(appId || undefined);
     setConfigured(Boolean(appId) && Boolean(await api.secrets.get(PRIVATE_KEY_SECRET)));
     setApplication(await loadApplication(api.storage, appId));
-    await readSpending();
-    await loadStats(connectionsRef.current);
-    await readPending();
-  }, [api, loadStats, readLog, readSpending, readPending]);
+    setRefusal(await loadRefusal(api.storage, appId));
+  }, [api]);
+
+  /**
+   * Each read on its own: one that fails, such as the host's accounts, must not leave Settings without the
+   * credentials it is there to fix. The first failure is thrown once all have run.
+   */
+  const reload = useCallback(async () => {
+    const reads: Array<() => Promise<unknown>> = [
+      () => refreshConnections(api.storage),
+      async () => setAccounts(await api.accounts.getAll()),
+      async () => {
+        setSettings(await loadSettings(api.storage));
+        setSettingsLoaded(true);
+      },
+      readLog,
+      async () => {
+        const last = await api.storage.get(LAST_AUTO_KEY);
+        setLastAutoRun(last ? Number(last) : undefined);
+      },
+      async () => setRedirectUrl((await api.storage.get(REDIRECT_KEY)) ?? ''),
+      readCredentials,
+      readSpending,
+      () => loadStats(connectionsRef.current),
+      readPending,
+    ];
+    let failure: { error: unknown } | undefined;
+    for (const read of reads) {
+      try {
+        await read();
+      } catch (error) {
+        failure ??= { error };
+      }
+    }
+    if (failure) throw failure.error;
+  }, [api, loadStats, readLog, readSpending, readPending, readCredentials]);
 
   // Changes asked here and not over yet, by session, with the notice a move of their dialog left them. A change
   // that finds its bank renewed or removed in another tab tells it itself; one that ends without telling it gives
@@ -666,7 +721,6 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
   }, [api]);
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- loads from the host API on mount, setState runs after awaiting it
     reload().catch(fail);
     const tick = setInterval(() => setNow(Date.now()), 30_000);
     return () => clearInterval(tick);
@@ -903,7 +957,9 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
       const opening = flowRef.current;
       const onLoad = opening.step === 'connecting' && !opening.bank;
       const shownHere = () => shownRef.current !== undefined && state === shownStateRef.current;
-      if (!renewal && (onLoad || shownHere()) && !(viewRef.current === 'add' && opening.step === 'accounts')) {
+      if (viewRef.current === 'settings') {
+        // The user stays there, with what they typed: the overview or a toast tells the answer.
+      } else if (!renewal && (onLoad || shownHere()) && !(viewRef.current === 'add' && opening.step === 'accounts')) {
         setView('add');
         setFlow({ step: 'connecting', bank: pending });
       } else if (renewal && onLoad) {
@@ -1160,55 +1216,88 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
     clock: () => Date.now(),
   });
 
+  /** Enable Banking accepted the saved credentials: what refused them before is over. */
+  const accepted = async (found: CheckedApplication) => {
+    setSavedAppId(found.kid);
+    setApplication(found);
+    setConfigured(true);
+    setRefusal(undefined);
+    // The application may list other countries and banks: Add a bank reads them again.
+    catalogRef.current = { banks: new Map() };
+    // Without it, the later time of this check already outdates the refusal.
+    await clearRefusal(api.storage).catch(() => undefined);
+  };
+
   /**
-   * Checks the candidate with Enable Banking, then saves it; nothing saved changes when the check fails.
-   * Returns the problem to show in Settings, or nothing once saved.
+   * Checks the candidate with Enable Banking, then saves it; nothing saved changes when the check fails. Another
+   * application than the one saved is not written: the answer names both, for the user to confirm by calling again
+   * with it (`confirmed`), which checks the candidate again. Meanwhile no credentials operation waits, so the saved
+   * application is read again then, and one the user was not shown is asked about in turn.
    */
-  const saveCredentials = (candidate: Candidate): Promise<Wording | undefined> =>
+  const saveCredentials = (candidate: NewCredentials, confirmed?: OtherApplication): Promise<SaveOutcome> =>
     oneAtATime(async () => {
       const deps = credentialDeps();
+      // Checked again once confirmed: the time of the first check could predate a refusal of the saved
+      // credentials while the user was thinking, which would then outdate the ones just accepted.
       const checked = await checkCredentials(deps, candidate);
-      if ('problem' in checked) return checked.problem;
-      // A confirmation before replacing a different saved application belongs here, once its name is known.
+      if ('problem' in checked) return { problem: checked.problem };
+      const found = checked.application;
+      let writing = false;
       try {
-        await storeCredentials(deps, candidate, checked.application);
+        const replaces = await replacedApplication(deps, found.kid);
+        const asked = replaces?.kid === confirmed?.replaces.kid && found.kid === confirmed?.application.kid;
+        if (replaces && !asked) return { other: { application: found, replaces } };
+        writing = true;
+        await storeCredentials(deps, candidate, found);
       } catch (e) {
-        return wordingOf(e);
+        // The vault may not hold what it did before: the screen shows what it holds now.
+        if (writing) await readCredentials().catch(() => undefined);
+        return { problem: wordingOf(e) };
       }
-      setSavedAppId(checked.application.kid);
-      setApplication(checked.application);
-      setConfigured(true);
-      // Another application may list other countries and banks.
-      catalogRef.current = { banks: new Map() };
+      await accepted(found);
       api.toast.success(text(msg('settings.saved')));
-      return undefined;
+      return 'saved';
     });
 
-  /** Checks the saved credentials again and keeps what it learns. Returns the problem to show, if any. */
-  const checkSavedCredentials = (): Promise<Wording | undefined> =>
+  /** Checks the saved credentials again and keeps what it learns, a refusal included, which `refusedAt` tells. */
+  const checkSavedCredentials = (): Promise<'ok' | 'refused' | { problem: Wording }> =>
     oneAtATime(async () => {
       const deps = credentialDeps();
-      // Read when the check runs, not when it was asked for: a save queued before it may have changed the id.
-      let appId: string | null;
       try {
-        appId = await api.secrets.get(APP_ID_SECRET);
-      } catch (e) {
-        return wordingOf(e);
-      }
-      if (!appId) return msg('errors.notConfigured');
-      const checked = await checkCredentials(deps, { appId });
-      if ('problem' in checked) return checked.problem;
-      try {
+        // Read when the check runs, not when it was asked for: a save queued before it may have changed the id.
+        const appId = await api.secrets.get(APP_ID_SECRET);
+        if (!appId) return { problem: msg('errors.notConfigured') };
+        const checked = await checkCredentials(deps, { appId });
+        if ('problem' in checked) {
+          if (!checked.refused) return { problem: checked.problem };
+          const refused = { kid: appId, at: Date.now() };
+          setRefusal(refused);
+          await saveRefusal(api.storage, refused).catch(() =>
+            api.logger.warn('The refusal of the credentials could not be kept'),
+          );
+          return 'refused';
+        }
         await saveApplication(deps.storage, checked.application);
+        await accepted(checked.application);
+        return 'ok';
       } catch (e) {
-        return wordingOf(e);
+        return { problem: wordingOf(e) };
       }
-      setSavedAppId(appId);
-      setApplication(checked.application);
-      // The application may list other countries since: Add a bank reads them again.
-      catalogRef.current = { banks: new Map() };
-      return undefined;
     });
+
+  /**
+   * The bank's texts of the last transactions imported, to try the rewrite rules on: read from Wealthfolio, never asked
+   * of the bank. None when they cannot be read, as the preview has examples.
+   */
+  const readBankTexts = useCallback(async () => {
+    try {
+      const linked = new Set(connectionsRef.current.flatMap((c) => c.accounts.flatMap((a) => a.accountId ?? [])));
+      return recentBankTexts((await Promise.all([...linked].map((id) => api.activities.getAll(id)))).flat());
+    } catch {
+      api.logger.warn('The last transactions could not be read for the preview');
+      return [];
+    }
+  }, [api]);
 
   /** Saves the return address as given: Settings checks it first (`checkReturnAddress`). Never logs it. */
   const saveRedirectUrl = async (url: string) => {
@@ -1223,13 +1312,19 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
     }
   };
 
+  /** Says whether the settings were written; if not, the screen goes back to what is stored. */
   const updateSettings = async (patch: Partial<Settings>) => {
+    const before = settings;
     const next = { ...settings, ...patch };
     setSettings(next);
     try {
       await saveSettings(api.storage, next);
+      return true;
     } catch (e) {
+      // Unless another change showed meanwhile.
+      setSettings((shown) => (shown === next ? before : shown));
       fail(e);
+      return false;
     }
   };
 
@@ -2056,6 +2151,11 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
   };
 
   const apiHost = hostStatus(approvals, API_HOST);
+  /** When Enable Banking last refused the saved credentials, in Settings or in a sync, unless it accepted them since. */
+  const refusedAt = useMemo(
+    () => credentialsRefusedAt({ application, refusal, connections }),
+    [application, refusal, connections],
+  );
 
   const warningFor = (accountId?: string, options?: { button?: boolean }) =>
     accountId ? spendingWarning(spending, accountId, options) : null;
@@ -2076,12 +2176,14 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
     accounts,
     accountNames,
     settings,
+    settingsLoaded,
     updateSettings,
     log,
     lastAutoRun,
     configured,
     savedAppId,
     application,
+    refusedAt,
     redirectUrl,
     hostRedirectUri,
     approvals,
@@ -2101,6 +2203,7 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
     spending,
     saveCredentials,
     checkSavedCredentials,
+    readBankTexts,
     saveRedirectUrl,
     loadCountries,
     loadBanks,

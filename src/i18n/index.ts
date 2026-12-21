@@ -50,10 +50,16 @@ export function useI18n(): {
   const direction = useDirection();
   const t = useMemo(() => withIsolatedValues(translate, direction), [translate, direction]);
   const { uiLocale } = useLocalizationSettings();
-  const { formatCalendarDate } = useDateFormatting();
+  const { formatCalendarDate, formatDate, formatTime } = useDateFormatting();
   const format = useMemo<FormatSettings>(
-    () => ({ uiLocale, formatCalendarDate, ...(direction === 'rtl' && { isolate: isolateValue }) }),
-    [uiLocale, formatCalendarDate, direction],
+    () => ({
+      uiLocale,
+      formatCalendarDate,
+      formatDate,
+      formatTime,
+      ...(direction === 'rtl' && { isolate: isolateValue }),
+    }),
+    [uiLocale, formatCalendarDate, formatDate, formatTime, direction],
   );
   const text = useCallback((wording: Wording) => render(wording, t, format), [t, format]);
   const sentences = useCallback((wording: Wording) => sentenceBlocks(wording, t, format), [t, format]);

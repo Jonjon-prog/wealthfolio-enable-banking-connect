@@ -111,7 +111,6 @@ export function BankWait({ app, entry }: { app: BankSync; entry: HandoffEntry })
                 <CopyField
                   value={link}
                   label={t('auth.linkLabel')}
-                  copied={t('auth.linkCopied')}
                   blocked={t('auth.copyBlocked')}
                   toast={app.api.toast}
                 />

@@ -22,6 +22,9 @@ import {
   type Wording,
 } from './message';
 
+/** The settings a moment takes, where the test shows none. */
+const MOMENTS = { formatDate: String, formatTime: String };
+
 // Stands in for another language: proves a message goes through `t`, not through its English text.
 const marked: Translate = (key, options) =>
   `[${key}${options && Object.keys(options).length ? ` ${JSON.stringify(options)}` : ''}]`;
@@ -71,7 +74,7 @@ describe('render', () => {
   });
 
   it('formats typed values with the given settings, as parameters, in lists or alone', () => {
-    const format: FormatSettings = { uiLocale: 'fr', formatCalendarDate: (value) => `<${value}>` };
+    const format: FormatSettings = { uiLocale: 'fr', formatCalendarDate: (value) => `<${value}>`, ...MOMENTS };
     const expired = msg('errors.consentExpired', { bank: 'A', date: calendarDate('2026-12-06') });
     expect(render(expired, marked, format)).toBe('[errors.consentExpired {"bank":"A","date":"<2026-12-06>"}]');
     expect(render(msg('sync.errors', { errors: [calendarDate('2026-12-06'), 'raw'] }), marked, format)).toBe(
@@ -92,7 +95,7 @@ describe('a list parameter', () => {
   });
 
   it('joins its items as the interface language does, each one rendered first', () => {
-    const format: FormatSettings = { uiLocale: 'fr', formatCalendarDate: (value) => value };
+    const format: FormatSettings = { uiLocale: 'fr', formatCalendarDate: (value) => value, ...MOMENTS };
     const accounts = andList(['Compte courant', msg('common.unnamedAccount')]);
     expect(render(msg('errors.bankAccounts', { bank: 'B', accounts }), marked, format)).toBe(
       '[errors.bankAccounts {"bank":"B","accounts":"Compte courant et [common.unnamedAccount]"}]',
@@ -100,7 +103,12 @@ describe('a list parameter', () => {
   });
 
   it('isolates each item where the screen asks for it, as a right-to-left language does', () => {
-    const format: FormatSettings = { uiLocale: 'ar', formatCalendarDate: (value) => value, isolate: (v) => `<${v}>` };
+    const format: FormatSettings = {
+      uiLocale: 'ar',
+      formatCalendarDate: (value) => value,
+      ...MOMENTS,
+      isolate: (v) => `<${v}>`,
+    };
     expect(render(msg('sync.errors', { errors: andList(['A', 'B']) }), marked, format)).toBe(
       '[sync.errors {"errors":"<A> و<B>"}]',
     );
@@ -186,6 +194,7 @@ describe('sentenceBlocks', () => {
   const settings = (language: string): FormatSettings => ({
     uiLocale: language,
     formatCalendarDate: createDateFormatting(language === 'fr' ? 'fr-FR' : language).formatCalendarDate,
+    ...MOMENTS,
   });
   const blocks = (wording: Wording, language: keyof typeof resources = 'en', format = settings(language)) =>
     sentenceBlocks(wording, translated(language), format);

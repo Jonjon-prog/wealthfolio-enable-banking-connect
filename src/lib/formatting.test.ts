@@ -2,6 +2,7 @@ import { createAmountFormatting, createDateFormatting, isolateFormatting } from 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   calendarDate,
+  dayAt,
   ENGLISH_FORMAT,
   formatValue,
   isFormatted,
@@ -12,11 +13,37 @@ import {
   signedAmount,
   span,
   spanAhead,
+  timeAt,
 } from './formatting';
 
-const settings = (locale: string, uiLocale = locale) => ({
-  uiLocale,
-  formatCalendarDate: createDateFormatting(locale).formatCalendarDate,
+const settings = (locale: string, uiLocale = locale, timezone?: string) => {
+  const { formatCalendarDate, formatDate, formatTime } = createDateFormatting(locale, timezone);
+  return { uiLocale, formatCalendarDate, formatDate, formatTime };
+};
+
+describe('a moment', () => {
+  const at = Date.UTC(2026, 11, 14, 23, 10);
+
+  it("shows its day and its time in the user's time zone, each on its own", () => {
+    const paris = settings('fr-FR', 'fr', 'Europe/Paris');
+    expect(formatValue(dayAt(at), paris)).toBe('15 déc. 2026');
+    expect(formatValue(timeAt(at), paris)).toBe('00:10');
+    const newYork = settings('en-US', 'en', 'America/New_York');
+    expect(formatValue(dayAt(at), newYork)).toBe('Dec 14, 2026');
+    expect(formatValue(timeAt(at), newYork)).toMatch(/^6:10\sPM$/);
+  });
+
+  it('stays ISO, in UTC, in English texts', () => {
+    expect(formatValue(dayAt(at), ENGLISH_FORMAT)).toBe('2026-12-14');
+    expect(formatValue(timeAt(at), ENGLISH_FORMAT)).toBe('23:10');
+  });
+
+  it('is a formatted value, never stored: an older version could not read it', () => {
+    expect(isFormatted(dayAt(at))).toBe(true);
+    expect(isFormatted({ moment: 'x', part: 'day' })).toBe(false);
+    expect(isFormatted({ moment: at, part: 'week' })).toBe(false);
+    expect(isStorable(timeAt(at))).toBe(false);
+  });
 });
 
 describe('formatValue', () => {

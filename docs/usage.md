@@ -71,14 +71,17 @@ neither spending nor income. The addon creates cash accounts when you ask it to.
 
 Every sync asks the bank for its longest history; there is no date to choose and
 nothing to re-import. Transactions already in Wealthfolio are skipped, so repeating a
-sync is safe. **Settings** only holds your Enable Banking credentials.
+sync is safe. **Settings** holds your Enable Banking credentials, the return address
+and the description rewrite.
 
 ## Rewrite descriptions
 
 **Settings → Description rewrite** cleans the text of new imports. Each rule is a
 regular expression (case-insensitive) and a replacement; leave the replacement
 empty to remove the match, or use `$1` to keep a captured part. Rules run top to
-bottom, and the preview shows the result on three examples.
+bottom. The preview tries them, as you write them, on the last four transactions the
+addon imported, or on three examples before the first import. **Save rules** applies
+them; folding the card keeps the ones not saved yet, leaving Settings drops them.
 
 | Find                 | Replace with | Effect                      |
 | -------------------- | ------------ | --------------------------- |

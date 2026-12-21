@@ -27,14 +27,28 @@ export interface ResolvedEntry {
   id: string;
 }
 
+/** The bank's own words for a transaction: who is on the other side, and the free text. */
+export type BankText = Pick<ResolvedEntry, 'counterparty' | 'remittance'>;
+
+export function bankText(tx: BankTransaction): BankText {
+  const counterparty = (tx.credit_debit_indicator === 'CRDT' ? tx.debtor?.name : tx.creditor?.name) ?? '';
+  return { counterparty, remittance: (tx.remittance_information ?? []).join(' ') };
+}
+
+/** The text an import writes: each part rewritten on its own, then joined. */
+export const importedText = ({ counterparty, remittance }: BankText, rewrites: Rewrite[]) =>
+  [counterparty, remittance]
+    .map((part) => applyRewrites(part, rewrites))
+    .filter(Boolean)
+    .join(' — ');
+
 /** Shared by the importer and the entries view so both derive the same record id. */
 export function resolveEntry(tx: BankTransaction, seen: Map<string, number>): ResolvedEntry | null {
   const date = tx.booking_date ?? tx.value_date ?? tx.transaction_date;
   if (!date) return null;
 
   const isCredit = tx.credit_debit_indicator === 'CRDT';
-  const counterparty = (isCredit ? tx.debtor?.name : tx.creditor?.name) ?? '';
-  const remittance = (tx.remittance_information ?? []).join(' ');
+  const { counterparty, remittance } = bankText(tx);
   return { date, isCredit, counterparty, remittance, id: sourceRecordId(tx, date, counterparty, remittance, seen) };
 }
 
@@ -57,10 +71,7 @@ export function mapTransactions(
       symbol: '',
       amount: Math.abs(Number(tx.transaction_amount.amount)),
       currency: tx.transaction_amount.currency,
-      comment: [entry.counterparty, entry.remittance]
-        .map((part) => applyRewrites(part, rewrites))
-        .filter(Boolean)
-        .join(' — '),
+      comment: importedText(entry, rewrites),
       sourceRecordId: entry.id,
       metadata: {
         source: 'enable-banking',

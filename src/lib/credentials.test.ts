@@ -3,15 +3,20 @@ import type { NetworkLike } from './client';
 import {
   CHECK_TOKEN_SECRET,
   checkCredentials,
-  candidateFrom,
+  clearRefusal,
+  credentialsRefusedAt,
   loadApplication,
+  loadRefusal,
+  replacedApplication,
   saveApplication,
+  saveRefusal,
   storeCredentials,
   type CheckedApplication,
   type CredentialDeps,
 } from './credentials';
 import type { SignJwtOptions } from './jwt';
-import { msg } from './message';
+import { AddonError, msg } from './message';
+import type { Connection, LinkedAccount } from './state';
 import { ensureToken } from './token';
 
 const SAVED_ID = '11111111-1111-4111-8111-111111111111';
@@ -178,7 +183,7 @@ describe('checkCredentials', () => {
 
     const result = await checkCredentials(d, { appId: NEW_ID, privateKey: 'NEW-PEM' });
 
-    expect(result).toEqual({ problem });
+    expect(result).toMatchObject({ problem });
     expect(secrets.has(CHECK_TOKEN_SECRET)).toBe(false);
     untouched(secrets, storage);
   });
@@ -243,7 +248,7 @@ describe('checkCredentials', () => {
 
     const result = await checkCredentials(d, { appId: NEW_ID, privateKey: 'NEW-PEM' });
 
-    expect(result).toEqual({ problem: msg('settings.checkError.refused') });
+    expect(result).toEqual({ problem: msg('settings.checkError.refused'), refused: true });
     untouched(secrets, storage);
   });
 
@@ -318,16 +323,6 @@ describe('storeCredentials', () => {
     expect(JSON.parse(storage.get('eb-application')!)).toEqual(CHECKED);
   });
 
-  it('keeps the saved key when only the id changes', async () => {
-    const { d, secrets } = deps(async () => reply(200, APPLICATION));
-
-    await storeCredentials(d, { appId: NEW_ID }, CHECKED);
-
-    expect(secrets.get('eb-app-id')).toBe(NEW_ID);
-    expect(secrets.get('eb-private-key')).toBe('SAVED-PEM');
-    expect(d.secrets.set).not.toHaveBeenCalledWith('eb-private-key', expect.anything());
-  });
-
   it('puts the previous id and key back when a write fails', async () => {
     const { d, secrets, storage } = deps(async () => reply(200, APPLICATION));
     const set = d.secrets.set;
@@ -400,7 +395,7 @@ describe('storeCredentials', () => {
     expect(storage.get('eb-jwt-exp')).toBe(String(NOW + 3600));
   });
 
-  it('blanks a first key when the id cannot be written, leaving no key without its id', async () => {
+  it('deletes a first key when the id cannot be written, leaving no key without its id', async () => {
     const { d, secrets } = deps(async () => reply(200, APPLICATION));
     secrets.delete('eb-app-id');
     secrets.delete('eb-private-key');
@@ -411,10 +406,10 @@ describe('storeCredentials', () => {
     });
 
     await expect(storeCredentials(d, { appId: NEW_ID, privateKey: 'NEW-PEM' }, CHECKED)).rejects.toThrow();
-    expect(secrets.get('eb-private-key')).toBe('');
+    expect(secrets.has('eb-private-key')).toBe(false);
   });
 
-  it('blanks a first id too when the token expiry cannot be dropped, so the failed save leaves no id behind', async () => {
+  it('deletes a first id too when the token expiry cannot be dropped, so the failed save leaves no id behind', async () => {
     const { d, secrets } = deps(async () => reply(200, APPLICATION));
     secrets.delete('eb-app-id');
     secrets.delete('eb-private-key');
@@ -423,8 +418,79 @@ describe('storeCredentials', () => {
     };
 
     await expect(storeCredentials(d, { appId: NEW_ID, privateKey: 'NEW-PEM' }, CHECKED)).rejects.toThrow();
-    expect(secrets.get('eb-app-id')).toBe('');
+    expect(secrets.has('eb-app-id')).toBe(false);
+    expect(secrets.has('eb-private-key')).toBe(false);
+  });
+
+  it.each([
+    ['refuses it', async () => Promise.reject(new Error("Permission denied: 'secrets.delete'"))],
+    ['has no such method', undefined],
+  ])('blanks a first key where the vault %s', async (_, remove) => {
+    const { d, secrets } = deps(async () => reply(200, APPLICATION));
+    secrets.delete('eb-app-id');
+    secrets.delete('eb-private-key');
+    d.secrets.delete = remove;
+    const set = d.secrets.set;
+    d.secrets.set = vi.fn(async (k: string, v: string) => {
+      if (k === 'eb-app-id' && v) throw new Error('The secret store is unavailable');
+      return set(k, v);
+    });
+
+    await expect(storeCredentials(d, { appId: NEW_ID, privateKey: 'NEW-PEM' }, CHECKED)).rejects.toThrow(
+      'The secret store is unavailable',
+    );
     expect(secrets.get('eb-private-key')).toBe('');
+  });
+
+  describe('when the previous credentials cannot be put back either', () => {
+    /** The new key is written, then the vault stops: neither the new id nor the previous key goes in. */
+    function broken() {
+      const made = deps(async () => reply(200, APPLICATION));
+      const set = made.d.secrets.set;
+      let failing = false;
+      made.d.secrets.set = vi.fn(async (k: string, v: string) => {
+        if (k === 'eb-app-id' && v === NEW_ID) failing = true;
+        if (failing) throw new Error('The secret store is unavailable');
+        return set(k, v);
+      });
+      return made;
+    }
+
+    it('says so, with the first failure', async () => {
+      const { d, secrets } = broken();
+      const failed = await storeCredentials(d, { appId: NEW_ID, privateKey: 'NEW-PEM' }, CHECKED).catch((e) => e);
+
+      expect(failed).toBeInstanceOf(AddonError);
+      expect(failed.wording).toEqual(msg('settings.notRestored', { error: 'The secret store is unavailable' }));
+      expect([secrets.get('eb-app-id'), secrets.get('eb-private-key')]).toEqual([SAVED_ID, 'NEW-PEM']);
+    });
+
+    it('drops the cached token and the summary, so neither hides a pair that may not match', async () => {
+      const { d, storage } = broken();
+      storage.set('eb-application', JSON.stringify({ ...CHECKED, kid: SAVED_ID }));
+
+      await expect(storeCredentials(d, { appId: NEW_ID, privateKey: 'NEW-PEM' }, CHECKED)).rejects.toThrow();
+      expect(storage.has('eb-jwt-exp')).toBe(false);
+      expect(storage.has('eb-application')).toBe(false);
+    });
+
+    it('expires the cached token where it cannot be dropped', async () => {
+      const { d, storage } = broken();
+      d.storage.delete = async () => Promise.reject(new Error('Storage is unavailable'));
+
+      await expect(storeCredentials(d, { appId: NEW_ID, privateKey: 'NEW-PEM' }, CHECKED)).rejects.toThrow();
+      expect(storage.get('eb-jwt-exp')).toBe('0');
+    });
+
+    it('tells it even when the storage fails too', async () => {
+      const { d } = broken();
+      d.storage.delete = async () => Promise.reject(new Error('Storage is unavailable'));
+      d.storage.set = async () => Promise.reject(new Error('Storage is unavailable'));
+
+      await expect(storeCredentials(d, { appId: NEW_ID, privateKey: 'NEW-PEM' }, CHECKED)).rejects.toBeInstanceOf(
+        AddonError,
+      );
+    });
   });
 
   it('keeps the saved credentials when only the summary cannot be written, as it is a display cache', async () => {
@@ -471,39 +537,125 @@ describe('the application summary', () => {
   );
 });
 
-describe('candidateFrom', () => {
-  const base = { appId: SAVED_ID, savedAppId: SAVED_ID, keyTyped: false, pem: null, keySaved: true };
-
-  it('checks a new key with the id in the field', () => {
-    expect(candidateFrom({ ...base, keyTyped: true, pem: 'NEW-PEM' })).toEqual({
+describe('checkCredentials: a refusal', () => {
+  it('tells a refusal of the credentials apart from any other problem', async () => {
+    const refused = await checkCredentials(deps(async () => reply(401, { message: 'Unauthorized' })).d, {
       appId: SAVED_ID,
-      privateKey: 'NEW-PEM',
     });
+    expect(refused).toEqual({ problem: msg('settings.checkError.refused'), refused: true });
+
+    const unknown = await checkCredentials(deps(async () => reply(403, { message: 'Application does not exist' })).d, {
+      appId: SAVED_ID,
+    });
+    expect(unknown).toEqual({ problem: msg('settings.checkError.unknownApplication'), refused: true });
+
+    const down = await checkCredentials(deps(async () => reply(502, { message: 'Bad Gateway' })).d, {
+      appId: SAVED_ID,
+    });
+    expect(down).not.toHaveProperty('refused');
+    const unreached = await checkCredentials(deps(async () => Promise.reject(new Error('offline'))).d, {
+      appId: SAVED_ID,
+    });
+    expect(unreached).not.toHaveProperty('refused');
+  });
+});
+
+describe('replacedApplication', () => {
+  it('names the saved application another one would replace', async () => {
+    const { d, storage } = deps(async () => reply(200, APPLICATION));
+    storage.set('eb-application', JSON.stringify({ ...CHECKED, kid: SAVED_ID, name: 'Saved app' }));
+    await expect(replacedApplication(d, NEW_ID)).resolves.toEqual({ kid: SAVED_ID, name: 'Saved app' });
   });
 
-  it('checks a changed id with the saved key', () => {
-    expect(candidateFrom({ ...base, appId: ` ${NEW_ID} ` })).toEqual({ appId: NEW_ID });
+  it('gives its id alone when it was never checked, or has no name', async () => {
+    const { d, storage } = deps(async () => reply(200, APPLICATION));
+    await expect(replacedApplication(d, NEW_ID)).resolves.toEqual({ kid: SAVED_ID });
+    storage.set('eb-application', JSON.stringify({ ...CHECKED, kid: SAVED_ID, name: '' }));
+    await expect(replacedApplication(d, NEW_ID)).resolves.toEqual({ kid: SAVED_ID });
   });
 
-  it('has nothing to save when neither changes', () => {
-    expect(candidateFrom(base)).toBeNull();
-    expect(candidateFrom({ ...base, appId: ` ${SAVED_ID} ` })).toBeNull();
+  it('gives its id alone when its summary cannot be read', async () => {
+    const { d } = deps(async () => reply(200, APPLICATION));
+    d.storage.get = async () => Promise.reject(new Error('Storage is unavailable'));
+    await expect(replacedApplication(d, NEW_ID)).resolves.toEqual({ kid: SAVED_ID });
   });
 
-  it('refuses a key that is typed but not valid', () => {
-    expect(candidateFrom({ ...base, appId: NEW_ID, keyTyped: true, pem: null })).toBeNull();
+  it('finds none for the same application, whatever the case of its id', async () => {
+    const { d, secrets } = deps(async () => reply(200, APPLICATION));
+    secrets.set('eb-app-id', 'aaaaaaaa-1111-4111-8111-111111111111');
+    await expect(replacedApplication(d, 'AAAAAAAA-1111-4111-8111-111111111111')).resolves.toBeUndefined();
   });
 
-  it('refuses an id that is not shaped like one, before any call', () => {
-    expect(candidateFrom({ ...base, appId: `${NEW_ID})`, keyTyped: true, pem: 'NEW-PEM' })).toBeNull();
-    expect(candidateFrom({ ...base, appId: NEW_ID.slice(1) })).toBeNull();
+  it('finds none without a whole pair saved: nothing could use it', async () => {
+    const { d, secrets } = deps(async () => reply(200, APPLICATION));
+    secrets.set('eb-private-key', '');
+    await expect(replacedApplication(d, NEW_ID)).resolves.toBeUndefined();
+    secrets.delete('eb-app-id');
+    await expect(replacedApplication(d, NEW_ID)).resolves.toBeUndefined();
+  });
+});
+
+describe('the refusal of the saved credentials', () => {
+  it('is read back for the saved id only', async () => {
+    const { d } = deps(async () => reply(200, APPLICATION));
+    await saveRefusal(d.storage, { kid: SAVED_ID, at: 5 });
+    await expect(loadRefusal(d.storage, SAVED_ID)).resolves.toEqual({ kid: SAVED_ID, at: 5 });
+    await expect(loadRefusal(d.storage, NEW_ID)).resolves.toBeUndefined();
+    await expect(loadRefusal(d.storage, null)).resolves.toBeUndefined();
   });
 
-  it('refuses an empty id', () => {
-    expect(candidateFrom({ ...base, appId: '  ', keyTyped: true, pem: 'NEW-PEM' })).toBeNull();
+  it('is gone once cleared', async () => {
+    const { d } = deps(async () => reply(200, APPLICATION));
+    await saveRefusal(d.storage, { kid: SAVED_ID, at: 5 });
+    await clearRefusal(d.storage);
+    await expect(loadRefusal(d.storage, SAVED_ID)).resolves.toBeUndefined();
   });
 
-  it('needs a key when none is saved', () => {
-    expect(candidateFrom({ ...base, savedAppId: undefined, keySaved: false, appId: NEW_ID })).toBeNull();
+  it.each(['{', 'null', '3', '{"kid":4,"at":5}', `{"kid":"${SAVED_ID}","at":"x"}`])('ignores %s', async (raw) => {
+    const { d, storage } = deps(async () => reply(200, APPLICATION));
+    storage.set('eb-credentials-refused', raw);
+    await expect(loadRefusal(d.storage, SAVED_ID)).resolves.toBeUndefined();
+  });
+});
+
+describe('credentialsRefusedAt', () => {
+  const account = (more: Partial<LinkedAccount>): LinkedAccount => ({
+    uid: 'u',
+    name: 'Checking',
+    currency: 'EUR',
+    accountId: 'wf-1',
+    ...more,
+  });
+  const listed = (...accounts: LinkedAccount[]): Connection[] => [
+    { sessionId: 's', aspsp: { name: 'Example Bank', country: 'FR' }, validUntil: '2099-01-01T00:00:00Z', accounts },
+  ];
+  const refusedAt = (at: number, cause: 'credentials' | 'bank' = 'credentials') =>
+    account({ lastResult: { at, accountId: 'wf-1', failure: { cause } } });
+  const checked = { ...CHECKED, checkedAt: 100 };
+
+  it('is nothing while nothing refused them', () => {
+    expect(credentialsRefusedAt({ application: checked, connections: listed(account({})) })).toBeUndefined();
+    expect(credentialsRefusedAt({ application: checked, connections: listed(refusedAt(200, 'bank')) })).toBeUndefined();
+  });
+
+  it('is the check of Settings that was refused, or a later sync', () => {
+    const refusal = { kid: SAVED_ID, at: 200 };
+    expect(credentialsRefusedAt({ application: checked, refusal, connections: [] })).toBe(200);
+    expect(credentialsRefusedAt({ application: checked, refusal, connections: listed(refusedAt(300)) })).toBe(300);
+    expect(credentialsRefusedAt({ application: undefined, connections: listed(refusedAt(300)) })).toBe(300);
+  });
+
+  it('is over once a later check or a later sync is accepted', () => {
+    const refusal = { kid: SAVED_ID, at: 200 };
+    const later = { ...CHECKED, checkedAt: 250 };
+    expect(credentialsRefusedAt({ application: later, refusal, connections: listed(refusedAt(240)) })).toBeUndefined();
+    const synced = listed(account({ lastSyncedAt: 250 }));
+    expect(credentialsRefusedAt({ application: checked, refusal, connections: synced })).toBeUndefined();
+  });
+
+  it('holds against a check an older version saved without its time', () => {
+    const { checkedAt: _, ...CHECKED_BEFORE } = CHECKED;
+    const refusal = { kid: SAVED_ID, at: 200 };
+    expect(credentialsRefusedAt({ application: CHECKED_BEFORE, refusal, connections: [] })).toBe(200);
   });
 });
