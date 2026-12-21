@@ -211,6 +211,15 @@ describe('answerLanding', () => {
     });
   });
 
+  it('never puts a stop or a refusal over a sign-in still starting on the page on screen', () => {
+    const stop: Flow = { step: 'spent', bank: DEMO, renewal: false };
+    for (const view of ['add', 'renew'] as const) {
+      const starting = screen(view, { step: 'signIn' }, true);
+      expect(answerLanding({ kind: 'stopped', flow: stop }, starting)).toEqual({ stay: true });
+      expect(answerLanding({ kind: 'stopped', flow: { step: 'signIn' } }, starting)).toEqual({ stay: true });
+    }
+  });
+
   it('never puts a stop over found accounts on screen', () => {
     const stop: Flow = { step: 'notSaved', bank: DEMO, renewal: false };
     expect(answerLanding({ kind: 'stopped', flow: stop }, screen('add', found))).toEqual({ stay: true });

@@ -67,7 +67,7 @@ export type Landing = { view: 'overview' | 'add' | 'renew'; flow: Flow } | { sta
  * Where an answer takes the user, the same whichever tab got it. A renewal lands on the overview, which tells it;
  * a new bank on its found accounts; a stop or a refusal on the page of its sign-in, Renew for a bank already
  * listed. Found accounts on screen are never replaced, nor a sign-in still starting on the page on screen by a
- * renewal: the user stays, and the overview shows the rest once back.
+ * renewal, a stop or a refusal: the user stays, and the overview or a toast tells the rest.
  */
 export function answerLanding(answer: Answer, { view, flow, starting }: Screen): Landing {
   const found = view === 'add' && flow.step === 'accounts';
@@ -79,7 +79,7 @@ export function answerLanding(answer: Answer, { view, flow, starting }: Screen):
     if (found && flow.sessionId !== answer.sessionId) return { stay: true };
     return { view: 'add', flow: { step: 'accounts', sessionId: answer.sessionId } };
   }
-  if (found) return { stay: true };
+  if (found || starting) return { stay: true };
   const renewal = 'renewal' in answer.flow ? answer.flow.renewal : 'renewal' in answer && answer.renewal === true;
   return { view: renewal ? 'renew' : 'add', flow: answer.flow };
 }
