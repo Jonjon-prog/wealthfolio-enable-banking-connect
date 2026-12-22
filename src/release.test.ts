@@ -16,6 +16,10 @@ describe('release consistency', () => {
     expect(read('CHANGELOG.md')).toContain(`## [${pkg.version}]`);
   });
 
+  it('asks for the Wealthfolio whose return addresses and approved hosts the setup guide relies on', () => {
+    expect(manifest.minWealthfolioVersion).toBe('3.14.0');
+  });
+
   it('declares the addon id, its route and its sidebar link with the id the code uses', () => {
     expect(manifest.id).toBe(ADDON_ID);
     expect(manifest.contributes.routes.map((r: { id: string }) => r.id)).toEqual([ADDON_ID]);

@@ -92,6 +92,27 @@ describe('setupProgress', () => {
     expect(setupProgress(input(base)).steps[2].reason).toBe('undeclared');
   });
 
+  it('says first that Wealthfolio blocks Enable Banking, whatever is saved', () => {
+    const blocked = { approved: false, readAt: 1 };
+    expect(setupProgress(input({ apiHost: blocked })).steps[2]).toEqual({
+      status: 'current',
+      reason: 'hostNotApproved',
+    });
+    const p = setupProgress(input({ apiHost: blocked, configured: false, application: undefined }));
+    expect(p.steps[2].reason).toBe('hostNotApproved');
+  });
+
+  it('says nothing of the host while it is approved, or not known', () => {
+    expect(setupProgress(input({ apiHost: { approved: true, readAt: 1 } })).steps[2].reason).toBeUndefined();
+    expect(setupProgress(input({ apiHost: undefined })).steps[2].reason).toBeUndefined();
+  });
+
+  it('flags credentials Enable Banking refuses, checked before or never', () => {
+    expect(setupProgress(input({ refusedAt: 5 })).steps[2].reason).toBe('refused');
+    expect(setupProgress(input({ refusedAt: 5, application: undefined })).steps[2].reason).toBe('refused');
+    expect(setupProgress(input({ refusedAt: 5, configured: false })).steps[2].reason).toBe('noCredentials');
+  });
+
   it('reports step 2 undeclared when no address is saved', () => {
     const p = setupProgress(input({ redirectUrl: '' }));
     expect(p.current).toBe(1);

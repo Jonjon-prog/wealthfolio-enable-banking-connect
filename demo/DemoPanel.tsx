@@ -114,7 +114,9 @@ function DemoKey() {
   return (
     <section style={box} aria-label="Demo key">
       <strong>Demo key</strong>
-      <span>A fictional private key for Settings, in a file named after a made-up application id.</span>
+      <span>
+        A fictional private key for Settings and the setup guide, in a file named after a made-up application id.
+      </span>
       <button style={{ ...button, alignSelf: 'flex-start' }} onClick={() => void download()}>
         Download a demo key
       </button>

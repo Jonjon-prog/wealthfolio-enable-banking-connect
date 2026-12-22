@@ -177,6 +177,13 @@ describe('answerLanding', () => {
     expect(answerLanding({ kind: 'stopped', flow: { step: 'signIn' } }, settings)).toEqual({ stay: true });
   });
 
+  it('keeps the user on a step of the setup guide whatever the answer: an address or a key given there stays', () => {
+    const guide = { view: 'guide' as const, flow: { step: 'choose' as const }, starting: false };
+    expect(answerLanding({ kind: 'renewed' }, guide)).toEqual({ stay: true });
+    expect(answerLanding({ kind: 'connected', sessionId: 's' }, guide)).toEqual({ stay: true });
+    expect(answerLanding({ kind: 'stopped', flow: { step: 'signIn' } }, guide)).toEqual({ stay: true });
+  });
+
   const DEMO = { name: 'Demo Bank', country: 'FR' };
   const screen = (view: View, flow: Flow = { step: 'choose' }, starting = false) => ({ view, flow, starting });
   const found: Flow = { step: 'accounts', sessionId: 'other' };

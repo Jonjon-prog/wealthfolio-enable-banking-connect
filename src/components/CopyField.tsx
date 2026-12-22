@@ -13,12 +13,15 @@ export function CopyButton({
   value,
   label,
   className = 'ebs-btn',
+  describedBy,
   onBlocked,
 }: {
   value: string;
   /** "Copy" when what is copied is beside the button. */
   label?: string;
   className?: string;
+  /** The id of what names the value, where several buttons say "Copy". */
+  describedBy?: string;
   onBlocked: () => void;
 }) {
   const { t } = useI18n();
@@ -42,7 +45,7 @@ export function CopyButton({
 
   return (
     <>
-      <button className={className} disabled={!value} onClick={() => void copy()}>
+      <button className={className} disabled={!value} aria-describedby={describedBy} onClick={() => void copy()}>
         {copied ? <Icons.Check aria-hidden="true" /> : <Icons.Copy aria-hidden="true" />}
         {copied ? t('common.copied') : (label ?? t('common.copy'))}
       </button>
@@ -64,6 +67,7 @@ export function CopyField({
   toast,
   wrap = false,
   input,
+  describedBy,
   ref,
   children,
 }: {
@@ -75,6 +79,8 @@ export function CopyField({
   /** Shows the whole value, on several lines if it takes them. */
   wrap?: boolean;
   input?: Omit<ComponentProps<'input'>, 'value' | 'ref'>;
+  /** What names the value, for its Copy button (`CopyButton`). */
+  describedBy?: string;
   /** For another button that copies the same value. */
   ref?: Ref<{ select: () => void }>;
   /** More buttons after Copy. */
@@ -111,6 +117,7 @@ export function CopyField({
       )}
       <CopyButton
         value={value}
+        describedBy={describedBy}
         onBlocked={() => {
           select();
           toast.info(blocked);

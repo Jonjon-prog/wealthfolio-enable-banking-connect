@@ -18,21 +18,21 @@ This guide takes you from nothing to a first synced bank, with your real account
 
 After you authorize access, your bank sends your browser back to a **redirect URL** that you declare on your Enable Banking application. Decide on it first, because the application form asks for it.
 
-| You run Wealthfolio…            | Your return address                                                                                                                                               |
-| ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| in a browser, served over HTTPS | `https://<your-wealthfolio-host>/addon-callback/enable-banking-connect`, or `https://<your-wealthfolio-host>/addons/enable-banking-connect` on Wealthfolio 3.13.1 |
-| as the desktop app              | a small page you host yourself, for example `https://example.com/wf-callback`                                                                                     |
+| You run Wealthfolio…            | Your return address                                                           |
+| ------------------------------- | ----------------------------------------------------------------------------- |
+| in a browser, served over HTTPS | `https://<your-wealthfolio-host>/addon-callback/enable-banking-connect`       |
+| as the desktop app              | a small page you host yourself, for example `https://example.com/wf-callback` |
 
-**In a browser**, the address depends on your Wealthfolio version. On a version newer than 3.13.1, Wealthfolio has its own return page, `/addon-callback/enable-banking-connect`: it hands the bank's answer to the tab where you started, which finishes the connection, so keep that tab open and come back within 10 minutes. If that page says Wealthfolio could not confirm the sign-in, start the connection again: the addon offers no paste field there, since that page keeps nothing to paste. On 3.13.1, the bank returns to the addon page, `/addons/enable-banking-connect`, which reads the `code` and `state` from the URL itself. An Enable Banking application accepts several redirect URLs: while you update Wealthfolio, declare both, and enter in the addon's Settings the one of the version you run. If Settings still holds the addon page on a newer version, the addon opens your bank in a new tab instead, and the connection finishes when the bank returns there. Your Wealthfolio needs a real TLS hostname.
+**In a browser**, Wealthfolio has its own return page, `/addon-callback/enable-banking-connect`: it hands the bank's answer to the tab where you started, which finishes the connection, so keep that tab open and come back within 10 minutes. If that page says Wealthfolio could not confirm the sign-in, start the connection again: the addon offers no paste field there, since that page keeps nothing to paste. If you used the addon on Wealthfolio 3.13, its Settings may still hold the addon page, `/addons/enable-banking-connect`: the addon then opens your bank in a new tab instead, and the connection finishes when the bank returns there. To change to the return page, declare it on your Enable Banking application, which accepts several redirect URLs, then press **Use this address** in Settings. Your Wealthfolio needs a real TLS hostname.
 
 **On the desktop app** there is no address for the bank to return to, so you host a tiny static page. What it must do is described in [The return page (desktop app)](../README.md#the-return-page-desktop-app), and [`return-page.html`](return-page.html) is a ready-made one.
 
 ### Desktop app
 
-How you come back from the bank depends on your Wealthfolio:
+You come back from the bank in one of two ways:
 
-- **Automatic return**, on a desktop app whose addon API offers sign-in redirects. After you confirm in Wealthfolio's dialog, which says the result comes back to this extension, your bank opens in your browser. Once you authorize, your page forwards its query string unchanged to `wealthfolio://addon/enable-banking-connect/callback`, exactly, with no trailing slash. `enable-banking-connect` is the `id` in the addon's `manifest.json`. Wealthfolio checks the `state` and hands the answer to the addon, which finishes the connection.
-- **Copy and paste**, on any other version, or when your page only shows the address it was opened with. Your bank opens in your browser if Wealthfolio can open it, otherwise copy the link the addon shows. After you authorize, copy the full address of your page and paste it into the addon, which checks the `state` and finishes the connection.
+- **Automatic return**, on the desktop app. After you confirm in Wealthfolio's dialog, which says the result comes back to this extension, your bank opens in your browser. Once you authorize, your page forwards its query string unchanged to `wealthfolio://addon/enable-banking-connect/callback`, exactly, with no trailing slash. `enable-banking-connect` is the `id` in the addon's `manifest.json`. Wealthfolio checks the `state` and hands the answer to the addon, which finishes the connection.
+- **Copy and paste**, on the mobile app, or when your page only shows the address it was opened with. Your bank opens in your browser if Wealthfolio can open it, otherwise copy the link the addon shows. After you authorize, copy the full address of your page and paste it into the addon, which checks the `state` and finishes the connection.
 
 The link and the paste field stay on screen in both cases, so you can always fall back to copy and paste, for example after declining the dialog or after the 10 minutes Wealthfolio waits for an automatic return.
 
@@ -50,7 +50,7 @@ Sign in at [enablebanking.com/sign-in](https://enablebanking.com/sign-in): enter
 | --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
 | Environment                       | **Production**.                                                                                                                        |
 | Private key                       | Choose **Generate in the browser** and export the private key. The key is saved on your machine and not transmitted.                   |
-| Application name                  | Shown to you at your bank when you authorize access. Pick something you will recognize, such as `My Wealthfolio`.                      |
+| Application name                  | Shown to you at your bank when you authorize access. Pick something you will recognize, such as `Wealthfolio`.                         |
 | Allowed redirect URLs             | The address from [step 1](#1-choose-your-return-address), exactly as the addon will use it. One URL per line.                          |
 | Description                       | Shown to end users during consent. One sentence is enough, for example `Personal import of my own bank transactions into Wealthfolio`. |
 | Email for data protection matters | Your own email address.                                                                                                                |
@@ -78,7 +78,9 @@ The application stays in restricted mode until an agreement is signed with Enabl
 
 ## 4. Give the credentials to the addon
 
-Open **Enable Banking Connect → Settings** in Wealthfolio. The credentials and the return address have a card each, saved with its own button:
+The first time, **Enable Banking Connect** opens on a setup guide. It gives you the values for the form of [step 2](#2-create-a-production-application), takes the return address, then the key, and shows what is left to fix on the application before you connect a bank. **Skip for now** leaves it until the addon is loaded again, and it no longer opens once a linked account has synced.
+
+Without the guide, open **Enable Banking Connect → Settings** in Wealthfolio. The credentials and the return address have a card each, saved with its own button:
 
 ![The settings screen with the credentials and return address cards](img/settings.png)
 
@@ -90,9 +92,8 @@ Once saved, the card shows the application, its environment, its id, whether it 
 
 **Return address.** It is the address from [step 1](#1-choose-your-return-address), exactly as declared on the application, and **How it works** in the card sums up what to do with it:
 
-- **In a browser**, on a Wealthfolio newer than 3.13.1, the card shows the address Wealthfolio provides, which cannot be changed. **Copy** it for the application form, and **Use this address** saves it. If another address is saved, the card says so: the connection still works, your bank opens in a new tab and returns to the address you saved. **Enter another address** is there for a page of your own.
+- **In a browser**, the card shows the address Wealthfolio provides, which cannot be changed. **Copy** it for the application form, and **Use this address** saves it. If another address is saved, the card says so: the connection still works, your bank opens in a new tab and returns to the address you saved. **Enter another address** is there for a page of your own.
 - **On the desktop app**, type the `https://` address of your return page, then **Save address**. **How it works** copies the code of that page, already set to forward the answer to the addon.
-- **On Wealthfolio 3.13.1 and older**, which does not tell its address, type yours, then **Save address**.
 
 The addon only saves a full `https://` address, kept as you typed it, trailing slash included, since Enable Banking compares it character by character. Until one is saved, **Add a bank** asks for it.
 

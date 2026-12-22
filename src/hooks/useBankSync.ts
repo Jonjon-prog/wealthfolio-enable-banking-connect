@@ -8,6 +8,7 @@ import { parseCallback, searchFromPasted, type Grant, type Refusal } from '../li
 import { bankRefusal, type AuthNote } from '../lib/auth-refusal';
 import {
   answerLanding,
+  arrivalNote,
   arrivalNow,
   arrivalOf,
   initialFlow,
@@ -89,6 +90,8 @@ import {
   type PendingAspsp,
   type PendingSignIn,
 } from '../lib/pending';
+import { hasSynced } from '../lib/setup';
+import { guideNext, guideOver, guideScreen, keepSetupDone, loadSetupDone, type GuideScreen } from '../lib/setup-guide';
 import { DEFAULT_SETTINGS, loadSettings, saveSettings, type Settings } from '../lib/settings';
 import { spendingWarning, type SpendingContextLike } from '../lib/spending-check';
 import {
@@ -176,7 +179,7 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
   const { text } = useI18n();
   // The bank's answer in the address shows at once, before its session opens, on Add a bank until its sign-in tells
   // whether it renews a bank.
-  const [view, showView] = useState<View>(() => (parseCallback(search) ? 'add' : 'overview'));
+  const [view, showView] = useState<View>(() => (parseCallback(search) ? 'add' : 'opening'));
   // Read where a sign-in starts and ends, outside React's renders.
   const viewRef = useRef<View>(view);
   const [flow, showFlow] = useState<Flow>(() => initialFlow(search));
@@ -204,6 +207,8 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
     },
     [setArrival],
   );
+  /** What the setup guide shows, while it is the page on screen. */
+  const [guide, setGuide] = useState<GuideScreen>('welcome');
   /** The bank whose found accounts are being saved: leaving Add a bank waits until they are. */
   const [linking, setLinking] = useState<string>();
   const [dialog, showDialog] = useState<Dialog>(null);
@@ -265,6 +270,8 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
   /** The last time a check of Settings was refused with the saved credentials. */
   const [refusal, setRefusal] = useState<CredentialsRefusal>();
   const [redirectUrl, setRedirectUrl] = useState('');
+  /** The saved return address could not be read: the setup guide says so and offers Retry (`rereadRedirectUrl`). */
+  const [redirectUnread, setRedirectUnread] = useState(false);
   /** The address the host expects the bank to return to; none on a host without `getRedirectUri`. */
   const [hostRedirectUri, setHostRedirectUri] = useState<string>();
   /** The hosts the user approved, read once the module loaded; unknown on an older host. */
@@ -355,13 +362,13 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
   }, [screen, setFlow, setView]);
 
   /**
-   * Takes the user where an answer leads; says whether it moved them, or left what is on screen. On Settings, which an
-   * answer never leaves, the page of the sign-in starts afresh behind it.
+   * Takes the user where an answer leads; says whether it moved them, or left what is on screen. On Settings and the
+   * setup guide, which an answer never leaves, the page of the sign-in starts afresh behind it.
    */
   const land = useCallback(
     (landing: Landing) => {
       if ('stay' in landing) {
-        if (viewRef.current === 'settings') {
+        if (viewRef.current === 'settings' || viewRef.current === 'guide') {
           // Its found accounts, once the user went to Settings, wait on the overview to link.
           if (flowRef.current.step === 'connecting') setFlow({ step: 'choose' });
           leaveSignIn();
@@ -491,9 +498,24 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
     }
     setCredentialsUnread(false);
     setSavedAppId(appId || undefined);
-    setConfigured(Boolean(appId) && Boolean(key));
-    setApplication(await loadApplication(api.storage, appId));
-    setRefusal(await loadRefusal(api.storage, appId));
+    const saved = Boolean(appId) && Boolean(key);
+    setConfigured(saved);
+    const checked = await loadApplication(api.storage, appId);
+    setApplication(checked);
+    const refused = await loadRefusal(api.storage, appId);
+    setRefusal(refused);
+    return { configured: saved, application: checked, refusal: refused };
+  }, [api]);
+  const readRedirectUrl = useCallback(async () => {
+    try {
+      const saved = (await api.storage.get(REDIRECT_KEY)) ?? '';
+      setRedirectUrl(saved);
+      setRedirectUnread(false);
+      return saved;
+    } catch (e) {
+      setRedirectUnread(true);
+      throw e;
+    }
   }, [api]);
   const readSettings = useCallback(async () => {
     let stored: Settings;
@@ -511,38 +533,93 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
   /** Settings' Retry, once the saved settings could not be read. */
   const rereadSettings = useCallback(() => readSettings().catch(fail), [readSettings, fail]);
   /** Settings' Retry, once the credentials could not be read. */
-  const rereadCredentials = useCallback(() => readCredentials().catch(fail), [readCredentials, fail]);
+  const rereadCredentials = useCallback(
+    async () => void (await readCredentials().catch(fail)),
+    [readCredentials, fail],
+  );
+  /** The setup guide's Retry, once the return address could not be read. */
+  const rereadRedirectUrl = useCallback(
+    async () => void (await readRedirectUrl().catch(fail)),
+    [readRedirectUrl, fail],
+  );
 
   /**
    * Each read on its own: one that fails, such as the host's accounts, must not leave Settings without the
    * credentials it is there to fix. The first failure is thrown once all have run.
+   * The first load also chooses the page to open: the overview as soon as the list tells the setup is done, else the
+   * setup guide once all it shows is read, so neither ever shows for the other.
    */
   const reload = useCallback(async () => {
-    const reads: Array<() => Promise<unknown>> = [
-      () => refreshConnections(api.storage),
-      async () => setAccounts(await api.accounts.getAll()),
-      readSettings,
-      readLog,
-      async () => {
-        const last = await api.storage.get(LAST_AUTO_KEY);
-        setLastAutoRun(last ? Number(last) : undefined);
-      },
-      async () => setRedirectUrl((await api.storage.get(REDIRECT_KEY)) ?? ''),
-      readCredentials,
-      readSpending,
-      () => loadStats(connectionsRef.current),
-      readPending,
-    ];
     let failure: { error: unknown } | undefined;
-    for (const read of reads) {
+    const attempt = async <T>(read: () => Promise<T>): Promise<T | undefined> => {
       try {
-        await read();
+        return await read();
       } catch (error) {
         failure ??= { error };
+        return undefined;
       }
+    };
+    const openOn = (screen: GuideScreen | undefined) => {
+      if (viewRef.current !== 'opening') return;
+      if (screen) setGuide(screen);
+      setView(screen ? 'guide' : 'overview');
+    };
+
+    const listed = await attempt(async () => {
+      await refreshConnections(api.storage);
+      return true;
+    });
+    const known = listed ? connectionsRef.current : undefined;
+    const setupDone = known && !hasSynced(known) ? await attempt(() => loadSetupDone(api.storage)) : true;
+    const over = guideOver({ connections: known, setupDone });
+    if (over) openOn(undefined);
+
+    // The overview shows without them, and the vault may be slow to open.
+    const guideFirst = !over && viewRef.current === 'opening';
+    const readSaved = async () => ({
+      address: await attempt(readRedirectUrl),
+      credentials: await attempt(readCredentials),
+    });
+    if (guideFirst) {
+      const { address, credentials } = await readSaved();
+      // Neither ever fails: unknown approvals say nothing, and step 1 asks the host for its address again.
+      const [hosts] = await Promise.all([approvedHostsOnce(api.network), hostRedirectUriOnce()]);
+      const { application, refusal } = credentials ?? {};
+      openOn(
+        guideScreen({
+          configured: credentials?.configured,
+          application,
+          redirectUrl: address,
+          connections: connectionsRef.current,
+          apiHost: hostStatus(hosts, API_HOST),
+          refusedAt: credentialsRefusedAt({ application, refusal, connections: connectionsRef.current }),
+        }),
+      );
     }
+    await attempt(async () => setAccounts(await api.accounts.getAll()));
+    await attempt(readSettings);
+    await attempt(readLog);
+    await attempt(async () => {
+      const last = await api.storage.get(LAST_AUTO_KEY);
+      setLastAutoRun(last ? Number(last) : undefined);
+    });
+    if (!guideFirst) await readSaved();
+    await attempt(readSpending);
+    await attempt(() => loadStats(connectionsRef.current));
+    await attempt(readPending);
     if (failure) throw failure.error;
-  }, [api, loadStats, readLog, readSpending, readPending, readCredentials, readSettings]);
+  }, [
+    api,
+    hostRedirectUriOnce,
+    loadStats,
+    readLog,
+    readSpending,
+    readPending,
+    readCredentials,
+    readRedirectUrl,
+    readSettings,
+    setView,
+  ]);
 
   // Changes asked here and not over yet, by session, with the notice a move of their dialog left them. A change
   // that finds its bank renewed or removed in another tab tells it itself; one that ends without telling it gives
@@ -687,6 +764,17 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
       }),
     [follow, followFlow, askConsentStarts],
   );
+
+  // The guide never opens on its own again once a linked account synced, even with every bank removed since.
+  const setupDoneRef = useRef(false);
+  useEffect(() => {
+    if (setupDoneRef.current || !hasSynced(connections)) return;
+    setupDoneRef.current = true;
+    keepSetupDone(api.storage).catch(() => {
+      setupDoneRef.current = false;
+      api.logger.warn('The end of the setup could not be recorded');
+    });
+  }, [api, connections]);
 
   // The screen shows the log as this module wrote it last, the auto sync's entries included, without reading it
   // again.
@@ -989,7 +1077,7 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
       const opening = flowRef.current;
       const onLoad = opening.step === 'connecting' && !opening.bank;
       const shownHere = () => shownRef.current !== undefined && state === shownStateRef.current;
-      if (viewRef.current === 'settings') {
+      if (viewRef.current === 'settings' || viewRef.current === 'guide') {
         // The user stays there, with what they typed: the overview or a toast tells the answer.
       } else if (!renewal && (onLoad || shownHere()) && !(viewRef.current === 'add' && opening.step === 'accounts')) {
         setView('add');
@@ -1147,6 +1235,7 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
       if (arrived?.kind === 'renewed') {
         endStarting(pending, 'renew');
         land(answerLanding({ kind: 'renewed' }, screen()));
+        if (viewRef.current === 'guide') api.toast.success(text(arrivalNote(arrived)));
         // Counted again: an account linked or left out while the log was written changes what is left to link.
         if (!gone) setArrival(arrivalNow(arrived, connectionsRef.current));
       } else if (gone) {
@@ -1154,6 +1243,7 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
       } else {
         endStarting(pending, 'add');
         land(answerLanding({ kind: 'connected', sessionId: session.session_id }, screen()));
+        if (arrived && viewRef.current === 'guide') api.toast.success(text(arrivalNote(arrived)));
       }
     },
     [
@@ -1348,17 +1438,28 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
     }
   }, [api]);
 
-  /** Saves the return address as given: Settings checks it first (`checkReturnAddress`). Never logs it. */
-  const saveRedirectUrl = async (url: string) => {
+  /**
+   * Saves the return address as given: Settings and the setup guide check it first (`checkReturnAddress`). Never logs
+   * it. `quiet`: the page says it itself.
+   */
+  const saveRedirectUrl = async (url: string, { quiet = false } = {}) => {
     try {
       await api.storage.set(REDIRECT_KEY, url);
       setRedirectUrl(url);
-      api.toast.success(text(msg('settings.returnAddress.saved')));
+      setRedirectUnread(false);
+      if (!quiet) api.toast.success(text(msg('settings.returnAddress.saved')));
       return true;
     } catch (e) {
       fail(e);
       return false;
     }
+  };
+
+  /** The setup guide's screen is done: on to the next one, or out of the guide. */
+  const continueGuide = () => {
+    const next = guideNext(guide, connectionsRef.current);
+    if (next === 'add' || next === 'overview') setView(next);
+    else setGuide(next);
   };
 
   /** Says whether the settings were written; if not, the screen goes back to what is stored. */
@@ -2251,7 +2352,13 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
     application,
     refusedAt,
     redirectUrl,
+    redirectUnread,
+    rereadRedirectUrl,
     hostRedirectUri,
+    askHostRedirectUri: hostRedirectUriOnce,
+    guide,
+    setGuide,
+    continueGuide,
     approvals,
     apiHost,
     openAddons,

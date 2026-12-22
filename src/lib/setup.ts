@@ -1,9 +1,10 @@
 import type { CheckedApplication } from './credentials';
+import type { HostStatus } from './host-approval';
 import { accountState, type Connection, type LinkedAccount } from './state';
 
 export type SetupStep = 1 | 2 | 3 | 4;
 export type StepStatus = 'done' | 'current' | 'upcoming';
-export type ConnectReason = 'noCredentials' | 'notChecked' | 'undeclared' | 'inactive';
+export type ConnectReason = 'hostNotApproved' | 'noCredentials' | 'refused' | 'notChecked' | 'undeclared' | 'inactive';
 export type BankReason = 'noBank' | 'noAccounts' | 'toLink';
 
 export interface SetupInput {
@@ -11,6 +12,10 @@ export interface SetupInput {
   application: CheckedApplication | undefined;
   redirectUrl: string;
   connections: Connection[];
+  /** Whether api.enablebanking.com is approved; absent while that is not known, and nothing is said of it then. */
+  apiHost?: HostStatus;
+  /** When Enable Banking last refused the saved credentials, unless it accepted them since. */
+  refusedAt?: number;
 }
 
 export interface SetupProgress {
@@ -32,8 +37,10 @@ export function redirectUndeclared(application: CheckedApplication | undefined, 
 }
 
 function connectReason(input: SetupInput): ConnectReason | undefined {
-  const { configured, application, redirectUrl } = input;
+  const { configured, application, redirectUrl, apiHost, refusedAt } = input;
+  if (apiHost && !apiHost.approved) return 'hostNotApproved';
   if (!configured) return 'noCredentials';
+  if (refusedAt !== undefined) return 'refused';
   if (!application) return 'notChecked';
   if (!redirectUrl || redirectUndeclared(application, redirectUrl)) return 'undeclared';
   if (!application.active) return 'inactive';
@@ -49,10 +56,13 @@ function bankReason(connections: Connection[], linked: number): BankReason | und
 const isLinked = (a: LinkedAccount) => accountState(a) === 'linked';
 const isSynced = (a: LinkedAccount) => a.lastSyncedAt !== undefined || a.lastSyncedOn !== undefined;
 
+/** Whether a linked account synced at least once, a sync that imported nothing included: the setup is done. */
+export const hasSynced = (connections: readonly Connection[]): boolean =>
+  connections.some((c) => c.accounts.some((a) => isLinked(a) && isSynced(a)));
+
 /** Where the user stands in the setup guide, from what is saved. Step 4 done ends the guide whatever steps 1 to 3 say. */
 export function setupProgress(input: SetupInput): SetupProgress {
-  const linkedList = input.connections.flatMap((c) => c.accounts).filter(isLinked);
-  const linkedAccounts = linkedList.length;
+  const linkedAccounts = input.connections.flatMap((c) => c.accounts).filter(isLinked).length;
 
   const reason2 = connectReason(input);
   const reason3 = bankReason(input.connections, linkedAccounts);
@@ -60,7 +70,7 @@ export function setupProgress(input: SetupInput): SetupProgress {
     1: !!input.redirectUrl,
     2: reason2 === undefined,
     3: reason3 === undefined,
-    4: linkedList.some(isSynced),
+    4: hasSynced(input.connections),
   };
 
   const current = ([1, 2, 3, 4] as const).find((n) => !done[n]);
