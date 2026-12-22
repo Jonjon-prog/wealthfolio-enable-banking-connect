@@ -795,7 +795,7 @@ export const SCENARIOS: Scenario[] = [
     description:
       'The last check found the return address undeclared and the application not active: step 2 fails, with each fix in place. Check again finds both fixed. Back to step 1, the key shows as to fix.',
     apply(world) {
-      world.lastCheck = { active: false, redirectUrls: [] };
+      world.lastCheck = { active: false, redirectUrls: ['https://example.com/old-callback'] };
       world.delayMs = slowCheck;
     },
   },

@@ -597,7 +597,10 @@ export const ja = {
     },
     key: {
       hostTitle: '承認されていないホスト：{{host}}',
-      inactiveNote: 'ステップ 3 でもう一度承認を求められますが、これは別の承認なので問題ありません。',
+      saved: '鍵は保存されています。',
+      everyLine: '続行するには、以下のすべての行にチェックが付いている必要があります。',
+      inactiveNote:
+        'ステップ 3 でもう一度承認を求められますが、問題ありません。今回の承認はアプリケーションを有効にするもので、次の承認はアドオンが口座を読み取るためのものです。',
       pointsLeft_other: '対応が必要な項目が残り {{count}} 件あります',
     },
   },
@@ -633,7 +636,7 @@ export const ja = {
     },
     inactive: {
       title: 'アプリケーションはまだ有効ではありません',
-      text: 'Control Panel で「Activate by linking accounts」を押し、口座を承認してください。この有効化は銀行を通じて行われます。',
+      text: 'Control Panel で「Activate by linking accounts」を押し、インポートしたい口座をすべて承認してください。承認しなかった口座はアドオンに表示されません。この有効化は銀行を通じて行われます。',
     },
     checkFailed: {
       title: '確認を完了できませんでした',
@@ -713,8 +716,13 @@ export const ja = {
       notChecked: '未確認',
       refused: '認証情報が拒否されている間は確認できません',
       missing: {
-        title: '戻り先アドレスが登録されていません',
+        title: 'この戻り先アドレスはアプリケーションに登録されていません',
+        keyValid: '鍵は有効です。',
         text: 'アプリケーションの「Allowed redirect URLs」に、1 文字も変えずにそのまま追加してください。',
+        either:
+          'アドレスが間違っている場合は、修正してください。正しい場合は、アプリケーションの「Allowed redirect URLs」にそのまま追加してください。',
+        correct: 'アドレスを修正',
+        yours: '入力したアドレス：',
         declared: '前回の確認時に登録されていたアドレス：',
         none: '前回の確認時に登録されていたアドレスはありません。',
       },
@@ -737,11 +745,11 @@ export const ja = {
         title: '仕組み',
         host: '戻り先ページを公開する',
         hostText:
-          'Enable Banking には https のアドレスが必要ですが、アプリにはありません。ご自身のサイトのページにこのコードを貼り付けてください。このページは銀行の応答を Wealthfolio だけに送ります。',
+          'Enable Banking には https のアドレスが必要ですが、Wealthfolio アプリにはありません。ご自身のサイトのページにこのコードを貼り付けてください。このページは銀行の応答を Wealthfolio だけに送ります。',
         copyCode: 'ページのコードをコピー',
         code: '戻り先ページのコード',
         codeBlocked: 'ここではコピーできません。コードを選択済みなので、Cmd+C または Ctrl+C を押してください',
-        deepLink: '戻り先ページが呼び出すアドレス',
+        deepLink: '戻り先ページが呼び出すアドレス（コードに含まれています）',
         enter: 'そのアドレスを上に入力する',
         enterText:
           '上の欄に入力して保存します。アドオンが通信できるのは Enable Banking のホストだけなので、このアドレスをテストすることはできません。登録されているかどうかは確認でわかります。',

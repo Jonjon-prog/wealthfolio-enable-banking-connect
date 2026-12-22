@@ -361,9 +361,9 @@ describe('GuideView: step 1, on the desktop app', () => {
   it('asks for the address of the return page, and says why it cannot go on without', () => {
     render(<GuideView app={fakeApp(desktop)} />);
     expect(screen.getByText('Host the return page')).toBeTruthy();
-    expect(screen.getByRole('textbox', { name: 'The address the return page must call' }).textContent).toBe(
-      DESKTOP_RETURN,
-    );
+    expect(
+      screen.getByRole('textbox', { name: 'The address the return page calls, already in its code' }).textContent,
+    ).toBe(DESKTOP_RETURN);
     const go = button('Continue');
     expect(go.disabled).toBe(true);
     expect(document.getElementById(go.getAttribute('aria-describedby')!)?.textContent).toBe(
@@ -528,13 +528,63 @@ describe('GuideView: step 2', () => {
     expect(screen.getByText('Key saved, hidden')).toBeTruthy();
   });
 
+  it('says the key is right when the address is not declared, which ones are, and leads to correct it', async () => {
+    const declared = 'https://example.com/other';
+    render(<Live start={{ guide: 2, application: { ...CHECKED, redirectUrls: [declared] } }} />);
+    const alert = within(screen.getByRole('alert'));
+    expect(alert.getByText('Your key is valid.')).toBeTruthy();
+    expect(alert.getByText('If the address is wrong, correct it.')).toBeTruthy();
+    expect(alert.getByText('Your address:')).toBeTruthy();
+    expect(alert.getByText(RELAY)).toBeTruthy();
+    expect(alert.getByText('Declared at the last check:')).toBeTruthy();
+    expect(alert.getByText(declared)).toBeTruthy();
+    await userEvent.click(button('Correct the address'));
+    expect(title()).toBe('Create the application');
+    await userEvent.clear(relayField());
+    await userEvent.type(relayField(), declared);
+    await userEvent.click(button('Continue'));
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(button('Continue').disabled).toBe(false);
+  });
+
+  it("does not ask to correct Wealthfolio's own address, only to declare it", () => {
+    const own = { guide: 2 as const, hostRedirectUri: WEB_RETURN, redirectUrl: WEB_RETURN };
+    render(<GuideView app={fakeApp({ ...own, application: { ...CHECKED, redirectUrls: [] } })} />);
+    const alert = within(screen.getByRole('alert'));
+    expect(alert.getByText('Your key is valid.')).toBeTruthy();
+    expect(alert.getByText(/^Add it as is, character for character/)).toBeTruthy();
+    expect(alert.queryByText('If the address is wrong, correct it.')).toBeNull();
+    expect(alert.getByText('No address was declared at the last check.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Correct the address' })).toBeNull();
+  });
+
+  it('asks for the key only until it is saved, then for what is left to check', () => {
+    const asks = () => !!screen.queryByText(/^Give the addon your application's private key/);
+    const saved = () => !!screen.queryByText('Your key is saved.');
+    const lines = () => !!screen.queryByText('To continue, every line below must be checked.');
+    const shows = (state: Partial<BankSync>) => {
+      render(<GuideView app={fakeApp({ guide: 2, ...state })} />);
+      const seen = [asks(), saved(), lines()];
+      cleanup();
+      return seen;
+    };
+    const blocked = { apiHost: { approved: false, readAt: 1 } };
+    expect(shows(NO_KEY)).toEqual([true, false, false]);
+    expect(shows({ ...NO_KEY, ...blocked })).toEqual([true, false, false]);
+    expect(shows({ configured: undefined, application: undefined })).toEqual([true, false, false]);
+    expect(shows(blocked)).toEqual([false, true, false]);
+    for (const state of [{}, { application: undefined }, { refusedAt: 5 }]) {
+      expect(shows(state), JSON.stringify(state)).toEqual([false, true, true]);
+    }
+  });
+
   it('counts what is left to fix, and goes no further', async () => {
     const app = fakeApp({ guide: 2, application: { ...CHECKED, redirectUrls: [], active: false } });
     render(<GuideView app={app} />);
-    expect(screen.getByText('The return address is not declared')).toBeTruthy();
+    expect(screen.getByText('This return address is not declared in your application')).toBeTruthy();
     expect(screen.getByText(RELAY)).toBeTruthy();
     expect(screen.getByText('The application is not active yet')).toBeTruthy();
-    expect(screen.getByText(/this is normal, it is not the same one/)).toBeTruthy();
+    expect(screen.getByText(/every account you want to import/)).toBeTruthy();
     expect(screen.getByText('There are 2 things left to fix')).toBeTruthy();
     expect(step(2).getAttribute('aria-label')).toMatch(/, Failed$/);
     expect(button('Continue').disabled).toBe(true);

@@ -4,7 +4,7 @@ import { useI18n } from '../i18n';
 import { API_HOST } from '../lib/host-approval';
 import { msg, type Wording } from '../lib/message';
 import { sentences } from '../lib/overview';
-import type { CredentialsState } from '../lib/settings-page';
+import { addressCorrectable, type CredentialsState } from '../lib/settings-page';
 import { redirectUndeclared } from '../lib/setup';
 import { AlertBox } from './AlertBox';
 import { CheckButton, CheckFailed, type CredentialsWork } from './CheckButton';
@@ -12,6 +12,7 @@ import { ControlPanelButton, ControlPanelFallback, useControlPanel } from './Con
 import { CopyButton } from './CopyField';
 import { ApplicationRow, Mark, OtherApplicationAlert, SavedKeyRows, type useKeyReplacement } from './credentials-parts';
 import { KeyFields, type KeyFormState } from './KeyForm';
+import { DeclaredAddresses } from './ReturnPage';
 import { Note } from './ui';
 
 /**
@@ -85,6 +86,7 @@ export function GuideKey({
   } else {
     const answered = state === 'ok' || state === 'inactive';
     const undeclared = answered && redirectUndeclared(application, redirectUrl);
+    const correctable = addressCorrectable(redirectUrl, app.hostRedirectUri);
     body = (
       <>
         <ApplicationRow app={app} state={state} checking={!!work && work !== 'save'} />
@@ -116,9 +118,17 @@ export function GuideKey({
           <AlertBox
             tone="bad"
             title={t('settings.returnAddress.missing.title')}
-            text={msg('settings.returnAddress.missing.text')}
+            text={sentences(
+              msg('settings.returnAddress.missing.keyValid'),
+              correctable ? msg('settings.returnAddress.missing.either') : msg('settings.returnAddress.missing.text'),
+            )}
             actions={
               <>
+                {correctable && (
+                  <button className="ebs-btn ebs-btn-sm" disabled={!!work} onClick={() => app.setGuide(1)}>
+                    {t('settings.returnAddress.missing.correct')}
+                  </button>
+                )}
                 <CopyButton
                   className="ebs-btn ebs-btn-sm"
                   value={redirectUrl}
@@ -133,11 +143,13 @@ export function GuideKey({
               </>
             }
           >
+            <span>{t('settings.returnAddress.missing.yours')}</span>
             <span className="ebs-mono ebs-break">
               <bdi ref={address} dir="ltr">
                 {redirectUrl}
               </bdi>
             </span>
+            <DeclaredAddresses urls={application?.redirectUrls ?? []} />
           </AlertBox>
         )}
         {answered && !undeclared && (

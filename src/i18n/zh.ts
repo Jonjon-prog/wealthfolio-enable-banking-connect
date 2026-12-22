@@ -580,7 +580,9 @@ export const zh = {
     },
     key: {
       hostTitle: '主机未批准：{{host}}',
-      inactiveNote: '第 3 步会再次请求授权：这是正常的，两次授权并不相同。',
+      saved: '您的密钥已保存。',
+      everyLine: '要继续，下面的每一行都必须已勾选。',
+      inactiveNote: '第 3 步会再次请求授权，这是正常的：这一次授权用于启用应用，另一次授权让插件读取您的账户。',
       pointsLeft_other: '还有 {{count}} 项需要处理',
     },
   },
@@ -616,7 +618,7 @@ export const zh = {
     },
     inactive: {
       title: '应用尚未启用',
-      text: '在 Control Panel 中点击“Activate by linking accounts”，并授权您的账户。此启用过程需通过您的银行完成。',
+      text: '在 Control Panel 中点击“Activate by linking accounts”，并授权所有要导入的账户：其他账户不会出现在插件中。此启用过程需通过您的银行完成。',
     },
     checkFailed: {
       title: '验证未能完成',
@@ -691,8 +693,12 @@ export const zh = {
       notChecked: '尚未验证',
       refused: '凭据被拒绝期间无法验证',
       missing: {
-        title: '返回地址未注册',
+        title: '此返回地址未在您的应用中注册',
+        keyValid: '您的密钥有效。',
         text: '请将其原样逐字符添加到您的应用的“Allowed redirect URLs”中。',
+        either: '如果地址有误，请更正。如果地址正确，请将其原样添加到您的应用的“Allowed redirect URLs”中。',
+        correct: '更正地址',
+        yours: '您的地址：',
         declared: '上次验证时已注册的地址：',
         none: '上次验证时没有已注册的地址。',
       },
@@ -715,11 +721,11 @@ export const zh = {
         title: '工作原理',
         host: '托管返回页面',
         hostText:
-          'Enable Banking 要求使用 https 地址，而应用没有这样的地址。请将此代码粘贴到您自己网站的一个页面中：它只会将银行的响应发送到 Wealthfolio。',
+          'Enable Banking 要求使用 https 地址，而 Wealthfolio 应用没有这样的地址。请将此代码粘贴到您自己网站的一个页面中：它只会将银行的响应发送到 Wealthfolio。',
         copyCode: '复制页面代码',
         code: '返回页面的代码',
         codeBlocked: '此处无法复制：代码已选中，请按 Cmd+C 或 Ctrl+C',
-        deepLink: '返回页面必须调用的地址',
+        deepLink: '返回页面调用的地址（已包含在其代码中）',
         enter: '在上方输入其地址',
         enterText:
           '填入上面的字段，然后保存。插件无法测试该地址：它只能访问 Enable Banking 的主机。验证时会显示该地址是否已注册。',

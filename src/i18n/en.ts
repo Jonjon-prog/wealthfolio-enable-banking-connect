@@ -627,7 +627,10 @@ export const en = {
     },
     key: {
       hostTitle: 'Host not approved: {{host}}',
-      inactiveNote: 'Step 3 will ask you for an authorization again: this is normal, it is not the same one.',
+      saved: 'Your key is saved.',
+      everyLine: 'To continue, every line below must be checked.',
+      inactiveNote:
+        'Step 3 will ask you for an authorization again, which is normal: this one activates the application, the other lets the addon read your accounts.',
       pointsLeft_one: 'There is {{count}} thing left to fix',
       pointsLeft_other: 'There are {{count}} things left to fix',
     },
@@ -664,7 +667,7 @@ export const en = {
     },
     inactive: {
       title: 'The application is not active yet',
-      text: 'In the Control Panel, press “Activate by linking accounts” and authorize your accounts. This activation goes through your bank.',
+      text: 'In the Control Panel, press “Activate by linking accounts” and authorize every account you want to import: the others will not show up in the addon. This activation goes through your bank.',
     },
     checkFailed: {
       title: 'The check did not go through',
@@ -743,8 +746,13 @@ export const en = {
       notChecked: 'Not checked yet',
       refused: 'Not checked while the credentials are refused',
       missing: {
-        title: 'The return address is not declared',
+        title: 'This return address is not declared in your application',
+        keyValid: 'Your key is valid.',
         text: 'Add it as is, character for character, under “Allowed redirect URLs” of your application.',
+        either:
+          'If the address is wrong, correct it. If it is right, add it as is under “Allowed redirect URLs” of your application.',
+        correct: 'Correct the address',
+        yours: 'Your address:',
         declared: 'Declared at the last check:',
         none: 'No address was declared at the last check.',
       },
@@ -767,11 +775,11 @@ export const en = {
         title: 'How it works',
         host: 'Host the return page',
         hostText:
-          "Enable Banking requires an https address, and the app has none. Paste this code into a page of a site of yours: it sends the bank's answer to Wealthfolio, and nowhere else.",
+          "Enable Banking requires an https address, and the Wealthfolio app has none. Paste this code into a page of a site of yours: it sends the bank's answer to Wealthfolio, and nowhere else.",
         copyCode: 'Copy the page code',
         code: 'Code of the return page',
         codeBlocked: 'Copy is blocked here: the code is selected, press Cmd+C or Ctrl+C',
-        deepLink: 'The address the return page must call',
+        deepLink: 'The address the return page calls, already in its code',
         enter: 'Enter its address above',
         enterText:
           "In the field above, then save it. The addon cannot test it: it only reaches Enable Banking's hosts. The check will tell whether it is declared.",
