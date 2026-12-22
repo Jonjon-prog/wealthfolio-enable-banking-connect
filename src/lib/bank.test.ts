@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  credentialsVerdictOf,
   bankInitials,
   BANK_COLORS,
   bankColor,
@@ -227,6 +228,7 @@ describe('ignoreAccount', () => {
     lastSyncedOn: '2026-11-20',
     lastSyncedAt: 9,
     lastResult: { at: 9, accountId: 'wf-1', imported: 4 },
+    credentialsVerdict: { accepted: { sentAt: 8, at: 9 } },
   };
 
   it('forgets the link, so that an older version sees an account to link and imports nothing', () => {
@@ -396,6 +398,18 @@ describe('renewConnection', () => {
     expect(merged.accounts.find((a) => a.uid === 'n1')!.lastResult).toEqual(success);
     expect(merged.accounts.find((a) => a.uid === 'n2')).not.toHaveProperty('lastResult');
     expect(merged.accounts.find((a) => a.uid === 'n2')!.accountId).toBe('wf-2');
+  });
+
+  it('carries over what the syncs learned of the credentials, which the consent does not change', () => {
+    const e = existing();
+    e.accounts[0].credentialsVerdict = { accepted: { sentAt: 3, at: 9 }, refusedAt: 5 };
+
+    const [merged] = renewConnection([e], fresh());
+
+    expect(merged.accounts.find((a) => a.uid === 'n1')!.credentialsVerdict).toEqual({
+      accepted: { sentAt: 3, at: 9 },
+      refusedAt: 5,
+    });
   });
 });
 
@@ -717,6 +731,21 @@ describe('renewConnection with one account per currency', () => {
     const usd = pocket('o2', 'wf-2', 'USD');
     const after = [newPocket('n1', ''), newPocket('n2', 'USD')];
     expect(renew([pocket('o1', 'wf-1', 'EUR'), usd], after)).toEqual([after[0], keeps(after[1], usd)]);
+  });
+});
+
+describe('credentialsVerdictOf', () => {
+  const account = (credentialsVerdict: unknown): LinkedAccount =>
+    ({ uid: 'u1', name: 'A', currency: 'EUR', accountId: 'wf-1', credentialsVerdict }) as LinkedAccount;
+
+  it('reads what another version may have written, keeping only numbers', () => {
+    expect(credentialsVerdictOf(account({ accepted: { sentAt: 1, at: 2 }, refusedAt: 3 }))).toEqual({
+      accepted: { sentAt: 1, at: 2 },
+      refusedAt: 3,
+    });
+    expect(credentialsVerdictOf(account({ accepted: { sentAt: 'x', at: 2 }, refusedAt: '3' }))).toEqual({});
+    expect(credentialsVerdictOf(account('x'))).toEqual({});
+    expect(credentialsVerdictOf(account(undefined))).toEqual({});
   });
 });
 

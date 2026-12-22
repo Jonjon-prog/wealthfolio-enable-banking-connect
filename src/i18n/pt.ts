@@ -541,6 +541,7 @@ export const pt = {
     removeLabel: 'Remover a regra {{n}}',
     invalid: 'Padrão inválido, esta regra é ignorada.',
     empty: 'Nenhuma regra. As importações mantêm o texto do banco como está.',
+    unread: 'Não foi possível ler as regras salvas.',
     add: 'Adicionar uma regra',
     syntax: 'Expressões regulares, sem diferenciar maiúsculas. Use $1 para manter uma parte capturada.',
     preview: 'Pré-visualização nas suas últimas transações',
@@ -682,6 +683,8 @@ export const pt = {
       unknownApplication:
         'O Enable Banking não conhece este ID de aplicativo. Verifique se ele foi copiado por inteiro, sem caracteres faltando ou sobrando, ou use o ID que está no nome do arquivo .pem.',
       keyUnusable: 'Não foi possível assinar a solicitação com esta chave. Escolha o arquivo .pem novamente.',
+      crossed:
+        'Outra verificação ocorreu ao mesmo tempo, então a resposta do Enable Banking pode ser de outro aplicativo. Verifique novamente.',
       other: 'O Enable Banking recusou a verificação ({{status}}): {{detail}}',
     },
     keyError: {

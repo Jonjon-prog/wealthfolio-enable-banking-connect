@@ -2,7 +2,14 @@ import { accountCurrency, accountLabel, isUnnamed } from './accounts';
 import { FAILURE_CAUSES, type FailureCause } from './api-problem';
 import { calendarDate, span } from './formatting';
 import { msg, type Wording } from './message';
-import { accountState, type AccountResult, type Connection, type LinkedAccount, type StoredFailure } from './state';
+import {
+  accountState,
+  type AccountResult,
+  type Connection,
+  type CredentialsVerdict,
+  type LinkedAccount,
+  type StoredFailure,
+} from './state';
 
 // The user picks a bank's color, so these are data, not theme colors. A badge is tinted: the color on a
 // faint fill of itself. The dark theme takes the color lightened here, in sRGB, rather than by color-mix
@@ -152,7 +159,7 @@ export function updateAccount(
 export function ignoreAccount(connections: Connection[], sessionId: string, uid: string): Connection[] {
   return changeAccount(connections, sessionId, uid, (a) => {
     const next: LinkedAccount = { ...a, ignored: true };
-    (['accountId', 'syncEnabled', 'lastSyncedOn', 'lastSyncedAt', 'lastResult'] as const).forEach(
+    (['accountId', 'syncEnabled', 'lastSyncedOn', 'lastSyncedAt', 'lastResult', 'credentialsVerdict'] as const).forEach(
       (key) => delete next[key],
     );
     return next;
@@ -205,7 +212,16 @@ export function timeAgo(timestamp: number | undefined, now: number): Wording {
 const isObject = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object';
 
 // Being left out of imports goes over like a link: only when the match is sure, else the account comes to link.
-const CARRIED = ['accountId', 'syncEnabled', 'importFrom', 'lastSyncedOn', 'lastSyncedAt', 'ignored'] as const;
+// What the syncs learned of the credentials goes over too: they do not depend on the consent.
+const CARRIED = [
+  'accountId',
+  'syncEnabled',
+  'importFrom',
+  'lastSyncedOn',
+  'lastSyncedAt',
+  'ignored',
+  'credentialsVerdict',
+] as const;
 
 export const sameBank = (a: Connection['aspsp'], b: Connection['aspsp']) =>
   a.name === b.name && a.country === b.country;
@@ -313,6 +329,28 @@ export function lastResultOf(account: LinkedAccount): AccountResult | undefined 
   }
   return { at, ...sent, accountId, failure: known };
 }
+
+/** What the account's syncs learned of the credentials, as another version may have written it: numbers only. */
+export function credentialsVerdictOf(account: LinkedAccount): CredentialsVerdict {
+  const stored: unknown = account.credentialsVerdict;
+  if (!isObject(stored)) return {};
+  const { accepted, refusedAt } = stored;
+  return {
+    ...(isObject(accepted) &&
+      typeof accepted.sentAt === 'number' &&
+      typeof accepted.at === 'number' && { accepted: { sentAt: accepted.sentAt, at: accepted.at } }),
+    ...(typeof refusedAt === 'number' && { refusedAt }),
+  };
+}
+
+/**
+ * Whether Enable Banking accepted the credentials of this result's request: a success, or an answer about the consent,
+ * the bank or the period, which it gives only past them. A failure with no answer, or a limit it may set before
+ * reading them, tells nothing.
+ */
+export const credentialsAccepted = (result: AccountResult) =>
+  'imported' in result ||
+  (result.failure.status !== undefined && ['consent', 'bank', 'period'].includes(result.failure.cause));
 
 /** When the request of a result went out: what it says of the credentials holds from then. */
 export const sentAtOf = (result: AccountResult) => result.sentAt ?? result.at;

@@ -3,12 +3,19 @@ import { legacyRefs } from './entries';
 import { mapTransactions, type BankTransaction } from './mapping';
 import { accountLabel } from './accounts';
 import { apiProblem, problemCause, type FailureCause } from './api-problem';
-import { lastResultOf } from './bank';
+import { credentialsAccepted, credentialsVerdictOf, lastResultOf, sentAtOf } from './bank';
 import { ApiError, TransactionsPeriodError, type TransactionsOptions } from './client';
 import { calendarDate } from './formatting';
 import { AddonError, formatEnglish, msg, type Message, type Wording } from './message';
 import type { Rewrite } from './rewrite';
-import { accountState, type AccountResult, type Connection, type StoredFailure } from './state';
+import {
+  accountState,
+  type AccountResult,
+  type Connection,
+  type CredentialsVerdict,
+  type LinkedAccount,
+  type StoredFailure,
+} from './state';
 
 export interface SyncDeps {
   getTransactions(uid: string, options: TransactionsOptions): Promise<BankTransaction[]>;
@@ -227,6 +234,23 @@ export function failureLine(run: string, { bank, account, error, call }: Account
 }
 
 /**
+ * What a result adds to what the account's syncs learned of the credentials, ordered by when the requests went out:
+ * an earlier request never replaces a later one, whenever it ends. An acceptance keeps the last sync as it left it,
+ * so a later one tells a version that keeps no verdict synced since. Nothing for a failure with no verdict.
+ */
+function learned(account: LinkedAccount, result: AccountResult): CredentialsVerdict | undefined {
+  const known = credentialsVerdictOf(account);
+  const sent = sentAtOf(result);
+  if (credentialsAccepted(result)) {
+    // `at` is the last sync as it stands once this result is recorded: a success moves it, a failure does not.
+    const at = 'imported' in result ? result.at : (account.lastSyncedAt ?? 0);
+    return { ...known, accepted: { sentAt: Math.max(sent, known.accepted?.sentAt ?? -Infinity), at } };
+  }
+  if ('imported' in result || result.failure.cause !== 'credentials') return undefined;
+  return { ...known, refusedAt: Math.max(sent, known.refusedAt ?? -Infinity) };
+}
+
+/**
  * Records finished syncs on the list as it is when they end: a bank removed meanwhile stays removed, one added
  * stays, and an account linked elsewhere meanwhile gets no result, since its new Wealthfolio account was not
  * synced. A result replaces the previous one unless that one is newer; only a success moves the last sync.
@@ -243,7 +267,8 @@ export function recordSyncs(connections: Connection[], outcomes: AccountOutcome[
       const kept = lastResultOf(a);
       const lastResult = kept && kept.at > done.result.at ? a.lastResult : done.result;
       const synced = 'imported' in done.result && { lastSyncedOn: done.lastSyncedOn, lastSyncedAt: done.result.at };
-      return { ...a, ...synced, lastResult };
+      const credentialsVerdict = learned(a, done.result);
+      return { ...a, ...synced, lastResult, ...(credentialsVerdict && { credentialsVerdict }) };
     }),
   }));
 }

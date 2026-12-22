@@ -501,6 +501,7 @@ export const en = {
     removeLabel: 'Remove rule {{n}}',
     invalid: 'Not a valid pattern, this rule is skipped.',
     empty: 'No rule. Imports keep the bank text as is.',
+    unread: 'The saved rules could not be read.',
     add: 'Add a rule',
     syntax: 'Regular expressions, case-insensitive. Use $1 to keep a captured part.',
     preview: 'Preview on your latest transactions',
@@ -642,6 +643,8 @@ export const en = {
       unknownApplication:
         'Enable Banking does not know this application ID. Check that it was copied whole, without missing or extra characters, or use the ID in the name of the .pem file.',
       keyUnusable: 'This key could not be used to sign the request. Choose the .pem file again.',
+      crossed:
+        "Another check ran at the same time, so Enable Banking's answer may be for another application. Check again.",
       other: 'Enable Banking refused the check ({{status}}): {{detail}}',
     },
     keyError: {

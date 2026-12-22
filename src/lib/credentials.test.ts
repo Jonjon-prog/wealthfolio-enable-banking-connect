@@ -125,6 +125,62 @@ describe('checkCredentials', () => {
     expect(sent).toEqual([`jwt(${NEW_ID},NEW-PEM)`]);
   });
 
+  it('gives no verdict when Enable Banking answers for another application, as a check in another tab crossed it', async () => {
+    const { d } = deps(async () => reply(200, { ...APPLICATION, kid: SAVED_ID }));
+
+    const result = await checkCredentials(d, { appId: NEW_ID, privateKey: 'NEW-PEM' });
+
+    expect(result).toEqual({ problem: msg('settings.checkError.crossed') });
+  });
+
+  it('gives no verdict when another check replaced its token before the answer came', async () => {
+    let other = '';
+    const { d, secrets } = deps(async () => {
+      // Another tab's check writes its own token, then the answer comes.
+      secrets.set(CHECK_TOKEN_SECRET, other);
+      return reply(401, { message: 'Unauthorized' });
+    });
+    other = 'jwt(other)';
+
+    const result = await checkCredentials(d, { appId: SAVED_ID });
+
+    expect(result).toEqual({ problem: msg('settings.checkError.crossed') });
+  });
+
+  it('gives no verdict when another check dropped its token before the answer came', async () => {
+    const { d, secrets } = deps(async () => {
+      secrets.delete(CHECK_TOKEN_SECRET);
+      return reply(200, APPLICATION);
+    });
+    await expect(checkCredentials(d, { appId: NEW_ID, privateKey: 'P' })).resolves.toEqual({
+      problem: msg('settings.checkError.crossed'),
+    });
+  });
+
+  it('gives no verdict, in the host words, when the check token cannot be read back', async () => {
+    const { d } = deps(async () => reply(401, { message: 'Unauthorized' }));
+    const get = d.secrets.get;
+    d.secrets.get = async (k) => {
+      if (k === CHECK_TOKEN_SECRET) throw new Error('The secret store is unavailable');
+      return get(k);
+    };
+    await expect(checkCredentials(d, { appId: SAVED_ID })).resolves.toEqual({
+      problem: 'The secret store is unavailable',
+    });
+  });
+
+  it('takes the id it checked when the answer names none, whatever its case', async () => {
+    const { kid: _, ...unnamed } = APPLICATION;
+    const { d } = deps(async () => reply(200, unnamed));
+    await expect(checkCredentials(d, { appId: NEW_ID, privateKey: 'P' })).resolves.toMatchObject({
+      application: { kid: NEW_ID },
+    });
+    const { d: upper } = deps(async () => reply(200, { ...APPLICATION, kid: NEW_ID.toUpperCase() }));
+    await expect(checkCredentials(upper, { appId: NEW_ID, privateKey: 'P' })).resolves.toMatchObject({
+      application: { kid: NEW_ID },
+    });
+  });
+
   it('uses the saved key when no key is given, so the id alone can change', async () => {
     const { d, sent } = deps(async () => reply(200, APPLICATION));
 
@@ -313,15 +369,48 @@ const CHECKED: CheckedApplication = {
 };
 
 describe('storeCredentials', () => {
-  it('writes the id and the new key, drops the token expiry and keeps the summary', async () => {
+  it('writes the id and the new key, signs the token with them and keeps the summary', async () => {
     const { d, secrets, storage } = deps(async () => reply(200, APPLICATION));
 
-    await storeCredentials(d, { appId: NEW_ID, privateKey: 'NEW-PEM' }, CHECKED);
+    const stored = await storeCredentials(d, { appId: NEW_ID, privateKey: 'NEW-PEM' }, CHECKED);
 
     expect(secrets.get('eb-app-id')).toBe(NEW_ID);
     expect(secrets.get('eb-private-key')).toBe('NEW-PEM');
+    expect(secrets.get('eb-jwt')).toBe(`jwt(${NEW_ID},NEW-PEM)`);
+    expect(storage.get('eb-jwt-exp')).toBe(String(NOW + 3600));
+    expect(JSON.parse(storage.get('eb-application')!)).toEqual(stored);
+  });
+
+  it('dates the acceptance once every request uses the new credentials, not at the check', async () => {
+    // A sync sent between the check and the save still used the previous credentials: its refusal is theirs.
+    const { d, secrets } = deps(async () => reply(200, APPLICATION));
+    let clock = 500;
+    const set = d.secrets.set;
+    d.secrets.set = vi.fn(async (k: string, v: string) => {
+      await set(k, v);
+      clock += 10;
+    });
+    d.clock = () => clock;
+
+    const stored = await storeCredentials(d, { appId: NEW_ID, privateKey: 'NEW-PEM' }, { ...CHECKED, checkedAt: 100 });
+
+    expect(secrets.get('eb-jwt')).toBe(`jwt(${NEW_ID},NEW-PEM)`);
+    expect(stored).toEqual({ ...CHECKED, checkedAt: 530 });
+  });
+
+  it('still saves when the new token cannot be signed, and blanks the previous one so no request carries it', async () => {
+    const { d, secrets, storage } = deps(async () => reply(200, APPLICATION));
+    d.sign = vi.fn(async () => {
+      throw new Error('Signing failed');
+    });
+    d.clock = () => 999;
+
+    await expect(
+      storeCredentials(d, { appId: NEW_ID, privateKey: 'NEW-PEM' }, { ...CHECKED, checkedAt: 100 }),
+    ).resolves.toEqual({ ...CHECKED, checkedAt: 999 });
+    expect(secrets.get('eb-app-id')).toBe(NEW_ID);
+    expect(secrets.get('eb-jwt')).toBe('');
     expect(storage.has('eb-jwt-exp')).toBe(false);
-    expect(JSON.parse(storage.get('eb-application')!)).toEqual(CHECKED);
   });
 
   it('writes nothing when the saved application is no longer the one the user agreed to replace', async () => {
@@ -411,8 +500,9 @@ describe('storeCredentials', () => {
 
     release();
     await saving;
-    await refreshing;
-    expect(sign).toHaveBeenCalledTimes(1);
+    await expect(refreshing).resolves.toBe('eb-jwt');
+    // The save signed the token with the new pair under the same lock: the refresh found it valid.
+    expect(sign).not.toHaveBeenCalled();
     expect(secrets.get('eb-jwt')).toBe(`jwt(${NEW_ID},NEW-PEM)`);
     expect(storage.get('eb-jwt-exp')).toBe(String(NOW + 3600));
   });
@@ -521,7 +611,9 @@ describe('storeCredentials', () => {
       throw new Error('Storage is full');
     };
 
-    await expect(storeCredentials(d, { appId: NEW_ID, privateKey: 'NEW-PEM' }, CHECKED)).resolves.toBeUndefined();
+    await expect(storeCredentials(d, { appId: NEW_ID, privateKey: 'NEW-PEM' }, CHECKED)).resolves.toMatchObject({
+      kid: NEW_ID,
+    });
     expect(secrets.get('eb-app-id')).toBe(NEW_ID);
     expect(secrets.get('eb-private-key')).toBe('NEW-PEM');
     expect(storage.has('eb-jwt-exp')).toBe(false);
@@ -626,11 +718,40 @@ describe('the refusal of the saved credentials', () => {
     await expect(loadRefusal(d.storage, null)).resolves.toBeUndefined();
   });
 
-  it('is gone once cleared', async () => {
+  it('is gone once cleared by a later acceptance, and stays when it came after', async () => {
     const { d } = deps(async () => reply(200, APPLICATION));
     await saveRefusal(d.storage, { kid: SAVED_ID, at: 5 });
-    await clearRefusal(d.storage);
+    await clearRefusal(d.storage, 4);
+    await expect(loadRefusal(d.storage, SAVED_ID)).resolves.toEqual({ kid: SAVED_ID, at: 5 });
+    await clearRefusal(d.storage, 5);
     await expect(loadRefusal(d.storage, SAVED_ID)).resolves.toBeUndefined();
+  });
+
+  it('clears one it cannot read', async () => {
+    const { d, storage } = deps(async () => reply(200, APPLICATION));
+    storage.set('eb-credentials-refused', '{');
+    await clearRefusal(d.storage, 1);
+    expect(storage.has('eb-credentials-refused')).toBe(false);
+  });
+
+  it('never clears a newer refusal written while it read the stored one', async () => {
+    const { d, storage } = deps(async () => reply(200, APPLICATION));
+    await saveRefusal(d.storage, { kid: SAVED_ID, at: 5 });
+    const get = d.storage.get;
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    d.storage.get = async (k) => {
+      const value = await get(k);
+      await gate;
+      return value;
+    };
+
+    const clearing = clearRefusal(d.storage, 10);
+    const saving = saveRefusal(d.storage, { kid: SAVED_ID, at: 20 });
+    release();
+    await Promise.all([clearing, saving]);
+
+    expect(JSON.parse(storage.get('eb-credentials-refused')!)).toEqual({ kid: SAVED_ID, at: 20 });
   });
 
   it.each(['{', 'null', '3', '{"kid":4,"at":5}', `{"kid":"${SAVED_ID}","at":"x"}`])('ignores %s', async (raw) => {
@@ -688,6 +809,48 @@ describe('credentialsRefusedAt', () => {
       lastResult: { at: 260, sentAt: 190, accountId: 'wf-1', imported: 3 },
     });
     expect(credentialsRefusedAt({ application: checked, refusal, connections: listed(slowImport) })).toBe(200);
+  });
+
+  it('reads what the syncs learned, by when their requests went out', () => {
+    const refusal = { kid: SAVED_ID, at: 200 };
+    // Accepted at 190 and imported until 260, then failed at 270 for another cause: the refusal at 200 holds.
+    const laterFailure = account({
+      lastSyncedAt: 260,
+      lastResult: { at: 270, sentAt: 265, accountId: 'wf-1', failure: { cause: 'bank' } },
+      credentialsVerdict: { accepted: { sentAt: 190, at: 260 } },
+    });
+    expect(credentialsRefusedAt({ application: checked, refusal, connections: listed(laterFailure) })).toBe(200);
+    // Refused at 300 while an import accepted at 150 ran until 400.
+    const overlapped = account({
+      lastSyncedAt: 400,
+      lastResult: { at: 400, sentAt: 150, accountId: 'wf-1', imported: 1 },
+      credentialsVerdict: { accepted: { sentAt: 150, at: 400 }, refusedAt: 300 },
+    });
+    expect(credentialsRefusedAt({ application: checked, connections: listed(overlapped) })).toBe(300);
+    const acceptedLater = account({ credentialsVerdict: { accepted: { sentAt: 350, at: 360 }, refusedAt: 300 } });
+    expect(credentialsRefusedAt({ application: checked, connections: listed(acceptedLater) })).toBeUndefined();
+  });
+
+  it('takes a last result Enable Banking answered for another cause as an acceptance, by its request time', () => {
+    const refusal = { kid: SAVED_ID, at: 200 };
+    const answered = account({
+      lastResult: { at: 260, sentAt: 250, accountId: 'wf-1', failure: { cause: 'bank', status: 400 } },
+    });
+    expect(credentialsRefusedAt({ application: checked, refusal, connections: listed(answered) })).toBeUndefined();
+    const unanswered = account({
+      lastResult: { at: 260, sentAt: 250, accountId: 'wf-1', failure: { cause: 'unreachable' } },
+    });
+    expect(credentialsRefusedAt({ application: checked, refusal, connections: listed(unanswered) })).toBe(200);
+  });
+
+  it('takes a later last sync as an acceptance, as an older version moves it without a verdict', () => {
+    const refusal = { kid: SAVED_ID, at: 200 };
+    const olderVersion = account({
+      lastSyncedAt: 500,
+      lastResult: { at: 270, sentAt: 265, accountId: 'wf-1', failure: { cause: 'bank' } },
+      credentialsVerdict: { accepted: { sentAt: 190, at: 260 } },
+    });
+    expect(credentialsRefusedAt({ application: checked, refusal, connections: listed(olderVersion) })).toBeUndefined();
   });
 
   it('holds against a check an older version saved without its time', () => {

@@ -20,10 +20,15 @@ const EXAMPLES: BankText[] = [
  */
 export function RewriteRulesCard({
   rules,
+  unread,
+  onRetry,
   onSave,
   readTexts,
 }: {
   rules: Rewrite[] | undefined;
+  /** The saved rules could not be read: said in place of loading, with Retry. */
+  unread?: boolean;
+  onRetry?: () => void;
   /** Says whether they were saved. */
   onSave: (rules: Rewrite[]) => Promise<boolean>;
   /** The bank's texts of the latest transactions, to try the rules on. */
@@ -82,11 +87,13 @@ export function RewriteRulesCard({
       {t('rewrite.add')}
     </button>
   );
-  const summary = !rules
-    ? t('common.loading')
-    : saved.length
+  const summary = rules
+    ? saved.length
       ? t('rewrite.summary', { count: saved.length })
-      : t('rewrite.empty');
+      : t('rewrite.empty')
+    : unread
+      ? t('rewrite.unread')
+      : t('common.loading');
   const heading = (
     <span className="ebs-adv-t">
       <strong>{t('rewrite.title')}</strong>
@@ -114,6 +121,11 @@ export function RewriteRulesCard({
         {dirty && <span className="ebs-badge warn">{t('rewrite.unsaved')}</span>}
         <span className="ebs-badge plain ebs-adv-tag">{t('rewrite.advanced')}</span>
         {empty && rules && addRule}
+        {!rules && unread && (
+          <button className="ebs-btn ebs-btn-sm" onClick={onRetry}>
+            {t('settings.retry')}
+          </button>
+        )}
       </div>
 
       {shown && (

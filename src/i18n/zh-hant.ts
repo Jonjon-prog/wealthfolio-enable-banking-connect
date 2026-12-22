@@ -457,6 +457,7 @@ export const zhHant = {
     removeLabel: '移除規則 {{n}}',
     invalid: '模式無效，已略過此規則。',
     empty: '沒有規則。匯入時保留銀行原文。',
+    unread: '無法讀取已儲存的規則。',
     add: '新增規則',
     syntax: '規則運算式，不區分大小寫。以 $1 保留擷取的部分。',
     preview: '以最近的交易預覽',
@@ -594,6 +595,7 @@ export const zhHant = {
       unknownApplication:
         'Enable Banking 不認得此應用程式 ID。請檢查是否完整複製，沒有缺少或多出字元，或使用 .pem 檔案名稱中的 ID。',
       keyUnusable: '無法使用此金鑰簽署請求。請重新選擇 .pem 檔案。',
+      crossed: '另一項驗證同時進行，Enable Banking 的回覆可能屬於另一個應用程式。請重新驗證。',
       other: 'Enable Banking 拒絕了驗證（{{status}}）：{{detail}}',
     },
     keyError: {

@@ -456,6 +456,7 @@ export const zh = {
     removeLabel: '移除规则 {{n}}',
     invalid: '模式无效，已跳过此规则。',
     empty: '没有规则。导入时保留银行原文。',
+    unread: '无法读取已保存的规则。',
     add: '添加规则',
     syntax: '正则表达式，不区分大小写。用 $1 保留捕获的部分。',
     preview: '用最近的交易预览',
@@ -593,6 +594,7 @@ export const zh = {
       unknownApplication:
         'Enable Banking 不认识此应用 ID。请检查是否完整复制，没有缺少或多出字符，或使用 .pem 文件名中的 ID。',
       keyUnusable: '无法使用此密钥签署请求。请重新选择 .pem 文件。',
+      crossed: '另一项验证同时进行，Enable Banking 的回复可能属于另一个应用。请重新验证。',
       other: 'Enable Banking 拒绝了验证（{{status}}）：{{detail}}',
     },
     keyError: {

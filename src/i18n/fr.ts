@@ -548,6 +548,7 @@ export const fr = {
     removeLabel: 'Supprimer la règle {{n}}',
     invalid: 'Motif non valide, cette règle est ignorée.',
     empty: 'Aucune règle. Les imports gardent le texte de la banque tel quel.',
+    unread: 'Les règles enregistrées n’ont pas pu être lues.',
     add: 'Ajouter une règle',
     syntax: 'Expressions régulières, sans distinction de casse. Utilisez $1 pour garder une partie capturée.',
     preview: 'Aperçu sur vos dernières transactions',
@@ -691,6 +692,8 @@ export const fr = {
       unknownApplication:
         'Enable Banking ne connaît pas cet identifiant d’application. Vérifiez qu’il a été copié en entier, sans caractère manquant ni en trop, ou utilisez l’identifiant qui figure dans le nom du fichier .pem.',
       keyUnusable: 'Cette clé n’a pas pu servir à signer la requête. Choisissez de nouveau le fichier .pem.',
+      crossed:
+        'Une autre vérification a eu lieu au même moment : la réponse d’Enable Banking concerne peut-être une autre application. Vérifiez de nouveau.',
       other: 'Enable Banking a refusé la vérification ({{status}}) : {{detail}}',
     },
     keyError: {

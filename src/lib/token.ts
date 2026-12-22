@@ -35,23 +35,30 @@ export interface TokenDeps {
 }
 
 /** Returns the secret key holding a valid JWT, for use as `auth.secretKey` in brokered requests. */
-export function ensureToken({ secrets, storage, sign, now }: TokenDeps) {
+export function ensureToken(deps: TokenDeps) {
   return withCredentialsLock(async () => {
-    const current = now();
-    const exp = Number(await storage.get(TOKEN_EXP_KEY));
-    if (exp - current > REFRESH_MARGIN_SECONDS) return TOKEN_SECRET;
-
-    const [applicationId, privateKeyPem] = await Promise.all([
-      secrets.get(APP_ID_SECRET),
-      secrets.get(PRIVATE_KEY_SECRET),
-    ]);
-    if (!applicationId || !privateKeyPem) throw new MissingCredentialsError();
-
-    await secrets.set(
-      TOKEN_SECRET,
-      await sign({ applicationId, privateKeyPem, now: current, ttlSeconds: TTL_SECONDS }),
-    );
-    await storage.set(TOKEN_EXP_KEY, String(current + TTL_SECONDS));
-    return TOKEN_SECRET;
+    const exp = Number(await deps.storage.get(TOKEN_EXP_KEY));
+    if (exp - deps.now() > REFRESH_MARGIN_SECONDS) return TOKEN_SECRET;
+    return signToken(deps);
   });
+}
+
+/** Blanks the cached token, which the host then refuses as a bearer: no request carries credentials replaced since. */
+export const blankToken = (secrets: TokenDeps['secrets']) => secrets.set(TOKEN_SECRET, '');
+
+/**
+ * Signs a new token with the saved credentials, whatever the cached one. Only under `withCredentialsLock`: a save of
+ * new credentials calls it once they are written, so every request sent after it uses them.
+ */
+export async function signToken({ secrets, storage, sign, now }: TokenDeps) {
+  const current = now();
+  const [applicationId, privateKeyPem] = await Promise.all([
+    secrets.get(APP_ID_SECRET),
+    secrets.get(PRIVATE_KEY_SECRET),
+  ]);
+  if (!applicationId || !privateKeyPem) throw new MissingCredentialsError();
+
+  await secrets.set(TOKEN_SECRET, await sign({ applicationId, privateKeyPem, now: current, ttlSeconds: TTL_SECONDS }));
+  await storage.set(TOKEN_EXP_KEY, String(current + TTL_SECONDS));
+  return TOKEN_SECRET;
 }

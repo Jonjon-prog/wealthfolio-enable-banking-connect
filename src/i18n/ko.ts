@@ -466,6 +466,7 @@ export const ko = {
     removeLabel: '규칙 {{n}} 제거',
     invalid: '올바른 패턴이 아니어서 이 규칙은 건너뜁니다.',
     empty: '규칙이 없습니다. 가져올 때 은행 텍스트를 그대로 둡니다.',
+    unread: '저장된 규칙을 읽을 수 없습니다.',
     add: '규칙 추가',
     syntax: '정규식, 대소문자 구분 없음. $1로 캡처한 부분을 남길 수 있습니다.',
     preview: '최근 거래로 미리보기',
@@ -605,6 +606,8 @@ export const ko = {
       unknownApplication:
         'Enable Banking이 이 애플리케이션 ID를 알지 못합니다. 빠지거나 남는 문자 없이 전체가 복사되었는지 확인하거나, .pem 파일 이름에 있는 ID를 사용하세요.',
       keyUnusable: '이 키로 요청에 서명할 수 없었습니다. .pem 파일을 다시 선택하세요.',
+      crossed:
+        '다른 확인이 동시에 진행되어 Enable Banking의 응답이 다른 애플리케이션에 대한 것일 수 있습니다. 다시 확인하세요.',
       other: 'Enable Banking이 확인을 거부했습니다({{status}}): {{detail}}',
     },
     keyError: {
