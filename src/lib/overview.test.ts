@@ -302,6 +302,18 @@ describe('bandState after a failed sync', () => {
     });
   });
 
+  it('forgets credentials refused by a request sent before Enable Banking accepted the saved ones', () => {
+    const refused: StoredFailure = { cause: 'credentials', status: 401 };
+    const late = account('1', {
+      lastResult: { at: NOW - HOUR / 4, sentAt: NOW - HOUR, accountId: 'wf-1', failure: refused },
+    });
+    expect(
+      bandState([bank('a', 60 * DAY, [late])], NOW, false, { credentialsCheckedAt: NOW - HOUR / 2 }),
+    ).toMatchObject({
+      kind: 'ok',
+    });
+  });
+
   it('tells Enable Banking unreached, without details since nothing answered, and opens the add-ons', () => {
     const band = bandState([bank('a', 60 * DAY, [failed('1', failing('unreachable'))])], NOW, false, { schedule: ON });
     expect(band.failure).toEqual({ cause: 'unreachable', action: { kind: 'addons' }, details: [] });

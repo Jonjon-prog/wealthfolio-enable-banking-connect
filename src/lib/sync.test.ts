@@ -111,6 +111,13 @@ describe('syncConnection', () => {
     expect(checkImport.mock.calls[0][0].map((r) => r.comment)).toEqual(['renamed', 'renamed']);
   });
 
+  it('keeps when the request of each account went out, before its import', async () => {
+    let clock = 1_000;
+    const d = { ...deps(), now: () => (clock += 10) };
+    const { outcomes } = await syncConnection(connection, d);
+    expect(outcomes[0].result).toMatchObject({ sentAt: 1_010, at: 1_020 });
+  });
+
   it('validates rows before importing and reports counts', async () => {
     const d = deps();
     const result = await syncConnection(connection, d);
@@ -364,6 +371,12 @@ describe('refusedBank', () => {
       { uid: 'u4', name: 'Card', currency: 'EUR', accountId: 'wf-4', syncEnabled: true },
     ],
   };
+
+  it('keeps when the sync of the bank started, if before its result', () => {
+    const [first] = refusedBank(bank, new Error('down'), 42, undefined, 40);
+    expect(first.result).toMatchObject({ at: 42, sentAt: 40 });
+    expect(refusedBank(bank, new Error('down'), 42, undefined, 42)[0].result).not.toHaveProperty('sentAt');
+  });
 
   it('fails every linked and enabled account of a bank refused before its accounts', async () => {
     const error = await syncConnection({ ...bank, validUntil: '2026-11-01T00:00:00Z' }, deps()).catch((e) => e);

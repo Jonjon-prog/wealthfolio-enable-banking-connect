@@ -1,5 +1,5 @@
 import type { ActivityImport, AddonContext } from '@wealthfolio/addon-sdk';
-import { SOURCE_PREFIX } from '../src/lib/addon-id';
+import { ADDON_ID, SOURCE_PREFIX } from '../src/lib/addon-id';
 import { CONTROL_PANEL_URL, type RedirectFlowResult } from '../src/lib/navigation';
 import {
   baseWorld,
@@ -19,6 +19,10 @@ import { hostNotice, toastApi } from './toasts';
 
 const IMPORT_RUN_ID = '3f1c9a52-0000-4000-8000-000000000001';
 const REDIRECT_WAIT_MS = 1500;
+
+/** Wealthfolio keeps what an addon stores with an activity under the addon's id, and `getAll` returns it so. */
+const hostMetadata = (metadata: Record<string, unknown> | undefined): Record<string, unknown> =>
+  metadata ? { addons: { [ADDON_ID]: metadata } } : {};
 
 /** One `POST /auth` the addon made, so the fictional bank can answer it. */
 export interface DemoSignIn {
@@ -212,7 +216,7 @@ export async function createDemoContext(scenario: Scenario): Promise<AddonContex
               currency: tx.transaction_amount.currency,
               date: new Date(tx.booking_date as string),
               sourceRecordId: `${SOURCE_PREFIX}${tx.entry_reference}`,
-              metadata: { raw: tx } as Record<string, unknown>,
+              metadata: hostMetadata({ raw: tx }),
               importRunId: IMPORT_RUN_ID,
             }))
         : [],
@@ -245,7 +249,7 @@ export async function createDemoContext(scenario: Scenario): Promise<AddonContex
         currency: row.currency ?? 'EUR',
         date: new Date(String(row.date)),
         sourceRecordId,
-        metadata: row.metadata ?? {},
+        metadata: hostMetadata(row.metadata),
         importRunId: IMPORT_RUN_ID,
       });
       imported++;

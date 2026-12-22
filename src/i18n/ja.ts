@@ -532,6 +532,8 @@ export const ja = {
   },
   settings: {
     title: '設定',
+    unread: '保存された認証情報を読み込めませんでした。',
+    retry: '再試行',
     credentials: 'Enable Banking の認証情報',
     savedApplication: '保存済みのアプリケーション',
     appId: 'アプリケーション ID',

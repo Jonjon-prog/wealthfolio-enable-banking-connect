@@ -1,5 +1,5 @@
 import { credentialsProblem } from './api-problem';
-import { lastResultOf } from './bank';
+import { lastResultOf, sentAtOf } from './bank';
 import { ApiError, EnableBankingClient, type NetworkLike } from './client';
 import type { SignJwtOptions } from './jwt';
 import { AddonError, msg, wordingOf, type Wording } from './message';
@@ -151,6 +151,16 @@ export async function checkCredentials(deps: CredentialDeps, candidate: Candidat
   }
 }
 
+const sameId = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+
+/** The saved application changed since the user was asked whether to replace it: nothing was written. */
+export class ReplacedMeanwhileError extends Error {
+  constructor() {
+    super('The saved application changed before the new credentials could be written');
+    this.name = 'ReplacedMeanwhileError';
+  }
+}
+
 /**
  * Saves checked credentials: the key, the id, and the summary. A token refresh waits until the writes end
  * (`withCredentialsLock`), so it never signs with half of them. Whatever fails before the token expiry is dropped puts
@@ -158,10 +168,19 @@ export async function checkCredentials(deps: CredentialDeps, candidate: Candidat
  * be put back either, the vault may hold an id and a key that do not go together: the cached token and the summary go,
  * as both would hide it, and the error says so. Throws only when the credentials were not saved.
  */
-export function storeCredentials(deps: CredentialDeps, candidate: NewCredentials, application: CheckedApplication) {
+export function storeCredentials(
+  deps: CredentialDeps,
+  candidate: NewCredentials,
+  application: CheckedApplication,
+  /** The saved application the user agreed to replace, none for the same one: checked under the lock, at the write. */
+  agreed?: { replacing: string | undefined },
+) {
   const { secrets, storage } = deps;
   return withCredentialsLock(async () => {
     const [previousId, previousKey] = await Promise.all([secrets.get(APP_ID_SECRET), secrets.get(PRIVATE_KEY_SECRET)]);
+    // Another tab may have saved other credentials since the user was asked.
+    const replaces = previousId && previousKey && !sameId(previousId, candidate.appId) ? previousId : undefined;
+    if (agreed && replaces !== undefined && replaces !== agreed.replacing) throw new ReplacedMeanwhileError();
     try {
       await secrets.set(PRIVATE_KEY_SECRET, candidate.privateKey.trim());
       await secrets.set(APP_ID_SECRET, candidate.appId.trim());
@@ -184,8 +203,6 @@ export function storeCredentials(deps: CredentialDeps, candidate: NewCredentials
     await saveApplication(storage, application).catch(() => {});
   });
 }
-
-const sameId = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
 /**
  * The saved application that saving `appId` would replace, for the user to confirm first. None while the vault holds
@@ -238,12 +255,15 @@ export function credentialsRefusedAt({
   connections: readonly Connection[];
 }): number | undefined {
   const accounts = connections.flatMap((c) => c.accounts);
-  const refusals = accounts.flatMap((a) => {
+  const results = accounts.flatMap((a) => lastResultOf(a) ?? []);
+  const refusals = results.flatMap((r) => ('failure' in r && r.failure.cause === 'credentials' ? [sentAtOf(r)] : []));
+  // A sync speaks of the credentials when its request went out, not when its import ended.
+  const accepted = accounts.map((a) => {
     const last = lastResultOf(a);
-    return last && 'failure' in last && last.failure.cause === 'credentials' ? [last.at] : [];
+    return last && 'imported' in last ? sentAtOf(last) : (a.lastSyncedAt ?? -Infinity);
   });
   const refusedAt = Math.max(refusal?.at ?? -Infinity, ...refusals);
-  const acceptedAt = Math.max(application?.checkedAt ?? -Infinity, ...accounts.map((a) => a.lastSyncedAt ?? -Infinity));
+  const acceptedAt = Math.max(application?.checkedAt ?? -Infinity, ...accepted);
   return refusedAt > -Infinity && refusedAt >= acceptedAt ? refusedAt : undefined;
 }
 

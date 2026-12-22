@@ -515,6 +515,8 @@ export const zh = {
   },
   settings: {
     title: '设置',
+    unread: '无法读取已保存的凭据。',
+    retry: '重试',
     credentials: 'Enable Banking 凭据',
     savedApplication: '已保存的应用',
     appId: '应用 ID',

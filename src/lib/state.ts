@@ -13,7 +13,16 @@ export interface StoredFailure {
  * What the last sync did for an account: entries imported, or why it failed. It holds for the Wealthfolio
  * account linked then (`accountId`) and is read through `lastResultOf`, which ignores it once the link changed.
  */
-export type AccountResult = { at: number; accountId: string } & ({ imported: number } | { failure: StoredFailure });
+export type AccountResult = {
+  at: number;
+  /**
+   * When its request went out to Enable Banking, if before `at`: what it says of the credentials holds from then.
+   * A sync started before other credentials were saved does not speak of them, and an import that ended late
+   * does not outdate a refusal that came in between.
+   */
+  sentAt?: number;
+  accountId: string;
+} & ({ imported: number } | { failure: StoredFailure });
 
 export interface LinkedAccount {
   uid: string;

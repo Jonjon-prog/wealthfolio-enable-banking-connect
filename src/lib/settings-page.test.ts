@@ -21,6 +21,11 @@ describe('credentialsState', () => {
     expect(credentialsState({ configured: undefined, application: undefined })).toBe('loading');
   });
 
+  it('tells credentials that could not be read, until they are', () => {
+    expect(credentialsState({ configured: undefined, credentialsUnread: true, application: undefined })).toBe('unread');
+    expect(credentialsState({ configured: true, credentialsUnread: true, application: undefined })).toBe('unchecked');
+  });
+
   it('tells credentials never saved, or saved and never checked', () => {
     expect(credentialsState({ configured: false, application: undefined, refusedAt: 5 })).toBe('empty');
     expect(credentialsState({ configured: true, application: undefined })).toBe('unchecked');

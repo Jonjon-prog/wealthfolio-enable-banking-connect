@@ -602,6 +602,8 @@ export const pt = {
   },
   settings: {
     title: 'Configurações',
+    unread: 'Não foi possível ler as credenciais salvas.',
+    retry: 'Tentar novamente',
     credentials: 'Credenciais do Enable Banking',
     savedApplication: 'Aplicativo salvo',
     appId: 'ID do aplicativo',

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { NetworkLike } from './client';
 import {
+  ReplacedMeanwhileError,
   CHECK_TOKEN_SECRET,
   checkCredentials,
   clearRefusal,
@@ -321,6 +322,27 @@ describe('storeCredentials', () => {
     expect(secrets.get('eb-private-key')).toBe('NEW-PEM');
     expect(storage.has('eb-jwt-exp')).toBe(false);
     expect(JSON.parse(storage.get('eb-application')!)).toEqual(CHECKED);
+  });
+
+  it('writes nothing when the saved application is no longer the one the user agreed to replace', async () => {
+    const { d, secrets } = deps(async () => reply(200, APPLICATION));
+    // Another tab saved a third application since the user was asked.
+    secrets.set('eb-app-id', 'third-id');
+
+    await expect(
+      storeCredentials(d, { appId: NEW_ID, privateKey: 'NEW-PEM' }, CHECKED, { replacing: SAVED_ID }),
+    ).rejects.toBeInstanceOf(ReplacedMeanwhileError);
+    expect(secrets.get('eb-app-id')).toBe('third-id');
+    expect(secrets.get('eb-private-key')).toBe('SAVED-PEM');
+
+    await storeCredentials(d, { appId: NEW_ID, privateKey: 'NEW-PEM' }, CHECKED, { replacing: 'third-id' });
+    expect(secrets.get('eb-app-id')).toBe(NEW_ID);
+  });
+
+  it('replaces the key of the same application without asking', async () => {
+    const { d, secrets } = deps(async () => reply(200, APPLICATION));
+    await storeCredentials(d, { appId: SAVED_ID, privateKey: 'NEW-PEM' }, CHECKED, { replacing: undefined });
+    expect(secrets.get('eb-private-key')).toBe('NEW-PEM');
   });
 
   it('puts the previous id and key back when a write fails', async () => {
@@ -651,6 +673,21 @@ describe('credentialsRefusedAt', () => {
     expect(credentialsRefusedAt({ application: later, refusal, connections: listed(refusedAt(240)) })).toBeUndefined();
     const synced = listed(account({ lastSyncedAt: 250 }));
     expect(credentialsRefusedAt({ application: checked, refusal, connections: synced })).toBeUndefined();
+  });
+
+  it('dates a sync by when its request went out, not by when its import ended', () => {
+    // Sent under the credentials replaced at 100, answered after.
+    const sentBefore = account({
+      lastResult: { at: 150, sentAt: 90, accountId: 'wf-1', failure: { cause: 'credentials' } },
+    });
+    expect(credentialsRefusedAt({ application: checked, connections: listed(sentBefore) })).toBeUndefined();
+    // Accepted at 190, imported after the refusal of Settings at 200: the refusal holds.
+    const refusal = { kid: SAVED_ID, at: 200 };
+    const slowImport = account({
+      lastSyncedAt: 260,
+      lastResult: { at: 260, sentAt: 190, accountId: 'wf-1', imported: 3 },
+    });
+    expect(credentialsRefusedAt({ application: checked, refusal, connections: listed(slowImport) })).toBe(200);
   });
 
   it('holds against a check an older version saved without its time', () => {

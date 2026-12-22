@@ -562,6 +562,8 @@ export const en = {
   },
   settings: {
     title: 'Settings',
+    unread: 'The saved credentials could not be read.',
+    retry: 'Retry',
     credentials: 'Enable Banking credentials',
     savedApplication: 'Saved application',
     appId: 'Application ID',

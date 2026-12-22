@@ -153,6 +153,17 @@ export function CredentialsCard({
   let body;
   if (state === 'loading') {
     body = <div className="ebs-lrow ebs-muted">{t('common.loading')}</div>;
+  } else if (state === 'unread') {
+    body = (
+      <div className="ebs-lrow">
+        <span className="ebs-lgrow">
+          <Note tone="bad">{t('settings.unread')}</Note>
+        </span>
+        <button className="ebs-btn ebs-btn-sm" onClick={() => void app.rereadCredentials()}>
+          {t('settings.retry')}
+        </button>
+      </div>
+    );
   } else if (asked) {
     body = (
       <OtherApplicationAlert

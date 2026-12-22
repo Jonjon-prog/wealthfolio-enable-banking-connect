@@ -1,6 +1,6 @@
 import { accountTitle } from './accounts';
 import type { FailureCause } from './api-problem';
-import { autoSyncPause, consentEnded, consentTone, daysLeft, lastResultOf, lastSync } from './bank';
+import { autoSyncPause, consentEnded, consentTone, daysLeft, lastResultOf, lastSync, sentAtOf } from './bank';
 import { calendarDate, shortSpan, span, spanAhead } from './formatting';
 import type { HostStatus } from './host-approval';
 import { MAX_ENTRIES, minutesUntilNextSync, type LogEntry } from './log';
@@ -117,13 +117,15 @@ interface Failed {
   account: LinkedAccount;
   failure: StoredFailure;
   at: number;
+  /** When its request went out: a refusal of credentials replaced since is over. */
+  sentAt: number;
 }
 
 function failedAccounts(connections: Connection[], now: number): Failed[] {
   return connections.flatMap((connection) =>
     connection.accounts.flatMap((account) => {
       const result = lastFailure(connection, account, now);
-      return result ? [{ connection, account, failure: result.failure, at: result.at }] : [];
+      return result ? [{ connection, account, failure: result.failure, at: result.at, sentAt: sentAtOf(result) }] : [];
     }),
   );
 }
@@ -215,7 +217,7 @@ function bandFailure(
   const approvedAt = apiHost?.approved ? apiHost.readAt : -Infinity;
   const failed = failedAccounts(connections, now).filter(
     (f) =>
-      (f.failure.cause !== 'credentials' || f.at >= credentialsCheckedAt) &&
+      (f.failure.cause !== 'credentials' || f.sentAt >= credentialsCheckedAt) &&
       (f.failure.cause !== 'hostNotApproved' || f.at >= approvedAt),
   );
   // The host first: without it, the credentials cannot even be checked.

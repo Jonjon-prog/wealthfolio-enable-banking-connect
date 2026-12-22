@@ -44,6 +44,24 @@ describe('KeyForm', () => {
     expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull();
   });
 
+  it('keeps the save off while the file just chosen is read, so the one before is not sent', async () => {
+    const user = userEvent.setup();
+    const { props } = form();
+    await user.upload(chooser(), file());
+    expect(save().disabled).toBe(false);
+    let finish = (_text: string) => {};
+    const slow = file(`${OTHER_ID}.pem`);
+    slow.slice = () => ({ text: () => new Promise<string>((resolve) => (finish = resolve)) }) as unknown as Blob;
+
+    await user.upload(chooser(), slow);
+    expect(save().disabled).toBe(true);
+    await user.click(save());
+    expect(props.onSave).not.toHaveBeenCalled();
+
+    await act(async () => finish(PEM));
+    expect(save().disabled).toBe(false);
+  });
+
   it('fills the id from the name of the file and never shows what the file holds', async () => {
     const user = userEvent.setup();
     const { props } = form();

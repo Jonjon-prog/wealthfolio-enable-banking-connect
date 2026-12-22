@@ -527,6 +527,8 @@ export const ko = {
   },
   settings: {
     title: '설정',
+    unread: '저장된 인증 정보를 읽을 수 없습니다.',
+    retry: '다시 시도',
     credentials: 'Enable Banking 인증 정보',
     savedApplication: '저장된 애플리케이션',
     appId: '애플리케이션 ID',

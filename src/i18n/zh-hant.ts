@@ -516,6 +516,8 @@ export const zhHant = {
   },
   settings: {
     title: '設定',
+    unread: '無法讀取已儲存的憑證。',
+    retry: '重試',
     credentials: 'Enable Banking 憑證',
     savedApplication: '已儲存的應用程式',
     appId: '應用程式 ID',

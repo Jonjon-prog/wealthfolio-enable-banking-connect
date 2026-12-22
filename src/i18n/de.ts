@@ -577,6 +577,8 @@ export const de = {
   },
   settings: {
     title: 'Einstellungen',
+    unread: 'Die gespeicherten Zugangsdaten konnten nicht gelesen werden.',
+    retry: 'Erneut versuchen',
     credentials: 'Enable-Banking-Zugangsdaten',
     savedApplication: 'Gespeicherte Anwendung',
     appId: 'Anwendungs-ID',
