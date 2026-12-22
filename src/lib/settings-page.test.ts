@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { CheckedApplication } from './credentials';
 import { formatEnglish } from './message';
-import { checkedNote, credentialsState, refusedNote, returnAddressState } from './settings-page';
+import { addressCorrectable, checkedNote, credentialsState, refusedNote, returnAddressState } from './settings-page';
 
 const WEB = 'https://wealthfolio.example.com/addon-callback/enable-banking-connect';
 const RELAY = 'https://example.com/wf-callback';
@@ -75,6 +75,18 @@ describe('returnAddressState', () => {
     expect(state({ credentials: 'unchecked', application: undefined }).declared).toBe('unchecked');
     expect(state({ credentials: 'empty', application: undefined }).declared).toBe('unchecked');
     expect(state({ credentials: 'refused' }).declared).toBe('refused');
+  });
+});
+
+describe('addressCorrectable', () => {
+  const HTTP = 'http://localhost:8088/addon-callback/enable-banking-connect';
+
+  it('leaves out only the address Wealthfolio gives, unless it has no https', () => {
+    expect(addressCorrectable(WEB, WEB)).toBe(false);
+    expect(addressCorrectable(HTTP, HTTP)).toBe(true);
+    expect(addressCorrectable(RELAY, WEB)).toBe(true);
+    expect(addressCorrectable(RELAY, DESKTOP)).toBe(true);
+    expect(addressCorrectable(RELAY, undefined)).toBe(true);
   });
 });
 

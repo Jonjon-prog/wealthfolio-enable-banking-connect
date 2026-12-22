@@ -12,6 +12,7 @@ import { Sentences } from '../components/ui';
 import type { BankSync } from '../hooks/useBankSync';
 import { useI18n } from '../i18n';
 import { msg, type Message } from '../lib/message';
+import { sentences } from '../lib/overview';
 import { checkReturnAddress } from '../lib/return-address';
 import { credentialsState, returnAddressState } from '../lib/settings-page';
 import { setupProgress } from '../lib/setup';
@@ -148,7 +149,13 @@ export function GuideView({ app }: { app: BankSync }) {
       </GuideActions>
     );
   } else {
-    head = { title: t('guide.titles.key'), intro: msg('settings.form.intro') };
+    const saved = !giving && credentials !== 'loading' && credentials !== 'unread' && !replacement.asked;
+    head = {
+      title: t('guide.titles.key'),
+      intro: saved
+        ? sentences(msg('guide.key.saved'), hostBlocked ? undefined : msg('guide.key.everyLine'))
+        : msg('settings.form.intro'),
+    };
     body = (
       <GuideKey
         app={app}

@@ -10,7 +10,7 @@ import { AlertBox } from './AlertBox';
 import { CheckButton, CheckFailed, type CredentialsWork } from './CheckButton';
 import { ControlPanelButton, ControlPanelFallback, useControlPanel } from './ControlPanel';
 import { CopyButton, CopyField } from './CopyField';
-import { HostPageStep, PAGE_EXAMPLE, Step } from './ReturnPage';
+import { DeclaredAddresses, HostPageStep, PAGE_EXAMPLE, Step } from './ReturnPage';
 import { Note, Sentences } from './ui';
 
 /** How the return address works, folded: a page to host for an app, the address Wealthfolio has on the web. */
@@ -247,20 +247,7 @@ export function ReturnAddressCard({
             </>
           }
         >
-          {application?.redirectUrls.length ? (
-            <>
-              <span>{t('settings.returnAddress.missing.declared')}</span>
-              <ul className="ebs-list ebs-mono ebs-break">
-                {application.redirectUrls.map((url) => (
-                  <li key={url}>
-                    <bdi dir="ltr">{url}</bdi>
-                  </li>
-                ))}
-              </ul>
-            </>
-          ) : (
-            <span>{t('settings.returnAddress.missing.none')}</span>
-          )}
+          <DeclaredAddresses urls={application?.redirectUrls ?? []} />
         </AlertBox>
       )}
       <CheckFailed problem={problem} />

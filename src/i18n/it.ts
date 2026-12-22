@@ -676,7 +676,10 @@ export const it = {
     },
     key: {
       hostTitle: 'Host non approvato: {{host}}',
-      inactiveNote: 'Il passaggio 3 ti chiederà di nuovo un’autorizzazione: è normale, non è la stessa.',
+      saved: 'La tua chiave è salvata.',
+      everyLine: 'Per continuare, ogni riga qui sotto deve essere spuntata.',
+      inactiveNote:
+        'Il passaggio 3 ti chiederà di nuovo un’autorizzazione, è normale: questa attiva l’applicazione, l’altra permette all’add-on di leggere i tuoi conti.',
       pointsLeft_one: 'Resta {{count}} punto da risolvere',
       pointsLeft_many: 'Restano {{count}} di punti da risolvere',
       pointsLeft_other: 'Restano {{count}} punti da risolvere',
@@ -714,7 +717,7 @@ export const it = {
     },
     inactive: {
       title: 'L’applicazione non è ancora attiva',
-      text: 'Nel Control Panel, premi «Activate by linking accounts» e autorizza i tuoi conti. Questa attivazione passa dalla tua banca.',
+      text: 'Nel Control Panel, premi «Activate by linking accounts» e autorizza tutti i conti che vuoi importare: gli altri non compariranno nell’add-on. Questa attivazione passa dalla tua banca.',
     },
     checkFailed: {
       title: 'La verifica non è andata a buon fine',
@@ -793,8 +796,13 @@ export const it = {
       notChecked: 'Non ancora verificato',
       refused: 'Non verificato finché le credenziali sono rifiutate',
       missing: {
-        title: 'L’indirizzo di ritorno non è registrato',
+        title: 'Questo indirizzo di ritorno non è registrato nella tua applicazione',
+        keyValid: 'La tua chiave è valida.',
         text: 'Aggiungilo così com’è, carattere per carattere, in «Allowed redirect URLs» della tua applicazione.',
+        either:
+          'Se l’indirizzo è sbagliato, correggilo. Se è giusto, aggiungilo così com’è in «Allowed redirect URLs» della tua applicazione.',
+        correct: 'Correggi l’indirizzo',
+        yours: 'Il tuo indirizzo:',
         declared: 'Registrati all’ultima verifica:',
         none: 'Nessun indirizzo era registrato all’ultima verifica.',
       },
@@ -817,11 +825,11 @@ export const it = {
         title: 'Come funziona',
         host: 'Ospita la pagina di ritorno',
         hostText:
-          'Enable Banking richiede un indirizzo https, e l’app non ne ha. Incolla questo codice in una pagina di un tuo sito: invia la risposta della banca a Wealthfolio, e da nessun’altra parte.',
+          'Enable Banking richiede un indirizzo https, e l’app Wealthfolio non ne ha. Incolla questo codice in una pagina di un tuo sito: invia la risposta della banca a Wealthfolio, e da nessun’altra parte.',
         copyCode: 'Copia il codice della pagina',
         code: 'Codice della pagina di ritorno',
         codeBlocked: 'Qui la copia è bloccata: il codice è selezionato, premi Cmd+C o Ctrl+C',
-        deepLink: 'L’indirizzo che la pagina di ritorno deve chiamare',
+        deepLink: 'L’indirizzo che la pagina di ritorno chiama, già nel suo codice',
         enter: 'Inserisci il suo indirizzo qui sopra',
         enterText:
           'Nel campo qui sopra, poi salvalo. L’add-on non può provarlo: raggiunge solo gli host di Enable Banking. La verifica dirà se è registrato.',

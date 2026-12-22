@@ -677,7 +677,10 @@ export const fr = {
     },
     key: {
       hostTitle: 'Hôte non approuvé : {{host}}',
-      inactiveNote: 'L’étape 3 vous redemandera une autorisation : c’est normal, ce n’est pas la même.',
+      saved: 'Votre clé est enregistrée.',
+      everyLine: 'Pour continuer, chaque ligne ci-dessous doit être cochée.',
+      inactiveNote:
+        'L’étape 3 vous redemandera une autorisation, c’est normal : celle-ci active l’application, l’autre laisse l’addon lire vos comptes.',
       pointsLeft_one: 'Il reste {{count}} point à régler',
       pointsLeft_many: 'Il reste {{count}} de points à régler',
       pointsLeft_other: 'Il reste {{count}} points à régler',
@@ -715,7 +718,7 @@ export const fr = {
     },
     inactive: {
       title: 'L’application n’est pas encore active',
-      text: 'Dans le Control Panel, cliquez sur « Activate by linking accounts » et autorisez vos comptes. Cette activation passe par votre banque.',
+      text: 'Dans le Control Panel, cliquez sur « Activate by linking accounts » et autorisez tous les comptes à importer : les autres n’apparaîtront pas dans l’addon. Cette activation passe par votre banque.',
     },
     checkFailed: {
       title: 'La vérification n’a pas abouti',
@@ -796,8 +799,13 @@ export const fr = {
       notChecked: 'Pas encore vérifiée',
       refused: 'Non vérifiée tant que les identifiants sont refusés',
       missing: {
-        title: 'L’adresse de retour n’est pas déclarée',
+        title: 'Cette adresse de retour n’est pas déclarée dans votre application',
+        keyValid: 'Votre clé est valable.',
         text: 'Ajoutez-la telle quelle, caractère pour caractère, dans «\u00a0Allowed redirect URLs\u00a0» de votre application.',
+        either:
+          'Si l’adresse est fausse, corrigez-la. Si elle est bonne, ajoutez-la telle quelle dans «\u00a0Allowed redirect URLs\u00a0» de votre application.',
+        correct: 'Corriger l’adresse',
+        yours: 'Votre adresse :',
         declared: 'Déclarées à la dernière vérification :',
         none: 'Aucune adresse n’était déclarée à la dernière vérification.',
       },
@@ -820,11 +828,11 @@ export const fr = {
         title: 'Comment ça marche',
         host: 'Hébergez la page relais',
         hostText:
-          'Enable Banking exige une adresse en https, et l’application n’en a pas. Collez ce code dans une page d’un site à vous : elle renvoie la réponse de la banque vers Wealthfolio, et nulle part ailleurs.',
+          'Enable Banking exige une adresse en https, et l’app Wealthfolio n’en a pas. Collez ce code dans une page d’un site à vous : elle renvoie la réponse de la banque vers Wealthfolio, et nulle part ailleurs.',
         copyCode: 'Copier le code de la page',
         code: 'Code de la page relais',
         codeBlocked: 'La copie est bloquée ici : le code est sélectionné, appuyez sur Cmd+C ou Ctrl+C',
-        deepLink: 'L’adresse que la page relais doit appeler',
+        deepLink: 'L’adresse que la page relais appelle, déjà dans son code',
         enter: 'Saisissez son adresse ci-dessus',
         enterText:
           'Dans le champ ci-dessus, puis enregistrez. L’addon ne peut pas la tester : il ne joint que les hôtes d’Enable Banking. La vérification dira si elle est bien déclarée.',

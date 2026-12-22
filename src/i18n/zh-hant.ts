@@ -581,7 +581,9 @@ export const zhHant = {
     },
     key: {
       hostTitle: '主機未核准：{{host}}',
-      inactiveNote: '第 3 步會再次要求授權：這是正常的，兩次授權並不相同。',
+      saved: '您的金鑰已儲存。',
+      everyLine: '若要繼續，下方的每一行都必須已勾選。',
+      inactiveNote: '第 3 步會再次要求授權，這是正常的：這一次授權用於啟用應用程式，另一次授權讓附加元件讀取您的帳戶。',
       pointsLeft_other: '還有 {{count}} 項需要處理',
     },
   },
@@ -617,7 +619,7 @@ export const zhHant = {
     },
     inactive: {
       title: '應用程式尚未啟用',
-      text: '在 Control Panel 中按一下「Activate by linking accounts」，並授權您的帳戶。此啟用程序需透過您的銀行完成。',
+      text: '在 Control Panel 中按一下「Activate by linking accounts」，並授權所有要匯入的帳戶：其他帳戶不會出現在附加元件中。此啟用程序需透過您的銀行完成。',
     },
     checkFailed: {
       title: '驗證未能完成',
@@ -692,8 +694,12 @@ export const zhHant = {
       notChecked: '尚未驗證',
       refused: '憑證遭拒絕期間無法驗證',
       missing: {
-        title: '返回網址未註冊',
+        title: '此返回網址未在您的應用程式中註冊',
+        keyValid: '您的金鑰有效。',
         text: '請將其原樣逐字元新增到您的應用程式的「Allowed redirect URLs」中。',
+        either: '如果網址有誤，請更正。如果網址正確，請將其原樣新增到您的應用程式的「Allowed redirect URLs」中。',
+        correct: '更正網址',
+        yours: '您的網址：',
         declared: '上次驗證時已註冊的網址：',
         none: '上次驗證時沒有已註冊的網址。',
       },
@@ -716,11 +722,11 @@ export const zhHant = {
         title: '運作方式',
         host: '架設返回頁面',
         hostText:
-          'Enable Banking 要求使用 https 網址，而應用程式沒有這樣的網址。請將此程式碼貼到您自己網站的一個頁面中：它只會將銀行的回應傳送到 Wealthfolio。',
+          'Enable Banking 要求使用 https 網址，而 Wealthfolio 應用程式沒有這樣的網址。請將此程式碼貼到您自己網站的一個頁面中：它只會將銀行的回應傳送到 Wealthfolio。',
         copyCode: '複製頁面程式碼',
         code: '返回頁面的程式碼',
         codeBlocked: '此處無法複製：程式碼已選取，請按 Cmd+C 或 Ctrl+C',
-        deepLink: '返回頁面必須呼叫的網址',
+        deepLink: '返回頁面呼叫的網址（已包含在其程式碼中）',
         enter: '在上方輸入其網址',
         enterText:
           '填入上方的欄位，然後儲存。附加元件無法測試該網址：它只能連線至 Enable Banking 的主機。驗證時會顯示該網址是否已註冊。',

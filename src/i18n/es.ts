@@ -671,7 +671,10 @@ export const es = {
     },
     key: {
       hostTitle: 'Host no aprobado: {{host}}',
-      inactiveNote: 'El paso 3 volverá a pedirte una autorización: es normal, no es la misma.',
+      saved: 'Tu clave está guardada.',
+      everyLine: 'Para continuar, todas las líneas de abajo deben estar marcadas.',
+      inactiveNote:
+        'El paso 3 volverá a pedirte una autorización, es normal: esta activa la aplicación, la otra permite que el complemento lea tus cuentas.',
       pointsLeft_one: 'Queda {{count}} punto por resolver',
       pointsLeft_many: 'Quedan {{count}} de puntos por resolver',
       pointsLeft_other: 'Quedan {{count}} puntos por resolver',
@@ -709,7 +712,7 @@ export const es = {
     },
     inactive: {
       title: 'La aplicación aún no está activa',
-      text: 'En el Control Panel, pulsa «Activate by linking accounts» y autoriza tus cuentas. Esta activación pasa por tu banco.',
+      text: 'En el Control Panel, pulsa «Activate by linking accounts» y autoriza todas las cuentas que quieras importar: las demás no aparecerán en el complemento. Esta activación pasa por tu banco.',
     },
     checkFailed: {
       title: 'La comprobación no se completó',
@@ -788,8 +791,13 @@ export const es = {
       notChecked: 'Aún sin comprobar',
       refused: 'Sin comprobar mientras se rechacen las credenciales',
       missing: {
-        title: 'La dirección de retorno no está registrada',
+        title: 'Esta dirección de retorno no está registrada en tu aplicación',
+        keyValid: 'Tu clave es válida.',
         text: 'Añádela tal cual, carácter por carácter, en «Allowed redirect URLs» de tu aplicación.',
+        either:
+          'Si la dirección es incorrecta, corrígela. Si es correcta, añádela tal cual en «Allowed redirect URLs» de tu aplicación.',
+        correct: 'Corregir la dirección',
+        yours: 'Tu dirección:',
         declared: 'Registradas en la última comprobación:',
         none: 'No había ninguna dirección registrada en la última comprobación.',
       },
@@ -812,11 +820,11 @@ export const es = {
         title: 'Cómo funciona',
         host: 'Aloja la página de retorno',
         hostText:
-          'Enable Banking exige una dirección https, y la app no tiene ninguna. Pega este código en una página de un sitio tuyo: envía la respuesta del banco a Wealthfolio y a ningún otro sitio.',
+          'Enable Banking exige una dirección https, y la app de Wealthfolio no tiene ninguna. Pega este código en una página de un sitio tuyo: envía la respuesta del banco a Wealthfolio y a ningún otro sitio.',
         copyCode: 'Copiar el código de la página',
         code: 'Código de la página de retorno',
         codeBlocked: 'Aquí no se puede copiar: el código está seleccionado, pulsa Cmd+C o Ctrl+C',
-        deepLink: 'La dirección a la que debe llamar la página de retorno',
+        deepLink: 'La dirección a la que llama la página de retorno, ya incluida en su código',
         enter: 'Escribe su dirección arriba',
         enterText:
           'En el campo de arriba, y guárdala. El complemento no puede probarla: solo llega a los hosts de Enable Banking. La comprobación dirá si está registrada.',

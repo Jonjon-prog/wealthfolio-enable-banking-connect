@@ -7,7 +7,7 @@ import { msg, type Message } from '../lib/message';
 import { CopyButton, CopyField } from './CopyField';
 import { Sentences } from './ui';
 
-/* The page the user hosts for an app, as Settings and step 1 of the setup guide tell it. */
+/* The return address, as Settings and the setup guide tell it: the page the user hosts for an app, what is declared. */
 
 /** An example only. */
 export const PAGE_EXAMPLE = 'https://example.com/wf-callback';
@@ -76,5 +76,23 @@ export function HostPageStep({ app }: { app: Pick<BankSync, 'api' | 'hostRedirec
         />
       </div>
     </Step>
+  );
+}
+
+/** The addresses the application had at the last check, to compare with the one saved. */
+export function DeclaredAddresses({ urls }: { urls: string[] }) {
+  const { t } = useI18n();
+  if (!urls.length) return <span>{t('settings.returnAddress.missing.none')}</span>;
+  return (
+    <>
+      <span>{t('settings.returnAddress.missing.declared')}</span>
+      <ul className="ebs-list ebs-mono ebs-break">
+        {urls.map((url) => (
+          <li key={url}>
+            <bdi dir="ltr">{url}</bdi>
+          </li>
+        ))}
+      </ul>
+    </>
   );
 }

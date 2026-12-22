@@ -62,6 +62,13 @@ export function returnAddressState({
   };
 }
 
+/**
+ * Whether the saved address may be the mistake when it is not declared: anything but the one Wealthfolio gives, which
+ * is only wrong without https, as Enable Banking asks for it.
+ */
+export const addressCorrectable = (redirectUrl: string, hostRedirectUri: string | undefined) =>
+  redirectUrl !== hostRedirectUri || !/^https:/i.test(redirectUrl);
+
 /** When Enable Banking last accepted the saved credentials. An older version kept the day of the check alone. */
 export const checkedNote = ({ checkedAt, checkedOn }: CheckedApplication): Message =>
   checkedAt === undefined

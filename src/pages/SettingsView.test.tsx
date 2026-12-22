@@ -422,7 +422,7 @@ describe('SettingsView: the return address of an app', () => {
   it('says the address is not declared, and which ones are', () => {
     const declared = 'https://other.example.com/callback';
     render(<SettingsView app={fakeApp({ application: { ...CHECKED, redirectUrls: [declared] } })} />);
-    expect(address().getByText('The return address is not declared')).toBeTruthy();
+    expect(address().getByText('This return address is not declared in your application')).toBeTruthy();
     expect(address().getByText(declared)).toBeTruthy();
     expect(filled(address()).map((b) => b.textContent)).toEqual(['Check again']);
     cleanup();
@@ -439,9 +439,9 @@ describe('SettingsView: the return address of an app', () => {
     const code = await navigator.clipboard.readText();
     expect(code).toContain('<!doctype html>');
     expect(code).toContain('wealthfolio:');
-    expect(address().getByRole('textbox', { name: 'The address the return page must call' }).textContent).toBe(
-      DESKTOP_RETURN,
-    );
+    expect(
+      address().getByRole('textbox', { name: 'The address the return page calls, already in its code' }).textContent,
+    ).toBe(DESKTOP_RETURN);
   });
 
   it('selects the address the alert could not copy, as it says it did', async () => {

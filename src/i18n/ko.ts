@@ -592,7 +592,10 @@ export const ko = {
     },
     key: {
       hostTitle: '승인되지 않은 호스트: {{host}}',
-      inactiveNote: '3단계에서 승인을 다시 요청합니다. 같은 승인이 아니므로 정상입니다.',
+      saved: '키가 저장되어 있습니다.',
+      everyLine: '계속하려면 아래의 모든 줄에 체크 표시가 있어야 합니다.',
+      inactiveNote:
+        '3단계에서 승인을 다시 요청하는 것은 정상입니다. 이번 승인은 애플리케이션을 활성화하고, 다음 승인은 애드온이 계좌를 읽을 수 있게 합니다.',
       pointsLeft_other: '해결할 항목이 {{count}}개 남았습니다',
     },
   },
@@ -628,7 +631,7 @@ export const ko = {
     },
     inactive: {
       title: '애플리케이션이 아직 활성 상태가 아닙니다',
-      text: 'Control Panel에서 “Activate by linking accounts”를 누르고 계좌를 승인하세요. 이 활성화는 은행을 통해 진행됩니다.',
+      text: 'Control Panel에서 “Activate by linking accounts”를 누르고 가져올 계좌를 모두 승인하세요. 승인하지 않은 계좌는 애드온에 표시되지 않습니다. 이 활성화는 은행을 통해 진행됩니다.',
     },
     checkFailed: {
       title: '확인을 완료하지 못했습니다',
@@ -704,8 +707,12 @@ export const ko = {
       notChecked: '아직 확인하지 않음',
       refused: '인증 정보가 거부된 동안에는 확인할 수 없음',
       missing: {
-        title: '반환 주소가 등록되지 않았습니다',
+        title: '이 반환 주소는 애플리케이션에 등록되지 않았습니다',
+        keyValid: '키는 유효합니다.',
         text: '애플리케이션의 “Allowed redirect URLs”에 한 글자도 바꾸지 말고 그대로 추가하세요.',
+        either: '주소가 틀렸다면 수정하세요. 맞다면 애플리케이션의 “Allowed redirect URLs”에 그대로 추가하세요.',
+        correct: '주소 수정',
+        yours: '입력한 주소:',
         declared: '마지막 확인 때 등록된 주소:',
         none: '마지막 확인 때 등록된 주소가 없었습니다.',
       },
@@ -728,11 +735,11 @@ export const ko = {
         title: '작동 방식',
         host: '반환 페이지 호스팅',
         hostText:
-          'Enable Banking에는 https 주소가 필요하지만 앱에는 없습니다. 이 코드를 본인 사이트의 페이지에 붙여넣으세요. 이 페이지는 은행의 응답을 Wealthfolio에만 보냅니다.',
+          'Enable Banking에는 https 주소가 필요하지만 Wealthfolio 앱에는 없습니다. 이 코드를 본인 사이트의 페이지에 붙여넣으세요. 이 페이지는 은행의 응답을 Wealthfolio에만 보냅니다.',
         copyCode: '페이지 코드 복사',
         code: '반환 페이지의 코드',
         codeBlocked: '여기서는 복사가 차단됩니다. 코드가 선택되어 있으니 Cmd+C 또는 Ctrl+C를 누르세요',
-        deepLink: '반환 페이지가 호출해야 하는 주소',
+        deepLink: '반환 페이지가 호출하는 주소(코드에 이미 포함됨)',
         enter: '위에 페이지 주소 입력',
         enterText:
           '위 칸에 입력한 뒤 저장하세요. 애드온은 Enable Banking의 호스트에만 접속하므로 이 주소를 테스트할 수 없습니다. 등록되었는지는 확인을 통해 알 수 있습니다.',

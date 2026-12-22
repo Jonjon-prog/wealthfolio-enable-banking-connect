@@ -646,7 +646,10 @@ export const de = {
     },
     key: {
       hostTitle: 'Host nicht freigegeben: {{host}}',
-      inactiveNote: 'Schritt 3 fragt Sie erneut nach einer Autorisierung: Das ist normal, es ist nicht dieselbe.',
+      saved: 'Ihr Schlüssel ist gespeichert.',
+      everyLine: 'Um fortzufahren, muss jede Zeile unten abgehakt sein.',
+      inactiveNote:
+        'Schritt 3 fragt Sie erneut nach einer Autorisierung, das ist normal: Diese hier aktiviert die Anwendung, die andere lässt das Add-on Ihre Konten lesen.',
       pointsLeft_one: 'Noch {{count}} Punkt zu klären',
       pointsLeft_other: 'Noch {{count}} Punkte zu klären',
     },
@@ -683,7 +686,7 @@ export const de = {
     },
     inactive: {
       title: 'Die Anwendung ist noch nicht aktiv',
-      text: 'Klicken Sie im Control Panel auf „Activate by linking accounts“ und autorisieren Sie Ihre Konten. Diese Aktivierung läuft über Ihre Bank.',
+      text: 'Klicken Sie im Control Panel auf „Activate by linking accounts“ und autorisieren Sie alle Konten, die Sie importieren möchten: Die anderen erscheinen nicht im Add-on. Diese Aktivierung läuft über Ihre Bank.',
     },
     checkFailed: {
       title: 'Die Prüfung wurde nicht abgeschlossen',
@@ -765,8 +768,13 @@ export const de = {
       notChecked: 'Noch nicht geprüft',
       refused: 'Nicht geprüft, solange die Zugangsdaten abgelehnt werden',
       missing: {
-        title: 'Die Rücksprungadresse ist nicht registriert',
+        title: 'Diese Rücksprungadresse ist in Ihrer Anwendung nicht registriert',
+        keyValid: 'Ihr Schlüssel ist gültig.',
         text: 'Fügen Sie sie unverändert, Zeichen für Zeichen, unter „Allowed redirect URLs“ Ihrer Anwendung hinzu.',
+        either:
+          'Ist die Adresse falsch, korrigieren Sie sie. Ist sie richtig, fügen Sie sie unverändert unter „Allowed redirect URLs“ Ihrer Anwendung hinzu.',
+        correct: 'Adresse korrigieren',
+        yours: 'Ihre Adresse:',
         declared: 'Bei der letzten Prüfung registriert:',
         none: 'Bei der letzten Prüfung war keine Adresse registriert.',
       },
@@ -789,11 +797,11 @@ export const de = {
         title: 'So funktioniert es',
         host: 'Rücksprungseite hosten',
         hostText:
-          'Enable Banking verlangt eine https-Adresse, und die App hat keine. Fügen Sie diesen Code in eine Seite einer eigenen Website ein: Sie leitet die Antwort der Bank an Wealthfolio weiter und nirgendwo sonst hin.',
+          'Enable Banking verlangt eine https-Adresse, und die Wealthfolio-App hat keine. Fügen Sie diesen Code in eine Seite einer eigenen Website ein: Sie leitet die Antwort der Bank an Wealthfolio weiter und nirgendwo sonst hin.',
         copyCode: 'Code der Seite kopieren',
         code: 'Code der Rücksprungseite',
         codeBlocked: 'Kopieren ist hier blockiert: Der Code ist markiert, drücken Sie Cmd+C oder Strg+C',
-        deepLink: 'Die Adresse, die die Rücksprungseite aufrufen muss',
+        deepLink: 'Die Adresse, die die Rücksprungseite aufruft, bereits in ihrem Code enthalten',
         enter: 'Deren Adresse oben eingeben',
         enterText:
           'Im Feld oben, dann speichern. Das Add-on kann sie nicht testen: Es erreicht nur die Hosts von Enable Banking. Die Prüfung zeigt, ob sie registriert ist.',
