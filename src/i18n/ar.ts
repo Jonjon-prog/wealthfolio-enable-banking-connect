@@ -740,8 +740,7 @@ export const ar = {
       start: 'البدء',
     },
     application: {
-      intro:
-        'تتم هذه الخطوة في Control Panel الخاص بـ Enable Banking. أبقِ هذه الصفحة مفتوحة إلى جانبه: إذا غادرتها فستتابع من حيث توقفت.',
+      intro: 'تتم هذه الخطوة في Control Panel الخاص بـ Enable Banking. أبقِ هذه الصفحة مفتوحة إلى جانبه.',
       form: 'املأ نموذج Control Panel',
       formText: 'أنشئ حساب مستخدم، ثم تطبيقًا. إليك حقوله بالترتيب.',
       description: 'استيراد شخصي لمعاملاتي إلى Wealthfolio.',

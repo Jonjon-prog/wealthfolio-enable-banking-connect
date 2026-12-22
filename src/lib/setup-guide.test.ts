@@ -87,6 +87,13 @@ describe('guideScreen', () => {
     expect(guideScreen(saved({ connections: [bank({ accountId: 'w1' })] }))).toBeUndefined();
   });
 
+  it('has nothing to open for an account that synced while the rest was read', () => {
+    const connections = [bank({ accountId: 'w1', lastSyncedAt: 5 })];
+    expect(guideScreen(saved({ connections, application: undefined }))).toBeUndefined();
+    expect(guideScreen(saved({ connections, redirectUrl: '' }))).toBeUndefined();
+    expect(guideScreen(saved({ connections, redirectUrl: undefined }))).toBeUndefined();
+  });
+
   it('opens on step 1 when the address could not be read, never on the welcome', () => {
     expect(guideScreen(saved({ redirectUrl: undefined }))).toBe(1);
     expect(guideScreen(saved({ redirectUrl: undefined, configured: false }))).toBe(1);

@@ -626,7 +626,7 @@ export const de = {
     },
     application: {
       intro:
-        'Dieser Schritt findet im Control Panel von Enable Banking statt. Lassen Sie diese Seite daneben geöffnet: Ihr Stand bleibt erhalten, wenn Sie sie verlassen.',
+        'Dieser Schritt findet im Control Panel von Enable Banking statt. Lassen Sie diese Seite daneben geöffnet.',
       form: 'Füllen Sie das Formular im Control Panel aus',
       formText: 'Erstellen Sie ein Benutzerkonto, dann eine Anwendung. Hier sind ihre Felder, der Reihe nach.',
       description: 'Persönlicher Import meiner Transaktionen in Wealthfolio.',

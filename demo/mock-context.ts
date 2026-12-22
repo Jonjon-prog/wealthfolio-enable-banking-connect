@@ -10,6 +10,7 @@ import {
   OLD_ROUTE,
   RETURN_PAGE,
   sessionAccountsFor,
+  HTTP_RETURN,
   WEB_RETURN,
   type DemoWorld,
   type Scenario,
@@ -91,9 +92,9 @@ function navigationFor(world: DemoWorld) {
       );
     };
   }
-  const web = world.host === 'web' || world.host === 'web-declined' || world.host === 'web-timeout';
+  const web = world.host.startsWith('web');
   if (world.host.startsWith('redirect-') || web) {
-    const redirectUri = web ? WEB_RETURN : DESKTOP_RETURN;
+    const redirectUri = world.host === 'web-http' ? HTTP_RETURN : web ? WEB_RETURN : DESKTOP_RETURN;
     methods.getRedirectUri = async () => redirectUri;
     methods.startRedirectFlow = async ({ state }: { url: string; state: string }): Promise<RedirectFlowResult> => {
       if (world.host === 'redirect-unapproved') {

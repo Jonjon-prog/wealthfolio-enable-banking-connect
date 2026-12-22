@@ -608,8 +608,7 @@ export const en = {
       start: 'Get started',
     },
     application: {
-      intro:
-        'This step takes place in the Enable Banking Control Panel. Keep this page open next to it: your place is kept if you leave.',
+      intro: 'This step takes place in the Enable Banking Control Panel. Keep this page open next to it.',
       form: 'Fill in the form of the Control Panel',
       formText: 'Create an account, then an application. Here are its fields, in order.',
       description: 'Personal import of my transactions into Wealthfolio.',

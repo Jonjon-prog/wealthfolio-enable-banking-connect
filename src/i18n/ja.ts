@@ -578,8 +578,7 @@ export const ja = {
       start: '始める',
     },
     application: {
-      intro:
-        'このステップは Enable Banking の Control Panel で行います。このページは横に開いたままにしてください。離れても、続きから再開できます。',
+      intro: 'このステップは Enable Banking の Control Panel で行います。このページは横に開いたままにしてください。',
       form: 'Control Panel のフォームに入力する',
       formText: 'アカウントを作成し、次にアプリケーションを作成します。入力欄は次の順に並んでいます。',
       description: '自分の取引を Wealthfolio にインポートするための個人利用。',

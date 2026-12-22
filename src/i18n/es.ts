@@ -652,8 +652,7 @@ export const es = {
       start: 'Empezar',
     },
     application: {
-      intro:
-        'Este paso se hace en el Control Panel de Enable Banking. Deja esta página abierta al lado: si sales, seguirás donde estabas.',
+      intro: 'Este paso se hace en el Control Panel de Enable Banking. Deja esta página abierta al lado.',
       form: 'Rellena el formulario del Control Panel',
       formText: 'Crea una cuenta de usuario y después una aplicación. Estos son sus campos, en orden.',
       description: 'Importación personal de mis transacciones en Wealthfolio.',

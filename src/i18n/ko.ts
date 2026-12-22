@@ -573,8 +573,7 @@ export const ko = {
       start: '시작하기',
     },
     application: {
-      intro:
-        '이 단계는 Enable Banking의 Control Panel에서 진행합니다. 이 페이지를 옆에 열어 두세요. 나갔다 와도 하던 곳에서 이어집니다.',
+      intro: '이 단계는 Enable Banking의 Control Panel에서 진행합니다. 이 페이지를 옆에 열어 두세요.',
       form: 'Control Panel의 양식 작성',
       formText: '계정을 만든 다음 애플리케이션을 만드세요. 입력란은 다음 순서와 같습니다.',
       description: '내 거래를 Wealthfolio로 가져오기 위한 개인 용도.',
