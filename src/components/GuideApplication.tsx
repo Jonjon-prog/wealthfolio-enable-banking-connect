@@ -87,6 +87,8 @@ export function GuideApplication({
   value,
   error,
   busy,
+  entering,
+  onEnter,
   onChange,
   onUse,
 }: {
@@ -96,6 +98,9 @@ export function GuideApplication({
   value: string;
   error: Message | undefined;
   busy: boolean;
+  /** Whether the user types another address than Wealthfolio's own. */
+  entering: boolean;
+  onEnter: (entering: boolean) => void;
   onChange: (value: string) => void;
   /** Saves Wealthfolio's own address in place of another one. */
   onUse: () => void;
@@ -111,6 +116,10 @@ export function GuideApplication({
     if (!host) void askHostRedirectUri();
   }, [host, askHostRedirectUri]);
 
+  // Enable Banking asks for https, which a Wealthfolio opened on http cannot give: another address saved is then the
+  // one to declare.
+  const insecure = !!host && /^http:/i.test(host);
+
   let address;
   if (redirectUnread) {
     address = (
@@ -125,10 +134,22 @@ export function GuideApplication({
         </dd>
       </Field>
     );
-  } else if (variant === 'web') {
+  } else if (variant === 'web' && !entering) {
     address = (
-      <Value name={FIELDS.redirect} value={host ?? ''} code toast={app.api.toast}>
-        {saved === 'other' && (
+      <Value
+        name={FIELDS.redirect}
+        value={insecure && saved === 'other' ? app.redirectUrl : (host ?? '')}
+        code
+        toast={app.api.toast}
+      >
+        {insecure && (
+          <dd className="ebs-g-wide">
+            <button className="ebs-link" disabled={busy} onClick={() => onEnter(true)}>
+              {t('settings.returnAddress.enter')}
+            </button>
+          </dd>
+        )}
+        {saved === 'other' && !insecure && (
           <dd className="ebs-g-wide ebs-g-alert">
             <AlertBox
               tone="warn"
@@ -163,6 +184,7 @@ export function GuideApplication({
               input={{
                 placeholder: t('settings.returnAddress.placeholder', { example: PAGE_EXAMPLE }),
                 disabled: busy,
+                autoFocus: entering,
                 'aria-invalid': !!error,
                 'aria-describedby': error ? `${id}-error` : relay ? undefined : `${id}-hint`,
                 onChange: (e) => onChange(e.target.value),
@@ -180,6 +202,13 @@ export function GuideApplication({
               <p id={`${id}-hint`} className="ebs-small ebs-muted">
                 <Sentences wording={msg('settings.returnAddress.hint')} />
               </p>
+            )}
+            {entering && (
+              <span>
+                <button className="ebs-link" disabled={busy} onClick={() => onEnter(false)}>
+                  {t('settings.form.cancel')}
+                </button>
+              </span>
             )}
           </div>
         </dd>

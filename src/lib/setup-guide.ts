@@ -43,9 +43,13 @@ export function guideOver({
 /** What is saved, as the load read it: `undefined` for an address, or for credentials, that could not be read. */
 export type SavedSetup = Omit<SetupInput, 'redirectUrl'> & { redirectUrl: string | undefined };
 
-/** Where the guide opens: the first step not done, or nothing once only the bank and the import are left. */
+/**
+ * Where the guide opens: the first step not done, or nothing once only the bank and the import are left, or once an
+ * account synced, as one may have while the rest was read.
+ */
 export function guideScreen(saved: SavedSetup): GuideScreen | undefined {
-  const { redirectUrl, configured } = saved;
+  const { redirectUrl, configured, connections } = saved;
+  if (hasSynced(connections)) return undefined;
   if (redirectUrl === undefined) return 1;
   if (!redirectUrl) return configured === false ? 'welcome' : 1;
   const { current } = setupProgress({ ...saved, redirectUrl });

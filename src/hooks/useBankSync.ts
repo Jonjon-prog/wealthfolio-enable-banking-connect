@@ -1230,20 +1230,21 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
       await saveConnected(api.storage, state).catch(() => undefined);
       // The log was the only place that told it: without it, the toast must.
       if (revokeFailed && !logged) api.toast.error(text(msg('manageBank.revokeFailed', { bank: pending.name })));
+      // Counted again: an account linked or left out while the log was written changes what is left to link.
+      const told = arrived && arrivalNow(arrived, connectionsRef.current);
       // Removed meanwhile, here or in another tab: nothing is left to show of it.
       const gone = !connectionsRef.current.some((c) => c.sessionId === session.session_id);
       if (arrived?.kind === 'renewed') {
         endStarting(pending, 'renew');
         land(answerLanding({ kind: 'renewed' }, screen()));
-        if (viewRef.current === 'guide') api.toast.success(text(arrivalNote(arrived)));
-        // Counted again: an account linked or left out while the log was written changes what is left to link.
-        if (!gone) setArrival(arrivalNow(arrived, connectionsRef.current));
+        if (told && viewRef.current === 'guide') api.toast.success(text(arrivalNote(told)));
+        if (told) setArrival(told);
       } else if (gone) {
         leaveConnecting();
       } else {
         endStarting(pending, 'add');
         land(answerLanding({ kind: 'connected', sessionId: session.session_id }, screen()));
-        if (arrived && viewRef.current === 'guide') api.toast.success(text(arrivalNote(arrived)));
+        if (told && viewRef.current === 'guide') api.toast.success(text(arrivalNote(told)));
       }
     },
     [
@@ -1440,10 +1441,16 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
 
   /**
    * Saves the return address as given: Settings and the setup guide check it first (`checkReturnAddress`). Never logs
-   * it. `quiet`: the page says it itself.
+   * it. `quiet`: the page says it itself. `ifNone`, for an address the user did not type: one that another tab saved
+   * meanwhile stays, and shows. Says whether the address is saved.
    */
-  const saveRedirectUrl = async (url: string, { quiet = false } = {}) => {
+  const saveRedirectUrl = async (url: string, { quiet = false, ifNone = false } = {}) => {
     try {
+      const other = ifNone && (await api.storage.get(REDIRECT_KEY));
+      if (other && other !== url) {
+        setRedirectUrl(other);
+        return false;
+      }
       await api.storage.set(REDIRECT_KEY, url);
       setRedirectUrl(url);
       setRedirectUnread(false);

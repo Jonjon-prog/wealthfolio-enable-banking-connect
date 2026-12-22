@@ -33,6 +33,8 @@ export function GuideView({ app }: { app: BankSync }) {
 
   /** The address typed; the saved one shows until then. */
   const [draft, setDraft] = useState<string>();
+  /** On a web address without https, the user asked to type another one. */
+  const [entering, setEntering] = useState(false);
   const [error, setError] = useState<Message>();
   const [saving, setSaving] = useState(false);
   const locked = saving || !!work;
@@ -58,14 +60,20 @@ export function GuideView({ app }: { app: BankSync }) {
     credentials,
     application: app.application,
   });
-  const web = address.variant === 'web';
-  const value = draft ?? redirectUrl;
+  const web = address.variant === 'web' && !entering;
+  const value = draft ?? (entering && address.saved !== 'other' ? '' : redirectUrl);
+
+  const enter = (next: boolean) => {
+    setEntering(next);
+    setDraft(undefined);
+    setError(undefined);
+  };
 
   /** Says whether the address is saved. */
-  const store = async (url: string) => {
+  const store = async (url: string, options?: { ifNone: boolean }) => {
     setSaving(true);
-    const stored = await app.saveRedirectUrl(url, { quiet: true });
-    if (stored) setDraft(undefined);
+    const stored = await app.saveRedirectUrl(url, { quiet: true, ...options });
+    if (stored) enter(false);
     setSaving(false);
     return stored;
   };
@@ -73,12 +81,15 @@ export function GuideView({ app }: { app: BankSync }) {
   const continueFromApplication = async () => {
     // On the web, another address saved before stays until the user asks for Wealthfolio's own.
     if (web ? redirectUrl : value.trim() === redirectUrl) {
-      setDraft(undefined);
-      setError(undefined);
+      enter(false);
       app.continueGuide();
       return;
     }
-    const checked = web && host ? { url: host } : checkReturnAddress(value, host);
+    if (web && host) {
+      if (await store(host, { ifNone: true })) app.continueGuide();
+      return;
+    }
+    const checked = checkReturnAddress(value, host);
     if ('error' in checked) setError(checked.error);
     else if (await store(checked.url)) app.continueGuide();
   };
@@ -116,6 +127,8 @@ export function GuideView({ app }: { app: BankSync }) {
         value={value}
         error={error}
         busy={saving}
+        entering={entering}
+        onEnter={enter}
         onChange={(next) => {
           setDraft(next);
           setError(undefined);

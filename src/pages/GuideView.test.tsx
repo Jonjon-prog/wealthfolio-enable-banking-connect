@@ -15,6 +15,7 @@ beforeAll(() => installTestI18n());
 afterEach(cleanup);
 
 const WEB_RETURN = 'https://wealthfolio.example.com/addon-callback/enable-banking-connect';
+const LOCAL_RETURN = 'http://localhost:8088/addon-callback/enable-banking-connect';
 const OLD_ROUTE = 'https://wealthfolio.example.com/addons/enable-banking-connect';
 const DESKTOP_RETURN = 'wealthfolio://addon/enable-banking-connect/callback';
 const RELAY = 'https://example.com/wf-callback';
@@ -230,7 +231,7 @@ describe('GuideView: step 1, on the web', () => {
     render(<GuideView app={app} />);
     expect(app.saveRedirectUrl).not.toHaveBeenCalled();
     await userEvent.click(button('Continue'));
-    expect(app.saveRedirectUrl).toHaveBeenCalledExactlyOnceWith(WEB_RETURN, { quiet: true });
+    expect(app.saveRedirectUrl).toHaveBeenCalledExactlyOnceWith(WEB_RETURN, { quiet: true, ifNone: true });
     expect(app.continueGuide).toHaveBeenCalled();
   });
 
@@ -284,6 +285,73 @@ describe('GuideView: step 1, on the web', () => {
     expect(app.api.toast.info).toHaveBeenCalledWith(
       'Copy is blocked here: the text is selected, press Cmd+C or Ctrl+C',
     );
+  });
+});
+
+describe('GuideView: step 1, on a web address without https', () => {
+  const local = { guide: 1 as const, hostRedirectUri: LOCAL_RETURN, ...NOTHING };
+  const enter = () => screen.queryByRole('button', { name: 'Enter another address' });
+  const field = () => screen.getByRole<HTMLInputElement>('textbox', { name: 'Return address' });
+
+  it('lets the user enter another address, as Enable Banking asks for https', async () => {
+    const app = fakeApp(local);
+    render(<GuideView app={app} />);
+    expect(screen.getByText(LOCAL_RETURN)).toBeTruthy();
+    await userEvent.click(enter()!);
+    expect(document.activeElement).toBe(field());
+    expect(field().value).toBe('');
+    expect(button('Continue').disabled).toBe(true);
+    await userEvent.type(field(), 'example.com');
+    await userEvent.click(button('Continue'));
+    expect(screen.getByRole('alert').textContent).toMatch(/starting with https/);
+    await userEvent.clear(field());
+    await userEvent.type(field(), RELAY);
+    await userEvent.click(button('Continue'));
+    expect(app.saveRedirectUrl).toHaveBeenCalledExactlyOnceWith(RELAY, { quiet: true });
+    expect(app.continueGuide).toHaveBeenCalled();
+  });
+
+  it("goes back to Wealthfolio's address without keeping what was typed", async () => {
+    const app = fakeApp(local);
+    render(<GuideView app={app} />);
+    await userEvent.click(enter()!);
+    await userEvent.type(field(), RELAY);
+    await userEvent.click(button('Cancel'));
+    expect(screen.queryByRole('textbox')).toBeNull();
+    await userEvent.click(button('Continue'));
+    expect(app.saveRedirectUrl).toHaveBeenCalledExactlyOnceWith(LOCAL_RETURN, { quiet: true, ifNone: true });
+  });
+
+  it('changes another address saved before, starting from it', async () => {
+    const app = fakeApp({ ...local, redirectUrl: RELAY });
+    render(<GuideView app={app} />);
+    await userEvent.click(enter()!);
+    expect(field().value).toBe(RELAY);
+    await userEvent.type(field(), '/');
+    await userEvent.click(button('Continue'));
+    expect(app.saveRedirectUrl).toHaveBeenCalledExactlyOnceWith(`${RELAY}/`, { quiet: true });
+  });
+
+  it('gives the address saved to declare, never the one without https, back on the step', async () => {
+    render(<Live start={local} />);
+    await userEvent.click(enter()!);
+    await userEvent.type(field(), RELAY);
+    await userEvent.click(button('Continue'));
+    await userEvent.click(button('Back'));
+    expect(screen.queryByRole('textbox')).toBeNull();
+    expect(within(screen.getByText('Allowed redirect URLs').parentElement!).getByText(RELAY)).toBeTruthy();
+    expect(screen.queryByText(LOCAL_RETURN)).toBeNull();
+    expect(screen.queryByText('Another address is saved')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Use this address' })).toBeNull();
+    expect(enter()).toBeTruthy();
+  });
+
+  it('offers it on no https address', () => {
+    render(<GuideView app={fakeApp({ ...local, hostRedirectUri: WEB_RETURN })} />);
+    expect(enter()).toBeNull();
+    cleanup();
+    render(<GuideView app={fakeApp({ ...local, hostRedirectUri: WEB_RETURN, redirectUrl: OLD_ROUTE })} />);
+    expect(enter()).toBeNull();
   });
 });
 

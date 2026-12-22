@@ -7449,6 +7449,85 @@ describe('useBankSync: the view the addon opens on', () => {
     expect(stored(made.data)).toHaveLength(1);
   });
 
+  /** Changes the stored list just before the marker of the finished sign-in is written. */
+  const changeBeforeMarker = (made: ReturnType<typeof makeCtx>, change: (list: Connection[]) => Connection[]) => {
+    let changed = false;
+    made.api.storage.set.mockImplementation(async (key: string, value: string) => {
+      if (key === 'eb-connected' && !changed) {
+        changed = true;
+        await updateConnections(made.api.storage, change);
+      }
+      made.data.set(key, value);
+    });
+  };
+
+  it('tells on the guide the accounts as they are once the sign-in ends', async () => {
+    const made = makeCtx({ newUser: true });
+    await savePending(made.api.storage, 's', DEMO);
+    const { result, rerender } = openAs(made.ctx);
+    await settled(result);
+    changeBeforeMarker(made, (list) =>
+      list.map((c) => ({ ...c, accounts: c.accounts.map((a) => ({ ...a, accountId: 'wf-1' })) })),
+    );
+    rerender({ search: '?code=c&state=s' });
+    await waitFor(() =>
+      expect(made.api.toast.success).toHaveBeenCalledExactlyOnceWith('Demo Bank connected. 1 account linked.'),
+    );
+  });
+
+  it('tells nothing on the guide of a renewed bank removed before the sign-in ends', async () => {
+    const made = makeCtx({ newUser: true });
+    made.data.set('eb-connections', JSON.stringify([{ ...BANK_A, aspsp: DEMO }]));
+    await savePending(made.api.storage, 's', DEMO);
+    const { result, rerender, views } = openAs(made.ctx);
+    await settled(result);
+    changeBeforeMarker(made, () => []);
+    rerender({ search: '?code=c&state=s' });
+    await waitFor(() => expect(made.data.has('eb-connected')).toBe(true));
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    expect(made.api.toast.success).not.toHaveBeenCalled();
+    expect(result.current.arrival).toBeUndefined();
+    expect(views).toEqual(['opening', 'guide:1']);
+  });
+
+  it('opens the overview when the first sync ends while the rest is read', async () => {
+    const made = makeCtx({ newUser: true });
+    made.data.set('eb-connections', JSON.stringify([BANK_A]));
+    const release = holdRead(made, 'eb-redirect-url');
+    const { result, views } = openAs(made.ctx);
+    try {
+      await waitFor(() => expect(made.api.storage.get).toHaveBeenCalledWith('eb-redirect-url'));
+      await act(async () => void (await updateConnections(made.api.storage, () => [SYNCED])));
+    } finally {
+      release();
+    }
+    await settled(result);
+    expect(views).toEqual(['opening', 'overview']);
+  });
+
+  it("never writes Wealthfolio's own address over one another tab saved meanwhile", async () => {
+    const made = makeCtx({ newUser: true });
+    const { result } = openAs(made.ctx);
+    await settled(result);
+    const own = 'https://wealthfolio.example.com/addon-callback/enable-banking-connect';
+    const save = async () => {
+      let saved: boolean | undefined;
+      await act(async () => void (saved = await result.current.saveRedirectUrl(own, { quiet: true, ifNone: true })));
+      return saved;
+    };
+    made.data.set('eb-redirect-url', RETURN);
+    expect(await save()).toBe(false);
+    expect(made.data.get('eb-redirect-url')).toBe(RETURN);
+    expect(result.current.redirectUrl).toBe(RETURN);
+    made.data.set('eb-redirect-url', own);
+    expect(await save()).toBe(true);
+    made.data.delete('eb-redirect-url');
+    expect(await save()).toBe(true);
+    expect(made.data.get('eb-redirect-url')).toBe(own);
+  });
+
   it('saves the return address without a word when the guide says it itself', async () => {
     const made = makeCtx({ newUser: true });
     const { result } = openAs(made.ctx);

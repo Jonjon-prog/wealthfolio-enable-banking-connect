@@ -561,7 +561,7 @@ export const zh = {
       start: '开始',
     },
     application: {
-      intro: '此步骤在 Enable Banking 的 Control Panel 中进行。请将此页面保持打开：即使离开，您的进度也会保留。',
+      intro: '此步骤在 Enable Banking 的 Control Panel 中进行。请将此页面保持打开。',
       form: '填写 Control Panel 的表单',
       formText: '先创建一个用户账号，再创建一个应用。以下是各个字段，按顺序排列。',
       description: '供个人将自己的交易导入 Wealthfolio。',

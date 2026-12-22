@@ -57,6 +57,8 @@ export type Host =
   | 'redirect-unapproved'
   /** A newer web host: its redirect flow waits on its own return page, `/addon-callback/<id>`. */
   | 'web'
+  /** The same web host opened on http, whose return page Enable Banking cannot send the bank to. */
+  | 'web-http'
   /** The same web host, but the user declines its dialog before the bank page opens. */
   | 'web-declined'
   /** The same web host, but it gives up waiting, as the real one does after 10 minutes. */
@@ -256,6 +258,7 @@ export const sessionAccountsFor = (world: DemoWorld, bank: string) =>
 
 /** The return page of the web host the demo stands for, as `navigation.getRedirectUri` gives it. */
 export const WEB_RETURN = 'https://wealthfolio.example.com/addon-callback/enable-banking-connect';
+export const HTTP_RETURN = 'http://localhost:8088/addon-callback/enable-banking-connect';
 export const DESKTOP_RETURN = 'wealthfolio://addon/enable-banking-connect/callback';
 /** A return page the user hosts for the desktop app, as Settings holds it. */
 export const RETURN_PAGE = 'https://example.com/wf-callback';
@@ -724,6 +727,16 @@ export const SCENARIOS: Scenario[] = [
     apply(world) {
       newUser(world);
       world.host = 'web';
+    },
+  },
+  {
+    id: 'guide-web-http',
+    title: 'Setup guide: first run on a web address without https',
+    description:
+      'Wealthfolio web opened on http: step 1 gives its address, and Enter another address takes the https one of a page the user hosts.',
+    apply(world) {
+      newUser(world);
+      world.host = 'web-http';
     },
   },
   {

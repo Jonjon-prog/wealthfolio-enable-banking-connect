@@ -562,7 +562,7 @@ export const zhHant = {
       start: '開始',
     },
     application: {
-      intro: '此步驟在 Enable Banking 的 Control Panel 中進行。請將此頁面保持開啟：即使離開，您的進度也會保留。',
+      intro: '此步驟在 Enable Banking 的 Control Panel 中進行。請將此頁面保持開啟。',
       form: '填寫 Control Panel 的表單',
       formText: '先建立一個使用者帳號，再建立一個應用程式。以下是各個欄位，依序排列。',
       description: '供個人將自己的交易匯入 Wealthfolio。',
