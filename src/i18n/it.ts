@@ -547,6 +547,7 @@ export const it = {
     removeLabel: 'Rimuovi la regola {{n}}',
     invalid: 'Modello non valido, questa regola viene saltata.',
     empty: 'Nessuna regola. Le importazioni mantengono il testo della banca così com’è.',
+    unread: 'Non è stato possibile leggere le regole salvate.',
     add: 'Aggiungi una regola',
     syntax:
       'Espressioni regolari, senza distinzione tra maiuscole e minuscole. Usa $1 per mantenere una parte catturata.',
@@ -690,6 +691,8 @@ export const it = {
       unknownApplication:
         'Enable Banking non conosce questo ID applicazione. Controlla che sia stato copiato per intero, senza caratteri mancanti o in più, oppure usa l’ID nel nome del file .pem.',
       keyUnusable: 'Questa chiave non ha permesso di firmare la richiesta. Scegli di nuovo il file .pem.',
+      crossed:
+        'Un’altra verifica è avvenuta nello stesso momento, quindi la risposta di Enable Banking potrebbe riguardare un’altra applicazione. Verifica di nuovo.',
       other: 'Enable Banking ha rifiutato la verifica ({{status}}): {{detail}}',
     },
     keyError: {

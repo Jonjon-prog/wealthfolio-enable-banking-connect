@@ -24,6 +24,13 @@ export type AccountResult = {
   accountId: string;
 } & ({ imported: number } | { failure: StoredFailure });
 
+export interface CredentialsVerdict {
+  /** The last request Enable Banking accepted (`sentAt`), and `lastSyncedAt` once its result was recorded (`at`). */
+  accepted?: { sentAt: number; at: number };
+  /** The last request refused for the credentials. */
+  refusedAt?: number;
+}
+
 export interface LinkedAccount {
   uid: string;
   name: string;
@@ -36,6 +43,12 @@ export interface LinkedAccount {
   /** First booking date to import (YYYY-MM-DD); older entries stay with whatever was imported before. */
   importFrom?: string;
   lastResult?: AccountResult;
+  /**
+   * What this account's syncs last learned of the credentials, ordered by when their requests went out, not by when
+   * they ended, so a slow import never hides a later refusal, nor a later failure of another cause an earlier
+   * acceptance. Read through `credentialsVerdictOf`.
+   */
+  credentialsVerdict?: CredentialsVerdict;
   /**
    * Left out of imports by the user ("Don't import"): the addon reads nothing of it. Set only without a link, so an
    * older version sees an account to link and imports nothing; read through `accountState`.

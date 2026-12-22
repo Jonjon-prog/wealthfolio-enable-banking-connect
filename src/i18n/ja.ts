@@ -471,6 +471,7 @@ export const ja = {
     removeLabel: 'ルール {{n}} を削除',
     invalid: '無効なパターンのため、このルールはスキップされます。',
     empty: 'ルールはありません。インポートでは銀行のテキストをそのまま使います。',
+    unread: '保存されたルールを読み込めませんでした。',
     add: 'ルールを追加',
     syntax: '正規表現（大文字と小文字を区別しない）。$1 でキャプチャした部分を残せます。',
     preview: '最近の取引でのプレビュー',
@@ -613,6 +614,8 @@ export const ja = {
       unknownApplication:
         'Enable Banking はこのアプリケーション ID を認識していません。文字の欠けや余分な文字がなく、すべてコピーされているか確認するか、.pem ファイル名にある ID を使ってください。',
       keyUnusable: 'この鍵ではリクエストに署名できませんでした。.pem ファイルを選び直してください。',
+      crossed:
+        '別の確認が同時に行われたため、Enable Banking の応答は別のアプリケーションのものかもしれません。もう一度確認してください。',
       other: 'Enable Banking が確認を拒否しました（{{status}}）：{{detail}}',
     },
     keyError: {

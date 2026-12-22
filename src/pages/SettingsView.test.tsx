@@ -44,6 +44,8 @@ function fakeApp(overrides: Partial<BankSync> = {}): BankSync {
     connections: [],
     settings: { rewrites: [] },
     settingsLoaded: true,
+    settingsUnread: false,
+    rereadSettings: vi.fn(async () => {}),
     credentialsUnread: false,
     rereadCredentials: vi.fn(async () => {}),
     setView: vi.fn(),
@@ -72,6 +74,17 @@ describe('SettingsView: the page', () => {
     const rules = screen.getByText('Description rewrite').closest('section')!;
     expect(within(rules as HTMLElement).getByText('Loading…')).toBeTruthy();
     expect(within(rules as HTMLElement).queryByRole('button', { name: 'Add a rule' })).toBeNull();
+  });
+
+  it('says the saved rules could not be read, and reads them again on Retry', async () => {
+    const app = fakeApp({ settingsLoaded: false, settingsUnread: true, rereadSettings: vi.fn(async () => {}) });
+    render(<SettingsView app={app} />);
+    const rules = within(screen.getByText('Description rewrite').closest('section') as HTMLElement);
+    expect(rules.getByText('The saved rules could not be read.')).toBeTruthy();
+    expect(rules.queryByText('Loading…')).toBeNull();
+    expect(rules.queryByRole('button', { name: 'Add a rule' })).toBeNull();
+    await userEvent.click(rules.getByRole('button', { name: 'Retry' }));
+    expect(app.rereadSettings).toHaveBeenCalled();
   });
 
   it('goes back to the overview by its arrow', async () => {

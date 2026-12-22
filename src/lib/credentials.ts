@@ -1,10 +1,10 @@
 import { credentialsProblem } from './api-problem';
-import { lastResultOf, sentAtOf } from './bank';
-import { ApiError, EnableBankingClient, type NetworkLike } from './client';
+import { credentialsAccepted, credentialsVerdictOf, lastResultOf, sentAtOf } from './bank';
+import { ApiError, EnableBankingClient, type Application, type NetworkLike } from './client';
 import type { SignJwtOptions } from './jwt';
 import { AddonError, msg, wordingOf, type Wording } from './message';
 import type { Connection } from './state';
-import { APP_ID_SECRET, PRIVATE_KEY_SECRET, TOKEN_EXP_KEY, withCredentialsLock } from './token';
+import { APP_ID_SECRET, PRIVATE_KEY_SECRET, TOKEN_EXP_KEY, blankToken, signToken, withCredentialsLock } from './token';
 
 /**
  * Holds the token signed with the credentials being checked, apart from `eb-jwt`, so a sync running meanwhile
@@ -88,6 +88,8 @@ async function dropSecret(secrets: CredentialDeps['secrets'], key: string) {
   }
 }
 
+const sameId = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+
 /** Removes the check token. Never throws: whatever fails, the token dies on its own within minutes. */
 const dropCheckToken = (secrets: CredentialDeps['secrets']) => dropSecret(secrets, CHECK_TOKEN_SECRET).catch(() => {});
 
@@ -131,8 +133,30 @@ export async function checkCredentials(deps: CredentialDeps, candidate: Candidat
   } catch (e) {
     return { problem: wordingOf(e) };
   }
+  // Every tab shares the check token: another check that replaced or dropped it before the host sent this request
+  // got its answer, whatever it says.
+  const crossed = async (): Promise<CheckResult | undefined> => {
+    let held: string | null;
+    try {
+      held = await deps.secrets.get(CHECK_TOKEN_SECRET);
+    } catch (e) {
+      // Nothing tells whose answer this is: no verdict, with the vault's own words.
+      return { problem: wordingOf(e) };
+    }
+    return held === token ? undefined : { problem: msg('settings.checkError.crossed') };
+  };
   try {
-    const found = await new EnableBankingClient(deps.network, CHECK_TOKEN_SECRET, deps.log).getApplication();
+    let found: Application;
+    try {
+      found = await new EnableBankingClient(deps.network, CHECK_TOKEN_SECRET, deps.log).getApplication();
+    } catch (e) {
+      if (e instanceof ApiError) return (await crossed()) ?? problemOf(e);
+      throw e;
+    }
+    const other = await crossed();
+    if (other) return other;
+    if (typeof found.kid === 'string' && !sameId(found.kid, appId))
+      return { problem: msg('settings.checkError.crossed') };
     return {
       application: {
         kid: appId,
@@ -151,8 +175,6 @@ export async function checkCredentials(deps: CredentialDeps, candidate: Candidat
   }
 }
 
-const sameId = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
-
 /** The saved application changed since the user was asked whether to replace it: nothing was written. */
 export class ReplacedMeanwhileError extends Error {
   constructor() {
@@ -162,8 +184,10 @@ export class ReplacedMeanwhileError extends Error {
 }
 
 /**
- * Saves checked credentials: the key, the id, and the summary. A token refresh waits until the writes end
- * (`withCredentialsLock`), so it never signs with half of them. Whatever fails before the token expiry is dropped puts
+ * Saves checked credentials: the key, the id, a token signed with them, and the summary, which it returns. A token
+ * refresh waits until the writes end (`withCredentialsLock`), so it never signs with half of them. The acceptance is
+ * dated once the token is signed, not at the check: a request sent before still used the previous credentials, so
+ * its refusal is theirs. Whatever fails before the token expiry is dropped puts
  * the previous id and key back, whose cached token stays valid; a first id or key is deleted instead. When they cannot
  * be put back either, the vault may hold an id and a key that do not go together: the cached token and the summary go,
  * as both would hide it, and the error says so. Throws only when the credentials were not saved.
@@ -199,8 +223,13 @@ export function storeCredentials(
       ]);
       throw new AddonError(msg('settings.notRestored', { error: wordingOf(e) }), { cause: e });
     }
+    // The next request signs one itself, as the expiry is gone; until then a sync under way would send the previous
+    // token, whose refusal would then count against the new credentials.
+    await signToken(deps).catch(() => blankToken(secrets).catch(() => undefined));
+    const saved = { ...application, checkedAt: deps.clock() };
     // Only what Settings shows without a call: the saved credentials stand without it.
-    await saveApplication(storage, application).catch(() => {});
+    await saveApplication(storage, saved).catch(() => {});
+    return saved;
   });
 }
 
@@ -218,12 +247,33 @@ export async function replacedApplication(
   return { kid, ...(name && { name }) };
 }
 
+// One write of the kept refusal at a time in this module, so a clearing never deletes a refusal saved after its read.
+let refusalTail: Promise<unknown> = Promise.resolve();
+const oneRefusalWrite = <T>(operation: () => Promise<T>): Promise<T> => {
+  const next = refusalTail.then(operation, operation);
+  refusalTail = next.catch(() => {});
+  return next;
+};
+
 export function saveRefusal(storage: Pick<CredentialDeps['storage'], 'set'>, refusal: CredentialsRefusal) {
-  return storage.set(REFUSAL_KEY, JSON.stringify(refusal));
+  return oneRefusalWrite(() => storage.set(REFUSAL_KEY, JSON.stringify(refusal)));
 }
 
-export function clearRefusal(storage: Pick<CredentialDeps['storage'], 'delete'>) {
-  return storage.delete(REFUSAL_KEY);
+/** Clears the kept refusal if it is not later than `acceptedAt`: a refusal that came after an acceptance holds. */
+export function clearRefusal(storage: Pick<CredentialDeps['storage'], 'get' | 'delete'>, acceptedAt: number) {
+  return oneRefusalWrite(async () => {
+    const raw = await storage.get(REFUSAL_KEY);
+    if (raw === null) return;
+    const at = (() => {
+      try {
+        return (JSON.parse(raw) as Record<string, unknown> | null)?.at;
+      } catch {
+        return undefined;
+      }
+    })();
+    if (typeof at === 'number' && at > acceptedAt) return;
+    await storage.delete(REFUSAL_KEY);
+  });
 }
 
 /** The last refusal Settings got for the saved id, if any. */
@@ -255,12 +305,20 @@ export function credentialsRefusedAt({
   connections: readonly Connection[];
 }): number | undefined {
   const accounts = connections.flatMap((c) => c.accounts);
-  const results = accounts.flatMap((a) => lastResultOf(a) ?? []);
-  const refusals = results.flatMap((r) => ('failure' in r && r.failure.cause === 'credentials' ? [sentAtOf(r)] : []));
   // A sync speaks of the credentials when its request went out, not when its import ended.
-  const accepted = accounts.map((a) => {
+  const refusals = accounts.map((a) => {
     const last = lastResultOf(a);
-    return last && 'imported' in last ? sentAtOf(last) : (a.lastSyncedAt ?? -Infinity);
+    const fromResult = last && 'failure' in last && last.failure.cause === 'credentials' ? sentAtOf(last) : -Infinity;
+    return Math.max(credentialsVerdictOf(a).refusedAt ?? -Infinity, fromResult);
+  });
+  const accepted = accounts.map((a) => {
+    const { accepted } = credentialsVerdictOf(a);
+    const last = lastResultOf(a);
+    const success = last && credentialsAccepted(last) ? last : undefined;
+    const known = Math.max(accepted?.sentAt ?? -Infinity, success ? sentAtOf(success) : -Infinity);
+    // A last sync no verdict accounts for was moved by a version that keeps none: its end is all there is.
+    const explained = Math.max(accepted?.at ?? -Infinity, last && 'imported' in last ? last.at : -Infinity);
+    return a.lastSyncedAt !== undefined && a.lastSyncedAt > explained ? a.lastSyncedAt : known;
   });
   const refusedAt = Math.max(refusal?.at ?? -Infinity, ...refusals);
   const acceptedAt = Math.max(application?.checkedAt ?? -Infinity, ...accepted);

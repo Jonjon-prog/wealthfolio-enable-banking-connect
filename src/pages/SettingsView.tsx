@@ -81,6 +81,8 @@ export function SettingsView({ app }: { app: BankSync }) {
         <RewriteRulesCard
           // Rules written before the saved ones are read would replace them.
           rules={app.settingsLoaded ? app.settings.rewrites : undefined}
+          unread={app.settingsUnread}
+          onRetry={() => void app.rereadSettings()}
           onSave={(rewrites) => app.updateSettings({ rewrites })}
           readTexts={app.readBankTexts}
         />

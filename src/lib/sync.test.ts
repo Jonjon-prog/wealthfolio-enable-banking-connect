@@ -516,6 +516,8 @@ describe('recordSyncs', () => {
         accountId: 'wf-2',
         failure: { cause: 'consent', status: 401, apiMessage: 'x' },
       },
+      // Enable Banking named the session: it read the credentials first.
+      credentialsVerdict: { accepted: { sentAt: 1_700_000_000_000, at: 1 } },
     });
   });
 
@@ -532,6 +534,72 @@ describe('recordSyncs', () => {
     };
 
     expect(recordSyncs(list, [late])).toEqual(list);
+  });
+
+  describe('what a sync learned of the credentials', () => {
+    const at = (sentAt: number, end: number, accountId = 'wf-1') => ({ sentAt, at: end, accountId });
+    const outcome = (result: AccountResult): AccountOutcome => ({
+      sessionId: 's1',
+      uid: 'u1',
+      result,
+      ...('imported' in result && { lastSyncedOn: '2026-11-27' }),
+    });
+    const record = (list: Connection[], ...results: AccountResult[]) =>
+      results.reduce((l, r) => recordSyncs(l, [outcome(r)]), list);
+    const fresh = () => [bank('s1', [{ uid: 'u1', name: 'A', currency: 'EUR', accountId: 'wf-1' }])];
+
+    it('keeps a refusal sent after an acceptance whose import ended later', () => {
+      // A manual sync sent at 100 imports until 400; the auto sync sent at 200 is refused at 300.
+      const [recorded] = record(
+        fresh(),
+        { ...at(200, 300), failure: { cause: 'credentials', status: 401 } },
+        { ...at(100, 400), imported: 2 },
+      );
+      expect(recorded.accounts[0].credentialsVerdict).toEqual({ refusedAt: 200, accepted: { sentAt: 100, at: 400 } });
+      expect(recorded.accounts[0].lastSyncedAt).toBe(400);
+    });
+
+    it('keeps an acceptance when a later sync fails for another cause', () => {
+      const [recorded] = record(
+        fresh(),
+        { ...at(190, 260), imported: 1 },
+        { ...at(265, 270), failure: { cause: 'bank' } },
+      );
+      expect(recorded.accounts[0].credentialsVerdict).toEqual({ accepted: { sentAt: 190, at: 260 } });
+    });
+
+    it('keeps the latest request of each verdict, and the last sync its acceptance moved', () => {
+      const [recorded] = record(
+        fresh(),
+        { ...at(300, 350), imported: 1 },
+        { ...at(250, 500), imported: 1 },
+        { ...at(400, 450), failure: { cause: 'credentials' } },
+        { ...at(320, 480), failure: { cause: 'credentials' } },
+      );
+      expect(recorded.accounts[0].credentialsVerdict).toEqual({ accepted: { sentAt: 300, at: 500 }, refusedAt: 400 });
+    });
+
+    it('takes an answer of Enable Banking for another cause as an acceptance, not a failure with no answer', () => {
+      const list = [bank('s1', [{ uid: 'u1', name: 'A', currency: 'EUR', accountId: 'wf-1', lastSyncedAt: 50 }])];
+      const [recorded] = record(
+        list,
+        { ...at(100, 110), failure: { cause: 'credentials', status: 401 } },
+        { ...at(200, 210), failure: { cause: 'bank', status: 400 } },
+      );
+      expect(recorded.accounts[0].credentialsVerdict).toEqual({ refusedAt: 100, accepted: { sentAt: 200, at: 50 } });
+      const [unanswered] = record(
+        fresh(),
+        { ...at(300, 310), failure: { cause: 'unreachable' } },
+        { ...at(320, 330), failure: { cause: 'rateLimit', status: 429 } },
+        { ...at(340, 350), failure: { cause: 'other' } },
+      );
+      expect(unanswered.accounts[0]).not.toHaveProperty('credentialsVerdict');
+    });
+
+    it('dates a result without its request time by its end', () => {
+      const [recorded] = record(fresh(), { at: 70, accountId: 'wf-1', failure: { cause: 'credentials' } });
+      expect(recorded.accounts[0].credentialsVerdict).toEqual({ refusedAt: 70 });
+    });
   });
 
   it('replaces a result kept for an earlier link, whatever its time', () => {

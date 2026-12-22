@@ -182,9 +182,9 @@ function makeCtx(
 
 type Reply = { status: number; headers: Record<string, string>; body: string };
 const DEMO = { name: 'Demo Bank', country: 'FR' };
+// Without a key id, the check takes the one it asked for, as Enable Banking would answer it.
 const APPLICATION = {
   name: 'My app',
-  kid: 'new-id',
   environment: 'SANDBOX',
   redirect_urls: ['https://example.com/wf-callback'],
   active: true,
@@ -2009,13 +2009,76 @@ describe('useBankSync: the credentials', () => {
       off = result.current.updateSettings({ autoSync: stored });
     });
     await act(async () => {
+      await vi.waitFor(() => expect(pending).toHaveLength(1));
       pending[0]();
       await on;
+      await vi.waitFor(() => expect(pending).toHaveLength(2));
       pending[1]();
       await off;
     });
 
     expect(result.current.settings.autoSync).toBe(stored);
+  });
+
+  it('writes the settings one at a time, so a later write failing first leaves the screen as stored', async () => {
+    const { ctx, api, data } = makeCtx();
+    const { result } = renderHook(() => useBankSync(ctx, ''));
+    await waitFor(() => expect(result.current.settingsLoaded).toBe(true));
+    const stored = result.current.settings.autoSync;
+    const write = api.storage.set.getMockImplementation()!;
+    let finishFirst = () => {};
+    let calls = 0;
+    api.storage.set.mockImplementation((key: string, value: string) => {
+      if (key !== 'eb-settings') return write(key, value);
+      calls += 1;
+      // The first write is slow and succeeds; the second fails at once.
+      if (calls === 1)
+        return new Promise<undefined>((resolve) => (finishFirst = () => void write(key, value).then(resolve)));
+      return Promise.reject(new Error('Storage unavailable'));
+    });
+
+    let on!: Promise<boolean>;
+    let off!: Promise<boolean>;
+    act(() => {
+      on = result.current.updateSettings({ autoSync: !stored });
+    });
+    act(() => {
+      off = result.current.updateSettings({ autoSync: stored });
+    });
+    // The screen renders between the two answers, as it would while the first write is slow.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 10)));
+    await act(async () => {
+      finishFirst();
+      await on;
+      await off;
+    });
+
+    const written = JSON.parse(data.get('eb-settings')!) as { autoSync: boolean };
+    expect(written.autoSync).toBe(!stored);
+    expect(result.current.settings.autoSync).toBe(written.autoSync);
+  });
+
+  it('says the settings could not be read on load, and reads them again on Retry', async () => {
+    const { ctx, api, data } = makeCtx();
+    data.set(
+      'eb-settings',
+      JSON.stringify({ autoSync: false, intervalHours: 6, rewrites: [{ pattern: 'a', replacement: 'b' }] }),
+    );
+    const read = api.storage.get.getMockImplementation()!;
+    api.storage.get.mockImplementation(async (key: string) => {
+      if (key === 'eb-settings') throw new Error('Storage unavailable');
+      return read(key);
+    });
+    const { result } = renderHook(() => useBankSync(ctx, ''));
+    await waitFor(() => expect(result.current.settingsUnread).toBe(true));
+    expect(result.current.settingsLoaded).toBe(false);
+
+    api.storage.get.mockImplementation(read);
+    await act(() => result.current.rereadSettings());
+
+    expect(result.current.settingsUnread).toBe(false);
+    expect(result.current.settingsLoaded).toBe(true);
+    expect(result.current.settings.rewrites).toEqual([{ pattern: 'a', replacement: 'b' }]);
   });
 
   it('reads the credentials and the settings on load even when an earlier read fails', async () => {
@@ -2342,6 +2405,64 @@ describe('useBankSync: the credentials', () => {
 
     await waitFor(() => expect(data.has('eb-credentials-refused')).toBe(false));
     expect(result.current.refusedAt).toBeUndefined();
+  });
+
+  it('never clears a refusal another tab kept after the one a sync outdated', async () => {
+    const { ctx, api, data } = makeCtx();
+    data.set('eb-credentials-refused', JSON.stringify({ kid: 'app-id', at: SYNCED_AT - 1000 }));
+    const synced = { uid: 'a-1', name: 'Checking', currency: 'EUR', accountId: 'wf-1', lastSyncedAt: SYNCED_AT };
+    const accepted = { ...synced, lastResult: { at: SYNCED_AT, accountId: 'wf-1', imported: 1 } };
+    data.set('eb-connections', JSON.stringify([{ ...BANK_A, accounts: [accepted] }]));
+    const read = api.storage.get.getMockImplementation()!;
+    let reads = 0;
+    const newer = JSON.stringify({ kid: 'app-id', at: SYNCED_AT + 1000 });
+    api.storage.get.mockImplementation(async (key: string) => {
+      // The load reads the outdated refusal; another tab keeps a newer one before the clearing reads it.
+      if (key === 'eb-credentials-refused' && ++reads === 2) data.set(key, newer);
+      return read(key);
+    });
+    const { result } = renderHook(() => useBankSync(ctx, ''));
+
+    await waitFor(() => expect(reads).toBe(2));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 10)));
+    expect(data.get('eb-credentials-refused')).toBe(newer);
+    expect(result.current.refusedAt).toBeUndefined();
+  });
+
+  it('keeps a refusal kept after the acceptance of a save', async () => {
+    const { ctx, data } = makeCtx();
+    const { result } = renderHook(() => useBankSync(ctx, ''));
+    await waitFor(() => expect(result.current.savedAppId).toBe('app-id'));
+    const later = JSON.stringify({ kid: 'app-id', at: Date.now() + 60_000 });
+    data.set('eb-credentials-refused', later);
+
+    await act(() => result.current.saveCredentials({ appId: 'app-id', privateKey: 'new-key' }));
+
+    expect(data.get('eb-credentials-refused')).toBe(later);
+  });
+
+  it('dates the acceptance of a save once the new credentials sign the token, not at the check', async () => {
+    const { ctx, api, data } = makeCtx();
+    const { result } = renderHook(() => useBankSync(ctx, ''));
+    await waitFor(() => expect(result.current.savedAppId).toBe('app-id'));
+    let clock = Date.now();
+    const now = vi.spyOn(Date, 'now').mockImplementation(() => (clock += 1));
+    let signedAt = 0;
+    const set = api.secrets.set.getMockImplementation()!;
+    api.secrets.set.mockImplementation(async (key: string, value: string) => {
+      if (key === 'eb-jwt') signedAt = clock;
+      return set(key, value);
+    });
+
+    try {
+      await act(() => result.current.saveCredentials({ appId: 'app-id', privateKey: 'new-key' }));
+    } finally {
+      now.mockRestore();
+    }
+
+    expect(signedAt).toBeGreaterThan(0);
+    expect(result.current.application?.checkedAt).toBeGreaterThan(signedAt);
+    expect(JSON.parse(data.get('eb-application')!)).toEqual(result.current.application);
   });
 
   it('shows a refusal that could not be written down, and warns without a detail', async () => {

@@ -515,6 +515,7 @@ export const de = {
     removeLabel: 'Regel {{n}} entfernen',
     invalid: 'Kein gültiges Muster, diese Regel wird übersprungen.',
     empty: 'Keine Regel. Importe behalten den Text der Bank unverändert.',
+    unread: 'Die gespeicherten Regeln konnten nicht gelesen werden.',
     add: 'Regel hinzufügen',
     syntax:
       'Reguläre Ausdrücke, ohne Unterscheidung von Groß- und Kleinschreibung. Mit $1 behalten Sie einen erfassten Teil.',
@@ -659,6 +660,8 @@ export const de = {
       unknownApplication:
         'Enable Banking kennt diese Anwendungs-ID nicht. Prüfen Sie, ob sie vollständig kopiert wurde, ohne fehlende oder überzählige Zeichen, oder verwenden Sie die ID aus dem Namen der .pem-Datei.',
       keyUnusable: 'Mit diesem Schlüssel ließ sich die Anfrage nicht signieren. Wählen Sie die .pem-Datei erneut aus.',
+      crossed:
+        'Gleichzeitig lief eine andere Prüfung, daher gilt die Antwort von Enable Banking womöglich einer anderen Anwendung. Prüfen Sie erneut.',
       other: 'Enable Banking hat die Prüfung abgelehnt ({{status}}): {{detail}}',
     },
     keyError: {
