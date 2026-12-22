@@ -1,5 +1,5 @@
 import { Icons } from '@wealthfolio/ui';
-import { useEffect, useId, useRef, useState, type DragEvent } from 'react';
+import { useEffect, useId, useRef, useState, type DragEvent, type ReactNode } from 'react';
 import { useI18n } from '../i18n';
 import type { NewCredentials } from '../lib/credentials';
 import {
@@ -24,32 +24,87 @@ const KEY_FILE_BYTES = 65_536;
 const holdsFiles = (e: { dataTransfer: DataTransfer | null }) => !!e.dataTransfer?.types.includes('Files');
 
 /**
- * The application's id and private key, given as the .pem file, dropped or chosen, or as its text. What a file holds
- * never shows, and what was given lives as long as the form. `onSave` checks and saves it, and gives back the problem
- * to show, if any.
+ * What the user gives of the application, its id and private key, as long as the form lives. `onSave` checks and saves
+ * it, and gives back the problem to show, if any.
  */
-export function KeyForm({
+export function useKeyForm({
   busy,
-  autoFocus = false,
   onSave,
-  onCancel,
 }: {
   busy: boolean;
-  /** Takes the focus, when the form replaces the button that opened it. */
-  autoFocus?: boolean;
   onSave: (candidate: NewCredentials) => Promise<Wording | undefined>;
-  onCancel?: () => void;
 }) {
-  const { t, text } = useI18n();
-  const id = useId();
   const [entry, setEntry] = useState<KeyEntry>(EMPTY_ENTRY);
   const [problem, setProblem] = useState<Wording>();
-  const [over, setOver] = useState(false);
-  const chooser = useRef<HTMLInputElement>(null);
   const lastRead = useRef(0);
   /** The file last chosen is being read: the key shown is still the one before. */
   const [reading, setReading] = useState(false);
-  const { appId, mismatch, malformed, keyError, missing, candidate, fileId } = readEntry(entry);
+  const read = readEntry(entry);
+
+  const change = (next: (entry: KeyEntry) => KeyEntry) => {
+    setEntry(next);
+    setProblem(undefined);
+  };
+
+  const readFile = async (chosen: File | undefined) => {
+    if (!chosen || busy) return;
+    const turn = ++lastRead.current;
+    setReading(true);
+    const text = await chosen
+      .slice(0, KEY_FILE_BYTES)
+      .text()
+      .catch(() => null);
+    if (turn !== lastRead.current) return;
+    change((now) => withFile(now, { name: chosen.name, text }));
+    setReading(false);
+  };
+
+  const save = async () => {
+    if (!read.candidate || reading) return;
+    setProblem(undefined);
+    setProblem(await onSave(read.candidate));
+  };
+
+  /** Forgets all of it, a file still being read included. */
+  const reset = () => {
+    lastRead.current++;
+    setReading(false);
+    change(() => EMPTY_ENTRY);
+  };
+
+  return {
+    entry,
+    read,
+    problem,
+    busy,
+    change,
+    readFile,
+    save,
+    reset,
+    /** The id and the key do not go together, or Enable Banking refused them. */
+    failed: !!read.mismatch || problem !== undefined,
+    ready: !!read.candidate && !busy && !reading,
+  };
+}
+export type KeyFormState = ReturnType<typeof useKeyForm>;
+
+/** The file, dropped or chosen, or its text, then the id. What a file holds never shows. */
+export function KeyFields({
+  form,
+  autoFocus = false,
+  intro,
+}: {
+  form: KeyFormState;
+  /** Takes the focus, when the form replaces the button that opened it. */
+  autoFocus?: boolean;
+  intro?: ReactNode;
+}) {
+  const { t, text } = useI18n();
+  const id = useId();
+  const [over, setOver] = useState(false);
+  const chooser = useRef<HTMLInputElement>(null);
+  const { entry, problem, busy, change, readFile } = form;
+  const { appId, mismatch, malformed, keyError, fileId } = form.read;
   const pasting = entry.way === 'paste';
   const { file } = entry;
 
@@ -70,30 +125,6 @@ export function KeyForm({
     };
   }, []);
 
-  const change = (next: (entry: KeyEntry) => KeyEntry) => {
-    setEntry(next);
-    setProblem(undefined);
-  };
-
-  const readFile = async (chosen: File | undefined) => {
-    if (!chosen || busy) return;
-    const turn = ++lastRead.current;
-    setReading(true);
-    const read = await chosen
-      .slice(0, KEY_FILE_BYTES)
-      .text()
-      .catch(() => null);
-    if (turn !== lastRead.current) return;
-    change((now) => withFile(now, { name: chosen.name, text: read }));
-    setReading(false);
-  };
-
-  const save = async () => {
-    if (!candidate || reading) return;
-    setProblem(undefined);
-    setProblem(await onSave(candidate));
-  };
-
   const drag = (e: DragEvent, inside: boolean) => {
     if (holdsFiles(e)) setOver(inside && !busy);
   };
@@ -111,154 +142,205 @@ export function KeyForm({
             : undefined;
 
   return (
-    <>
-      <div className="ebs-lpad ebs-kform">
-        {mismatch && file && (
-          <AlertBox
-            tone="bad"
-            boxed
-            title={t('settings.form.mismatch.title')}
-            text={msg('settings.form.mismatch.text', { file: file.name })}
-            actions={
-              <button className="ebs-btn ebs-btn-sm" disabled={busy} onClick={() => change(takeFileId)}>
-                {t('settings.form.mismatch.use')}
-              </button>
-            }
-          />
-        )}
-        <p className="ebs-muted">
-          <Sentences wording={msg('settings.form.intro')} />
-        </p>
-        <div className="ebs-seg ebs-way" role="group" aria-label={t('settings.form.way')}>
-          <button aria-pressed={!pasting} disabled={busy} onClick={() => change((now) => withWay(now, 'file'))}>
-            {t('settings.form.file')}
-          </button>
-          <button aria-pressed={pasting} disabled={busy} onClick={() => change((now) => withWay(now, 'paste'))}>
-            {t('settings.form.paste')}
-          </button>
-        </div>
+    <div className="ebs-lpad ebs-kform">
+      {mismatch && file && (
+        <AlertBox
+          tone="bad"
+          boxed
+          title={t('settings.form.mismatch.title')}
+          text={msg('settings.form.mismatch.text', { file: file.name })}
+          actions={
+            <button className="ebs-btn ebs-btn-sm" disabled={busy} onClick={() => change(takeFileId)}>
+              {t('settings.form.mismatch.use')}
+            </button>
+          }
+        />
+      )}
+      {intro}
+      <div className="ebs-seg ebs-way" role="group" aria-label={t('settings.form.way')}>
+        <button aria-pressed={!pasting} disabled={busy} onClick={() => change((now) => withWay(now, 'file'))}>
+          {t('settings.form.file')}
+        </button>
+        <button aria-pressed={pasting} disabled={busy} onClick={() => change((now) => withWay(now, 'paste'))}>
+          {t('settings.form.paste')}
+        </button>
+      </div>
 
-        {pasting ? (
-          <div className="ebs-col">
-            <label className="ebs-field-l" htmlFor={`${id}-text`}>
-              {t('settings.form.text')}
-            </label>
-            <textarea
-              id={`${id}-text`}
-              className="ebs-textarea ebs-mono"
-              dir="ltr"
-              placeholder="-----BEGIN PRIVATE KEY-----"
-              value={entry.text}
-              disabled={busy}
-              aria-invalid={!!keyError}
-              onChange={(e) => {
-                const typed = e.target.value;
-                change((now) => withText(now, typed));
-              }}
-              spellCheck={false}
-              autoComplete="off"
-            />
-            <p className="ebs-small ebs-muted">{t('settings.form.textHint')}</p>
-          </div>
-        ) : (
-          <label
-            className={over ? 'ebs-drop over' : 'ebs-drop'}
-            onDragEnter={(e) => drag(e, true)}
-            onDragOver={(e) => drag(e, true)}
-            onDragLeave={(e) => drag(e, false)}
-            onDrop={(e) => {
-              setOver(false);
-              if (!holdsFiles(e)) return;
-              e.preventDefault();
-              void readFile(e.dataTransfer.files[0]);
-            }}
-          >
-            <input
-              ref={chooser}
-              className="ebs-sr"
-              type="file"
-              accept=".pem,.key,.txt,text/plain"
-              disabled={busy}
-              onChange={(e) => {
-                void readFile(e.target.files?.[0]);
-                // The same file can be chosen again, once corrected.
-                e.target.value = '';
-              }}
-            />
-            <Icons.Upload aria-hidden="true" />
-            {file ? <strong dir="auto">{file.name}</strong> : <strong>{t('settings.form.drop')}</strong>}
-            <span className="ebs-small ebs-muted">
-              {file ? t('settings.form.anotherFile') : <Sentences wording={msg('settings.form.dropHint')} />}
-            </span>
-          </label>
-        )}
-        {keyError && (
-          <Note tone="bad">
-            <span role="status">
-              <Sentences wording={keyError} />
-            </span>
-          </Note>
-        )}
-
+      {pasting ? (
         <div className="ebs-col">
-          <label className="ebs-field-l" htmlFor={`${id}-id`}>
-            {t('settings.appId')}
+          <label className="ebs-field-l" htmlFor={`${id}-text`}>
+            {t('settings.form.text')}
           </label>
-          <input
-            id={`${id}-id`}
-            className="ebs-input ebs-mono"
+          <textarea
+            id={`${id}-text`}
+            className="ebs-textarea ebs-mono"
             dir="ltr"
-            placeholder={pasting || file ? ID_SHAPE : t('settings.form.idFromFile')}
-            value={appId}
+            placeholder="-----BEGIN PRIVATE KEY-----"
+            value={entry.text}
             disabled={busy}
-            aria-invalid={!!malformed || !!mismatch}
-            aria-describedby={idHint ? `${id}-id-hint` : undefined}
+            aria-invalid={!!keyError}
             onChange={(e) => {
               const typed = e.target.value;
-              change((now) => withId(now, typed));
+              change((now) => withText(now, typed));
             }}
             spellCheck={false}
             autoComplete="off"
           />
-          {idHint && (
-            <p id={`${id}-id-hint`} className="ebs-small ebs-muted">
-              <Sentences wording={idHint} />
-            </p>
-          )}
-          {malformed && (
-            <Note tone="bad">
-              <span>
-                <Sentences wording={msg('settings.form.idInvalid', { example: ID_EXAMPLE })} />
-              </span>
-            </Note>
-          )}
+          <p className="ebs-small ebs-muted">{t('settings.form.textHint')}</p>
         </div>
-        {problem && (
+      ) : (
+        <label
+          className={over ? 'ebs-drop over' : 'ebs-drop'}
+          onDragEnter={(e) => drag(e, true)}
+          onDragOver={(e) => drag(e, true)}
+          onDragLeave={(e) => drag(e, false)}
+          onDrop={(e) => {
+            setOver(false);
+            if (!holdsFiles(e)) return;
+            e.preventDefault();
+            void readFile(e.dataTransfer.files[0]);
+          }}
+        >
+          <input
+            ref={chooser}
+            className="ebs-sr"
+            type="file"
+            accept=".pem,.key,.txt,text/plain"
+            disabled={busy}
+            onChange={(e) => {
+              void readFile(e.target.files?.[0]);
+              // The same file can be chosen again, once corrected.
+              e.target.value = '';
+            }}
+          />
+          <Icons.Upload aria-hidden="true" />
+          {file ? <strong dir="auto">{file.name}</strong> : <strong>{t('settings.form.drop')}</strong>}
+          <span className="ebs-small ebs-muted">
+            {file ? t('settings.form.anotherFile') : <Sentences wording={msg('settings.form.dropHint')} />}
+          </span>
+        </label>
+      )}
+      {keyError && (
+        <Note tone="bad">
+          <span role="status">
+            <Sentences wording={keyError} />
+          </span>
+        </Note>
+      )}
+
+      <div className="ebs-col">
+        <label className="ebs-field-l" htmlFor={`${id}-id`}>
+          {t('settings.appId')}
+        </label>
+        <input
+          id={`${id}-id`}
+          className="ebs-input ebs-mono"
+          dir="ltr"
+          placeholder={pasting || file ? ID_SHAPE : t('settings.form.idFromFile')}
+          value={appId}
+          disabled={busy}
+          aria-invalid={!!malformed || !!mismatch}
+          aria-describedby={idHint ? `${id}-id-hint` : undefined}
+          onChange={(e) => {
+            const typed = e.target.value;
+            change((now) => withId(now, typed));
+          }}
+          spellCheck={false}
+          autoComplete="off"
+        />
+        {idHint && (
+          <p id={`${id}-id-hint`} className="ebs-small ebs-muted">
+            <Sentences wording={idHint} />
+          </p>
+        )}
+        {malformed && (
           <Note tone="bad">
-            <span role="alert">{typeof problem === 'string' ? text(problem) : <Sentences wording={problem} />}</span>
+            <span>
+              <Sentences wording={msg('settings.form.idInvalid', { example: ID_EXAMPLE })} />
+            </span>
           </Note>
         )}
       </div>
+      {problem && (
+        <Note tone="bad">
+          <span role="alert">{typeof problem === 'string' ? text(problem) : <Sentences wording={problem} />}</span>
+        </Note>
+      )}
+    </div>
+  );
+}
+
+/** Checks and saves what the form holds, and says what is still to give, before the button or after them all. */
+export function KeySave({
+  form,
+  hintFirst = false,
+  children,
+}: {
+  form: KeyFormState;
+  hintFirst?: boolean;
+  /** Another button, after this one, or before it with `hintFirst`, which sets the filled button last. */
+  children?: ReactNode;
+}) {
+  const { t, text } = useI18n();
+  const id = useId();
+  const { missing } = form.read;
+  const hint = missing && (
+    <span id={`${id}-missing`} className="ebs-small ebs-muted">
+      {text(missing)}
+    </span>
+  );
+  return (
+    <>
+      {hintFirst && hint}
+      {hintFirst && children}
+      <button
+        className={hintFirst ? 'ebs-btn ebs-btn-primary' : 'ebs-btn ebs-btn-sm ebs-btn-primary'}
+        disabled={!form.ready}
+        aria-describedby={missing ? `${id}-missing` : undefined}
+        onClick={() => void form.save()}
+      >
+        {form.busy && <Icons.Spinner className="ebs-spin" aria-hidden="true" />}
+        {form.busy ? t('settings.checking') : t('settings.form.save')}
+      </button>
+      {!hintFirst && children}
+      {!hintFirst && hint}
+    </>
+  );
+}
+
+/** The form as a card of Settings holds it, its buttons under it. */
+export function KeyForm({
+  busy,
+  autoFocus,
+  onSave,
+  onCancel,
+}: {
+  busy: boolean;
+  autoFocus?: boolean;
+  onSave: (candidate: NewCredentials) => Promise<Wording | undefined>;
+  onCancel?: () => void;
+}) {
+  const { t } = useI18n();
+  const form = useKeyForm({ busy, onSave });
+  return (
+    <>
+      <KeyFields
+        form={form}
+        autoFocus={autoFocus}
+        intro={
+          <p className="ebs-muted">
+            <Sentences wording={msg('settings.form.intro')} />
+          </p>
+        }
+      />
       <div className="ebs-lrow ebs-acts">
-        <button
-          className="ebs-btn ebs-btn-sm ebs-btn-primary"
-          disabled={!candidate || busy || reading}
-          aria-describedby={missing ? `${id}-missing` : undefined}
-          onClick={() => void save()}
-        >
-          {busy && <Icons.Spinner className="ebs-spin" aria-hidden="true" />}
-          {busy ? t('settings.checking') : t('settings.form.save')}
-        </button>
-        {onCancel && (
-          <button className="ebs-btn ebs-btn-sm" disabled={busy} onClick={onCancel}>
-            {t('settings.form.cancel')}
-          </button>
-        )}
-        {missing && (
-          <span id={`${id}-missing`} className="ebs-small ebs-muted">
-            {text(missing)}
-          </span>
-        )}
+        <KeySave form={form}>
+          {onCancel && (
+            <button className="ebs-btn ebs-btn-sm" disabled={busy} onClick={onCancel}>
+              {t('settings.form.cancel')}
+            </button>
+          )}
+        </KeySave>
       </div>
     </>
   );

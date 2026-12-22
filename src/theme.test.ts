@@ -61,6 +61,8 @@ const HOST_VARIABLES = new Set([
   'button-image',
   'button-shadow',
   'button-weight',
+  'button-destructive-border',
+  'button-destructive-shadow',
   'button-outline-bg',
   'button-outline-border',
   'button-outline-hover-bg',

@@ -1,15 +1,10 @@
 import { Icons } from '@wealthfolio/ui';
-import { useEffect, useState } from 'react';
-import type { CredentialsWork } from '../components/CheckButton';
 import { CredentialsCard } from '../components/CredentialsCard';
+import { useCredentialsWork } from '../components/credentials-work';
 import { ReturnAddressCard } from '../components/ReturnAddressCard';
 import { RewriteRulesCard } from '../components/RewriteRulesCard';
 import type { BankSync } from '../hooks/useBankSync';
 import { useI18n } from '../i18n';
-import type { Wording } from '../lib/message';
-
-/** Longer than the last mark takes to come back. */
-const ANSWERED_MS = 600;
 
 /**
  * The credentials and the return address side by side, as a check answers for both, then the description rewrite.
@@ -17,34 +12,7 @@ const ANSWERED_MS = 600;
  */
 export function SettingsView({ app }: { app: BankSync }) {
   const { t } = useI18n();
-  const [work, setWork] = useState<CredentialsWork>();
-  /** Why the last check got no verdict, for the card that asked. */
-  const [failed, setFailed] = useState<{ from: CredentialsWork; problem: Wording }>();
-  /** Set for a moment by each answer: the marks and the alerts then confirm it, and nothing moves otherwise. */
-  const [answered, setAnswered] = useState<object>();
-  useEffect(() => {
-    if (!answered) return;
-    const timer = setTimeout(() => setAnswered(undefined), ANSWERED_MS);
-    return () => clearTimeout(timer);
-  }, [answered]);
-
-  const run = async <T,>(from: CredentialsWork, call: () => Promise<T>) => {
-    setWork(from);
-    setFailed(undefined);
-    setAnswered(undefined);
-    try {
-      return await call();
-    } finally {
-      setWork(undefined);
-      setAnswered({});
-    }
-  };
-
-  const check = async (from: CredentialsWork) => {
-    const outcome = await run(from, app.checkSavedCredentials);
-    if (typeof outcome === 'object') setFailed({ from, problem: outcome.problem });
-  };
-  const problemFrom = (from: CredentialsWork) => (failed?.from === from ? failed.problem : undefined);
+  const { work, answered, check, save, problemFrom } = useCredentialsWork(app);
 
   return (
     <div className="ebs-af ebs-set" data-busy={work ? '' : undefined} data-answered={answered ? '' : undefined}>
@@ -69,7 +37,7 @@ export function SettingsView({ app }: { app: BankSync }) {
             work={work}
             problem={problemFrom('credentials')}
             onCheck={() => void check('credentials')}
-            onSave={(candidate, confirmed) => run('save', () => app.saveCredentials(candidate, confirmed))}
+            onSave={save}
           />
           <ReturnAddressCard
             app={app}

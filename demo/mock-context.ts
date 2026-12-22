@@ -131,6 +131,8 @@ export async function createDemoContext(scenario: Scenario): Promise<AddonContex
 
   const storage = new Map<string, string>();
   const secrets = new Map<string, string>();
+  /** What `world.unreadOnce` already refused to read. */
+  const unread = new Set<string>();
   // Every return address a scenario saves is declared on the demo application.
   const declared = [RETURN_PAGE, WEB_RETURN, OLD_ROUTE];
   if (world.credentials) {
@@ -159,6 +161,7 @@ export async function createDemoContext(scenario: Scenario): Promise<AddonContex
     storage.set('eb-credentials-refused', JSON.stringify(refusal));
   }
   if (world.redirectUrl) storage.set('eb-redirect-url', world.redirectUrl);
+  if (world.setupDone) storage.set('eb-setup-done', '1');
   Object.entries(world.pending).forEach(([state, bank]) => storage.set(`eb-pending:${state}`, JSON.stringify(bank)));
   const pendingAt = world.pendingAt ?? {};
   const pendingStates = Object.keys(world.pending);
@@ -380,7 +383,13 @@ export async function createDemoContext(scenario: Scenario): Promise<AddonContex
 
   const api = {
     storage: {
-      get: async (k: string) => storage.get(k) ?? null,
+      get: async (k: string) => {
+        if (world.unreadOnce?.includes(k) && !unread.has(k)) {
+          unread.add(k);
+          throw new Error('Storage is not available');
+        }
+        return storage.get(k) ?? null;
+      },
       set: async (k: string, v: string) => {
         if (k === 'eb-connections' && world.failListWrite) throw new Error('Storage is not available');
         storage.set(k, v);

@@ -115,6 +115,10 @@ export interface DemoWorld {
   /** No call reaches Enable Banking. */
   offline?: boolean;
   redirectUrl: string | null;
+  /** A linked account synced once, even if no bank is left: the setup guide no longer opens on its own. */
+  setupDone: boolean;
+  /** Storage keys whose first read fails. */
+  unreadOnce?: string[];
   connections: Connection[];
   settings: { autoSync: boolean; intervalHours: number; rewrites?: Rewrite[] } | null;
   lastAutoSync: number | null;
@@ -265,6 +269,7 @@ export function baseWorld(): DemoWorld {
     credentials: true,
     checked: true,
     redirectUrl: RETURN_PAGE,
+    setupDone: false,
     connections: [],
     settings: null,
     lastAutoSync: null,
@@ -642,10 +647,20 @@ function failing(world: DemoWorld, failure: Failure | Error, uids = ['uid-checki
 const isTransactions = ({ method, path }: ApiRequest) =>
   method === 'GET' && /^\/accounts\/[^/]+\/transactions$/.test(path);
 
-/** A bank that syncs, and an application slow enough to answer for the check to show. */
+/** An application slow enough to answer for the check to show. */
+const slowCheck = ({ path }: ApiRequest) => (path === '/application' ? 900 : 0);
+
+/** A bank that syncs, and a check that shows. */
 function checkedSettings(world: DemoWorld) {
   connected(world);
-  world.delayMs = ({ path }) => (path === '/application' ? 900 : 0);
+  world.delayMs = slowCheck;
+}
+
+/** Nothing saved yet: the setup guide opens on its welcome. */
+function newUser(world: DemoWorld) {
+  world.credentials = false;
+  world.redirectUrl = null;
+  world.delayMs = slowCheck;
 }
 
 export const DEFAULT_SCENARIO = 'connected';
@@ -698,20 +713,109 @@ export const SCENARIOS: Scenario[] = [
     id: 'first-run',
     title: 'First run',
     description:
-      'No credentials, no bank, no settings: what a new user sees after installing the addon. Settings asks for the key at once: drop the file from Download a demo key below, then Check and save.',
+      'No credentials, no bank, no settings: what a new user sees after installing the addon, on the desktop app. Get started, type an address such as https://example.com/wf-callback, Continue, then drop the file from Download a demo key below and Check and save. Skip for now opens the overview.',
+    apply: newUser,
+  },
+  {
+    id: 'guide-web',
+    title: 'Setup guide: first run on the web',
+    description:
+      'The same first run on Wealthfolio web: step 1 gives the address of Wealthfolio, saved with Continue, and there is no page to host.',
+    apply(world) {
+      newUser(world);
+      world.host = 'web';
+    },
+  },
+  {
+    id: 'guide-web-other-address',
+    title: 'Setup guide: another address saved',
+    description:
+      'Wealthfolio web with the address of an older version saved, and no key yet: the guide opens on the key. Back to step 1: another address is saved, and only Use this address replaces it.',
+    apply(world) {
+      world.host = 'web';
+      world.credentials = false;
+      world.redirectUrl = OLD_ROUTE;
+    },
+  },
+  {
+    id: 'guide-host-unknown',
+    title: 'Setup guide: a host that does not say',
+    description:
+      'Wealthfolio does not tell the address it expects: step 1 takes any https address, without the steps of the return page.',
+    apply(world) {
+      newUser(world);
+      world.host = 'open-external';
+    },
+  },
+  {
+    id: 'guide-unread',
+    title: 'Setup guide: return address unread',
+    description:
+      'The saved return address could not be read: step 1 says so and saves nothing over it. Retry reads it, and Continue leads on.',
     apply(world) {
       world.credentials = false;
-      world.redirectUrl = null;
+      world.unreadOnce = ['eb-redirect-url'];
+    },
+  },
+  {
+    id: 'guide-key',
+    title: 'Setup guide: the key',
+    description:
+      'The return address is saved, the key is not. Drop the file from Download a demo key below, then Check and save, which takes a moment: the four lines are checked, and Continue leads to Add a bank. Type an ID before dropping the file: the step fails.',
+    apply(world) {
+      world.credentials = false;
+      world.delayMs = slowCheck;
+    },
+  },
+  {
+    id: 'guide-unchecked',
+    title: 'Setup guide: never checked',
+    description: 'Credentials saved by an older version, never checked: Check now is the filled button of step 2.',
+    apply(world) {
+      world.checked = false;
+      world.delayMs = slowCheck;
+    },
+  },
+  {
+    id: 'guide-to-fix',
+    title: 'Setup guide: two things to fix',
+    description:
+      'The last check found the return address undeclared and the application not active: step 2 fails, with each fix in place. Check again finds both fixed. Back to step 1, the key shows as to fix.',
+    apply(world) {
+      world.lastCheck = { active: false, redirectUrls: [] };
+      world.delayMs = slowCheck;
+    },
+  },
+  {
+    id: 'guide-refused',
+    title: 'Setup guide: credentials refused',
+    description:
+      'Enable Banking refused the saved key five minutes ago, before any sync: step 2 fails and offers to replace it. Every check is refused.',
+    apply(world) {
+      world.refusedSince = 5 * MINUTE;
+      world.fail = () => apiError(401, 'Unauthorized');
+    },
+  },
+  {
+    id: 'guide-host-unapproved',
+    title: 'Setup guide: API host not approved',
+    description:
+      'The return address is saved and api.enablebanking.com is not approved: step 2 asks for it in place of the key, with Open Add-ons.',
+    apply(world) {
+      world.credentials = false;
+      world.apiUnapproved = 'coded';
+      world.approvedHosts = ['enablebanking.com'];
     },
   },
   {
     id: 'no-return-address',
     title: 'No return address',
     description:
-      'Credentials saved on a newer web host, but no return address yet: Add a bank says so and the banks cannot be picked. Settings shows the address of Wealthfolio, read-only: Use this address saves it, Enter another address opens a field.',
+      'Credentials saved on a newer web host, but no return address any more: Add a bank says so and the banks cannot be picked. Settings shows the address of Wealthfolio, read-only: Use this address saves it, Enter another address opens a field.',
     apply(world) {
       world.host = 'web';
       world.redirectUrl = null;
+      world.setupDone = true;
     },
   },
   {
@@ -721,6 +825,7 @@ export const SCENARIOS: Scenario[] = [
       'Credentials are saved but never checked, and every API call answers 401, as for a key that does not match the id, such as a production id with a Sandbox key. Settings, Check now: the card says the credentials are refused, and since when. Add a bank: the box says the credentials were refused, with Retry.',
     apply(world) {
       world.checked = false;
+      world.setupDone = true;
       world.fail = () => apiError(401, 'Unauthorized');
     },
   },
@@ -731,6 +836,7 @@ export const SCENARIOS: Scenario[] = [
       'Credentials are saved but never checked, and every API call answers 403 Application does not exist, as for an id copied with a character missing. Settings, Check now.',
     apply(world) {
       world.checked = false;
+      world.setupDone = true;
       world.fail = () => apiError(403, 'Application does not exist');
     },
   },
@@ -975,6 +1081,7 @@ export const SCENARIOS: Scenario[] = [
       connected(world);
       const now = Date.now();
       world.connections = [];
+      world.setupDone = true;
       world.log = [logEntry(now - HOUR, 'bank', true, msg('log.bankRemoved'), EXAMPLE_BANK), ...world.log];
     },
   },

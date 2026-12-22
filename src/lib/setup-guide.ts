@@ -1,0 +1,179 @@
+import {
+  hasSynced,
+  redirectUndeclared,
+  setupProgress,
+  type SetupInput,
+  type SetupProgress,
+  type SetupStep,
+} from './setup';
+import type { Connection } from './state';
+
+/** What the guide itself shows: its welcome, then a step. The bank is connected on Add a bank. */
+export type GuideScreen = 'welcome' | 1 | 2;
+
+const SETUP_DONE_KEY = 'eb-setup-done';
+
+interface KeyValueStore {
+  get(key: string): Promise<string | null>;
+  set(key: string, value: string): Promise<void>;
+}
+
+/** Whether a linked account synced once, even if its bank is gone since. */
+export const loadSetupDone = async (store: KeyValueStore) => (await store.get(SETUP_DONE_KEY)) !== null;
+
+/** Records it: the list alone would forget it with the last bank removed, and the guide would open again. */
+export async function keepSetupDone(store: KeyValueStore) {
+  if (!(await loadSetupDone(store))) await store.set(SETUP_DONE_KEY, '1');
+}
+
+/**
+ * Whether the guide no longer opens on its own: a linked account synced, now or before. What could not be read
+ * (`undefined`) counts as done, as a user already set up must never be sent back to the guide.
+ */
+export function guideOver({
+  connections,
+  setupDone,
+}: {
+  connections: readonly Connection[] | undefined;
+  setupDone: boolean | undefined;
+}): boolean {
+  return connections === undefined || setupDone !== false || hasSynced(connections);
+}
+
+/** What is saved, as the load read it: `undefined` for an address, or for credentials, that could not be read. */
+export type SavedSetup = Omit<SetupInput, 'redirectUrl'> & { redirectUrl: string | undefined };
+
+/** Where the guide opens: the first step not done, or nothing once only the bank and the import are left. */
+export function guideScreen(saved: SavedSetup): GuideScreen | undefined {
+  const { redirectUrl, configured } = saved;
+  if (redirectUrl === undefined) return 1;
+  if (!redirectUrl) return configured === false ? 'welcome' : 1;
+  const { current } = setupProgress({ ...saved, redirectUrl });
+  return current === 1 || current === 2 ? current : undefined;
+}
+
+/** Where Continue leads, once the screen shown is done. An account that synced meanwhile closes the guide. */
+export function guideNext(screen: GuideScreen, connections: readonly Connection[]): GuideScreen | 'add' | 'overview' {
+  if (hasSynced(connections)) return 'overview';
+  if (screen === 'welcome') return 1;
+  if (screen === 1) return 2;
+  // A bank connected before has its accounts to link, or a first sync to start, on the overview.
+  return connections.length ? 'overview' : 'add';
+}
+
+/** How a step stands in the header. `redo`: done before, or saved, and to fix now. */
+export type StepState = 'todo' | 'current' | 'wait' | 'done' | 'redo' | 'fail';
+export type HeaderStates = Record<SetupStep, StepState>;
+
+/** What Enable Banking said of the saved credentials that the user has to fix. */
+const toFix = ({ steps }: SetupProgress) => {
+  const { reason } = steps[2];
+  return reason === 'refused' || reason === 'undeclared' || reason === 'inactive';
+};
+
+/**
+ * The header's four steps, from the one on screen. A step stays current once done, until the user goes on, so the
+ * header confirms it as they leave it.
+ */
+export function headerStates({
+  screen,
+  progress,
+  working = false,
+  failed = false,
+}: {
+  screen: SetupStep;
+  progress: SetupProgress;
+  /** Enable Banking is being asked. */
+  working?: boolean;
+  /** The step on screen shows an error. */
+  failed?: boolean;
+}): HeaderStates {
+  const state = (n: SetupStep): StepState => {
+    if (n === screen) return working ? 'wait' : failed ? 'fail' : 'current';
+    if (progress.steps[n].status === 'done') return 'done';
+    return n === 2 && progress.steps[1].status === 'done' && toFix(progress) ? 'redo' : 'todo';
+  };
+  return { 1: state(1), 2: state(2), 3: state(3), 4: state(4) };
+}
+
+/** A stretch of the wire, named after the step it leads to. */
+export type Wire = 'idle' | 'armed' | 'wait' | 'live' | 'redo' | 'fail';
+/** How the points travel: past a chip or up to it, back and forth, or off a step that failed. */
+export type Points = 'through' | 'rush' | 'stopmid' | 'stopend' | 'ping' | 'bouncemid' | 'bounceend';
+
+function wire(from: StepState, to: StepState): Wire {
+  if (from !== 'done') return 'idle';
+  if (to === 'done') return 'live';
+  if (to === 'todo') return 'idle';
+  return to === 'current' ? 'armed' : to;
+}
+
+const TO_KEY: Partial<Record<Wire, Points>> = {
+  armed: 'stopmid',
+  wait: 'stopmid',
+  redo: 'bouncemid',
+  fail: 'bouncemid',
+};
+const PAST_KEY: Record<Wire, Points> = {
+  idle: 'stopmid',
+  armed: 'stopend',
+  wait: 'ping',
+  live: 'through',
+  redo: 'bounceend',
+  fail: 'bounceend',
+};
+const TO_IMPORT: Partial<Record<Wire, Points>> = {
+  armed: 'stopend',
+  wait: 'rush',
+  live: 'through',
+  redo: 'bounceend',
+  fail: 'bounceend',
+};
+
+/** The wire's three stretches, and what travels on it before the bank (`first`) and after (`second`). */
+export function headerWires(states: HeaderStates) {
+  const key = wire(states[1], states[2]);
+  const bank = wire(states[2], states[3]);
+  const last = wire(states[3], states[4]);
+  const over = Object.values(states).every((s) => s === 'done');
+  return {
+    key,
+    bank,
+    import: last,
+    first: over ? undefined : key === 'live' ? PAST_KEY[bank] : TO_KEY[key],
+    second: over ? undefined : TO_IMPORT[last],
+  };
+}
+
+export interface HeaderView {
+  screen: SetupStep;
+  states: HeaderStates;
+}
+
+/**
+ * What the header plays as the user goes on to a later step: the steps just done, the one that lights up, the
+ * stretches that fill. Nothing on the way back, nor for a change on the same step.
+ */
+export function headerMotion(before: HeaderView, now: HeaderView) {
+  if (now.screen <= before.screen) return undefined;
+  const steps = [1, 2, 3, 4] as const;
+  const was = headerWires(before.states);
+  const is = headerWires(now.states);
+  return {
+    done: steps.filter((n) => now.states[n] === 'done' && before.states[n] !== 'done'),
+    lit: steps.filter((n) => ['current', 'wait'].includes(now.states[n]) && before.states[n] === 'todo'),
+    run: (['key', 'bank', 'import'] as const).filter((w) => is[w] === 'live' && was[w] !== 'live'),
+  };
+}
+
+/** How many things the last check found to fix before a bank can be connected. */
+export function pointsLeft({
+  application,
+  redirectUrl,
+  refusedAt,
+}: Pick<SetupInput, 'application' | 'refusedAt'> & { redirectUrl: string | undefined }): number {
+  // Nothing else is known of an application whose key is refused.
+  if (refusedAt !== undefined) return 1;
+  if (!application) return 0;
+  return Number(redirectUndeclared(application, redirectUrl ?? '')) + Number(!application.active);
+}

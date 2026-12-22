@@ -6,7 +6,7 @@
   "author": "Jonjon-prog",
   "main": "dist/addon.js",
   "sdkVersion": "3.13.1",
-  "minWealthfolioVersion": "3.13.0",
+  "minWealthfolioVersion": "3.14.0",
   "enabled": true,
   "contributes": {
     "routes": [

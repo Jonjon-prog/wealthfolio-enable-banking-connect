@@ -117,12 +117,19 @@ afterEach(cleanup);
  * A minimal host context: in-memory storage and secrets, empty accounts and spending.
  * `holdConnectionsRead()` keeps the next read of the stored connections pending until the function it returns
  * is called, as a slow host would, so a read and a write can overlap. `holdFirstConnectionsRead` does it for
- * the first read, the mount load's, released by `release()`.
+ * the first read, the mount load's, released by `release()`. The setup guide is done unless `newUser`, so it stays
+ * out of the tests about anything else.
  */
 function makeCtx(
-  options: { holdFirstConnectionsRead?: boolean; navigation?: object; getApprovedHosts?: () => Promise<unknown> } = {},
+  options: {
+    holdFirstConnectionsRead?: boolean;
+    navigation?: object;
+    getApprovedHosts?: () => Promise<unknown>;
+    /** Nobody finished the setup guide here: it may open. */
+    newUser?: boolean;
+  } = {},
 ) {
-  const data = new Map<string, string>();
+  const data = new Map<string, string>(options.newUser ? [] : [['eb-setup-done', '1']]);
   let hold: Promise<void> | undefined;
   const holdConnectionsRead = () => {
     let release = () => {};
@@ -7209,5 +7216,245 @@ describe('useBankSync: sign-ins left waiting', () => {
     }
 
     expect(result.current.view).toBe('overview');
+  });
+});
+
+describe('useBankSync: the view the addon opens on', () => {
+  const RETURN = 'https://example.com/wf-callback';
+  const CHECKED = { ...SANDBOX_CHECK, kid: 'app-id' };
+  /** Bank A, its linked account synced once. */
+  const SYNCED: Connection = {
+    ...BANK_A,
+    accounts: [{ ...BANK_A.accounts[0], lastSyncedAt: SYNCED_AT }, BANK_A.accounts[1]],
+  };
+  /** Every view the hook showed, in order, each once in a row. */
+  function openAs(ctx: AddonContext, search = '') {
+    const views: string[] = [];
+    const hook = renderHook(
+      (props: { search: string }) => {
+        const app = useBankSync(ctx, props.search);
+        const shown = app.view === 'guide' ? `guide:${app.guide}` : app.view;
+        if (views.at(-1) !== shown) views.push(shown);
+        return app;
+      },
+      { initialProps: { search } },
+    );
+    return { ...hook, views };
+  }
+  const settled = (result: { current: BankSync }) => waitFor(() => expect(result.current.view).not.toBe('opening'));
+  /** Answers a storage read only once released; the others as usual. */
+  const holdRead = (made: ReturnType<typeof makeCtx>, held: string) => {
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    made.api.storage.get.mockImplementation(async (key: string) => {
+      if (key === held) await gate;
+      return made.data.get(key) ?? null;
+    });
+    return release;
+  };
+  const failReads = (made: ReturnType<typeof makeCtx>, failing: string) => {
+    let failed = true;
+    made.api.storage.get.mockImplementation(async (key: string) => {
+      if (key === failing && failed) throw new Error('Storage unavailable');
+      return made.data.get(key) ?? null;
+    });
+    return () => (failed = false);
+  };
+
+  it('welcomes a new user, the overview never shown before', async () => {
+    const made = makeCtx({ newUser: true });
+    made.secrets.clear();
+    const { result, views } = openAs(made.ctx);
+    await settled(result);
+    expect(views).toEqual(['opening', 'guide:welcome']);
+    expect(made.data.has('eb-setup-done')).toBe(false);
+  });
+
+  it('opens the guide on the step left to do, once what it shows is read', async () => {
+    const made = makeCtx({ newUser: true, navigation: { getRedirectUri: async () => RETURN } });
+    made.data.set('eb-redirect-url', RETURN);
+    const { result, views } = openAs(made.ctx);
+    await settled(result);
+    expect(views).toEqual(['opening', 'guide:2']);
+    expect(result.current.redirectUrl).toBe(RETURN);
+    expect(result.current.configured).toBe(true);
+    expect(result.current.hostRedirectUri).toBe(RETURN);
+  });
+
+  it('waits for a slow vault rather than show a step the user is past', async () => {
+    const made = makeCtx({ newUser: true });
+    made.data.set('eb-redirect-url', RETURN);
+    made.data.set('eb-application', JSON.stringify({ ...CHECKED, active: false }));
+    const release = holdRead(made, 'eb-application');
+    const { result, views } = openAs(made.ctx);
+    try {
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      });
+      expect(views).toEqual(['opening']);
+    } finally {
+      release();
+    }
+    await settled(result);
+    expect(views).toEqual(['opening', 'guide:2']);
+    expect(result.current.application?.active).toBe(false);
+  });
+
+  it('opens the overview at once for who already synced, whatever the rest takes to read', async () => {
+    const made = makeCtx({ newUser: true });
+    made.data.set('eb-connections', JSON.stringify([SYNCED]));
+    const release = holdRead(made, 'eb-redirect-url');
+    const { result, views } = openAs(made.ctx);
+    try {
+      await settled(result);
+      expect(views).toEqual(['opening', 'overview']);
+    } finally {
+      release();
+    }
+  });
+
+  it('opens the overview with only the bank and the import left', async () => {
+    const made = makeCtx({ newUser: true });
+    made.data.set('eb-redirect-url', RETURN);
+    made.data.set('eb-application', JSON.stringify(CHECKED));
+    const { result, views } = openAs(made.ctx);
+    await settled(result);
+    expect(views).toEqual(['opening', 'overview']);
+  });
+
+  it('opens the guide on the host to approve', async () => {
+    const made = makeCtx({ newUser: true, getApprovedHosts: async () => [] });
+    made.data.set('eb-redirect-url', RETURN);
+    made.data.set('eb-application', JSON.stringify(CHECKED));
+    const { result, views } = openAs(made.ctx);
+    await settled(result);
+    expect(views).toEqual(['opening', 'guide:2']);
+    expect(result.current.apiHost).toMatchObject({ approved: false });
+  });
+
+  it('remembers the setup is done, so removing the last bank does not bring the guide back', async () => {
+    const made = makeCtx({ newUser: true });
+    made.data.set('eb-connections', JSON.stringify([SYNCED]));
+    const first = openAs(made.ctx);
+    await waitFor(() => expect(made.data.get('eb-setup-done')).toBe('1'));
+    first.unmount();
+    made.data.set('eb-connections', '[]');
+    const { result, views } = openAs(made.ctx);
+    await settled(result);
+    expect(views).toEqual(['opening', 'overview']);
+  });
+
+  it('remembers it for a first sync that ends while the guide is open, and moves nothing on screen', async () => {
+    const made = makeCtx({ newUser: true });
+    made.data.set('eb-redirect-url', RETURN);
+    made.data.set('eb-connections', JSON.stringify([BANK_A]));
+    const { result, views } = openAs(made.ctx);
+    await settled(result);
+    await act(async () => void (await updateConnections(made.api.storage, () => [SYNCED])));
+    await waitFor(() => expect(made.data.get('eb-setup-done')).toBe('1'));
+    expect(views).toEqual(['opening', 'guide:2']);
+    act(() => result.current.continueGuide());
+    expect(result.current.view).toBe('overview');
+  });
+
+  it('only warns when that cannot be recorded', async () => {
+    const made = makeCtx({ newUser: true });
+    made.data.set('eb-connections', JSON.stringify([SYNCED]));
+    refuseWrites(made.api, 'eb-setup-done');
+    const { result } = openAs(made.ctx);
+    await waitFor(() =>
+      expect(made.api.logger.warn).toHaveBeenCalledWith('The end of the setup could not be recorded'),
+    );
+    expect(result.current.view).toBe('overview');
+    expect(made.api.toast.error).not.toHaveBeenCalled();
+  });
+
+  it.each(['eb-connections', 'eb-setup-done'])(
+    'opens the overview, with the error, when %s cannot be read',
+    async (key) => {
+      const made = makeCtx({ newUser: true });
+      failReads(made, key);
+      const { result, views } = openAs(made.ctx);
+      await settled(result);
+      expect(views).toEqual(['opening', 'overview']);
+      await waitFor(() => expect(made.api.toast.error).toHaveBeenCalledWith('Storage unavailable'));
+    },
+  );
+
+  it('opens step 1 when the address cannot be read, says so, and reads it again', async () => {
+    const made = makeCtx({ newUser: true });
+    made.data.set('eb-redirect-url', RETURN);
+    const recover = failReads(made, 'eb-redirect-url');
+    const { result, views } = openAs(made.ctx);
+    await settled(result);
+    expect(views).toEqual(['opening', 'guide:1']);
+    expect(result.current.redirectUnread).toBe(true);
+    recover();
+    await act(() => result.current.rereadRedirectUrl());
+    expect(result.current.redirectUnread).toBe(false);
+    expect(result.current.redirectUrl).toBe(RETURN);
+  });
+
+  it('opens step 2 when the vault cannot be read', async () => {
+    const made = makeCtx({ newUser: true });
+    made.data.set('eb-redirect-url', RETURN);
+    made.api.secrets.get.mockRejectedValue(new Error('Vault locked'));
+    const { result, views } = openAs(made.ctx);
+    await settled(result);
+    expect(views).toEqual(['opening', 'guide:2']);
+    expect(result.current.credentialsUnread).toBe(true);
+  });
+
+  it('shows the bank answer read on load, never the guide over it', async () => {
+    const made = makeCtx({ newUser: true });
+    await savePending(made.api.storage, 's', DEMO);
+    const { result, views } = openAs(made.ctx, '?code=c&state=s');
+    await landed(result);
+    await waitFor(() => expect(result.current.configured).toBe(true));
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    expect(views).toEqual(['add']);
+  });
+
+  it('goes on from screen to screen, then to the choice of a bank', async () => {
+    const made = makeCtx({ newUser: true });
+    made.secrets.clear();
+    const { result, views } = openAs(made.ctx);
+    await settled(result);
+    act(() => result.current.continueGuide());
+    act(() => result.current.continueGuide());
+    act(() => result.current.continueGuide());
+    expect(views).toEqual(['opening', 'guide:welcome', 'guide:1', 'guide:2', 'add']);
+    expect(result.current.flow).toEqual({ step: 'choose' });
+  });
+
+  it('stays skipped when the page is shown again or read again', async () => {
+    const made = makeCtx({ newUser: true });
+    const { result, views } = openAs(made.ctx);
+    await settled(result);
+    act(() => result.current.setView('overview'));
+    await act(() => result.current.reload());
+    expect(views).toEqual(['opening', 'guide:1', 'overview']);
+  });
+
+  it('keeps the guide on a bank answer that comes meanwhile, and tells it', async () => {
+    const made = makeCtx({ newUser: true });
+    await savePending(made.api.storage, 's', DEMO);
+    const { result, rerender, views } = openAs(made.ctx);
+    await settled(result);
+    rerender({ search: '?code=c&state=s' });
+    await waitFor(() => expect(made.api.toast.success).toHaveBeenCalledWith('Demo Bank connected. 1 account to link.'));
+    expect(views).toEqual(['opening', 'guide:1']);
+    expect(stored(made.data)).toHaveLength(1);
+  });
+
+  it('saves the return address without a word when the guide says it itself', async () => {
+    const made = makeCtx({ newUser: true });
+    const { result } = openAs(made.ctx);
+    await settled(result);
+    await act(async () => void (await result.current.saveRedirectUrl(RETURN, { quiet: true })));
+    expect(made.data.get('eb-redirect-url')).toBe(RETURN);
+    expect(made.api.toast.success).not.toHaveBeenCalled();
   });
 });
