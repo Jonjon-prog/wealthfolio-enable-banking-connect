@@ -106,13 +106,24 @@ const syncable = (connection: Connection, only?: string) =>
       accountState(a) === 'linked' && a.syncEnabled !== false && (only === undefined || a.uid === only),
   );
 
+/** Kept only when the request went out before the result: an equal time adds nothing. */
+const sentBefore = (sentAt: number, at: number) => (sentAt < at ? { sentAt } : {});
+const resultTimes = (sentAt: number, at: number) => ({ at, ...sentBefore(sentAt, at) });
+
 /** A failure for every account the sync would have tried, when `error` stopped the whole bank before them. */
-export function refusedBank(connection: Connection, error: unknown, at: number, only?: string): AccountOutcome[] {
+export function refusedBank(
+  connection: Connection,
+  error: unknown,
+  at: number,
+  only?: string,
+  /** When the sync of this bank started. */
+  sentAt = at,
+): AccountOutcome[] {
   const failure = storedFailure(error);
   return syncable(connection, only).map((a) => ({
     sessionId: connection.sessionId,
     uid: a.uid,
-    result: { at, accountId: a.accountId, failure },
+    result: { at, ...sentBefore(sentAt, at), accountId: a.accountId, failure },
   }));
 }
 
@@ -143,6 +154,7 @@ export async function syncConnection(connection: Connection, deps: SyncDeps, onl
   const now = deps.now ?? Date.now;
 
   for (const account of syncable(connection, only)) {
+    const sentAt = now();
     try {
       const { transactions, limited } = await fetchLongestHistory(deps, account.uid);
       const mapped = mapTransactions(account.accountId, transactions, deps.rewrites);
@@ -164,7 +176,7 @@ export async function syncConnection(connection: Connection, deps: SyncDeps, onl
       outcomes.push({
         sessionId: connection.sessionId,
         uid: account.uid,
-        result: { at: now(), accountId: account.accountId, imported: summary.imported },
+        result: { ...resultTimes(sentAt, now()), accountId: account.accountId, imported: summary.imported },
         lastSyncedOn: today,
       });
     } catch (error) {
@@ -178,7 +190,7 @@ export async function syncConnection(connection: Connection, deps: SyncDeps, onl
       outcomes.push({
         sessionId: connection.sessionId,
         uid: account.uid,
-        result: { at: now(), accountId: account.accountId, failure: storedFailure(error) },
+        result: { ...resultTimes(sentAt, now()), accountId: account.accountId, failure: storedFailure(error) },
       });
     }
   }

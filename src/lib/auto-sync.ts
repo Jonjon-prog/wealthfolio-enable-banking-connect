@@ -89,6 +89,7 @@ export async function autoSyncIfDue({
     const totals = { imported: 0, duplicates: 0, limited: false };
 
     for (const connection of connections) {
+      const sentAt = now();
       try {
         const result = await syncConnection(connection, syncDeps);
         result.reports.forEach((r) => {
@@ -99,7 +100,7 @@ export async function autoSyncIfDue({
         });
         outcomes.push(...result.outcomes);
       } catch (error) {
-        outcomes.push(...refusedBank(connection, error, now()));
+        outcomes.push(...refusedBank(connection, error, now(), undefined, sentAt));
         log(`Auto sync skipped ${connection.aspsp.name}: ${formatEnglish(wordingOf(error))}`);
       }
     }

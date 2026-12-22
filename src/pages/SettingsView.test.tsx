@@ -44,6 +44,8 @@ function fakeApp(overrides: Partial<BankSync> = {}): BankSync {
     connections: [],
     settings: { rewrites: [] },
     settingsLoaded: true,
+    credentialsUnread: false,
+    rereadCredentials: vi.fn(async () => {}),
     setView: vi.fn(),
     updateSettings: vi.fn(async () => true),
     readBankTexts: vi.fn(async () => []),
@@ -119,6 +121,14 @@ describe('SettingsView: the credentials', () => {
     const { checkedAt: _, ...older } = CHECKED;
     render(<SettingsView app={fakeApp({ application: older })} />);
     expect(credentials().getByRole('status').textContent).toMatch(/^Checked with Enable Banking on [^a]+$/);
+  });
+
+  it('says the saved credentials could not be read, and offers to read them again', async () => {
+    const app = fakeApp({ ...nothingSaved, configured: undefined, credentialsUnread: true });
+    render(<SettingsView app={app} />);
+    expect(credentials().getByText('The saved credentials could not be read.')).toBeTruthy();
+    await userEvent.click(press(credentials(), 'Retry'));
+    expect(app.rereadCredentials).toHaveBeenCalled();
   });
 
   it('says nothing of the credentials until they are read', () => {

@@ -47,6 +47,8 @@ export function KeyForm({
   const [over, setOver] = useState(false);
   const chooser = useRef<HTMLInputElement>(null);
   const lastRead = useRef(0);
+  /** The file last chosen is being read: the key shown is still the one before. */
+  const [reading, setReading] = useState(false);
   const { appId, mismatch, malformed, keyError, missing, candidate, fileId } = readEntry(entry);
   const pasting = entry.way === 'paste';
   const { file } = entry;
@@ -76,15 +78,18 @@ export function KeyForm({
   const readFile = async (chosen: File | undefined) => {
     if (!chosen || busy) return;
     const turn = ++lastRead.current;
+    setReading(true);
     const read = await chosen
       .slice(0, KEY_FILE_BYTES)
       .text()
       .catch(() => null);
-    if (turn === lastRead.current) change((now) => withFile(now, { name: chosen.name, text: read }));
+    if (turn !== lastRead.current) return;
+    change((now) => withFile(now, { name: chosen.name, text: read }));
+    setReading(false);
   };
 
   const save = async () => {
-    if (!candidate) return;
+    if (!candidate || reading) return;
     setProblem(undefined);
     setProblem(await onSave(candidate));
   };
@@ -237,7 +242,7 @@ export function KeyForm({
       <div className="ebs-lrow ebs-acts">
         <button
           className="ebs-btn ebs-btn-sm ebs-btn-primary"
-          disabled={!candidate || busy}
+          disabled={!candidate || busy || reading}
           aria-describedby={missing ? `${id}-missing` : undefined}
           onClick={() => void save()}
         >

@@ -5,18 +5,21 @@ import { isWebAddress } from './navigation';
 import { redirectUndeclared } from './setup';
 
 /** Where the saved credentials stand; `loading` until they are read. */
-export type CredentialsState = 'loading' | 'empty' | 'unchecked' | 'refused' | 'inactive' | 'ok';
+export type CredentialsState = 'loading' | 'unread' | 'empty' | 'unchecked' | 'refused' | 'inactive' | 'ok';
 
 export function credentialsState({
   configured,
+  credentialsUnread,
   application,
   refusedAt,
 }: {
   configured: boolean | undefined;
+  /** The saved credentials could not be read. */
+  credentialsUnread?: boolean;
   application: CheckedApplication | undefined;
   refusedAt?: number;
 }): CredentialsState {
-  if (configured === undefined) return 'loading';
+  if (configured === undefined) return credentialsUnread ? 'unread' : 'loading';
   if (!configured) return 'empty';
   if (refusedAt !== undefined) return 'refused';
   if (!application) return 'unchecked';

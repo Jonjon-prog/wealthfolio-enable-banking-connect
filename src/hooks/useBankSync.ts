@@ -48,6 +48,7 @@ import {
   credentialsRefusedAt,
   loadApplication,
   loadRefusal,
+  ReplacedMeanwhileError,
   replacedApplication,
   saveApplication,
   saveRefusal,
@@ -244,6 +245,10 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
   /** The saved settings were read: until then, writing them would replace them with the defaults. */
   const [settingsLoaded, setSettingsLoaded] = useState(false);
+  /** The saved credentials could not be read, and nothing is known of them. */
+  const [credentialsUnread, setCredentialsUnread] = useState(false);
+  /** The settings storage holds, as last read or written here. */
+  const storedSettingsRef = useRef<Settings>(DEFAULT_SETTINGS);
   const [spending, setSpending] = useState<SpendingContextLike | null>(null);
   const [log, setLog] = useState<LogEntry[]>([]);
   const [lastAutoRun, setLastAutoRun] = useState<number>();
@@ -471,12 +476,23 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
 
   /** What is saved of the credentials, never the key itself. */
   const readCredentials = useCallback(async () => {
-    const appId = await api.secrets.get(APP_ID_SECRET);
+    let appId: string | null;
+    let key: string | null;
+    try {
+      [appId, key] = await Promise.all([api.secrets.get(APP_ID_SECRET), api.secrets.get(PRIVATE_KEY_SECRET)]);
+    } catch (e) {
+      // Settings says so and offers to read them again, while nothing is known of them, rather than wait for good.
+      setCredentialsUnread(true);
+      throw e;
+    }
+    setCredentialsUnread(false);
     setSavedAppId(appId || undefined);
-    setConfigured(Boolean(appId) && Boolean(await api.secrets.get(PRIVATE_KEY_SECRET)));
+    setConfigured(Boolean(appId) && Boolean(key));
     setApplication(await loadApplication(api.storage, appId));
     setRefusal(await loadRefusal(api.storage, appId));
   }, [api]);
+  /** Settings' Retry, once the credentials could not be read. */
+  const rereadCredentials = useCallback(() => readCredentials().catch(fail), [readCredentials, fail]);
 
   /**
    * Each read on its own: one that fails, such as the host's accounts, must not leave Settings without the
@@ -487,7 +503,9 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
       () => refreshConnections(api.storage),
       async () => setAccounts(await api.accounts.getAll()),
       async () => {
-        setSettings(await loadSettings(api.storage));
+        const stored = await loadSettings(api.storage);
+        storedSettingsRef.current = stored;
+        setSettings(stored);
         setSettingsLoaded(true);
       },
       readLog,
@@ -1248,7 +1266,18 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
         const asked = replaces?.kid === confirmed?.replaces.kid && found.kid === confirmed?.application.kid;
         if (replaces && !asked) return { other: { application: found, replaces } };
         writing = true;
-        await storeCredentials(deps, candidate, found);
+        const store = (replacing: string | undefined) => storeCredentials(deps, candidate, found, { replacing });
+        try {
+          await store(replaces?.kid);
+        } catch (e) {
+          // Another tab saved other credentials since: nothing was written, and the user is asked about them.
+          if (!(e instanceof ReplacedMeanwhileError)) throw e;
+          const now = await replacedApplication(deps, found.kid);
+          // The screen shows what the vault holds now, whatever the user answers.
+          await readCredentials().catch(() => undefined);
+          if (now) return { other: { application: found, replaces: now } };
+          await store(undefined);
+        }
       } catch (e) {
         // The vault may not hold what it did before: the screen shows what it holds now.
         if (writing) await readCredentials().catch(() => undefined);
@@ -1277,8 +1306,11 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
           );
           return 'refused';
         }
-        await saveApplication(deps.storage, checked.application);
         await accepted(checked.application);
+        // Only what Settings shows without a call: the verdict stands without it.
+        await saveApplication(deps.storage, checked.application).catch(() =>
+          api.logger.warn('The checked application could not be kept'),
+        );
         return 'ok';
       } catch (e) {
         return { problem: wordingOf(e) };
@@ -1314,15 +1346,15 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
 
   /** Says whether the settings were written; if not, the screen goes back to what is stored. */
   const updateSettings = async (patch: Partial<Settings>) => {
-    const before = settings;
     const next = { ...settings, ...patch };
     setSettings(next);
     try {
       await saveSettings(api.storage, next);
+      storedSettingsRef.current = next;
       return true;
     } catch (e) {
-      // Unless another change showed meanwhile.
-      setSettings((shown) => (shown === next ? before : shown));
+      // Back to what storage holds, not to a change that failed too; unless another change showed meanwhile.
+      setSettings((shown) => (shown === next ? storedSettingsRef.current : shown));
       fail(e);
       return false;
     }
@@ -2057,6 +2089,7 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
           const account = c.accounts.find((a) => a.uid === uid)!;
           return accountTitle(account, c.accounts, names);
         };
+        const sentAt = Date.now();
         try {
           const result = await syncConnection(c, deps, scope.uid);
           outcomes.push(...result.outcomes);
@@ -2072,7 +2105,7 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
             }
           });
         } catch (e) {
-          const refused = refusedBank(c, e, Date.now(), scope.uid);
+          const refused = refusedBank(c, e, Date.now(), scope.uid, sentAt);
           outcomes.push(...refused);
           for (const { uid, result } of refused) {
             if ('failure' in result && unexplained(result.failure)) {
@@ -2156,6 +2189,13 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
     () => credentialsRefusedAt({ application, refusal, connections }),
     [application, refusal, connections],
   );
+  // A refusal kept by Settings that a later sync outdated is over for good: removing that bank must not bring it back.
+  useEffect(() => {
+    if (!refusal || refusedAt !== undefined) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- runs once, when a later acceptance outdates the kept refusal
+    setRefusal(undefined);
+    void clearRefusal(api.storage).catch(() => api.logger.warn('The refusal of the credentials could not be cleared'));
+  }, [refusal, refusedAt, api]);
 
   const warningFor = (accountId?: string, options?: { button?: boolean }) =>
     accountId ? spendingWarning(spending, accountId, options) : null;
@@ -2177,6 +2217,8 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
     accountNames,
     settings,
     settingsLoaded,
+    credentialsUnread,
+    rereadCredentials,
     updateSettings,
     log,
     lastAutoRun,

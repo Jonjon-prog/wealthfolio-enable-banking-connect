@@ -724,6 +724,13 @@ describe('lastResultOf', () => {
   const account = (lastResult: unknown, accountId: string | undefined = 'wf-1'): LinkedAccount =>
     ({ uid: 'u1', name: 'A', currency: 'EUR', accountId, lastResult }) as LinkedAccount;
 
+  it('keeps when the request went out, and only as a number', () => {
+    expect(lastResultOf(account({ at: 5, sentAt: 3, accountId: 'wf-1', imported: 0 }))).toMatchObject({ sentAt: 3 });
+    expect(lastResultOf(account({ at: 5, sentAt: 'x', accountId: 'wf-1', imported: 0 }))).not.toHaveProperty('sentAt');
+    const failure = { cause: 'credentials' };
+    expect(lastResultOf(account({ at: 5, sentAt: 3, accountId: 'wf-1', failure }))).toMatchObject({ sentAt: 3 });
+  });
+
   it('reads a success and a failure of the Wealthfolio account linked now', () => {
     expect(lastResultOf(account({ at: 5, accountId: 'wf-1', imported: 0 }))).toEqual({
       at: 5,

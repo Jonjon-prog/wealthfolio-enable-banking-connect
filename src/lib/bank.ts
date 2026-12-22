@@ -299,7 +299,8 @@ export function lastResultOf(account: LinkedAccount): AccountResult | undefined 
   if (!isObject(stored) || !account.accountId) return undefined;
   const { at, accountId, imported, failure } = stored;
   if (typeof at !== 'number' || accountId !== account.accountId) return undefined;
-  if (typeof imported === 'number') return { at, accountId, imported };
+  const sent = typeof stored.sentAt === 'number' ? { sentAt: stored.sentAt } : {};
+  if (typeof imported === 'number') return { at, ...sent, accountId, imported };
   // A success came since, recorded by a version that does not write results: the failure is over.
   if (!isObject(failure) || (account.lastSyncedAt ?? 0) > at) return undefined;
   const { cause, status, apiMessage } = failure;
@@ -310,8 +311,11 @@ export function lastResultOf(account: LinkedAccount): AccountResult | undefined 
     known.status = status;
     if (typeof apiMessage === 'string' && apiMessage.trim()) known.apiMessage = apiMessage;
   }
-  return { at, accountId, failure: known };
+  return { at, ...sent, accountId, failure: known };
 }
+
+/** When the request of a result went out: what it says of the credentials holds from then. */
+export const sentAtOf = (result: AccountResult) => result.sentAt ?? result.at;
 
 export interface Successor {
   connection?: Connection;

@@ -1987,6 +1987,37 @@ describe('useBankSync: the credentials', () => {
     await expect(act(() => result.current.updateSettings({ intervalHours: 24 }))).resolves.toBe(true);
   });
 
+  it('goes back to the settings last written when writes that overlap fail', async () => {
+    const { ctx, api } = makeCtx();
+    const { result } = renderHook(() => useBankSync(ctx, ''));
+    await waitFor(() => expect(result.current.settingsLoaded).toBe(true));
+    const stored = result.current.settings.autoSync;
+    const write = api.storage.set.getMockImplementation()!;
+    const pending: Array<() => void> = [];
+    api.storage.set.mockImplementation((key: string, value: string) =>
+      key === 'eb-settings'
+        ? new Promise<undefined>((_, reject) => pending.push(() => reject(new Error('Storage unavailable'))))
+        : write(key, value),
+    );
+
+    let on!: Promise<boolean>;
+    let off!: Promise<boolean>;
+    act(() => {
+      on = result.current.updateSettings({ autoSync: !stored });
+    });
+    act(() => {
+      off = result.current.updateSettings({ autoSync: stored });
+    });
+    await act(async () => {
+      pending[0]();
+      await on;
+      pending[1]();
+      await off;
+    });
+
+    expect(result.current.settings.autoSync).toBe(stored);
+  });
+
   it('reads the credentials and the settings on load even when an earlier read fails', async () => {
     const { ctx, api, data } = makeCtx();
     data.set(
@@ -2064,6 +2095,48 @@ describe('useBankSync: the credentials', () => {
     expect(result.current.savedAppId).toBe('new-id');
     expect(result.current.application).toEqual(expect.objectContaining({ kid: 'new-id', name: 'My app' }));
     expect(api.toast.success).toHaveBeenCalledWith('Application checked and credentials saved');
+  });
+
+  it('asks again when another tab saves other credentials just before the write', async () => {
+    const { ctx, api, secrets } = makeCtx();
+    const { result } = renderHook(() => useBankSync(ctx, ''));
+    await waitFor(() => expect(result.current.savedAppId).toBe('app-id'));
+    const candidate = { appId: 'new-id', privateKey: 'new-key' };
+    const first = await act(() => result.current.saveCredentials(candidate));
+    if (typeof first !== 'object' || !('other' in first)) throw new Error('No other application');
+    // Read as the question is asked again, then another tab writes before this one does.
+    const read = api.storage.get.getMockImplementation()!;
+    api.storage.get.mockImplementation(async (key: string) => {
+      const value = await read(key);
+      if (key === 'eb-application') secrets.set('eb-app-id', 'third-id');
+      return value;
+    });
+
+    const second = await act(() => result.current.saveCredentials(candidate, first.other));
+
+    expect(second).toMatchObject({ other: { replaces: { kid: 'third-id' } } });
+    expect(secrets.get('eb-app-id')).toBe('third-id');
+    expect(secrets.get('eb-private-key')).toBe('key');
+    // Keeping it closes onto the application saved now.
+    expect(result.current.savedAppId).toBe('third-id');
+  });
+
+  it('says the saved credentials could not be read, and reads them again on demand', async () => {
+    const { ctx, api } = makeCtx();
+    const get = api.secrets.get.getMockImplementation()!;
+    api.secrets.get.mockImplementation(async (key: string) => {
+      if (key === 'eb-app-id') throw new Error('The keychain is locked');
+      return get(key);
+    });
+    const { result } = renderHook(() => useBankSync(ctx, ''));
+    await waitFor(() => expect(result.current.credentialsUnread).toBe(true));
+    expect(result.current.configured).toBeUndefined();
+
+    api.secrets.get.mockImplementation(get);
+    await act(() => result.current.rereadCredentials());
+
+    expect(result.current.credentialsUnread).toBe(false);
+    expect(result.current.configured).toBe(true);
   });
 
   it('leaves the credentials free while the user thinks about another application', async () => {
@@ -2242,6 +2315,35 @@ describe('useBankSync: the credentials', () => {
     expect(data.has('eb-credentials-refused')).toBe(false);
   });
 
+  it('forgets the refusal once Enable Banking accepts the saved credentials, even if their summary cannot be written', async () => {
+    const { ctx, api, data, network } = makeCtx();
+    const accept = network.reply;
+    const { result } = renderHook(() => useBankSync(ctx, ''));
+    await waitFor(() => expect(result.current.savedAppId).toBe('app-id'));
+    refuse(network);
+    await act(() => result.current.checkSavedCredentials());
+    network.reply = accept;
+    refuseWrites(api, 'eb-application');
+
+    await expect(act(() => result.current.checkSavedCredentials())).resolves.toBe('ok');
+
+    expect(result.current.refusedAt).toBeUndefined();
+    expect(data.has('eb-credentials-refused')).toBe(false);
+    expect(result.current.application).toEqual(expect.objectContaining({ kid: 'app-id' }));
+  });
+
+  it('forgets a kept refusal once a sync sent after it was accepted, so removing that bank does not bring it back', async () => {
+    const { ctx, data } = makeCtx();
+    data.set('eb-credentials-refused', JSON.stringify({ kid: 'app-id', at: SYNCED_AT - 1000 }));
+    const synced = { uid: 'a-1', name: 'Checking', currency: 'EUR', accountId: 'wf-1', lastSyncedAt: SYNCED_AT };
+    const accepted = { ...synced, lastResult: { at: SYNCED_AT, accountId: 'wf-1', imported: 1 } };
+    data.set('eb-connections', JSON.stringify([{ ...BANK_A, accounts: [accepted] }]));
+    const { result } = renderHook(() => useBankSync(ctx, ''));
+
+    await waitFor(() => expect(data.has('eb-credentials-refused')).toBe(false));
+    expect(result.current.refusedAt).toBeUndefined();
+  });
+
   it('shows a refusal that could not be written down, and warns without a detail', async () => {
     const { ctx, api, network } = makeCtx();
     const { result } = renderHook(() => useBankSync(ctx, ''));
@@ -2276,7 +2378,14 @@ describe('useBankSync: the credentials', () => {
       {
         sourceRecordId: 'addon:enable-banking-connect:r1',
         date: '2026-12-01T12:00:00Z',
-        metadata: { raw: { credit_debit_indicator: 'DBIT', remittance_information: ['CARD PAYMENT'] } },
+        // As Wealthfolio stores it, under the addon's id.
+        metadata: {
+          addons: {
+            'enable-banking-connect': {
+              raw: { credit_debit_indicator: 'DBIT', remittance_information: ['CARD PAYMENT'] },
+            },
+          },
+        },
       },
     ]);
     const { result } = renderHook(() => useBankSync(ctx, ''));
@@ -4229,7 +4338,12 @@ describe('useBankSync: the result a manual sync keeps for each account', () => {
     const { data } = await syncing([expired], { sessionId: 'sess-a', uid: 'a-1' });
 
     const [checking, savings] = stored(data)[0].accounts;
-    expect(checking.lastResult).toEqual({ at: expect.any(Number), accountId: 'wf-1', failure: { cause: 'consent' } });
+    expect({ ...checking.lastResult, sentAt: undefined }).toEqual({
+      at: expect.any(Number),
+      accountId: 'wf-1',
+      failure: { cause: 'consent' },
+    });
+    expect(checking.lastResult!.sentAt ?? checking.lastResult!.at).toBeLessThanOrEqual(checking.lastResult!.at);
     expect(checking).not.toHaveProperty('lastSyncedOn');
     expect(savings).toEqual(BOTH.accounts[1]);
   });

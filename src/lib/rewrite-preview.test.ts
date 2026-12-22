@@ -51,6 +51,29 @@ describe('recentBankTexts', () => {
     expect(recentBankTexts(list)).toEqual([]);
   });
 
+  it("reads the host's activities as Wealthfolio keeps them, under the addon's own name, as an object or as text", () => {
+    const namespaced = (raw: unknown, ref: string) => ({
+      sourceRecordId: `${SOURCE_PREFIX}${ref}`,
+      date: '2026-12-01T12:00:00Z',
+      metadata: { addons: { 'enable-banking-connect': { source: 'enable-banking', raw } } },
+    });
+    const list = [
+      namespaced(tx('a', 'NESTED'), 'a'),
+      {
+        ...namespaced(tx('b', 'AS TEXT'), 'b'),
+        metadata: JSON.stringify(namespaced(tx('b', 'AS TEXT'), 'b').metadata),
+      },
+      { ...namespaced(tx('c', 'BROKEN'), 'c'), metadata: '{not json' },
+      { ...namespaced(tx('d', 'OTHER ADDON'), 'd'), metadata: { addons: { other: { raw: tx('d', 'OTHER ADDON') } } } },
+    ];
+    expect(recentBankTexts(list).map((t) => t.remittance)).toEqual(['NESTED', 'AS TEXT']);
+  });
+
+  it('leaves out a transaction whose counterparty is not a text, as the rules could not run on it', () => {
+    const odd = tx('a', 'ODD', { creditor: { name: 42 as unknown as string } });
+    expect(recentBankTexts([activity(odd), activity(tx('b', 'FINE'))]).map((t) => t.remittance)).toEqual(['FINE']);
+  });
+
   it('reads the counterparty on its side of the transaction', () => {
     const credit = tx('a', 'SALARY', { credit_debit_indicator: 'CRDT', debtor: { name: 'Employer' } });
     const debit = tx('b', 'BREAD', { creditor: { name: 'Bakery' }, debtor: { name: 'Me' } });

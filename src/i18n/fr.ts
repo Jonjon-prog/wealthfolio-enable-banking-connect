@@ -610,6 +610,8 @@ export const fr = {
   },
   settings: {
     title: 'Paramètres',
+    unread: 'Les identifiants enregistrés n’ont pas pu être lus.',
+    retry: 'Réessayer',
     credentials: 'Identifiants Enable Banking',
     savedApplication: 'Application enregistrée',
     appId: 'Identifiant de l’application',

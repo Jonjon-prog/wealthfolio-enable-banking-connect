@@ -163,7 +163,9 @@ export function ReturnAddressCard({
   const unchanged = value.trim() === redirectUrl;
   const other = fixed && saved === 'other';
   // The line under the field is about the saved address, not the one being typed.
-  const told = credentials !== 'loading' && !other && (fixed || unchanged);
+  // Nothing is said of the check while the credentials are not known.
+  const known = credentials !== 'loading' && credentials !== 'unread';
+  const told = known && !other && (fixed || unchanged);
   const missing = declared === 'missing' && !other;
 
   const edit = (next: string | undefined) => {
@@ -269,7 +271,7 @@ export function ReturnAddressCard({
           <span className="ebs-mono ebs-break">
             <bdi dir="ltr">{redirectUrl}</bdi>
           </span>
-          {credentials !== 'loading' && <span>{text(status)}</span>}
+          {known && <span>{text(status)}</span>}
         </AlertBox>
       )}
       {told && !missing && (

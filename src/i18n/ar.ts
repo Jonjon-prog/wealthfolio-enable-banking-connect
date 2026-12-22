@@ -694,6 +694,8 @@ export const ar = {
   },
   settings: {
     title: 'الإعدادات',
+    unread: 'تعذّرت قراءة بيانات الاعتماد المحفوظة.',
+    retry: 'إعادة المحاولة',
     credentials: 'بيانات اعتماد Enable Banking',
     savedApplication: 'التطبيق المحفوظ',
     appId: 'معرّف التطبيق',

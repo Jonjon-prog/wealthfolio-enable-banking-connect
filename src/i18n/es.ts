@@ -604,6 +604,8 @@ export const es = {
   },
   settings: {
     title: 'Ajustes',
+    unread: 'No se han podido leer las credenciales guardadas.',
+    retry: 'Reintentar',
     credentials: 'Credenciales de Enable Banking',
     savedApplication: 'Aplicación guardada',
     appId: 'ID de la aplicación',

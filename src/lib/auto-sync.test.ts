@@ -99,8 +99,13 @@ describe('autoSyncIfDue', () => {
     await autoSyncIfDue(deps);
 
     const [a, b] = JSON.parse(store.get('eb-connections')!) as Connection[];
-    expect(a.accounts[0].lastResult).toEqual({ at: expect.any(Number), accountId: 'wf-a', imported: 0 });
-    expect(b.accounts[0].lastResult).toEqual({
+    // When the request went out is told apart only when it was before the result.
+    expect({ ...a.accounts[0].lastResult, sentAt: undefined }).toEqual({
+      at: expect.any(Number),
+      accountId: 'wf-a',
+      imported: 0,
+    });
+    expect({ ...b.accounts[0].lastResult, sentAt: undefined }).toEqual({
       at: expect.any(Number),
       accountId: 'wf-b',
       failure: { cause: 'unavailable', status: 503 },
