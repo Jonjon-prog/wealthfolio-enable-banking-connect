@@ -46,11 +46,14 @@ export function GuideView({ app }: { app: BankSync }) {
   const locked = saving || !!work || app.linking !== undefined;
   /** The accounts the found accounts on screen would link. */
   const [chosen, setChosen] = useState<number>();
+  /** The bank whose accounts were on screen last. */
+  const [reviewed, setReviewed] = useState<string>();
 
   const stage = useRef<HTMLDivElement>(null);
   const refused = flow.step === 'signIn' && app.authStatus === 'refused';
-  /** What is on screen: the bank's step has several screens. */
-  const place = guide === 3 ? `3 ${refused ? 'refused' : flow.step}` : guide;
+  const session = flow.step === 'accounts' ? flow.sessionId : undefined;
+  /** What is on screen: the bank's step has several screens, and the accounts found start afresh on a new session. */
+  const place = guide === 3 ? `3 ${refused ? 'refused' : flow.step} ${session ?? ''}` : guide;
   const shown = useRef(place);
   /** Set once the user moved: the page then fades in, and nothing moves as it opens. */
   const [first, setFirst] = useState(guide);
@@ -59,6 +62,7 @@ export function GuideView({ app }: { app: BankSync }) {
     setFirst(guide);
     setMoved(true);
   }
+  if (session && session !== reviewed) setReviewed(session);
   useEffect(() => {
     if (shown.current === place) return;
     shown.current = place;
@@ -141,10 +145,10 @@ export function GuideView({ app }: { app: BankSync }) {
       }).waiting);
   const progress = setupProgress(app);
   const linked = linkedBanks(app.connections);
-  /** Where the accounts of the bank linked last were chosen. */
+  /** Back to the accounts just linked, or to those of the last bank once theirs is gone. */
   const reviewAccounts = () => {
-    const last = linked.at(-1);
-    if (last) app.setFlow({ step: 'accounts', sessionId: last.sessionId });
+    const bank = linked.find((c) => c.sessionId === reviewed) ?? linked.at(-1);
+    if (bank) app.setFlow({ step: 'accounts', sessionId: bank.sessionId });
     app.openGuide(3);
   };
 

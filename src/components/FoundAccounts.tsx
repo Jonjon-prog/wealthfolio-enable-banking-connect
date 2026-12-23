@@ -67,7 +67,9 @@ export function FoundAccounts({
   const connection = app.connections.find((c) => c.sessionId === sessionId);
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});
   // A save under way: a second click would save again. The ref holds it at once, before React renders the button off.
-  const [linking, setLinking] = useState(false);
+  const [saving, setLinking] = useState(false);
+  // The hook's too: another tab may renew the bank meanwhile, which starts this screen afresh on its new session.
+  const linking = saving || app.linking !== undefined;
   const linkingRef = useRef(false);
   // Each choice outdates the proposal read for that account before it.
   const reads = useRef(new Map<string, number>());

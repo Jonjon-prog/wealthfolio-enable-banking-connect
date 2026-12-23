@@ -646,12 +646,14 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
     if (over) openOn(undefined);
     if (guideOpenRef.current === undefined && viewRef.current !== 'opening') {
       setGuideOpen(!over);
-      // A renewal that landed before the list was read: the guide goes on from it.
       if (!over && viewRef.current === 'overview') {
+        // A renewal ended before the list was read: the guide goes on from it, or, when it opened nothing, on the
+        // step left to do once the rest is read (`resumeGuide`).
         const told = arrivalRef.current;
-        if (told) api.toast.success(text(arrivalNote(told)));
         const next = guideNext(3, connectionsRef.current);
-        if (next !== 'overview') openGuide(next);
+        if (told) api.toast.success(text(arrivalNote(told)));
+        if (!told) setView('add');
+        else if (next !== 'overview') openGuide(next);
       }
     }
 
@@ -2088,7 +2090,8 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
   /**
    * Saves the choices made on the found accounts of a new bank, one account after the other, and stops at the
    * first that is not saved, the found accounts still on screen. Then the overview tells what was linked, and the
-   * bank syncs; in the setup guide nothing syncs yet, as its import comes next. Says whether every choice was saved.
+   * bank syncs. In the setup guide nothing syncs, as its import comes next, even when an auto sync ended the setup
+   * meanwhile. Says whether every choice was saved.
    */
   const linkAccounts = async (
     sessionId: string,
@@ -2115,8 +2118,9 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
     }
     const connection = connectionsRef.current.find((c) => c.sessionId === sessionId);
     if (!connection) return false;
-    const next = guideOpenRef.current ? guideNext(3, connectionsRef.current) : 'overview';
-    if (next !== 'overview') {
+    const inGuide = guideOpenRef.current;
+    const next = guideNext(3, connectionsRef.current);
+    if (inGuide && next !== 'overview') {
       setFlow({ step: 'choose' });
       openGuide(next);
       return true;
@@ -2127,7 +2131,7 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
     if (viewRef.current === 'add') setView('overview');
     const flow = flowRef.current;
     if (flow.step === 'accounts' && flow.sessionId === sessionId) setFlow({ step: 'choose' });
-    if (arrived.kind === 'connected' && arrived.linked)
+    if (!inGuide && arrived.kind === 'connected' && arrived.linked)
       await sync({ sessionId }, 'manual', { keepArrival: true, first: true });
     return true;
   };

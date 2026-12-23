@@ -297,7 +297,10 @@ export function BankChoice({ app }: { app: BankSync }) {
       <p className="ebs-muted ebs-af-note">
         <Sentences wording={note} />
       </p>
-      <GuideActions onBack={() => (app.guideOpen ? app.openGuide(2) : app.setView('overview'))}>
+      <GuideActions
+        locked={app.linking !== undefined}
+        onBack={() => (app.guideOpen ? app.openGuide(2) : app.setView('overview'))}
+      >
         {access && !access.renew ? (
           <button className="ebs-btn ebs-btn-primary" onClick={() => viewAccounts(access.connection.sessionId)}>
             {t('addBank.choice.viewAccounts')}
