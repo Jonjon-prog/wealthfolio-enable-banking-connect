@@ -269,7 +269,6 @@ export const zh = {
       authorizationsAny: '需要两步授权：先 Enable Banking，再您的银行。',
       readOnlyDays_other: '只读，{{count}} 天。',
       readOnly: '只读。',
-      back: '返回',
       open: '打开 {{bank}}',
       openAny: '打开银行',
       connected: '已连接',
@@ -584,6 +583,20 @@ export const zh = {
       everyLine: '要继续，下面的每一行都必须已勾选。',
       inactiveNote: '第 3 步会再次请求授权，这是正常的：这一次授权用于启用应用，另一次授权让插件读取您的账户。',
       pointsLeft_other: '还有 {{count}} 项需要处理',
+    },
+    bank: {
+      toLink: '{{bank}} 已连接：还需关联其账户。',
+      notImported: '{{bank}} 已连接，但没有导入其任何账户。',
+      linked: '{{bank}} 已连接，其账户也已关联。',
+      link_other: '关联 {{count}} 个账户并继续',
+    },
+    accounts: {
+      linked_other: '已关联 {{count}} 个账户，返回关联页面',
+      chosen_other: '{{count}} 个账户待关联，尚未确认',
+    },
+    import: {
+      ready_other: '一切就绪：已关联 {{banks}} 的 {{count}} 个账户。',
+      start: '开始首次同步',
     },
   },
   settings: {

@@ -7313,13 +7313,25 @@ describe('useBankSync: the view the addon opens on', () => {
     }
   });
 
-  it('opens the overview with only the bank and the import left', async () => {
-    const made = makeCtx({ newUser: true });
-    made.data.set('eb-redirect-url', RETURN);
-    made.data.set('eb-application', JSON.stringify(CHECKED));
-    const { result, views } = openAs(made.ctx);
+  it('opens the guide on the bank, then on the import once an account is linked', async () => {
+    const ready = (...connections: Connection[]) => {
+      const made = makeCtx({ newUser: true });
+      made.data.set('eb-redirect-url', RETURN);
+      made.data.set('eb-application', JSON.stringify(CHECKED));
+      made.data.set('eb-connections', JSON.stringify(connections));
+      return openAs(made.ctx);
+    };
+    for (const connections of [[], [BANK_B]]) {
+      const { result, views } = ready(...connections);
+      await settled(result);
+      expect(views.at(-1)).toBe('add');
+      expect(views).not.toContain('overview');
+      expect(result.current.guideOpen).toBe(true);
+      expect(result.current.flow).toEqual({ step: 'choose' });
+    }
+    const { result, views } = ready(BANK_A);
     await settled(result);
-    expect(views).toEqual(['opening', 'overview']);
+    expect(views).toEqual(['opening', 'guide:4']);
   });
 
   it('opens the guide on the host to approve', async () => {
@@ -7426,6 +7438,7 @@ describe('useBankSync: the view the addon opens on', () => {
     act(() => result.current.continueGuide());
     act(() => result.current.continueGuide());
     expect(views).toEqual(['opening', 'guide:welcome', 'guide:1', 'guide:2', 'add']);
+    expect(result.current.guideOpen).toBe(true);
     expect(result.current.flow).toEqual({ step: 'choose' });
   });
 
@@ -7436,6 +7449,8 @@ describe('useBankSync: the view the addon opens on', () => {
     act(() => result.current.setView('overview'));
     await act(() => result.current.reload());
     expect(views).toEqual(['opening', 'guide:1', 'overview']);
+    act(() => result.current.setView('add'));
+    expect(result.current.guideOpen).toBe(false);
   });
 
   it('keeps the guide on a bank answer that comes meanwhile, and tells it', async () => {
@@ -7535,5 +7550,230 @@ describe('useBankSync: the view the addon opens on', () => {
     await act(async () => void (await result.current.saveRedirectUrl(RETURN, { quiet: true })));
     expect(made.data.get('eb-redirect-url')).toBe(RETURN);
     expect(made.api.toast.success).not.toHaveBeenCalled();
+  });
+});
+
+describe('useBankSync: the bank and the import in the setup guide', () => {
+  const RETURN = 'https://example.com/wf-callback';
+  const LINKED: Connection = {
+    ...BANK_A,
+    aspsp: DEMO,
+    accounts: [{ uid: 'old-1', name: 'JANE DOE', currency: 'EUR', accountId: 'wf-1' }],
+  };
+  const quietSync = () => ({ ...heldSync().deps, getTransactions: vi.fn(async () => []) });
+  const tick = (ms = 20) =>
+    act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, ms));
+    });
+  /** A new user whose first two steps are done, unless `more` says otherwise. */
+  function setup(connections: Connection[] = [], more: Parameters<typeof makeCtx>[0] = {}) {
+    const made = makeCtx({ newUser: true, ...more });
+    made.data.set('eb-redirect-url', RETURN);
+    made.data.set('eb-application', JSON.stringify({ ...SANDBOX_CHECK, kid: 'app-id' }));
+    if (connections.length) made.data.set('eb-connections', JSON.stringify(connections));
+    return made;
+  }
+  const open = (ctx: AddonContext, search = '') =>
+    renderHook((props: { search: string }) => useBankSync(ctx, props.search), { initialProps: { search } });
+  const guideOn = (result: { current: BankSync }) => waitFor(() => expect(result.current.guideOpen).toBe(true));
+  const refusedWith = (status: number) =>
+    new ApiError({ status, method: 'POST', path: '/sessions', apiMessage: 'Refused' });
+
+  it('shows the found accounts of an answer read on load under its header', async () => {
+    const { ctx, api } = setup();
+    await savePending(api.storage, 's', DEMO);
+    const { result } = open(ctx, '?code=c&state=s');
+    expect(result.current.guideOpen).toBeUndefined();
+    await landed(result);
+    await guideOn(result);
+    expect(result.current.view).toBe('add');
+    expect(result.current.flow).toEqual({ step: 'accounts', sessionId: 'sess-1' });
+    expect(api.toast.success).not.toHaveBeenCalled();
+  });
+
+  it('never opens over an answer read on load for who is set up', async () => {
+    const { ctx, api, data } = setup([{ ...LINKED, accounts: [{ ...LINKED.accounts[0], lastSyncedAt: SYNCED_AT }] }]);
+    data.set('eb-setup-done', '1');
+    await savePending(api.storage, 's', DEMO);
+    const { result } = open(ctx, '?code=c&state=s');
+    await landed(result);
+    await waitFor(() => expect(result.current.guideOpen).toBe(false));
+    expect(result.current.view).toBe('overview');
+  });
+
+  it('shows the step to fix after an answer read on load that opened nothing, the answer kept', async () => {
+    const { ctx, api, data } = setup();
+    data.set('eb-application', JSON.stringify({ ...SANDBOX_CHECK, kid: 'app-id', active: false }));
+    await savePending(api.storage, 's', DEMO);
+    createSession.mockRejectedValueOnce(new Error('No answer'));
+    const { result } = open(ctx, '?code=c&state=s');
+    await waitFor(() => expect(result.current).toMatchObject({ view: 'guide', guide: 2, guideOpen: true }));
+    expect(api.toast.error).toHaveBeenCalledWith('No answer');
+    expect(data.has('eb-pending:s')).toBe(true);
+  });
+
+  it('shows it too when the saved application is read after the answer failed', async () => {
+    const { ctx, api, data } = setup();
+    data.set('eb-application', JSON.stringify({ ...SANDBOX_CHECK, kid: 'app-id', active: false }));
+    await savePending(api.storage, 's', DEMO);
+    createSession.mockRejectedValueOnce(new Error('No answer'));
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    api.storage.get.mockImplementation(async (key: string) => {
+      if (key === 'eb-application') await gate;
+      return data.get(key) ?? null;
+    });
+    const { result } = open(ctx, '?code=c&state=s');
+    try {
+      await waitFor(() => expect(api.toast.error).toHaveBeenCalledWith('No answer'));
+      expect(result.current.view).toBe('add');
+    } finally {
+      release();
+    }
+    await waitFor(() => expect(result.current).toMatchObject({ view: 'guide', guide: 2 }));
+  });
+
+  it('goes on to the import after a renewal read on load, even one that lands before the list is read', async () => {
+    for (const late of [false, true]) {
+      createSession.mockResolvedValue({
+        session_id: 'sess-1',
+        access: { valid_until: '2027-03-01T00:00:00Z' },
+        accounts: [{ uid: 'uid-1', name: 'JANE DOE', currency: 'EUR' }],
+      });
+      const { ctx, api, data, release } = setup([LINKED], { holdFirstConnectionsRead: late });
+      await savePending(api.storage, 's', DEMO);
+      const { result, unmount } = open(ctx, '?code=c&state=s');
+      try {
+        await waitFor(() => expect(data.has('eb-connected')).toBe(true));
+      } finally {
+        release();
+      }
+      await waitFor(() => expect(result.current).toMatchObject({ view: 'guide', guide: 4, guideOpen: true }));
+      expect(api.toast.success).toHaveBeenCalledExactlyOnceWith('Demo Bank reconnected. Its accounts stay linked.');
+      unmount();
+    }
+  });
+
+  it('goes back to the choice of a bank after a renewal that leaves its accounts to link, or a renewal given up', async () => {
+    const { ctx, api } = setup([{ ...LINKED, accounts: [{ ...LINKED.accounts[0], accountId: undefined }] }]);
+    startAuth.mockResolvedValue({ url: 'https://bank.example/auth' });
+    const { result } = open(ctx);
+    await guideOn(result);
+
+    await act(() => result.current.renew('sess-a'));
+    expect(result.current).toMatchObject({ view: 'renew', guideOpen: true, flow: { step: 'signIn' } });
+    await act(() => result.current.cancelSignIn());
+    expect(result.current).toMatchObject({ view: 'add', guideOpen: true, flow: { step: 'choose' } });
+
+    await act(() => result.current.renew('sess-a'));
+    const state = startAuth.mock.lastCall![0].state as string;
+    await act(async () => void (await result.current.submitReturnUrl(`${RETURN}?code=c&state=${state}`)));
+    expect(result.current).toMatchObject({ view: 'add', guideOpen: true, flow: { step: 'choose' } });
+    expect(api.toast.success).toHaveBeenCalledExactlyOnceWith('Demo Bank reconnected. 1 account to link.');
+  });
+
+  it('shows a refusal and a stop on the bank step, and a toast tells them on another step', async () => {
+    const { ctx, api, data } = setup();
+    startAuth.mockResolvedValue({ url: 'https://bank.example/auth' });
+    const { result } = open(ctx);
+    await guideOn(result);
+    const signIn = async () => {
+      await act(() => result.current.connect(DEMO));
+      return startAuth.mock.lastCall![0].state as string;
+    };
+    const paste = (answer: string) =>
+      act(async () => void (await result.current.submitReturnUrl(`${RETURN}?${answer}`)));
+
+    await paste(`error=access_denied&state=${await signIn()}`);
+    expect(result.current).toMatchObject({ view: 'add', guideOpen: true, authStatus: 'refused' });
+
+    createSession.mockRejectedValueOnce(refusedWith(422));
+    await paste(`code=c&state=${await signIn()}`);
+    expect(result.current).toMatchObject({ view: 'add', guideOpen: true, flow: { step: 'spent' } });
+
+    const state = await signIn();
+    act(() => result.current.openGuide(2));
+    createSession.mockRejectedValueOnce(refusedWith(422));
+    await paste(`code=c&state=${state}`);
+    expect(result.current).toMatchObject({ view: 'guide', guide: 2, flow: { step: 'choose' } });
+    expect(api.toast.warning).toHaveBeenLastCalledWith('The answer from Demo Bank is no longer valid');
+    expect(stored(data)).toEqual([]);
+  });
+
+  it('keeps a sign-in under way over a detour by another step, on the page it belongs to', async () => {
+    const { ctx } = setup([LINKED]);
+    startAuth.mockResolvedValue({ url: 'https://bank.example/auth' });
+    const { result } = open(ctx);
+    await guideOn(result);
+    act(() => result.current.openGuide(3));
+    expect(result.current.view).toBe('add');
+    await act(() => result.current.renew('sess-a'));
+    act(() => result.current.openGuide(2));
+    act(() => result.current.openGuide(3));
+    expect(result.current).toMatchObject({
+      view: 'renew',
+      flow: { step: 'signIn' },
+      authUrl: 'https://bank.example/auth',
+    });
+  });
+
+  it('links without syncing, then goes on to the import, whose button syncs and leads to the overview', async () => {
+    const { ctx, api, data } = setup([{ ...LINKED, accounts: [{ ...LINKED.accounts[0], accountId: undefined }] }]);
+    const deps = quietSync();
+    syncDeps = deps;
+    const { result } = open(ctx);
+    await guideOn(result);
+    act(() => result.current.setFlow({ step: 'accounts', sessionId: 'sess-a' }));
+
+    await act(async () => {
+      await result.current.linkAccounts('sess-a', [{ uid: 'old-1', patch: { accountId: 'wf-1' } }]);
+    });
+    await tick();
+    expect(result.current).toMatchObject({ view: 'guide', guide: 4, guideOpen: true, flow: { step: 'choose' } });
+    expect(deps.getTransactions).not.toHaveBeenCalled();
+    expect(data.has('eb-setup-done')).toBe(false);
+
+    await act(() => result.current.startImport());
+    expect(deps.getTransactions).toHaveBeenCalledTimes(1);
+    expect(result.current).toMatchObject({ view: 'overview', guideOpen: false });
+    expect(result.current.arrival).toMatchObject({ bank: 'Demo Bank', linked: 1 });
+    expect(result.current.log[0]).toMatchObject({ title: 'First import' });
+    await waitFor(() => expect(data.get('eb-setup-done')).toBe('1'));
+    expect(api.toast.error).not.toHaveBeenCalled();
+  });
+
+  it('stays on the found accounts when a link cannot be saved', async () => {
+    const { ctx, api } = setup([{ ...LINKED, accounts: [{ ...LINKED.accounts[0], accountId: undefined }] }]);
+    const { result } = open(ctx);
+    await guideOn(result);
+    act(() => result.current.setFlow({ step: 'accounts', sessionId: 'sess-a' }));
+    refuseWrites(api, 'eb-connections');
+    await act(async () => {
+      await result.current.linkAccounts('sess-a', [{ uid: 'old-1', patch: { accountId: 'wf-1' } }]);
+    });
+    expect(result.current).toMatchObject({ view: 'add', guideOpen: true, flow: { step: 'accounts' } });
+  });
+
+  it('goes back from the import to the bank once nothing is linked any more', async () => {
+    const { ctx, api } = setup([LINKED]);
+    const { result } = open(ctx);
+    await waitFor(() => expect(result.current).toMatchObject({ view: 'guide', guide: 4 }));
+    await act(async () => void (await updateConnections(api.storage, () => [])));
+    expect(result.current).toMatchObject({ view: 'add', guideOpen: true, flow: { step: 'choose' } });
+  });
+
+  it('tells by a toast a bank another tab connected while the guide shows another step', async () => {
+    const { ctx, api, data } = setup();
+    startAuth.mockResolvedValue({ url: 'https://bank.example/auth' });
+    const { result } = open(ctx);
+    await guideOn(result);
+    await act(() => result.current.connect(DEMO));
+    const state = startAuth.mock.lastCall![0].state as string;
+    act(() => result.current.openGuide(2));
+    data.set('eb-connections', JSON.stringify([{ ...LINKED, accounts: [{ uid: 'u', name: 'A', currency: 'EUR' }] }]));
+    await saveConnected(api.storage, state);
+    act(() => void window.dispatchEvent(new Event('focus')));
+    await waitFor(() => expect(api.toast.success).toHaveBeenCalledWith('Demo Bank connected. 1 account to link.'));
+    expect(result.current).toMatchObject({ view: 'guide', guide: 2, flow: { step: 'choose' } });
   });
 });

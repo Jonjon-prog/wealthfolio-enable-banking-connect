@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { CheckedApplication } from './credentials';
 import {
+  accountsChip,
   guideNext,
   guideOver,
   guideScreen,
@@ -8,6 +9,7 @@ import {
   headerStates,
   headerWires,
   keepSetupDone,
+  linkedBanks,
   loadSetupDone,
   pointsLeft,
   type HeaderStates,
@@ -82,9 +84,14 @@ describe('guideScreen', () => {
     expect(guideScreen(saved({ apiHost: { approved: false, readAt: 1 } }))).toBe(2);
   });
 
-  it('has no screen of its own from the bank on', () => {
-    expect(guideScreen(saved())).toBeUndefined();
-    expect(guideScreen(saved({ connections: [bank({ accountId: 'w1' })] }))).toBeUndefined();
+  it('opens on the bank while no account is linked, a bank connected or not', () => {
+    expect(guideScreen(saved())).toBe(3);
+    expect(guideScreen(saved({ connections: [bank({})] }))).toBe(3);
+    expect(guideScreen(saved({ connections: [bank({ ignored: true })] }))).toBe(3);
+  });
+
+  it('opens on the import once an account is linked', () => {
+    expect(guideScreen(saved({ connections: [bank({ accountId: 'w1' }, {})] }))).toBe(4);
   });
 
   it('has nothing to open for an account that synced while the rest was read', () => {
@@ -106,20 +113,24 @@ describe('guideScreen', () => {
 });
 
 describe('guideNext', () => {
-  it('goes from the welcome to step 1, then 2, then the choice of a bank', () => {
+  it('goes from the welcome to step 1, then 2, then the bank', () => {
     expect(guideNext('welcome', [])).toBe(1);
     expect(guideNext(1, [])).toBe(2);
-    expect(guideNext(2, [])).toBe('add');
+    expect(guideNext(2, [])).toBe(3);
   });
 
-  it('goes to the overview once a bank is there, to link its accounts or sync them', () => {
-    expect(guideNext(2, [bank({})])).toBe('overview');
-    expect(guideNext(1, [bank({})])).toBe(2);
+  it('stays on the bank until an account is linked, then goes on to the import', () => {
+    expect(guideNext(2, [bank({})])).toBe(3);
+    expect(guideNext(3, [bank({ ignored: true })])).toBe(3);
+    expect(guideNext(3, [bank({}, { accountId: 'w1' })])).toBe(4);
+    expect(guideNext(2, [bank({ accountId: 'w1' })])).toBe(4);
+    expect(guideNext(1, [bank({ accountId: 'w1' })])).toBe(2);
   });
 
   it('closes on the next step once an account synced meanwhile', () => {
     expect(guideNext(1, [SYNCED])).toBe('overview');
     expect(guideNext(2, [SYNCED])).toBe('overview');
+    expect(guideNext(3, [SYNCED])).toBe('overview');
   });
 });
 
@@ -147,7 +158,11 @@ const states = (...s: [HeaderStates[1], HeaderStates[2], HeaderStates[3], Header
 });
 
 describe('headerStates', () => {
-  const at = (screen: 1 | 2, over: Partial<SavedSetup> = {}, more: { working?: boolean; failed?: boolean } = {}) =>
+  const at = (
+    screen: 1 | 2 | 3 | 4,
+    over: Partial<SavedSetup> = {},
+    more: { working?: boolean; failed?: boolean } = {},
+  ) =>
     list(
       headerStates({
         screen,
@@ -184,6 +199,50 @@ describe('headerStates', () => {
       expect(at(1, problem)).toEqual(['current', 'redo', 'todo', 'todo']);
     }
     expect(at(1, { application: undefined })).toEqual(['current', 'todo', 'todo', 'todo']);
+  });
+});
+
+describe('headerStates: the bank and the import', () => {
+  const at = (screen: 3 | 4, connections: Connection[], more: { working?: boolean; failed?: boolean } = {}) =>
+    list(headerStates({ screen, progress: setupProgress({ ...saved({ connections }), redirectUrl: URL_A }), ...more }));
+
+  it('waits for the bank, and fails on its refusal', () => {
+    expect(at(3, [])).toEqual(['done', 'done', 'current', 'todo']);
+    expect(at(3, [], { working: true })).toEqual(['done', 'done', 'wait', 'todo']);
+    expect(at(3, [], { failed: true })).toEqual(['done', 'done', 'fail', 'todo']);
+  });
+
+  it('has the bank done once an account is linked, the import being next', () => {
+    expect(at(4, [bank({ accountId: 'w1' })])).toEqual(['done', 'done', 'done', 'current']);
+  });
+});
+
+describe('accountsChip', () => {
+  it('counts the accounts being linked while they are chosen, still to confirm', () => {
+    expect(accountsChip({ screen: 3, linked: 0, chosen: 3 })).toEqual({ count: 3, done: false });
+    expect(accountsChip({ screen: 3, linked: 2, chosen: 1 })).toEqual({ count: 1, done: false });
+  });
+
+  it('does not show without an account to count', () => {
+    expect(accountsChip({ screen: 3, linked: 0, chosen: 0 })).toBeUndefined();
+    expect(accountsChip({ screen: 3, linked: 0, chosen: undefined })).toBeUndefined();
+    expect(accountsChip({ screen: 1, linked: 0, chosen: undefined })).toBeUndefined();
+  });
+
+  it('counts the accounts linked, from every step', () => {
+    for (const screen of [1, 2, 3, 4] as const) {
+      expect(accountsChip({ screen, linked: 2, chosen: undefined })).toEqual({ count: 2, done: true });
+    }
+  });
+});
+
+describe('linkedBanks', () => {
+  it('holds the banks with a linked account, in the order of the list', () => {
+    const linked = { ...bank({ accountId: 'w1' }), sessionId: 'a' };
+    const left = { ...bank({}, { ignored: true }), sessionId: 'b' };
+    const last = { ...bank({}, { accountId: 'w2' }), sessionId: 'c' };
+    expect(linkedBanks([linked, left, last]).map((c) => c.sessionId)).toEqual(['a', 'c']);
+    expect(linkedBanks([left])).toEqual([]);
   });
 });
 

@@ -1,16 +1,22 @@
+import { Icons } from '@wealthfolio/ui';
 import { useId, useState, type ReactNode } from 'react';
 import type { BankSync, FlowBank } from '../hooks/useBankSync';
 import { useI18n } from '../i18n';
 import { sameBank } from '../lib/bank';
-import { msg } from '../lib/message';
+import { msg, type Wording } from '../lib/message';
 import { sentences } from '../lib/overview';
 import { ControlPanelFallback, useControlPanel } from './ControlPanel';
-import { Sentences } from './ui';
+import { GuideActions } from './GuideActions';
+import { StepHead } from './StepHead';
 
-/** A stop of the sign-in, with its way on: a new sign-in to the same bank, and another bank for a new one. */
+/**
+ * A stop of the sign-in, with its way on: a new sign-in to the same bank, and another bank for a new one. A renewal in
+ * the setup guide, which has no page of its own to leave, goes back to the choice of a bank.
+ */
 function Stop({
   app,
   title,
+  why,
   renewal,
   children,
   actions,
@@ -18,28 +24,27 @@ function Stop({
 }: {
   app: BankSync;
   title: string;
+  why?: Wording;
   /** The bank was connected already: choosing another one makes no sense. */
   renewal: boolean;
-  children: ReactNode;
+  /** The card, for what there is to do or to know besides. */
+  children?: ReactNode;
   actions: ReactNode;
   after?: ReactNode;
 }) {
   const { t } = useI18n();
-  const id = useId();
   return (
     <>
-      <section className="ebs-card ebs-af-card" aria-labelledby={`${id}-title`} role="alert">
-        <h2 id={`${id}-title`}>{title}</h2>
-        {children}
-      </section>
-      <div className="ebs-af-actions">
-        {!renewal && (
-          <button className="ebs-btn" onClick={() => void app.cancelSignIn()}>
-            {t('addBank.another')}
-          </button>
-        )}
-        {actions}
+      <div role="alert">
+        <StepHead app={app} title={title} intro={why} />
       </div>
+      {children && <section className="ebs-card ebs-af-card">{children}</section>}
+      <GuideActions
+        onBack={renewal && !app.guideOpen ? undefined : () => void app.cancelSignIn()}
+        back={renewal ? undefined : t('addBank.another')}
+      >
+        {actions}
+      </GuideActions>
       {after}
     </>
   );
@@ -48,6 +53,7 @@ function Stop({
 const reopen = (app: BankSync, bank: FlowBank, label: string) => (
   <button className="ebs-btn ebs-btn-primary" disabled={!app.redirectUrl} onClick={() => void app.connect(bank)}>
     {label}
+    <Icons.ExternalLink aria-hidden="true" />
   </button>
 );
 
@@ -62,18 +68,19 @@ export function NoAccounts({ app, bank, renewal }: { app: BankSync; bank: FlowBa
     <Stop
       app={app}
       title={t('addBank.noAccounts.title', { bank: bank.name })}
+      why={msg('addBank.noAccounts.why')}
       renewal={renewal}
       actions={
         <>
           <button className="ebs-btn" onClick={() => void panel.open()}>
             {t('addBank.noAccounts.openControlPanel')}
+            <Icons.ExternalLink aria-hidden="true" />
           </button>
           {reopen(app, bank, t('addBank.reopen', { bank: bank.name }))}
         </>
       }
       after={<ControlPanelFallback app={app} panel={panel} />}
     >
-      <p>{t('addBank.noAccounts.why')}</p>
       {/* Safari drops the list semantics of a list without markers unless the role says it again. */}
       <ol className="ebs-steps" role="list">
         <li>{t('addBank.noAccounts.step1')}</li>
@@ -91,11 +98,10 @@ export function NotSaved({ app, bank, renewal }: { app: BankSync; bank: FlowBank
     <Stop
       app={app}
       title={t('addBank.notSaved.title', { bank: bank.name })}
+      why={msg('addBank.notSaved.hint')}
       renewal={renewal}
       actions={reopen(app, bank, t('addBank.reopen', { bank: bank.name }))}
-    >
-      <p>{t('addBank.notSaved.hint')}</p>
-    </Stop>
+    />
   );
 }
 
@@ -109,13 +115,10 @@ export function Spent({ app, bank, renewal }: { app: BankSync; bank: FlowBank; r
     <Stop
       app={app}
       title={t('addBank.spent.title', { bank: bank.name })}
+      why={sentences(msg('addBank.spent.why'), msg('addBank.notSaved.hint'))}
       renewal={renewal}
       actions={reopen(app, bank, t('addBank.reopen', { bank: bank.name }))}
-    >
-      <p>
-        <Sentences wording={sentences(msg('addBank.spent.why'), msg('addBank.notSaved.hint'))} />
-      </p>
-    </Stop>
+    />
   );
 }
 
@@ -131,20 +134,17 @@ export function Refused({ app }: { app: BankSync }) {
     <Stop
       app={app}
       title={bank ? t('addBank.refused.title', { bank: bank.name }) : t('addBank.refused.titleAny')}
+      why={note?.message}
       renewal={renewal}
       actions={
         app.canReopen && (
           <button className="ebs-btn ebs-btn-primary" onClick={() => void app.reopenAuth()}>
+            <Icons.Refresh aria-hidden="true" />
             {t('addBank.refused.retry')}
           </button>
         )
       }
     >
-      {note && (
-        <p>
-          <Sentences wording={note.message} />
-        </p>
-      )}
       {note?.detail && (
         <div className="ebs-col" style={{ alignItems: 'flex-start' }}>
           <button

@@ -1,9 +1,17 @@
 import { Icons } from '@wealthfolio/ui';
-import { AppWindow, Download, KeyRound, Landmark } from 'lucide-react';
+import { AppWindow, Download, KeyRound, Landmark, Wallet } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { useI18n } from '../i18n';
 import type { SetupStep } from '../lib/setup';
-import { headerMotion, headerWires, type HeaderView, type Points, type StepState, type Wire } from '../lib/setup-guide';
+import {
+  headerMotion,
+  headerWires,
+  type AccountsChip,
+  type HeaderView,
+  type Points,
+  type StepState,
+  type Wire,
+} from '../lib/setup-guide';
 
 const STEPS = [1, 2, 3, 4] as const;
 
@@ -33,18 +41,23 @@ const Segment = ({ wire, run }: { wire: Wire; run: boolean }) => (
 
 /**
  * The four steps, each with its state, on the wire that joins the application, the bank and Wealthfolio, the key
- * halfway. A step done or to fix is a way back to it, where the guide has its page. Going on to a later step confirms
- * the one just done; nothing else moves but the points on the wire.
+ * halfway, the accounts to feed after the bank. A step done or to fix is a way back to it, and the accounts linked to
+ * where they were. Going on to a later step confirms the one just done; nothing else moves but the points on the wire,
+ * and the accounts as they come and change number.
  */
 export function GuideHeader({
   screen,
   states,
+  accounts,
   locked,
   onGo,
+  onAccounts,
 }: HeaderView & {
+  accounts: AccountsChip | undefined;
   /** Something is being saved or checked: no way out until it ends. */
   locked: boolean;
-  onGo: (screen: 1 | 2) => void;
+  onGo: (screen: SetupStep) => void;
+  onAccounts: () => void;
 }) {
   const { t } = useI18n();
   const view: HeaderView = { screen, states };
@@ -80,7 +93,8 @@ export function GuideHeader({
 
   const step = (n: SetupStep, icon: ReactNode) => {
     const state = states[n];
-    const reachable = (n === 1 || n === 2) && n !== screen && ['done', 'redo', 'fail'].includes(state);
+    // The import, once done, ends the guide: there is nothing to go back to.
+    const reachable = n !== 4 && n !== screen && ['done', 'redo', 'fail'].includes(state);
     const played = `${motion?.done.includes(n) ? ' just-done' : ''}${motion?.lit.includes(n) ? ' just-lit' : ''}`;
     const sign = <Sign state={state} />;
     return (
@@ -89,9 +103,7 @@ export function GuideHeader({
         aria-label={t('guide.step', { number: n, step: titles[n], state: words[state] })}
         aria-current={n === screen ? 'step' : undefined}
         disabled={!reachable || locked}
-        onClick={() => {
-          if (n === 1 || n === 2) onGo(n);
-        }}
+        onClick={() => onGo(n)}
       >
         {n === 2 ? (
           <>
@@ -123,6 +135,25 @@ export function GuideHeader({
       </span>
       {step(3, <Landmark aria-hidden="true" />)}
       <span className="ebs-gh-wire">
+        <Segment wire={wires.import} run={!!motion?.run.includes('import')} />
+        <button
+          className={`ebs-gh-chip ebs-gh-acc${accounts ? (accounts.done ? ' done' : ' chosen') : ' gone'}${accounts?.done && motion?.done.includes(3) ? ' just-done' : ''}`}
+          aria-hidden={accounts ? undefined : true}
+          aria-label={
+            accounts &&
+            (accounts.done
+              ? t('guide.accounts.linked', { count: accounts.count })
+              : t('guide.accounts.chosen', { count: accounts.count }))
+          }
+          disabled={!accounts?.done || locked}
+          onClick={onAccounts}
+        >
+          <Wallet aria-hidden="true" />
+          <span key={accounts?.count} className="ebs-gh-n">
+            {accounts?.count}
+          </span>
+          <span className="ebs-gh-sign">{accounts?.done && <Sign state="done" />}</span>
+        </button>
         <Segment wire={wires.import} run={!!motion?.run.includes('import')} />
         <Dots points={wires.second} late={!!motion} />
       </span>

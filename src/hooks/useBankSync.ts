@@ -16,6 +16,7 @@ import {
   stopTitle,
   waitingSignIns,
   type Arrival,
+  type AuthStatus,
   type Flow,
   type FlowBank,
   type Landing,
@@ -91,7 +92,15 @@ import {
   type PendingSignIn,
 } from '../lib/pending';
 import { hasSynced } from '../lib/setup';
-import { guideNext, guideOver, guideScreen, keepSetupDone, loadSetupDone, type GuideScreen } from '../lib/setup-guide';
+import {
+  guideNext,
+  guideOver,
+  guideScreen,
+  keepSetupDone,
+  linkedBanks,
+  loadSetupDone,
+  type GuideScreen,
+} from '../lib/setup-guide';
 import { DEFAULT_SETTINGS, loadSettings, saveSettings, type Settings } from '../lib/settings';
 import { spendingWarning, type SpendingContextLike } from '../lib/spending-check';
 import {
@@ -127,12 +136,7 @@ const RECHECKS = 15;
 // read again or a reopened addon does not ask again.
 const startAsked = new Set<string>();
 
-/**
- * Where the bank sign-in stands: waiting on the host, opened in the browser, left to copy and paste,
- * or refused by the bank, which ends it: only a new sign-in can follow.
- */
-export type AuthStatus = 'waiting' | 'opened' | 'manual' | 'refused';
-export type { Arrival, Dialog, Flow, FlowBank, View };
+export type { Arrival, AuthStatus, Dialog, Flow, FlowBank, View };
 /** The two pages of a bank sign-in: a sign-in belongs to the one it started on. */
 type FlowPage = 'add' | 'renew';
 const NONE = new Set<string>();
@@ -199,16 +203,28 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
     arrivalRef.current = next;
     showArrival(next);
   }, []);
+  /**
+   * Whether the setup guide is open: on its own page and on those of a bank sign-in, which it shows under its header.
+   * Any other page closes it. Unknown until the load tells whether the setup is over, and nothing shows until then.
+   */
+  const [guideOpen, showGuideOpen] = useState<boolean>();
+  const guideOpenRef = useRef<boolean>(undefined);
+  const setGuideOpen = useCallback((next: boolean) => {
+    guideOpenRef.current = next;
+    showGuideOpen(next);
+  }, []);
   const setView = useCallback(
     (next: View) => {
       viewRef.current = next;
       showView(next);
       if (next !== 'overview') setArrival(undefined);
+      if (guideOpenRef.current !== undefined && next !== 'add' && next !== 'renew') setGuideOpen(next === 'guide');
     },
-    [setArrival],
+    [setArrival, setGuideOpen],
   );
-  /** What the setup guide shows, while it is the page on screen. */
-  const [guide, setGuide] = useState<GuideScreen>('welcome');
+  /** What the setup guide shows on its own page. */
+  const [guide, showGuide] = useState<GuideScreen>('welcome');
+  const guideRef = useRef<GuideScreen>(guide);
   /** The bank whose found accounts are being saved: leaving Add a bank waits until they are. */
   const [linking, setLinking] = useState<string>();
   const [dialog, showDialog] = useState<Dialog>(null);
@@ -303,6 +319,24 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
   // The page the sign-in on screen belongs to: Add a bank for one started there or for a bank not listed yet,
   // Renew for a renewal started from it or from the overview. Each page shows only its own.
   const authPageRef = useRef<FlowPage>(undefined);
+  /** Opens the setup guide on a screen. The bank's step is Add a bank, or Renew while it holds a renewal. */
+  const openGuide = useCallback(
+    (next: GuideScreen) => {
+      setGuideOpen(true);
+      if (next !== 3) {
+        guideRef.current = next;
+        showGuide(next);
+        setView('guide');
+        return;
+      }
+      const current = flowRef.current;
+      const renewal = 'renewal' in current ? current.renewal : authPageRef.current === 'renew';
+      setView(current.step !== 'choose' && current.step !== 'accounts' && renewal ? 'renew' : 'add');
+    },
+    [setGuideOpen, setView],
+  );
+  /** Renew has nothing left to show: back to the overview, or to the choice of a bank in the setup guide. */
+  const leaveRenew = useCallback(() => setView(guideOpenRef.current ? 'add' : 'overview'), [setView]);
   // Sign-ins started here that may still be answered, by state: removing their bank ends them.
   const startedRef = useRef(new Map<string, StartedSignIn>());
   // Sign-ins a removal here ended, known at once: storage also records them (`cancelPending`) for other tabs and
@@ -338,6 +372,7 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
       view: viewRef.current,
       flow: flowRef.current,
       starting: startingOn(viewRef.current, startedRef.current, attemptRef.current),
+      ...(guideOpenRef.current && { guide: guideNext(3, connectionsRef.current) }),
     }),
     [],
   );
@@ -353,17 +388,17 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
   }, []);
   /**
    * The sign-in of the page on screen is over with nothing to show: back to the choice of a bank, or from Renew, which
-   * has none, to the overview. One still starting there keeps the page.
+   * has none, to where `leaveRenew` goes. One still starting there keeps the page.
    */
   const leaveSignIn = useCallback(() => {
     if (screen().starting) return;
     if (flowRef.current.step === 'signIn') setFlow({ step: 'choose' });
-    if (viewRef.current === 'renew') setView('overview');
-  }, [screen, setFlow, setView]);
+    if (viewRef.current === 'renew') leaveRenew();
+  }, [screen, setFlow, leaveRenew]);
 
   /**
    * Takes the user where an answer leads; says whether it moved them, or left what is on screen. On Settings and the
-   * setup guide, which an answer never leaves, the page of the sign-in starts afresh behind it.
+   * setup guide's own page, which an answer never leaves, the page of the sign-in starts afresh behind it.
    */
   const land = useCallback(
     (landing: Landing) => {
@@ -375,11 +410,32 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
         }
         return false;
       }
-      setView(landing.view);
       setFlow(landing.flow);
+      if (landing.view === 'guide') openGuide(4);
+      else setView(landing.view);
       return true;
     },
-    [setView, setFlow, leaveSignIn],
+    [setView, setFlow, leaveSignIn, openGuide],
+  );
+  /**
+   * A bank connected, or was renewed: a sign-in to it still starting ends, and the user goes where its answer leads.
+   * The overview's band tells what it brought; in the setup guide, which has none, a toast does, unless the found
+   * accounts show it.
+   */
+  const landArrival = useCallback(
+    (bank: FlowBank, arrived: Arrival) => {
+      const renewed = arrived.kind === 'renewed';
+      endStarting(bank, renewed ? 'renew' : 'add');
+      const moved = land(
+        answerLanding(renewed ? { kind: 'renewed' } : { kind: 'connected', sessionId: arrived.sessionId }, screen()),
+      );
+      // Counted again: an account linked or left out while the log was written changes what is left to link.
+      const told = arrivalNow(arrived, connectionsRef.current);
+      if (!told) return;
+      if (guideOpenRef.current && (renewed || !moved)) api.toast.success(text(arrivalNote(told)));
+      if (renewed) setArrival(told);
+    },
+    [api, text, endStarting, land, screen, setArrival],
   );
 
   // Our own errors show translated, an answer of Enable Banking explained; anything else, such as a host or
@@ -543,11 +599,24 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
     [readRedirectUrl, fail],
   );
 
+  /** Where the guide would have opened without the bank's answer read on load. */
+  const guideStartRef = useRef<GuideScreen>(undefined);
+  /** That answer opened no bank and left nothing to show. */
+  const answerLostRef = useRef(false);
+  /** The guide then opens on the step left to do, which may be why the answer opened nothing. */
+  const resumeGuide = useCallback(() => {
+    const start = guideStartRef.current;
+    if (!answerLostRef.current || !start || !guideOpenRef.current) return;
+    answerLostRef.current = false;
+    if (viewRef.current === 'add' && flowRef.current.step === 'choose') openGuide(start);
+  }, [openGuide]);
+
   /**
    * Each read on its own: one that fails, such as the host's accounts, must not leave Settings without the
    * credentials it is there to fix. The first failure is thrown once all have run.
    * The first load also chooses the page to open: the overview as soon as the list tells the setup is done, else the
-   * setup guide once all it shows is read, so neither ever shows for the other.
+   * setup guide once all it shows is read, so neither ever shows for the other. Over the bank's answer read on load,
+   * which has its own page, it only tells whether the guide is open there.
    */
   const reload = useCallback(async () => {
     let failure: { error: unknown } | undefined;
@@ -561,9 +630,11 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
     };
     const openOn = (screen: GuideScreen | undefined) => {
       if (viewRef.current !== 'opening') return;
-      if (screen) setGuide(screen);
-      setView(screen ? 'guide' : 'overview');
+      setGuideOpen(screen !== undefined);
+      if (screen) openGuide(screen);
+      else setView('overview');
     };
+    const first = guideOpenRef.current === undefined;
 
     const listed = await attempt(async () => {
       await refreshConnections(api.storage);
@@ -573,9 +644,19 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
     const setupDone = known && !hasSynced(known) ? await attempt(() => loadSetupDone(api.storage)) : true;
     const over = guideOver({ connections: known, setupDone });
     if (over) openOn(undefined);
+    if (guideOpenRef.current === undefined && viewRef.current !== 'opening') {
+      setGuideOpen(!over);
+      // A renewal that landed before the list was read: the guide goes on from it.
+      if (!over && viewRef.current === 'overview') {
+        const told = arrivalRef.current;
+        if (told) api.toast.success(text(arrivalNote(told)));
+        const next = guideNext(3, connectionsRef.current);
+        if (next !== 'overview') openGuide(next);
+      }
+    }
 
     // The overview shows without them, and the vault may be slow to open.
-    const guideFirst = !over && viewRef.current === 'opening';
+    const guideFirst = !over && first;
     const readSaved = async () => ({
       address: await attempt(readRedirectUrl),
       credentials: await attempt(readCredentials),
@@ -585,16 +666,17 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
       // Neither ever fails: unknown approvals say nothing, and step 1 asks the host for its address again.
       const [hosts] = await Promise.all([approvedHostsOnce(api.network), hostRedirectUriOnce()]);
       const { application, refusal } = credentials ?? {};
-      openOn(
-        guideScreen({
-          configured: credentials?.configured,
-          application,
-          redirectUrl: address,
-          connections: connectionsRef.current,
-          apiHost: hostStatus(hosts, API_HOST),
-          refusedAt: credentialsRefusedAt({ application, refusal, connections: connectionsRef.current }),
-        }),
-      );
+      const start = guideScreen({
+        configured: credentials?.configured,
+        application,
+        redirectUrl: address,
+        connections: connectionsRef.current,
+        apiHost: hostStatus(hosts, API_HOST),
+        refusedAt: credentialsRefusedAt({ application, refusal, connections: connectionsRef.current }),
+      });
+      openOn(start);
+      guideStartRef.current = start;
+      resumeGuide();
     }
     await attempt(async () => setAccounts(await api.accounts.getAll()));
     await attempt(readSettings);
@@ -610,6 +692,10 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
     if (failure) throw failure.error;
   }, [
     api,
+    text,
+    openGuide,
+    setGuideOpen,
+    resumeGuide,
     hostRedirectUriOnce,
     loadStats,
     readLog,
@@ -712,8 +798,10 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
       const told = arrivalRef.current;
       const now = told && arrivalNow(told, list);
       if (now !== told) setArrival(now);
+      // The import has nothing left to bring: back to the bank, whose accounts are to link again.
+      if (viewRef.current === 'guide' && guideRef.current === 4 && !linkedBanks(list).length) openGuide(3);
     },
-    [api, text, setFlow, setArrival],
+    [api, text, setFlow, setArrival, openGuide],
   );
 
   /**
@@ -960,7 +1048,7 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
   /**
    * The answer opened no bank: back to the sign-in on screen, on its page, or still starting there, or to the choice
    * of a bank when none is.
-   * Renew has no choice of a bank: it gives way to the overview, which tells a sign-in still waiting.
+   * Renew has no choice of a bank: it gives way to the overview, which tells a sign-in still waiting (`leaveRenew`).
    */
   const leaveConnecting = useCallback(() => {
     if (flowRef.current.step !== 'connecting') return;
@@ -971,8 +1059,8 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
       return;
     }
     setFlow({ step: 'choose' });
-    if (page === 'renew') setView('overview');
-  }, [screen, setFlow, setView]);
+    if (page === 'renew') leaveRenew();
+  }, [screen, setFlow, leaveRenew]);
 
   /**
    * The bank refused: the sign-in is over, whether its answer came from the host, the address on load or a
@@ -1230,22 +1318,10 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
       await saveConnected(api.storage, state).catch(() => undefined);
       // The log was the only place that told it: without it, the toast must.
       if (revokeFailed && !logged) api.toast.error(text(msg('manageBank.revokeFailed', { bank: pending.name })));
-      // Counted again: an account linked or left out while the log was written changes what is left to link.
-      const told = arrived && arrivalNow(arrived, connectionsRef.current);
-      // Removed meanwhile, here or in another tab: nothing is left to show of it.
+      // A new bank removed meanwhile, here or in another tab: nothing is left to show of it.
       const gone = !connectionsRef.current.some((c) => c.sessionId === session.session_id);
-      if (arrived?.kind === 'renewed') {
-        endStarting(pending, 'renew');
-        land(answerLanding({ kind: 'renewed' }, screen()));
-        if (told && viewRef.current === 'guide') api.toast.success(text(arrivalNote(told)));
-        if (told) setArrival(told);
-      } else if (gone) {
-        leaveConnecting();
-      } else {
-        endStarting(pending, 'add');
-        land(answerLanding({ kind: 'connected', sessionId: session.session_id }, screen()));
-        if (told && viewRef.current === 'guide') api.toast.success(text(arrivalNote(told)));
-      }
+      if (arrived && (arrived.kind === 'renewed' || !gone)) landArrival(pending, arrived);
+      else leaveConnecting();
     },
     [
       api,
@@ -1254,14 +1330,13 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
       text,
       clearSignIn,
       leaveConnecting,
-      setArrival,
       closeDialogOf,
       connectionDetail,
       land,
+      landArrival,
       screen,
       setFlow,
       setView,
-      endStarting,
     ],
   );
 
@@ -1287,10 +1362,15 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
     handledSearchRef.current = search;
     const callback = parseCallback(search);
     if (!callback) return;
-    ('error' in callback ? showRefusal(callback) : completeAuthorization(callback))
-      .catch(fail)
-      .finally(() => void readPending());
-  }, [search, completeAuthorization, showRefusal, fail, readPending]);
+    const onLoad = flowRef.current.step === 'connecting';
+    ('error' in callback ? showRefusal(callback) : completeAuthorization(callback)).catch(fail).finally(() => {
+      if (onLoad && flowRef.current.step === 'choose') {
+        answerLostRef.current = true;
+        resumeGuide();
+      }
+      void readPending();
+    });
+  }, [search, completeAuthorization, showRefusal, fail, readPending, resumeGuide]);
 
   /** Desktop has no address for the bank to return to, so the user pastes the one their redirect page shows. */
   const submitReturnUrl = async (pasted: string) => {
@@ -1465,8 +1545,8 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
   /** The setup guide's screen is done: on to the next one, or out of the guide. */
   const continueGuide = () => {
     const next = guideNext(guide, connectionsRef.current);
-    if (next === 'add' || next === 'overview') setView(next);
-    else setGuide(next);
+    if (next === 'overview') setView(next);
+    else openGuide(next);
   };
 
   /** Says whether the settings were written; if not, the screen goes back to what is stored. */
@@ -1603,7 +1683,7 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
         const shownHere = authAspspRef.current !== undefined && authPageRef.current === viewRef.current;
         if (!shownHere && flowRef.current.step === 'signIn') {
           setFlow({ step: 'choose' });
-          if (viewRef.current === 'renew') setView('overview');
+          if (viewRef.current === 'renew') leaveRenew();
         }
       }
       return;
@@ -1746,17 +1826,9 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
     // the same, with nothing to show.
     const fresh = stored.find((c) => sameBank(c.aspsp, bank));
     const arrived = fresh && arrivalOf(shownList, stored, fresh.sessionId, renewal);
-    if (arrived?.kind === 'connected') {
-      endStarting(bank, 'add');
-      land(answerLanding({ kind: 'connected', sessionId: arrived.sessionId }, screen()));
-    } else if (arrived) {
-      endStarting(bank, 'renew');
-      land(answerLanding({ kind: 'renewed' }, screen()));
-      setArrival(arrived);
-    } else {
-      // Removed there meanwhile: the sign-in is over all the same, with nothing to show.
-      leaveSignIn();
-    }
+    if (arrived) landArrival(bank, arrived);
+    // Removed there meanwhile: the sign-in is over all the same, with nothing to show.
+    else leaveSignIn();
     await readLog();
     await loadStats(stored);
     return 'connected';
@@ -1769,12 +1841,11 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
     readLog,
     refuseOnScreen,
     clearSignIn,
-    setArrival,
     closeDialogOf,
     land,
+    landArrival,
     screen,
     text,
-    endStarting,
   ]);
 
   // The other tab may still be saving the bank or logging the refusal when the user comes back, so storage is
@@ -2017,7 +2088,7 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
   /**
    * Saves the choices made on the found accounts of a new bank, one account after the other, and stops at the
    * first that is not saved, the found accounts still on screen. Then the overview tells what was linked, and the
-   * bank syncs. Says whether every choice was saved.
+   * bank syncs; in the setup guide nothing syncs yet, as its import comes next. Says whether every choice was saved.
    */
   const linkAccounts = async (
     sessionId: string,
@@ -2044,6 +2115,12 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
     }
     const connection = connectionsRef.current.find((c) => c.sessionId === sessionId);
     if (!connection) return false;
+    const next = guideOpenRef.current ? guideNext(3, connectionsRef.current) : 'overview';
+    if (next !== 'overview') {
+      setFlow({ step: 'choose' });
+      openGuide(next);
+      return true;
+    }
     const arrived = linkedArrival(connection);
     setArrival(arrived);
     // The user may have left Add a bank while the choices were saved: they stay where they went.
@@ -2055,7 +2132,15 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
     return true;
   };
 
-  /** Back from the found accounts: the bank stays, its accounts to link, as the overview tells. */
+  /** The setup guide's import: the first sync of the accounts linked, which the overview shows and tells. */
+  const startImport = async () => {
+    const last = linkedBanks(connectionsRef.current).at(-1);
+    setView('overview');
+    if (last) setArrival(linkedArrival(last));
+    await sync({}, 'manual', { keepArrival: true, first: true });
+  };
+
+  /** Back to the overview from the found accounts: the bank stays, its accounts to link, as the overview tells. */
   const leaveFoundAccounts = (sessionId: string) => {
     const connection = connectionsRef.current.find((c) => c.sessionId === sessionId);
     if (connection) setArrival(linkedArrival(connection));
@@ -2122,8 +2207,8 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
     if (!keep) clearSignIn();
     setAuthBank(authAspspRef.current);
     setFlow({ step: 'choose' });
-    // Renew has nothing but its sign-in: giving it up goes back to the overview.
-    if (page === 'renew') setView('overview');
+    // Renew has nothing but its sign-in.
+    if (page === 'renew') leaveRenew();
     await ending;
     void readPending();
   };
@@ -2363,9 +2448,11 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
     rereadRedirectUrl,
     hostRedirectUri,
     askHostRedirectUri: hostRedirectUriOnce,
+    guideOpen,
     guide,
-    setGuide,
+    openGuide,
     continueGuide,
+    startImport,
     approvals,
     apiHost,
     openAddons,

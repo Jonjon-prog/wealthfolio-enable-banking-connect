@@ -272,7 +272,7 @@ export function baseWorld(): DemoWorld {
     credentials: true,
     checked: true,
     redirectUrl: RETURN_PAGE,
-    setupDone: false,
+    setupDone: true,
     connections: [],
     settings: null,
     lastAutoSync: null,
@@ -659,11 +659,23 @@ function checkedSettings(world: DemoWorld) {
   world.delayMs = slowCheck;
 }
 
+/** No linked account ever synced: the setup guide opens on the first step not done. */
+function settingUp(world: DemoWorld) {
+  world.setupDone = false;
+  world.delayMs = slowCheck;
+}
+
 /** Nothing saved yet: the setup guide opens on its welcome. */
 function newUser(world: DemoWorld) {
+  settingUp(world);
   world.credentials = false;
   world.redirectUrl = null;
-  world.delayMs = slowCheck;
+}
+
+/** The setup stopped after the bank: connected a while ago, its accounts as given, none ever synced. */
+function bankInSetup(world: DemoWorld, accounts: Connection['accounts']) {
+  settingUp(world);
+  world.connections = [{ ...exampleBank(Date.now() + 89 * DAY, 0), accounts }];
 }
 
 export const DEFAULT_SCENARIO = 'connected';
@@ -745,6 +757,7 @@ export const SCENARIOS: Scenario[] = [
     description:
       'Wealthfolio web with the address of an older version saved, and no key yet: the guide opens on the key. Back to step 1: another address is saved, and only Use this address replaces it.',
     apply(world) {
+      settingUp(world);
       world.host = 'web';
       world.credentials = false;
       world.redirectUrl = OLD_ROUTE;
@@ -766,6 +779,7 @@ export const SCENARIOS: Scenario[] = [
     description:
       'The saved return address could not be read: step 1 says so and saves nothing over it. Retry reads it, and Continue leads on.',
     apply(world) {
+      settingUp(world);
       world.credentials = false;
       world.unreadOnce = ['eb-redirect-url'];
     },
@@ -774,10 +788,10 @@ export const SCENARIOS: Scenario[] = [
     id: 'guide-key',
     title: 'Setup guide: the key',
     description:
-      'The return address is saved, the key is not. Drop the file from Download a demo key below, then Check and save, which takes a moment: the four lines are checked, and Continue leads to Add a bank. Type an ID before dropping the file: the step fails.',
+      'The return address is saved, the key is not. Drop the file from Download a demo key below, then Check and save, which takes a moment: the four lines are checked, and Continue leads to the bank. Type an ID before dropping the file: the step fails.',
     apply(world) {
+      settingUp(world);
       world.credentials = false;
-      world.delayMs = slowCheck;
     },
   },
   {
@@ -785,8 +799,8 @@ export const SCENARIOS: Scenario[] = [
     title: 'Setup guide: never checked',
     description: 'Credentials saved by an older version, never checked: Check now is the filled button of step 2.',
     apply(world) {
+      settingUp(world);
       world.checked = false;
-      world.delayMs = slowCheck;
     },
   },
   {
@@ -795,8 +809,8 @@ export const SCENARIOS: Scenario[] = [
     description:
       'The last check found the return address undeclared and the application not active: step 2 fails, with each fix in place. Check again finds both fixed. Back to step 1, the key shows as to fix.',
     apply(world) {
+      settingUp(world);
       world.lastCheck = { active: false, redirectUrls: ['https://example.com/old-callback'] };
-      world.delayMs = slowCheck;
     },
   },
   {
@@ -805,6 +819,7 @@ export const SCENARIOS: Scenario[] = [
     description:
       'Enable Banking refused the saved key five minutes ago, before any sync: step 2 fails and offers to replace it. Every check is refused.',
     apply(world) {
+      settingUp(world);
       world.refusedSince = 5 * MINUTE;
       world.fail = () => apiError(401, 'Unauthorized');
     },
@@ -815,9 +830,95 @@ export const SCENARIOS: Scenario[] = [
     description:
       'The return address is saved and api.enablebanking.com is not approved: step 2 asks for it in place of the key, with Open Add-ons.',
     apply(world) {
+      settingUp(world);
       world.credentials = false;
       world.apiUnapproved = 'coded';
       world.approvedHosts = ['enablebanking.com'];
+    },
+  },
+  {
+    id: 'guide-bank',
+    title: 'Setup guide: the bank',
+    description:
+      'Return address and key checked, no bank yet: step 3 lists the banks, with Back to step 2. Pick Example Bank and open it: the wait, then its three accounts on the same page. Link them and continue: nothing syncs before step 4, and Start the first sync ends on the overview.',
+    apply(world) {
+      settingUp(world);
+      world.sessionAccounts = [CHECKING, JOINT, CARD];
+      world.spending.accountIds = ['wf-checking'];
+    },
+  },
+  {
+    id: 'guide-bank-paste',
+    title: 'Setup guide: the return address to paste',
+    description:
+      'The same step on a host that opens the browser and waits for nothing: the link to copy and the field for the address the bank returned to are under The return doesn’t happen on its own? Pick a bank, open it, then paste there the address the bank gives below.',
+    apply(world) {
+      settingUp(world);
+      world.host = 'open-external';
+    },
+  },
+  {
+    id: 'guide-bank-refused',
+    title: 'Setup guide: the bank refused',
+    description:
+      'The bank answers access_denied: step 3 fails, says why and offers to try again or to choose another bank. Pick a bank, open it.',
+    apply(world) {
+      settingUp(world);
+      world.host = 'redirect-error';
+    },
+  },
+  {
+    id: 'guide-bank-empty',
+    title: 'Setup guide: a bank with no account',
+    description:
+      'The bank sends no account, as for a restricted application: step 3 lists what to do in the Control Panel. Pick a bank, open it.',
+    apply(world) {
+      settingUp(world);
+      world.sessionAccounts = [];
+    },
+  },
+  {
+    id: 'guide-to-link',
+    title: 'Setup guide: accounts left to link',
+    description:
+      'Example Bank is connected but none of its accounts was linked: step 3 opens with the bank chosen, says its accounts are still to link, and View its accounts lists them as found accounts.',
+    apply: (world) => bankInSetup(world, [pick(CHECKING), pick(JOINT)]),
+  },
+  {
+    id: 'guide-none-imported',
+    title: 'Setup guide: every account left out',
+    description:
+      "Example Bank is connected and Don't import was chosen for both accounts: step 3 says none of them is imported.",
+    apply: (world) =>
+      bankInSetup(world, [
+        { ...pick(CHECKING), ignored: true },
+        { ...pick(JOINT), ignored: true },
+      ]),
+  },
+  {
+    id: 'guide-import',
+    title: 'Setup guide: ready to import',
+    description:
+      'Two accounts linked, never synced: the guide opens on step 4. Start the first sync ends on the overview with its band, and the guide does not open again. Accounts, on the wire, goes back to step 3.',
+    apply: (world) =>
+      bankInSetup(world, [
+        { ...pick(CHECKING), accountId: 'wf-checking' },
+        { ...pick(JOINT), accountId: 'wf-joint' },
+      ]),
+  },
+  {
+    id: 'guide-return-on-load',
+    title: 'Setup guide: answer read on load',
+    description:
+      'The addon opens on the answer of the bank in its address, before any bank was listed: the wheel, then the found accounts in step 3.',
+    search: '?code=demo-code-1&state=demo-left-1',
+    apply(world) {
+      settingUp(world);
+      world.host = 'web';
+      world.redirectUrl = OLD_ROUTE;
+      world.pending['demo-left-1'] = { name: EXAMPLE_BANK, country: 'FR', maximum_consent_validity: 90 * DAY_S };
+      world.pendingAt = { 'demo-left-1': Date.now() - 3 * MINUTE };
+      world.delayMs = ({ method, path }) => (method === 'POST' && path === '/sessions' ? 2_000 : 0);
     },
   },
   {
@@ -828,7 +929,6 @@ export const SCENARIOS: Scenario[] = [
     apply(world) {
       world.host = 'web';
       world.redirectUrl = null;
-      world.setupDone = true;
     },
   },
   {
@@ -838,7 +938,6 @@ export const SCENARIOS: Scenario[] = [
       'Credentials are saved but never checked, and every API call answers 401, as for a key that does not match the id, such as a production id with a Sandbox key. Settings, Check now: the card says the credentials are refused, and since when. Add a bank: the box says the credentials were refused, with Retry.',
     apply(world) {
       world.checked = false;
-      world.setupDone = true;
       world.fail = () => apiError(401, 'Unauthorized');
     },
   },
@@ -849,7 +948,6 @@ export const SCENARIOS: Scenario[] = [
       'Credentials are saved but never checked, and every API call answers 403 Application does not exist, as for an id copied with a character missing. Settings, Check now.',
     apply(world) {
       world.checked = false;
-      world.setupDone = true;
       world.fail = () => apiError(403, 'Application does not exist');
     },
   },
@@ -1094,7 +1192,6 @@ export const SCENARIOS: Scenario[] = [
       connected(world);
       const now = Date.now();
       world.connections = [];
-      world.setupDone = true;
       world.log = [logEntry(now - HOUR, 'bank', true, msg('log.bankRemoved'), EXAMPLE_BANK), ...world.log];
     },
   },

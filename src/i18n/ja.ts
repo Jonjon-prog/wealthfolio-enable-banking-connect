@@ -272,7 +272,6 @@ export const ja = {
       authorizationsAny: '2 つの承認が必要です: Enable Banking、次にお使いの銀行。',
       readOnlyDays_other: '読み取り専用、{{count}} 日間。',
       readOnly: '読み取り専用。',
-      back: '戻る',
       open: '{{bank}} を開く',
       openAny: '銀行を開く',
       connected: '接続済み',
@@ -602,6 +601,20 @@ export const ja = {
       inactiveNote:
         'ステップ 3 でもう一度承認を求められますが、問題ありません。今回の承認はアプリケーションを有効にするもので、次の承認はアドオンが口座を読み取るためのものです。',
       pointsLeft_other: '対応が必要な項目が残り {{count}} 件あります',
+    },
+    bank: {
+      toLink: '{{bank}} はすでに接続されています。残りは口座の連携です。',
+      notImported: '{{bank}} はすでに接続されていますが、インポートされる口座がありません。',
+      linked: '{{bank}} はすでに接続され、口座も連携されています。',
+      link_other: '{{count}} 口座を連携して続ける',
+    },
+    accounts: {
+      linked_other: '{{count}} 口座を連携済み、連携の画面に戻る',
+      chosen_other: '連携する口座 {{count}} 件、確定前',
+    },
+    import: {
+      ready_other: '準備が整いました。{{banks}} の {{count}} 口座を連携しました。',
+      start: '初回の同期を開始',
     },
   },
   settings: {

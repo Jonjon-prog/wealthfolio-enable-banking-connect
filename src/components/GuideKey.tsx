@@ -125,7 +125,7 @@ export function GuideKey({
             actions={
               <>
                 {correctable && (
-                  <button className="ebs-btn ebs-btn-sm" disabled={!!work} onClick={() => app.setGuide(1)}>
+                  <button className="ebs-btn ebs-btn-sm" disabled={!!work} onClick={() => app.openGuide(1)}>
                     {t('settings.returnAddress.missing.correct')}
                   </button>
                 )}

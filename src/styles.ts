@@ -264,8 +264,9 @@ export const STYLES = `
 .ebs-af .ebs-ib:enabled:hover{color:var(--accent-foreground)}
 .ebs-af .ebs-ib svg{width:1.125rem;height:1.125rem}
 .ebs-back svg:dir(rtl){transform:scaleX(-1)}
-.ebs-af-body{display:flex;flex-direction:column;gap:1rem;width:100%;max-width:46rem;margin-inline:auto}
-.ebs-af-card h2{font-size:1.0625rem;line-height:1.5rem;font-weight:600;overflow-wrap:anywhere}
+.ebs-af-body{display:flex;flex-direction:column;gap:1.25rem;width:100%;max-width:46rem;margin-inline:auto}
+.ebs-af-fields .ebs-label,.ebs-af-fold .ebs-label{color:inherit;font-size:.875rem;line-height:1.25rem;font-weight:500;letter-spacing:normal;text-transform:none}
+.ebs-found .ebs-label{color:inherit;font-size:.75rem;line-height:1rem;font-weight:500;letter-spacing:normal;text-transform:none}
 .ebs-af-card p{overflow-wrap:anywhere}
 .ebs-af-fields{display:grid;grid-template-columns:minmax(0,14rem) minmax(0,1fr);align-items:end;gap:.75rem}
 .ebs-af-fields input[type=search]{appearance:none}
@@ -283,10 +284,13 @@ export const STYLES = `
 .ebs-bx-who{display:flex;flex:1;flex-wrap:wrap;align-items:center;gap:.125rem .625rem;min-width:0}
 .ebs-bx-name{flex:1 1 7rem;min-width:0;overflow-wrap:anywhere}
 .ebs-bx-days{flex:none;color:var(--muted-foreground);font-size:.75rem}
-.ebs-af-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:.5rem}
-.ebs-af-actions svg{flex:none;width:1rem;height:1rem}
-.ebs-af-wait{display:flex;align-items:flex-start;gap:.75rem}
-.ebs-af-wheel{flex:none;width:1.5rem;height:1.5rem;margin-block-start:.125rem;color:var(--muted-foreground)}
+.ebs-wait{align-items:center;gap:1rem;text-align:center}
+.ebs-wait-wheel{display:flex;align-items:center;justify-content:center;width:2.5rem;height:2.5rem;border-radius:9999px;background-color:var(--muted);color:var(--muted-foreground)}
+.ebs-wait-wheel svg{width:1.25rem;height:1.25rem}
+.ebs-wait :is(h1,h2){font-size:1.25rem;line-height:1.75rem;font-weight:600;letter-spacing:-.02em;overflow-wrap:anywhere;text-wrap:balance}
+.ebs-wait-text{display:flex;flex-direction:column;gap:.25rem}
+.ebs-wait-actions{display:flex;flex-wrap:wrap;justify-content:center;gap:.5rem .75rem}
+.ebs-wait-actions svg,.ebs-g-actions svg{flex:none;width:1rem;height:1rem}
 .ebs-af-fold{width:100%;gap:.5rem;margin-block-start:.25rem}
 .ebs-steps{display:flex;flex-direction:column;gap:.75rem;margin:0;padding:0;list-style:none;counter-reset:ebs-step}
 .ebs-steps>li{display:flex;gap:.75rem;align-items:flex-start;counter-increment:ebs-step}
@@ -294,6 +298,7 @@ export const STYLES = `
 .ebs-found{display:flex;flex-direction:column;margin:0;padding:0;list-style:none}
 .ebs-found-row{display:grid;grid-template-columns:minmax(0,1fr);grid-template-areas:"who" "menu" "date" "more";gap:.625rem 1rem;padding-block:.875rem;border-block-start:1px solid var(--border)}
 .ebs-found-row:first-child{padding-block-start:0;border-block-start:0}
+.ebs-found-row:last-child{padding-block-end:0}
 .ebs-found-who{grid-area:who;display:flex;align-items:center;gap:.625rem;min-width:0}
 .ebs-found-who>div{display:flex;flex-direction:column;min-width:0;overflow-wrap:anywhere}
 .ebs-found-who strong{font-weight:500}
@@ -303,7 +308,6 @@ export const STYLES = `
 @container ebs-page (width>40rem){.ebs-af-wrap{padding:1.5rem 1.5rem 3rem}}
 @container ebs-page (max-width:34rem){
 .ebs-af-fields{grid-template-columns:minmax(0,1fr)}
-.ebs-af-actions>.ebs-btn{flex:1 1 auto}
 }
 @container ebs-page (width>34rem){.ebs-found-row.dated{grid-template-columns:minmax(0,1fr) 10.5rem;grid-template-areas:"who who" "menu date" "more more"}}
 @container ebs-page (min-width:48rem){
@@ -441,7 +445,7 @@ button.ebs-adv-toggle{cursor:pointer}
 .ebs-g-wrap{display:flex;flex-direction:column;gap:1.25rem;width:100%;max-width:46rem;margin-inline:auto;padding:1.5rem 1rem 2rem}
 .ebs-g-stage{display:flex;flex-direction:column;gap:1.25rem;min-width:0}
 .ebs-g-stage.moved{animation:ebs-fade .15s ease-out backwards}
-.ebs-guide h1{font-size:1.25rem;line-height:1.75rem;font-weight:600;letter-spacing:-.02em;overflow-wrap:anywhere;text-wrap:balance}
+.ebs-guide h1,.ebs-g-head h2{font-size:1.25rem;line-height:1.75rem;font-weight:600;letter-spacing:-.02em;overflow-wrap:anywhere;text-wrap:balance}
 .ebs-g-head{display:flex;flex-direction:column;gap:.375rem}
 .ebs-g-lede{max-width:48rem;color:var(--muted-foreground);font-size:1rem;line-height:1.5rem}
 .ebs-g-form{display:flex;flex-wrap:wrap;align-items:center;gap:.75rem 1rem}
@@ -509,6 +513,12 @@ button.ebs-adv-toggle{cursor:pointer}
 .ebs-gh-node.redo .ebs-gh-bub,.ebs-gh .ebs-gh-chip.redo{background-color:var(--warning-subtle);color:var(--warning-subtle-foreground)}
 .ebs-gh-node.fail .ebs-gh-bub,.ebs-gh .ebs-gh-chip.fail{border-color:var(--button-destructive-border);background-color:var(--destructive);box-shadow:var(--button-destructive-shadow);color:var(--destructive-foreground)}
 .ebs-gh-node:enabled:hover .ebs-gh-bub,.ebs-gh .ebs-gh-chip:enabled:hover{box-shadow:0 0 0 3px color-mix(in oklab,var(--ring) 22%,transparent)}
+.ebs-gh .ebs-gh-acc{max-width:7rem;overflow:hidden;transition:max-width .525s cubic-bezier(.4,0,.2,1),margin .525s cubic-bezier(.4,0,.2,1),padding .525s cubic-bezier(.4,0,.2,1),opacity .3s,scale .6s cubic-bezier(.34,1.56,.64,1) .15s,background-color .375s,color .375s,box-shadow .15s}
+.ebs-gh .ebs-gh-acc.gone{max-width:0;margin-inline:0;padding-inline:0;border-width:0;opacity:0;scale:.3}
+.ebs-gh .ebs-gh-acc.chosen{box-shadow:inset 0 0 0 1px var(--input);color:var(--foreground)}
+.ebs-gh-acc>svg{display:none}
+.ebs-gh-n{font-variant-numeric:tabular-nums}
+.ebs-gh-acc.chosen .ebs-gh-n{animation:ebs-count .3s cubic-bezier(.34,1.56,.64,1)}
 .ebs-gh-badge{position:absolute;inset-block-end:-.125rem;inset-inline-end:-.125rem;display:none;align-items:center;justify-content:center;width:1.125rem;height:1.125rem;border-radius:var(--badge-radius);background-color:var(--background);color:var(--foreground);box-shadow:0 0 0 1px var(--border)}
 .ebs-gh-node:is(.wait,.done,.redo,.fail) .ebs-gh-badge{display:flex}
 .ebs-gh-badge svg{width:.625rem;height:.625rem;stroke-width:3}
@@ -556,6 +566,7 @@ button.ebs-adv-toggle{cursor:pointer}
 @keyframes ebs-knock{0%,55%,75%,100%{transform:none}62%{transform:translateX(2px)}}
 @keyframes ebs-pop{from{opacity:0;transform:scale(.4)}}
 @keyframes ebs-bump{45%{transform:scale(1.14)}}
+@keyframes ebs-count{from{opacity:0;transform:translateY(-.5rem)}}
 @keyframes ebs-unlit{from,to{background-image:none}}
 @keyframes ebs-hold{from,to{color:var(--muted-foreground)}}
 @keyframes ebs-wave{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0)}}
@@ -563,7 +574,9 @@ button.ebs-adv-toggle{cursor:pointer}
 @container ebs-page (width>40rem){
 .ebs-g-wrap{gap:2rem;padding:2.5rem 1.5rem 3rem}
 .ebs-g-stage{gap:1.5rem}
-.ebs-guide h1{font-size:1.5rem;line-height:2rem}
+.ebs-guide h1,.ebs-g-head h2{font-size:1.5rem;line-height:2rem}
+.ebs-guide .ebs-wait h1{font-size:1.25rem;line-height:1.75rem}
+.ebs-af-body{gap:1.5rem}
 .ebs-kv{grid-template-columns:minmax(6rem,10rem) minmax(0,1fr);padding-inline:1.5rem}
 .ebs-kv .ebs-copyrow{flex-wrap:nowrap}
 .ebs-g-actions{flex-direction:row;flex-wrap:wrap;align-items:center}
@@ -578,6 +591,7 @@ button.ebs-adv-toggle{cursor:pointer}
 .ebs-gh-name{font-size:.875rem;line-height:1.25rem}
 .ebs-gh .ebs-gh-chip{gap:.25rem;height:1.75rem;margin-inline:.375rem;padding-inline:.625rem}
 .ebs-gh-t{position:static;width:auto;height:auto;clip-path:none}
+.ebs-gh-acc>svg{display:block}
 .ebs-gh-wire{min-width:2.5rem;height:3.5rem;margin-inline:-1.125rem}
 }
 @container ebs-page (min-width:80rem){.ebs-g-wrap{max-width:64rem;padding:3.5rem 0 4rem}}

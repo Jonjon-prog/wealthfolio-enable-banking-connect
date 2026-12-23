@@ -78,7 +78,7 @@ The application stays in restricted mode until an agreement is signed with Enabl
 
 ## 4. Give the credentials to the addon
 
-The first time, **Enable Banking Connect** opens on a setup guide. It gives you the values for the form of [step 2](#2-create-a-production-application), takes the return address, then the key, and shows what is left to fix on the application before you connect a bank. **Skip for now** leaves it until the addon is loaded again, and it no longer opens once a linked account has synced.
+The first time, **Enable Banking Connect** opens on a setup guide. It gives you the values for the form of [step 2](#2-create-a-production-application), takes the return address, then the key, and shows what is left to fix on the application. It then connects your bank and links its accounts, as [step 5](#5-connect-a-bank) tells, and ends with the first sync. **Skip for now** leaves it until the addon is loaded again, and it no longer opens once a linked account has synced.
 
 Without the guide, open **Enable Banking Connect → Settings** in Wealthfolio. The credentials and the return address have a card each, saved with its own button:
 
@@ -110,19 +110,19 @@ Two things it will refuse, with a message that says why: a **certificate** (`BEG
 
 ## 5. Connect a bank
 
-Open **Enable Banking Connect → Add a bank**:
+The setup guide leads there after the key. Later, open **Enable Banking Connect → Add a bank**:
 
 ![Choosing a bank](img/add-bank.png)
 
-1. Pick the country and press **List banks**, then search by name.
-2. Pick the bank whose accounts you linked in step 3. Confirm in Wealthfolio's dialog, and your bank's own authorization page opens in your browser. If it does not, copy the link the addon shows into your browser.
+1. Pick the country, then search your bank by name.
+2. Pick the bank whose accounts you linked in step 3 and press **Open**. Confirm in Wealthfolio's dialog, and your bank's own authorization page opens in your browser. If it does not, copy the link the addon shows into your browser.
 3. Log in and approve access again. You are sent back to the addon page. On the desktop app, see [Desktop app](#desktop-app) for how you come back.
-4. The addon lists the accounts your bank shared. For each one, **link it to a Wealthfolio account**, or create a new cash account.
+4. The addon lists the accounts your bank shared. For each one, **link it to a Wealthfolio account**, create a new cash account, or choose **Don't import**.
 5. If you created accounts, turn on **Spending** for them in Wealthfolio under Settings → Spending tracker, otherwise their activities show under Investments. The addon warns you when an account is not tracked.
 
 If the list of accounts is empty, see [Troubleshooting](#troubleshooting).
 
-The first sync starts when you press **Sync** on an account, or on the next automatic sync. See the [usage guide](usage.md#how-transactions-are-imported) for what gets imported.
+The first sync starts once the accounts are linked: **Link accounts and sync** does both, and the setup guide has a last step for it, **Start the first sync**. See the [usage guide](usage.md#how-transactions-are-imported) for what gets imported.
 
 ## 6. Optional: try the Sandbox
 

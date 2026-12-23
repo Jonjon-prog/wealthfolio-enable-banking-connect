@@ -1,0 +1,363 @@
+// @vitest-environment jsdom
+import { FormattingProvider } from '@wealthfolio/ui';
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { useState } from 'react';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import type { BankSync, Flow } from '../hooks/useBankSync';
+import { msg } from '../lib/message';
+import type { GuideScreen } from '../lib/setup-guide';
+import type { Connection, LinkedAccount } from '../lib/state';
+import { installTestI18n } from '../test-utils/i18n';
+import { GuideView } from './GuideView';
+
+beforeAll(() => installTestI18n());
+
+afterEach(cleanup);
+
+const RELAY = 'https://example.com/wf-callback';
+const BANK = { name: 'Demo Bank', country: 'FR' };
+const OTHER = { name: 'Example Savings', country: 'FR' };
+const NOW = Date.parse('2026-12-23T10:00:00Z');
+const FIRST: LinkedAccount = { uid: 'uid-1', name: 'JANE DOE', currency: 'EUR' };
+const SECOND: LinkedAccount = { uid: 'uid-2', name: 'JANE DOE CARD', currency: 'EUR' };
+const bankWith = (accounts: LinkedAccount[], more: Partial<Connection> = {}): Connection => ({
+  sessionId: 'session-1',
+  aspsp: BANK,
+  validUntil: '2027-03-01T00:00:00Z',
+  accounts,
+  ...more,
+});
+const TO_LINK = bankWith([FIRST, SECOND]);
+const LINKED = bankWith([
+  { ...FIRST, accountId: 'wf-1' },
+  { ...SECOND, accountId: 'wf-2' },
+]);
+const WAITING: Partial<BankSync> = {
+  flow: { step: 'signIn' },
+  authBank: BANK,
+  authUrl: 'https://tilisy.enablebanking.com/ais/start?sessionid=abc',
+  authStatus: 'opened',
+  authMode: 'flow',
+};
+const REFUSED: Partial<BankSync> = {
+  ...WAITING,
+  authStatus: 'refused',
+  canReopen: true,
+  authNote: { message: msg('auth.refused.accessDenied'), detail: 'User canceled', tone: 'alert' },
+};
+
+/** The guide on the bank's step unless told otherwise, its first two steps done. */
+function fakeApp(overrides: Partial<BankSync> = {}): BankSync {
+  return {
+    view: 'add',
+    guideOpen: true,
+    guide: 3,
+    flow: { step: 'choose' },
+    linking: undefined,
+    configured: true,
+    savedAppId: 'app-1',
+    application: { kid: 'app-1', active: true, redirectUrls: [RELAY], checkedOn: '2026-12-14', checkedAt: 1 },
+    redirectUrl: RELAY,
+    redirectUnread: false,
+    connections: [],
+    accounts: [
+      { id: 'wf-1', name: 'Checking', isActive: true, isArchived: false },
+      { id: 'wf-2', name: 'Card', isActive: true, isArchived: false },
+    ],
+    now: NOW,
+    setView: vi.fn(),
+    setFlow: vi.fn(),
+    setDialog: vi.fn(),
+    openGuide: vi.fn(),
+    continueGuide: vi.fn(),
+    startImport: vi.fn(async () => {}),
+    connect: vi.fn(async () => {}),
+    renew: vi.fn(async () => {}),
+    cancelSignIn: vi.fn(async () => {}),
+    reopenAuth: vi.fn(async () => {}),
+    linkAccounts: vi.fn(async () => true),
+    leaveFoundAccounts: vi.fn(),
+    loadCountries: vi.fn(async () => ['FR']),
+    loadBanks: vi.fn(async () => [BANK, OTHER]),
+    warningFor: () => null,
+    wfAccountName: () => undefined,
+    suggestImportStart: vi.fn(async () => undefined),
+    api: { toast: { success: vi.fn(), info: vi.fn(), error: vi.fn() } },
+    ...overrides,
+  } as unknown as BankSync;
+}
+
+const page = (app: BankSync) => (
+  <FormattingProvider locale="fr-FR" uiLocale="en">
+    <GuideView app={app} />
+  </FormattingProvider>
+);
+const show = (overrides: Partial<BankSync> = {}) => {
+  const app = fakeApp(overrides);
+  render(page(app));
+  return app;
+};
+
+/** The page over a hook that moves as the real one does. */
+function Live({ start }: { start: Partial<BankSync> }) {
+  const [state, setState] = useState<Partial<BankSync>>(start);
+  return page(
+    fakeApp({
+      openGuide: ((guide: GuideScreen) =>
+        setState((s) => ({ ...s, guide, view: guide === 3 ? 'add' : 'guide' }))) as BankSync['openGuide'],
+      setFlow: ((flow: Flow) => setState((s) => ({ ...s, flow }))) as BankSync['setFlow'],
+      ...state,
+    }),
+  );
+}
+
+const button = (name: string | RegExp) => screen.getByRole<HTMLButtonElement>('button', { name });
+const title = () => screen.getByRole('heading', { level: 1 }).textContent;
+const step = (n: number) => button(new RegExp(`^Step ${n} of 4: `));
+const stateOf = (n: number) => step(n).getAttribute('aria-label')!.replace(/^.*, /, '');
+const filled = () => screen.queryAllByRole('button').filter((b) => b.className.includes('ebs-btn-primary'));
+const pick = async (account: string, option: string) => {
+  await userEvent.click(screen.getByRole('combobox', { name: `Wealthfolio account for ${account} · EUR` }));
+  await userEvent.click(await screen.findByRole('option', { name: option }));
+  await waitFor(() => expect(screen.queryByRole('listbox')).toBeNull());
+};
+
+describe('GuideView: step 3, the bank to choose', () => {
+  it('lists the banks under the header, opens the one chosen, and goes back to the key', async () => {
+    const app = show();
+    expect(title()).toBe('Connect your bank');
+    expect(stateOf(3)).toBe('In progress');
+    await userEvent.click(await screen.findByRole('radio', { name: /Example Savings/ }));
+    await userEvent.click(button('Open Example Savings'));
+    expect(app.connect).toHaveBeenCalledWith(OTHER);
+    await userEvent.click(button('Back'));
+    expect(app.openGuide).toHaveBeenCalledWith(2);
+    expect(app.setView).not.toHaveBeenCalled();
+  });
+
+  it('starts from a bank whose accounts are left to link, and shows them in the guide', async () => {
+    const app = show({ connections: [TO_LINK] });
+    expect(await screen.findByRole<HTMLInputElement>('radio', { name: /Demo Bank/ })).toHaveProperty('checked', true);
+    expect(screen.getByText('Demo Bank is already connected: its accounts are left to link.')).toBeTruthy();
+    await userEvent.click(button('View its accounts'));
+    expect(app.setFlow).toHaveBeenCalledWith({ step: 'accounts', sessionId: 'session-1' });
+    expect(app.setDialog).not.toHaveBeenCalled();
+    expect(app.setView).not.toHaveBeenCalled();
+  });
+
+  it('says so when no account of the bank is imported', async () => {
+    show({ connections: [bankWith([{ ...FIRST, ignored: true }])] });
+    expect(
+      await screen.findByText('Demo Bank is already connected, but none of its accounts is imported.'),
+    ).toBeTruthy();
+  });
+
+  it('lists the banks of the country of that bank, even with another one added after it elsewhere', async () => {
+    const abroad = bankWith([{ ...FIRST, uid: 'uid-9', ignored: true }], {
+      sessionId: 's9',
+      aspsp: { name: 'Beispielbank', country: 'DE' },
+    });
+    const app = show({ connections: [TO_LINK, abroad], loadCountries: vi.fn(async () => ['FR', 'DE']) });
+    await waitFor(() => expect(app.loadBanks).toHaveBeenCalled());
+    expect(app.loadBanks).toHaveBeenCalledWith('FR');
+    expect(app.loadBanks).not.toHaveBeenCalledWith('DE');
+  });
+
+  it('chooses no bank for the user once they chose another one', async () => {
+    const app = show({ connections: [TO_LINK] });
+    await userEvent.click(await screen.findByRole('radio', { name: /Example Savings/ }));
+    await userEvent.click(button('Open Example Savings'));
+    expect(app.connect).toHaveBeenCalledWith(OTHER);
+  });
+
+  it('leads to the step to fix, never to Settings, without credentials or a return address', async () => {
+    const app = show({ configured: false, savedAppId: undefined, application: undefined });
+    await userEvent.click(button('Connect the addon'));
+    expect(app.openGuide).toHaveBeenLastCalledWith(2);
+    cleanup();
+    const other = show({ redirectUrl: '' });
+    await userEvent.click(button('Create the application'));
+    expect(other.openGuide).toHaveBeenLastCalledWith(1);
+    expect(app.setView).not.toHaveBeenCalled();
+    expect(other.setView).not.toHaveBeenCalled();
+  });
+});
+
+describe('GuideView: step 3, the wait and its stops', () => {
+  it('shows the wait on the header too, which Cancel ends', async () => {
+    const app = show(WAITING);
+    expect(title()).toBe('Waiting for Demo Bank');
+    expect(stateOf(3)).toBe('Waiting');
+    expect(screen.queryByRole('button', { name: 'Back' })).toBeNull();
+    await userEvent.click(button('Cancel'));
+    expect(app.cancelSignIn).toHaveBeenCalled();
+    expect(app.setView).not.toHaveBeenCalled();
+  });
+
+  it('no longer waits on the header once the host stopped waiting', () => {
+    show({ ...WAITING, authStatus: 'manual' });
+    expect(stateOf(3)).toBe('In progress');
+  });
+
+  it('ends the sign-in under way on Skip for now', async () => {
+    const app = show(WAITING);
+    await userEvent.click(button('Skip for now'));
+    expect(app.cancelSignIn).toHaveBeenCalled();
+    expect(app.setView).toHaveBeenCalledWith('overview');
+  });
+
+  it('keeps the session that is opening on Skip for now', async () => {
+    const app = show({ flow: { step: 'connecting' } });
+    expect(stateOf(3)).toBe('Waiting');
+    await userEvent.click(button('Skip for now'));
+    expect(app.cancelSignIn).not.toHaveBeenCalled();
+    expect(app.setView).toHaveBeenCalledWith('overview');
+  });
+
+  it('fails the step on a refusal, with a new try and another bank', async () => {
+    const app = show(REFUSED);
+    expect(title()).toBe('Demo Bank did not give authorization');
+    expect(stateOf(3)).toBe('Failed');
+    await userEvent.click(button('Try again'));
+    expect(app.reopenAuth).toHaveBeenCalled();
+    await userEvent.click(button('Choose another bank'));
+    expect(app.cancelSignIn).toHaveBeenCalled();
+  });
+
+  it('fails the step on an answer lost, but not on a bank that sent no account', () => {
+    show({ flow: { step: 'spent', bank: BANK, renewal: false } });
+    expect(stateOf(3)).toBe('Failed');
+    cleanup();
+    show({ flow: { step: 'notSaved', bank: BANK, renewal: false } });
+    expect(stateOf(3)).toBe('Failed');
+    cleanup();
+    show({ flow: { step: 'noAccounts', bank: BANK, renewal: false } });
+    expect(stateOf(3)).toBe('In progress');
+  });
+
+  it('has a way back from a renewal that stopped, as it has no arrow of its own there', async () => {
+    const app = show({ view: 'renew', connections: [TO_LINK], ...REFUSED });
+    expect(screen.queryByRole('button', { name: 'Choose another bank' })).toBeNull();
+    await userEvent.click(button('Back'));
+    expect(app.cancelSignIn).toHaveBeenCalled();
+  });
+});
+
+describe('GuideView: step 3, the accounts found', () => {
+  const found: Partial<BankSync> = { flow: { step: 'accounts', sessionId: 'session-1' }, connections: [TO_LINK] };
+
+  it('counts the accounts chosen on the wire, then links them and goes on, without a word of a sync', async () => {
+    const app = show(found);
+    expect(title()).toBe('2 accounts found at Demo Bank');
+    expect(screen.queryByRole('button', { name: /to confirm$/ })).toBeNull();
+    await pick('JANE DOE', 'Checking');
+    const chip = button('1 account to link, to confirm');
+    expect(chip.disabled).toBe(true);
+    await pick('JANE DOE CARD', 'Card');
+    expect(button('2 accounts to link, to confirm')).toBeTruthy();
+    await pick('JANE DOE CARD', "Don't import");
+    await userEvent.click(button('Link 1 account and continue'));
+    expect(app.linkAccounts).toHaveBeenCalledWith('session-1', [
+      { uid: 'uid-1', patch: { accountId: 'wf-1', importFrom: undefined } },
+      { uid: 'uid-2', patch: { ignored: true } },
+    ]);
+  });
+
+  it('goes back to the banks, this one still chosen, without leaving the guide', async () => {
+    render(<Live start={found} />);
+    await userEvent.click(button('Back'));
+    expect(title()).toBe('Connect your bank');
+    expect(await screen.findByRole('radio', { name: /Demo Bank/ })).toHaveProperty('checked', true);
+  });
+
+  it('locks every way out while the accounts are saved', () => {
+    show({ ...found, connections: [LINKED], linking: 'session-1' });
+    for (const b of [step(1), step(2), button('Skip for now')]) expect(b.disabled).toBe(true);
+  });
+
+  it('keeps the bank, its accounts to link, on Skip for now', async () => {
+    const app = show(found);
+    await userEvent.click(button('Skip for now'));
+    expect(app.leaveFoundAccounts).toHaveBeenCalledWith('session-1');
+    expect(app.linkAccounts).not.toHaveBeenCalled();
+  });
+});
+
+describe('GuideView: step 4', () => {
+  const ready: Partial<BankSync> = { view: 'guide', guide: 4, connections: [LINKED] };
+
+  it('says what is linked and where, and starts the first sync', async () => {
+    const app = show(ready);
+    expect(title()).toBe('Import');
+    expect(screen.getByText('Everything is in place: 2 accounts linked at Demo Bank.')).toBeTruthy();
+    expect([1, 2, 3, 4].map(stateOf)).toEqual(['Done', 'Done', 'Done', 'In progress']);
+    await userEvent.click(button('Start the first sync'));
+    expect(app.startImport).toHaveBeenCalledTimes(1);
+  });
+
+  it('names only the banks with an account linked', () => {
+    const untouched = bankWith([{ ...FIRST, uid: 'uid-9' }], { sessionId: 's9', aspsp: OTHER });
+    show({ ...ready, connections: [LINKED, untouched] });
+    expect(screen.getByText('Everything is in place: 2 accounts linked at Demo Bank.')).toBeTruthy();
+  });
+
+  it('goes back to the accounts by Back and by the wire', async () => {
+    for (const way of ['Back', '2 accounts linked, back to their linking']) {
+      render(<Live start={ready} />);
+      await userEvent.click(button(way));
+      expect(title()).toBe('2 accounts found at Demo Bank');
+      cleanup();
+    }
+  });
+
+  it('goes back to the choice of a bank by its step', async () => {
+    const app = show(ready);
+    expect(step(3).disabled).toBe(false);
+    await userEvent.click(step(3));
+    expect(app.openGuide).toHaveBeenCalledWith(3);
+  });
+});
+
+describe('GuideView: steps 3 and 4 as a page', () => {
+  it('have one filled button on each screen at most', async () => {
+    const states: Array<Partial<BankSync>> = [
+      {},
+      { connections: [TO_LINK] },
+      WAITING,
+      { ...WAITING, authStatus: 'manual' },
+      { ...WAITING, authStatus: 'stopped' as BankSync['authStatus'], authMode: 'web-host' },
+      REFUSED,
+      { flow: { step: 'connecting' } },
+      { flow: { step: 'noAccounts', bank: BANK, renewal: false } },
+      { flow: { step: 'notSaved', bank: BANK, renewal: false } },
+      { flow: { step: 'spent', bank: BANK, renewal: false } },
+      { flow: { step: 'accounts', sessionId: 'session-1' }, connections: [TO_LINK] },
+      { view: 'guide', guide: 4, connections: [LINKED] },
+    ];
+    for (const state of states) {
+      show(state);
+      // The banks load meanwhile: the way on changes with them.
+      if (!state.flow && !state.guide) await screen.findByRole('radio', { name: /Demo Bank/ });
+      expect(filled().length, JSON.stringify(state)).toBeLessThanOrEqual(1);
+      expect(screen.getAllByRole('heading', { level: 1 }), JSON.stringify(state)).toHaveLength(1);
+      cleanup();
+    }
+  });
+
+  it('give the focus to the title of each screen of the bank as it comes, but take none as the page opens', async () => {
+    const view = render(page(fakeApp()));
+    await screen.findByRole('radio', { name: /Demo Bank/ });
+    expect(document.activeElement).toBe(document.body);
+    const screens: Array<[Partial<BankSync>, string]> = [
+      [WAITING, 'Waiting for Demo Bank'],
+      [REFUSED, 'Demo Bank did not give authorization'],
+      [{ flow: { step: 'accounts', sessionId: 'session-1' }, connections: [TO_LINK] }, '2 accounts found at Demo Bank'],
+      [{ view: 'guide', guide: 4, connections: [LINKED] }, 'Import'],
+    ];
+    for (const [state, name] of screens) {
+      view.rerender(page(fakeApp(state)));
+      await waitFor(() => expect(document.activeElement?.textContent).toBe(name));
+    }
+  });
+});

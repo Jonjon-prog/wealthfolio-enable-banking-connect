@@ -1,4 +1,13 @@
-import { DatePickerInput, Input, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@wealthfolio/ui';
+import {
+  DatePickerInput,
+  Icons,
+  Input,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@wealthfolio/ui';
 import { useEffect, useId, useRef, useState } from 'react';
 import type { BankSync } from '../hooks/useBankSync';
 import { useI18n } from '../i18n';
@@ -8,6 +17,8 @@ import { calendarDate, isoDay } from '../lib/formatting';
 import type { ImportStart } from '../lib/import-start';
 import { msg } from '../lib/message';
 import { accountState, type Connection, type LinkedAccount } from '../lib/state';
+import { GuideActions } from './GuideActions';
+import { StepHead } from './StepHead';
 import { BankMark, DONT_IMPORT, Note } from './ui';
 
 /** The choice of the menu that creates a Wealthfolio account: never a Wealthfolio id, a UUID. */
@@ -39,10 +50,18 @@ const links = (draft: Draft) => draft.target !== '' && draft.target !== DONT_IMP
 
 /**
  * The accounts a new bank sent, each with the Wealthfolio account it is to feed, a new one, or none. Nothing is
- * saved before "Link and sync": then each choice is saved in turn, and the bank syncs. Back keeps the bank, its
- * accounts to link.
+ * saved before the filled button: then each choice is saved in turn, and the bank syncs, but in the setup guide, whose
+ * import comes next. Back keeps the bank, its accounts to link. `onChosen`: told how many accounts would be linked.
  */
-export function FoundAccounts({ app, sessionId }: { app: BankSync; sessionId: string }) {
+export function FoundAccounts({
+  app,
+  sessionId,
+  onChosen,
+}: {
+  app: BankSync;
+  sessionId: string;
+  onChosen?: (count: number | undefined) => void;
+}) {
   const { t, text } = useI18n();
   const id = useId();
   const connection = app.connections.find((c) => c.sessionId === sessionId);
@@ -59,7 +78,14 @@ export function FoundAccounts({ app, sessionId }: { app: BankSync; sessionId: st
       shown.current = false;
     };
   }, []);
-  if (!connection) return null;
+  const count = connection
+    ? connection.accounts.filter((a) => links(drafts[a.uid] ?? initialDraft(connection, a))).length
+    : undefined;
+  useEffect(() => {
+    onChosen?.(count);
+    return () => onChosen?.(undefined);
+  }, [count, onChosen]);
+  if (!connection || count === undefined) return null;
 
   const draftOf = (account: LinkedAccount) => drafts[account.uid] ?? initialDraft(connection, account);
   const update = (uid: string, change: (draft: Draft) => Draft) =>
@@ -91,7 +117,6 @@ export function FoundAccounts({ app, sessionId }: { app: BankSync; sessionId: st
   };
 
   const accounts = connection.accounts;
-  const count = accounts.filter((a) => links(draftOf(a))).length;
   const named = (a: LinkedAccount) => text(accountWithCurrency(a, accounts));
   const options = [
     ...app.accounts.filter((a) => a.isActive && !a.isArchived).map((a) => ({ value: a.id, label: a.name })),
@@ -141,13 +166,12 @@ export function FoundAccounts({ app, sessionId }: { app: BankSync; sessionId: st
 
   return (
     <>
-      <section className="ebs-card ebs-af-card" aria-labelledby={`${id}-title`}>
-        <div className="ebs-col" style={{ gap: '0.25rem' }}>
-          <h2 id={`${id}-title`}>
-            {t('addBank.found.title', { count: accounts.length, bank: connection.aspsp.name })}
-          </h2>
-          <p className="ebs-muted">{t('addBank.found.hint')}</p>
-        </div>
+      <StepHead
+        app={app}
+        title={t('addBank.found.title', { count: accounts.length, bank: connection.aspsp.name })}
+        intro={msg('addBank.found.hint')}
+      />
+      <section className="ebs-card ebs-af-card">
         {numbersUnnamed(accounts) && (
           <Note tone="info">{t('addBank.found.unnamed', { bank: connection.aspsp.name })}</Note>
         )}
@@ -276,15 +300,25 @@ export function FoundAccounts({ app, sessionId }: { app: BankSync; sessionId: st
           })}
         </ul>
       </section>
-      {count === 0 && <p className="ebs-muted ebs-af-note">{t('addBank.found.atLeastOne')}</p>}
-      <div className="ebs-af-actions">
-        <button className="ebs-btn" disabled={linking} onClick={() => app.leaveFoundAccounts(sessionId)}>
-          {t('addBank.choice.back')}
+      <GuideActions
+        locked={linking}
+        onBack={() => (app.guideOpen ? app.setFlow({ step: 'choose' }) : app.leaveFoundAccounts(sessionId))}
+      >
+        {count === 0 && (
+          <span id={`${id}-none`} className="ebs-small ebs-muted">
+            {t('addBank.found.atLeastOne')}
+          </span>
+        )}
+        <button
+          className="ebs-btn ebs-btn-primary"
+          disabled={!ready}
+          aria-describedby={count === 0 ? `${id}-none` : undefined}
+          onClick={() => void link()}
+        >
+          {app.guideOpen ? t('guide.bank.link', { count }) : t('addBank.found.link', { count })}
+          {app.guideOpen && <Icons.ArrowRight className="ebs-flip" aria-hidden="true" />}
         </button>
-        <button className="ebs-btn ebs-btn-primary" disabled={!ready} onClick={() => void link()}>
-          {t('addBank.found.link', { count })}
-        </button>
-      </div>
+      </GuideActions>
     </>
   );
 }

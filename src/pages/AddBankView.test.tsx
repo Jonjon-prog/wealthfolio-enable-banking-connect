@@ -443,6 +443,23 @@ describe('Add a bank: a bank already connected', () => {
   });
 });
 
+describe('Add a bank: the page', () => {
+  it('titles each step under the title of the page, above its card, with a way back at the start of the line', async () => {
+    renderIn(<AddBankView app={fakeApp()} />);
+
+    expect(screen.getAllByRole('heading').map((h) => `${h.tagName} ${h.textContent}`)).toEqual([
+      'H1 Add a bank',
+      'H2 Choose the bank',
+    ]);
+    const step = screen.getByRole('heading', { level: 2 });
+    expect(step.closest('.ebs-card')).toBeNull();
+    const back = screen.getByRole('button', { name: 'Back' });
+    expect(back.className).toContain('ebs-btn-ghost');
+    expect(back.compareDocumentPosition(openButton()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    await waitFor(() => expect(banks()).toHaveLength(3));
+  });
+});
+
 describe('Add a bank: waiting for the bank', () => {
   const waiting = (more: Partial<BankSync> = {}) =>
     fakeApp({
