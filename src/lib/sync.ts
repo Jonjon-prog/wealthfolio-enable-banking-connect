@@ -129,7 +129,7 @@ export function storedFailure(error: unknown): StoredFailure {
 export const unexplained = (failure: StoredFailure) => failure.cause === 'other' && failure.status === undefined;
 
 /** The accounts a sync tries: linked and enabled, never one left out of imports, and only the account `only` when it is for that one alone. */
-const syncable = (connection: Connection, only?: string) =>
+export const syncable = (connection: Connection, only?: string) =>
   connection.accounts.filter(
     (a): a is typeof a & { accountId: string } =>
       accountState(a) === 'linked' && a.syncEnabled !== false && (only === undefined || a.uid === only),

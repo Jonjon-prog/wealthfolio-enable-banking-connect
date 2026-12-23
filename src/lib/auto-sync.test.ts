@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { autoSyncIfDue, watchAutoSync, type AutoSyncDeps } from './auto-sync';
+import { autoSyncIfDue, countAsAutoRun, watchAutoSync, type AutoSyncDeps } from './auto-sync';
 import type { LogEntry } from './log';
 import { ApiError, TransactionsPeriodError, UnreachableError } from './client';
 import { msg } from './message';
@@ -383,5 +383,21 @@ describe('autoSyncIfDue', () => {
 
     await expect(autoSyncIfDue(deps)).rejects.toThrow('Unknown addon host API method');
     expect(store.has('eb-last-auto-sync')).toBe(false);
+  });
+});
+
+describe('countAsAutoRun', () => {
+  const store = (value: string | null) => ({ get: vi.fn(async () => value), set: vi.fn(async () => {}) });
+
+  it('records a sync as the last pass, so the next one waits for its interval', async () => {
+    const storage = store(null);
+    expect(await countAsAutoRun(storage, 1_000)).toBe(1_000);
+    expect(storage.set).toHaveBeenCalledExactlyOnceWith('eb-last-auto-sync', '1000');
+  });
+
+  it('never moves a later pass back', async () => {
+    const storage = store('2000');
+    expect(await countAsAutoRun(storage, 1_000)).toBe(2_000);
+    expect(storage.set).not.toHaveBeenCalled();
   });
 });

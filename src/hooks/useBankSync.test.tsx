@@ -6,7 +6,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi, type Mock }
 import { resources } from '../i18n';
 import { translate } from '../i18n/format';
 import { autoSyncIfDue } from '../lib/auto-sync';
-import { ApiError, UnreachableError } from '../lib/client';
+import { ApiError, TransactionsPeriodError, UnreachableError } from '../lib/client';
 import { msg } from '../lib/message';
 import { bandState, consentGauge } from '../lib/overview';
 import { banksIn } from '../lib/countries';
@@ -4426,7 +4426,8 @@ describe('useBankSync: the import start proposed for a Wealthfolio account', () 
 
     const proposal = await act(() => result.current.suggestImportStart('wf-2'));
 
-    expect(proposal).toBeUndefined();
+    // Not the same as nothing to propose: a date saved before is then kept.
+    expect(proposal).toBe('unread');
     expect(api.logger.warn).toHaveBeenCalledWith('The activities of the chosen account could not be read');
     expect(api.logger.warn).not.toHaveBeenCalledWith(expect.stringContaining('wf-2'));
     expect(api.toast.error).not.toHaveBeenCalled();
@@ -7766,7 +7767,7 @@ describe('useBankSync: the bank and the import in the setup guide', () => {
     });
   });
 
-  it('links without syncing, then goes on to the import, whose button syncs and leads to the overview', async () => {
+  it('links without syncing, then goes on to the import, whose button syncs on its step, and ends on the overview', async () => {
     const { ctx, api, data } = setup([{ ...LINKED, accounts: [{ ...LINKED.accounts[0], accountId: undefined }] }]);
     const deps = quietSync();
     syncDeps = deps;
@@ -7784,6 +7785,8 @@ describe('useBankSync: the bank and the import in the setup guide', () => {
 
     await act(() => result.current.startImport());
     expect(deps.getTransactions).toHaveBeenCalledTimes(1);
+    expect(result.current).toMatchObject({ view: 'guide', guide: 4, firstImport: { stage: 'over' } });
+    act(() => result.current.finishImport());
     expect(result.current).toMatchObject({ view: 'overview', guideOpen: false });
     expect(result.current.arrival).toMatchObject({ bank: 'Demo Bank', linked: 1 });
     expect(result.current.log[0]).toMatchObject({ title: 'First import' });
@@ -7951,5 +7954,375 @@ describe('useBankSync: the bank and the import in the setup guide', () => {
     act(() => void window.dispatchEvent(new Event('focus')));
     await waitFor(() => expect(api.toast.success).toHaveBeenCalledWith('Demo Bank connected. 1 account to link.'));
     expect(result.current).toMatchObject({ view: 'guide', guide: 2, flow: { step: 'choose' } });
+  });
+});
+
+describe("useBankSync: the setup guide's import", () => {
+  const RETURN = 'https://example.com/wf-callback';
+  const TWO: Connection = {
+    ...BANK_A,
+    aspsp: DEMO,
+    accounts: [
+      { uid: 'old-1', name: 'JANE DOE', currency: 'EUR', accountId: 'wf-1' },
+      { uid: 'old-2', name: 'JANE DOE CARD', currency: 'EUR', accountId: 'wf-2' },
+    ],
+  };
+  const down = () =>
+    new ApiError({
+      status: 400,
+      method: 'GET',
+      path: '/accounts/x/transactions',
+      apiCode: 'ASPSP_ERROR',
+      apiMessage: 'Error interacting with ASPSP',
+    });
+  /** A guide on its import, whose bank answers each account when `answer` lets it. */
+  async function importing(connections: Connection[] = [TWO]) {
+    const made = makeCtx({ newUser: true });
+    made.data.set('eb-redirect-url', RETURN);
+    made.data.set('eb-application', JSON.stringify({ ...SANDBOX_CHECK, kid: 'app-id' }));
+    made.data.set('eb-connections', JSON.stringify(connections));
+    const waiting = new Map<string, { resolve: (rows: never[]) => void; reject: (e: unknown) => void }>();
+    const getTransactions = vi.fn(
+      (uid: string) => new Promise<never[]>((resolve, reject) => waiting.set(uid, { resolve, reject })),
+    );
+    const imported = vi.fn(async () => ({ summary: { imported: 0, duplicates: 0, skipped: 0 } }));
+    syncDeps = {
+      ...heldSync().deps,
+      getTransactions,
+      importActivities: imported,
+      now: () => Date.now(),
+      today: () => '2026-12-23',
+    };
+    const { result } = renderHook(() => useBankSync(made.ctx, ''));
+    await waitFor(() => expect(result.current).toMatchObject({ view: 'guide', guide: 4 }));
+    await waitFor(() => expect(result.current.settingsLoaded).toBe(true));
+    const asked = (uid: string) => waitFor(() => expect(waiting.has(uid)).toBe(true));
+    /** The bank answers for `uid`: so many new transactions, or an error. */
+    const answer = async (uid: string, outcome: number | Error, duplicates = 0) => {
+      await asked(uid);
+      const { resolve, reject } = waiting.get(uid)!;
+      waiting.delete(uid);
+      await act(async () => {
+        if (typeof outcome === 'number') {
+          imported.mockResolvedValueOnce({ summary: { imported: outcome, duplicates, skipped: 0 } });
+          resolve([]);
+        } else reject(outcome);
+        await new Promise((r) => setTimeout(r, 5));
+      });
+    };
+    let running: Promise<void> = Promise.resolve();
+    const start = () => act(async () => void (running = result.current.startImport()));
+    const ended = () => act(() => running);
+    return { ...made, result, getTransactions, asked, answer, start, ended };
+  }
+  const states = (result: { current: BankSync }) => result.current.firstImport?.lines.map((l) => l.progress);
+
+  it('stays on its step, says where each account is, then what each brought, without a toast', async () => {
+    const { result, answer, start, ended, asked, api, data } = await importing();
+    expect(result.current.firstImport).toBeUndefined();
+    await start();
+    await asked('old-1');
+    expect(result.current).toMatchObject({ view: 'guide', guide: 4, guideOpen: true, busy: 'all' });
+    expect(result.current.firstImport!.stage).toBe('running');
+    expect(states(result)).toEqual([{ state: 'running' }, { state: 'waiting' }]);
+    await answer('old-1', 79, 3);
+    expect(states(result)).toEqual([{ state: 'done', imported: 79, duplicates: 3 }, { state: 'running' }]);
+    await answer('old-2', 0);
+    await ended();
+    expect(result.current.firstImport!.stage).toBe('over');
+    expect(states(result)).toEqual([
+      { state: 'done', imported: 79, duplicates: 3 },
+      { state: 'done', imported: 0, duplicates: 0 },
+    ]);
+    // Synced for good, yet the step stays until the user ends it.
+    expect(stored(data)[0].accounts.every((a) => a.lastSyncedAt !== undefined)).toBe(true);
+    expect(data.get('eb-setup-done')).toBe('1');
+    expect(result.current).toMatchObject({ view: 'guide', guide: 4, guideOpen: true, busy: null });
+    expect(api.toast.success).not.toHaveBeenCalled();
+    expect(result.current.log[0]).toMatchObject({ title: 'First import' });
+  });
+
+  it('runs once, whatever the clicks', async () => {
+    const { result, answer, start, ended, getTransactions } = await importing([
+      { ...TWO, accounts: [TWO.accounts[0]] },
+    ]);
+    await start();
+    await act(async () => void result.current.startImport());
+    await answer('old-1', 1);
+    await ended();
+    expect(getTransactions).toHaveBeenCalledTimes(1);
+  });
+
+  it('ends on the overview, which tells the bank connected, and forgets the import', async () => {
+    const { result, answer, start, ended } = await importing();
+    await start();
+    await answer('old-1', 1);
+    await answer('old-2', 1);
+    await ended();
+    act(() => result.current.finishImport());
+    expect(result.current).toMatchObject({ view: 'overview', guideOpen: false, firstImport: undefined });
+    expect(result.current.arrival).toMatchObject({ bank: 'Demo Bank', linked: 2 });
+  });
+
+  it('leaves the guide for good on the transactions', async () => {
+    const { result, answer, start, ended } = await importing();
+    await start();
+    await answer('old-1', 1);
+    await answer('old-2', 1);
+    await ended();
+    act(() => result.current.setView('entries'));
+    expect(result.current).toMatchObject({ view: 'entries', guideOpen: false, firstImport: undefined });
+  });
+
+  it('tries only the account that failed again, and adds it to the total', async () => {
+    const { result, answer, start, ended, getTransactions, api } = await importing();
+    await start();
+    await answer('old-1', down());
+    await answer('old-2', 49);
+    await ended();
+    expect(states(result)).toEqual([
+      {
+        state: 'failed',
+        failure: { cause: 'bank', status: 400, apiMessage: 'Error interacting with ASPSP' },
+      },
+      { state: 'done', imported: 49, duplicates: 0 },
+    ]);
+    expect(result.current).toMatchObject({ view: 'guide', guide: 4 });
+    // The step tells it, as the overview would.
+    expect(api.toast.error).not.toHaveBeenCalled();
+    getTransactions.mockClear();
+    await start();
+    expect(states(result)).toEqual([{ state: 'running' }, { state: 'done', imported: 49, duplicates: 0 }]);
+    await answer('old-1', 79);
+    await ended();
+    expect(getTransactions.mock.calls.map(([uid]) => uid)).toEqual(['old-1']);
+    expect(result.current.firstImport!.lines.map((l) => 'imported' in l.progress && l.progress.imported)).toEqual([
+      79, 49,
+    ]);
+  });
+
+  it('keeps what was imported while the user goes back to fix the rest, and never closes on it', async () => {
+    const { result, answer, start, ended, getTransactions } = await importing();
+    await start();
+    await answer('old-1', down());
+    await answer('old-2', 49);
+    await ended();
+    act(() => result.current.leaveImport());
+    expect(result.current).toMatchObject({ view: 'guide', guide: 4 });
+    expect(result.current.firstImport!.stage).toBe('ready');
+    act(() => result.current.openGuide(2));
+    act(() => result.current.continueGuide());
+    expect(result.current).toMatchObject({ view: 'guide', guide: 4, guideOpen: true });
+
+    // The account that failed is left out instead: nothing is left to import.
+    act(() => result.current.openGuide(3));
+    await act(async () => {
+      await result.current.linkAccounts('sess-a', [{ uid: 'old-1', patch: { accountId: undefined, ignored: true } }]);
+    });
+    expect(result.current).toMatchObject({ view: 'guide', guide: 4, guideOpen: true });
+    getTransactions.mockClear();
+    await start();
+    await ended();
+    expect(getTransactions).not.toHaveBeenCalled();
+    expect(result.current.firstImport).toMatchObject({ stage: 'over', lines: [{ uid: 'old-2' }] });
+  });
+
+  it('shows the way in again after a renewal asked for by a consent that ended', async () => {
+    const { result, answer, start, ended } = await importing([{ ...TWO, accounts: [TWO.accounts[0]] }]);
+    await start();
+    await answer(
+      'old-1',
+      new ApiError({
+        status: 401,
+        method: 'GET',
+        path: '/x',
+        apiCode: 'EXPIRED_SESSION',
+        apiMessage: 'Session expired',
+      }),
+    );
+    await ended();
+    expect(states(result)![0]).toMatchObject({ failure: { cause: 'consent' } });
+    startAuth.mockResolvedValue({ url: 'https://bank.example/auth' });
+    await act(() => result.current.renew('sess-a'));
+    expect(result.current).toMatchObject({ view: 'renew', guideOpen: true, firstImport: { stage: 'ready' } });
+    const state = startAuth.mock.lastCall![0].state as string;
+    await act(async () => void (await result.current.submitReturnUrl(`${RETURN}?code=c&state=${state}`)));
+    expect(result.current).toMatchObject({ view: 'guide', guide: 4, firstImport: { stage: 'ready' } });
+    await start();
+    await answer('uid-1', 5);
+    await ended();
+    expect(result.current.firstImport).toMatchObject({ stage: 'over', lines: [{ uid: 'uid-1' }] });
+  });
+
+  it('asks a renewed bank only for the account that failed, and still counts the other', async () => {
+    const { result, answer, start, ended, getTransactions } = await importing();
+    await start();
+    await answer('old-1', 79);
+    await answer(
+      'old-2',
+      new ApiError({ status: 401, method: 'GET', path: '/x', apiCode: 'EXPIRED_SESSION', apiMessage: 'Expired' }),
+    );
+    await ended();
+    startAuth.mockResolvedValue({ url: 'https://bank.example/auth' });
+    createSession.mockResolvedValueOnce({
+      session_id: 'sess-9',
+      aspsp: DEMO,
+      access: { valid_until: '2027-06-01T00:00:00Z' },
+      accounts: [
+        { uid: 'new-1', name: 'JANE DOE', currency: 'EUR' },
+        { uid: 'new-2', name: 'JANE DOE CARD', currency: 'EUR' },
+      ],
+    });
+    await act(() => result.current.renew('sess-a'));
+    const state = startAuth.mock.lastCall![0].state as string;
+    await act(async () => void (await result.current.submitReturnUrl(`${RETURN}?code=c&state=${state}`)));
+    getTransactions.mockClear();
+    await start();
+    await answer('new-2', 49);
+    await ended();
+    expect(getTransactions.mock.calls.map(([uid]) => uid)).toEqual(['new-2']);
+    expect(states(result)).toEqual([
+      { state: 'done', imported: 79, duplicates: 0 },
+      { state: 'done', imported: 49, duplicates: 0 },
+    ]);
+  });
+
+  it('keeps that the bank limited the history of an account, unless its start leaves the rest out', async () => {
+    const row = (day: string) =>
+      [
+        {
+          entry_reference: day,
+          transaction_amount: { amount: '1.00', currency: 'EUR' },
+          credit_debit_indicator: 'DBIT',
+          booking_date: day,
+        },
+      ] as unknown as never[];
+    const [first, second] = TWO.accounts;
+    const { result, start, ended, getTransactions } = await importing([
+      { ...TWO, accounts: [first, { ...second, importFrom: '2026-12-01' }] },
+    ]);
+    const refused = new TransactionsPeriodError({
+      status: 422,
+      method: 'GET',
+      path: '/x',
+      apiCode: 'WRONG_TRANSACTIONS_PERIOD',
+      apiMessage: 'Wrong transactions period requested',
+    });
+    getTransactions.mockImplementation(async (...[, options]: unknown[]) => {
+      if ((options as { strategy?: string }).strategy) throw refused;
+      return row('2026-11-20');
+    });
+    await start();
+    await ended();
+    expect(states(result)).toEqual([
+      { state: 'done', imported: 0, duplicates: 0, limited: true },
+      { state: 'done', imported: 0, duplicates: 0 },
+    ]);
+  });
+
+  it('shows the way in again once another step was opened after a failure', async () => {
+    const { result, answer, start, ended } = await importing([{ ...TWO, accounts: [TWO.accounts[0]] }]);
+    await start();
+    await answer('old-1', down());
+    await ended();
+    act(() => result.current.openGuide(1));
+    expect(result.current.firstImport!.stage).toBe('ready');
+  });
+
+  it('fails every account at once, by its cause, when the sync cannot get ready', async () => {
+    const { result, start, ended, api } = await importing();
+    syncDeps = new MissingCredentialsError();
+    await start();
+    await ended();
+    expect(states(result)).toEqual([
+      { state: 'failed', failure: { cause: 'noCredentials' } },
+      { state: 'failed', failure: { cause: 'noCredentials' } },
+    ]);
+    expect(api.toast.error).not.toHaveBeenCalled();
+    syncDeps = new Error('Vault closed');
+    await start();
+    await ended();
+    expect(states(result)![0]).toEqual({ state: 'failed', failure: { cause: 'other' } });
+    expect(api.toast.error).toHaveBeenCalledWith('Vault closed');
+  });
+
+  it('tells what it imported even when the list could not be written', async () => {
+    const { result, answer, start, ended, api } = await importing([{ ...TWO, accounts: [TWO.accounts[0]] }]);
+    refuseWrites(api, 'eb-connections');
+    await start();
+    await answer('old-1', 79);
+    await ended();
+    expect(result.current.firstImport).toMatchObject({ stage: 'over', lines: [{ progress: { imported: 79 } }] });
+    expect(api.toast.error).toHaveBeenCalledWith('Storage unavailable');
+  });
+
+  it('holds while the bank goes, removed in another tab, and leads to the bank only once left', async () => {
+    const { result, answer, start, ended, api } = await importing([{ ...TWO, accounts: [TWO.accounts[0]] }]);
+    await start();
+    await answer('old-1', down());
+    await ended();
+    await act(async () => void (await updateConnections(api.storage, () => [])));
+    expect(result.current).toMatchObject({ view: 'guide', guide: 4 });
+    act(() => result.current.leaveImport());
+    expect(result.current).toMatchObject({ view: 'add', guideOpen: true });
+  });
+
+  it('opens the overview when every linked account is paused, as nothing can be imported', async () => {
+    const { result, start, ended, getTransactions } = await importing([
+      { ...TWO, accounts: TWO.accounts.map((a) => ({ ...a, syncEnabled: false })) },
+    ]);
+    await start();
+    await ended();
+    expect(getTransactions).not.toHaveBeenCalled();
+    expect(result.current).toMatchObject({ view: 'overview', guideOpen: false });
+  });
+
+  it('counts as the last pass of the auto sync turned on after it', async () => {
+    const { result, answer, start, ended, data } = await importing([{ ...TWO, accounts: [TWO.accounts[0]] }]);
+    await start();
+    const before = Date.now();
+    await answer('old-1', 1);
+    await ended();
+    expect(data.has('eb-last-auto-sync')).toBe(false);
+    await act(() => result.current.turnAutoSync(true));
+    expect(result.current.settings.autoSync).toBe(true);
+    expect(JSON.parse(data.get('eb-settings')!)).toMatchObject({ autoSync: true });
+    expect(Number(data.get('eb-last-auto-sync'))).toBeGreaterThanOrEqual(before);
+    expect(result.current.lastAutoRun).toBe(Number(data.get('eb-last-auto-sync')));
+    await act(() => result.current.turnAutoSync(false));
+    expect(JSON.parse(data.get('eb-settings')!)).toMatchObject({ autoSync: false });
+  });
+
+  it('is counted before the auto sync is stored on, as a pass due meanwhile would ask every bank again', async () => {
+    const { result, answer, start, ended, data, api } = await importing([{ ...TWO, accounts: [TWO.accounts[0]] }]);
+    await start();
+    await answer('old-1', 1);
+    await ended();
+    const write = api.storage.set.getMockImplementation()!;
+    const read = api.storage.get.getMockImplementation()!;
+    api.storage.get.mockImplementation(async (key: string) => {
+      if (key === 'eb-last-auto-sync') await new Promise((r) => setTimeout(r, 20));
+      return read(key);
+    });
+    let counted: string | undefined;
+    api.storage.set.mockImplementation(async (key: string, value: string) => {
+      if (key === 'eb-settings') counted = data.get('eb-last-auto-sync');
+      return write(key, value);
+    });
+    await act(() => result.current.turnAutoSync(true));
+    expect(JSON.parse(data.get('eb-settings')!)).toMatchObject({ autoSync: true });
+    expect(counted).toBeDefined();
+  });
+
+  it('turns the auto sync on even when the last pass cannot be recorded', async () => {
+    const { result, answer, start, ended, data, api } = await importing([{ ...TWO, accounts: [TWO.accounts[0]] }]);
+    await start();
+    await answer('old-1', 1);
+    await ended();
+    refuseWrites(api, 'eb-last-auto-sync');
+    await act(() => result.current.turnAutoSync(true));
+    expect(JSON.parse(data.get('eb-settings')!)).toMatchObject({ autoSync: true });
+    expect(api.toast.error).not.toHaveBeenCalled();
+    expect(api.logger.warn).toHaveBeenCalledWith('The import could not be counted as an auto sync');
   });
 });

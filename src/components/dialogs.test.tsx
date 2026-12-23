@@ -454,6 +454,14 @@ describe('Edit account dialog: the import start proposed for the chosen account'
     expect(screen.queryByText(SENTENCE)).toBeNull();
   });
 
+  it('proposes nothing either when its activities cannot be read', async () => {
+    const { user } = await open(ACCOUNT, appWith({ suggestImportStart: vi.fn(async () => 'unread' as const) }));
+    await pick(user, 'Savings');
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Save' })).toHaveProperty('disabled', false));
+    expect(dateValue()).toBe('');
+    expect(screen.queryByText(SENTENCE)).toBeNull();
+  });
+
   it('proposes one for the account already linked too, once chosen again', async () => {
     const { user } = await open(ACCOUNT, appWith());
     expect(dateValue()).toBe('');

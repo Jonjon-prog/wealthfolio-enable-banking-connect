@@ -155,6 +155,7 @@ export const STYLES = `
 .ebs-act{grid-area:act;display:flex;align-items:center;justify-content:flex-end;gap:.25rem;margin-inline-end:-.375rem}
 .ebs-badge{display:inline-flex;align-items:center;gap:.25rem;white-space:nowrap;padding:.125rem .5rem;border:1px solid transparent;border-radius:var(--badge-radius);font-size:.75rem;line-height:1rem;font-weight:500}
 .ebs-badge svg{flex:none;width:.75rem;height:.75rem}
+.ebs-badge.good{background-color:var(--success-subtle);color:var(--success-subtle-foreground)}
 .ebs-badge.warn{background-color:var(--warning-subtle);color:var(--warning-subtle-foreground)}
 .ebs-badge.plain{border-color:var(--border);color:var(--foreground)}
 .ebs-badge.bank{background-color:var(--bank-fill);color:var(--bank-text)}
@@ -340,6 +341,8 @@ export const STYLES = `
 .ebs-lcard>*+*,.ebs-focus>*+*{border-block-start:1px solid var(--border)}
 .ebs-lcard h2{font-size:.9375rem;line-height:1.25rem;font-weight:600}
 .ebs-lcard>.ebs-note{margin:0;border-radius:0;padding:.875rem 1.5rem}
+ul.ebs-lcard,.ebs-lrows{margin:0;padding:0;list-style:none}
+.ebs-lrows>*+*{border-block-start:1px solid var(--border)}
 .ebs-lrow{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem .75rem;padding:.875rem 1.5rem}
 .ebs-lpad{padding:1rem 1.5rem}
 .ebs-lgrow{flex:1;min-width:0;overflow-wrap:anywhere}
@@ -350,6 +353,7 @@ export const STYLES = `
 .ebs-bub svg{width:1.25rem;height:1.25rem}
 .ebs-tick,.ebs-untick{flex:none;width:1rem;height:1rem;color:var(--success)}
 .ebs-untick{color:var(--muted-foreground)}
+.ebs-cross{flex:none;width:1rem;height:1rem;color:var(--destructive)}
 .ebs-set[data-busy] .ebs-tick{color:var(--muted-foreground);opacity:.45}
 .ebs-set[data-answered] .ebs-tick{animation:ebs-tick .18s cubic-bezier(.2,.8,.2,1) backwards}
 .ebs-set[data-answered] .ebs-lrow+.ebs-lrow>.ebs-tick{animation-delay:.11s}
@@ -468,6 +472,18 @@ button.ebs-adv-toggle{cursor:pointer}
 .ebs-g-on{display:flex;flex-direction:column-reverse;align-items:stretch;gap:.75rem;text-align:center}
 .ebs-guide .ebs-btn{max-width:100%}
 .ebs-g-actions .ebs-btn{min-height:2.75rem;padding-block:.5rem}
+.ebs-g-note{color:var(--muted-foreground);font-size:.8125rem}
+.ebs-lrow>.ebs-g-note{flex-basis:14rem}
+.ebs-g-line>.ebs-lgrow{flex-basis:8rem}
+.ebs-g-line>.ebs-badge{margin-inline-start:auto}
+.ebs-g-out{margin-inline-start:auto;color:var(--muted-foreground);font-variant-numeric:tabular-nums;text-align:end;overflow-wrap:anywhere}
+.ebs-g-out.bad{color:var(--destructive)}
+.ebs-g-see.ebs-link{padding-inline:0;font-size:.875rem}
+.ebs-g-fold.ebs-how-toggle{padding-block:.875rem;color:inherit;font-size:.875rem}
+.ebs-g-auto{display:flex;flex-direction:column;gap:.875rem}
+.ebs-g-auto .ebs-way button{padding-inline:.5rem}
+.ebs-g-auto strong{font-weight:600}
+.ebs-g-switch{display:flex;align-items:center;gap:1rem}
 .ebs-g-skip.ebs-link{align-self:center;color:inherit}
 .ebs-guide[data-answered] .ebs-lrow+.ebs-lrow>.ebs-tick{animation-delay:.1s}
 .ebs-guide[data-answered] .ebs-lrow+.ebs-lrow+.ebs-lrow>.ebs-tick{animation-delay:.2s}

@@ -41,6 +41,17 @@ function tellWatchers() {
   }
 }
 
+/**
+ * Counts a sync that ended at `at` as the last pass, unless a later one ran, and returns when the last pass ran: the
+ * auto sync turned on just after an import then waits for its interval, rather than ask every bank again at once.
+ */
+export async function countAsAutoRun(storage: AutoSyncDeps['storage'], at: number): Promise<number> {
+  const last = Number((await storage.get(LAST_RUN_KEY)) ?? 0);
+  if (last >= at) return last;
+  await storage.set(LAST_RUN_KEY, String(at));
+  return at;
+}
+
 /** The names of the Wealthfolio accounts; without them, the log names an account as the bank does. */
 async function accountNames(deps: SyncDeps): Promise<ReadonlyMap<string, string>> {
   try {

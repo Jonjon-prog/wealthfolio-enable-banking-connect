@@ -115,7 +115,7 @@ export function EditAccountDialog({
     const found = await app.suggestImportStart(value);
     if (current !== read.current || !shown.current) return;
     setLooking(false);
-    if (!found) return;
+    if (!found || found === 'unread') return;
     setImportFrom(found.suggested);
     setProposal({ ...found, account: app.wfAccountName(value) ?? '' });
   };

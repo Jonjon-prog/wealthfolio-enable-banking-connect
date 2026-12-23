@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { BankSync, Flow } from '../hooks/useBankSync';
+import { importLines, type FirstImport, type ImportProgress } from '../lib/first-import';
 import { msg } from '../lib/message';
 import type { GuideScreen } from '../lib/setup-guide';
 import type { Connection, LinkedAccount } from '../lib/state';
@@ -33,6 +34,31 @@ const LINKED = bankWith([
   { ...FIRST, accountId: 'wf-1' },
   { ...SECOND, accountId: 'wf-2' },
 ]);
+/** The import under way, over, and failed for one account or for all, each cause with its own way out. */
+const IMPORTS: FirstImport[] = (
+  [
+    [{ state: 'running' }, { state: 'waiting' }],
+    [
+      { state: 'done', imported: 1, duplicates: 0 },
+      { state: 'done', imported: 0, duplicates: 0 },
+    ],
+    ...(['bank', 'consent', 'credentials', 'hostNotApproved', 'unreachable', 'noCredentials'] as const).flatMap(
+      (cause): ImportProgress[][] => [
+        [
+          { state: 'failed', failure: { cause } },
+          { state: 'done', imported: 1, duplicates: 0 },
+        ],
+        [
+          { state: 'failed', failure: { cause } },
+          { state: 'failed', failure: { cause: 'bank' } },
+        ],
+      ],
+    ),
+  ] satisfies ImportProgress[][]
+).map((progress, i) => ({
+  stage: i ? 'over' : 'running',
+  lines: importLines([LINKED]).map((line, n) => ({ ...line, progress: progress[n] })),
+}));
 const WAITING: Partial<BankSync> = {
   flow: { step: 'signIn' },
   authBank: BANK,
@@ -65,6 +91,7 @@ function fakeApp(overrides: Partial<BankSync> = {}): BankSync {
       { id: 'wf-1', name: 'Checking', isActive: true, isArchived: false },
       { id: 'wf-2', name: 'Card', isActive: true, isArchived: false },
     ],
+    accountNames: new Map(),
     now: NOW,
     setView: vi.fn(),
     setFlow: vi.fn(),
@@ -298,6 +325,30 @@ describe('GuideView: step 3, the accounts found', () => {
       expect(linkedFrom(app)).toEqual({ accountId: 'wf-2', importFrom: undefined });
     });
 
+    it.each(['wf-1', 'wf-2'])(
+      'keeps it, still on screen, when the transactions of %s cannot be read',
+      async (unread) => {
+        const { suggestImportStart: read, ...rest } = from('2026-12-21');
+        const app = show({
+          ...rest,
+          suggestImportStart: vi.fn(async (id: string) => (id === unread ? ('unread' as const) : read!(id))),
+        });
+        await pick('JANE DOE', 'Card');
+        await waitFor(() => expect(button('Link 1 account and continue').disabled).toBe(false));
+        expect(document.querySelector<HTMLInputElement>('input[name="importFrom-uid-1"]')!.value).toBe('2026-12-21');
+        await userEvent.click(button('Link 1 account and continue'));
+        expect(linkedFrom(app)).toEqual({ accountId: 'wf-2', importFrom: '2026-12-21' });
+      },
+    );
+
+    it('proposes no start when the transactions of the only account ever chosen cannot be read', async () => {
+      const app = show({ ...found, suggestImportStart: vi.fn(async () => 'unread' as const) });
+      await pick('JANE DOE', 'Card');
+      await waitFor(() => expect(button('Link 1 account and continue').disabled).toBe(false));
+      await userEvent.click(button('Link 1 account and continue'));
+      expect(linkedFrom(app)).toEqual({ accountId: 'wf-2', importFrom: undefined });
+    });
+
     it('keeps a date the user had typed', async () => {
       const app = show(from('2026-11-05'));
       await pick('JANE DOE', 'Card');
@@ -437,6 +488,12 @@ describe('GuideView: steps 3 and 4 as a page', () => {
       { flow: { step: 'spent', bank: BANK, renewal: false } },
       { flow: { step: 'accounts', sessionId: 'session-1' }, connections: [TO_LINK] },
       { view: 'guide', guide: 4, connections: [LINKED] },
+      ...IMPORTS.map((firstImport): Partial<BankSync> => ({
+        view: 'guide',
+        guide: 4,
+        connections: [LINKED],
+        firstImport,
+      })),
     ];
     for (const state of states) {
       show(state);

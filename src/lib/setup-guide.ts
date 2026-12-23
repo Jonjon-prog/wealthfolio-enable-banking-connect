@@ -58,10 +58,14 @@ export const linkedBanks = (connections: readonly Connection[]) =>
 
 /**
  * Where the guide goes on, once the screen shown is done: the bank stays until an account is linked. An account that
- * synced meanwhile closes the guide.
+ * synced meanwhile closes the guide, unless its own import did it (`importing`) and left another account to import.
  */
-export function guideNext(screen: GuideScreen, connections: readonly Connection[]): GuideScreen | 'overview' {
-  if (hasSynced(connections)) return 'overview';
+export function guideNext(
+  screen: GuideScreen,
+  connections: readonly Connection[],
+  importing = false,
+): GuideScreen | 'overview' {
+  if (!importing && hasSynced(connections)) return 'overview';
   if (screen === 'welcome') return 1;
   if (screen === 1) return 2;
   return linkedBanks(connections).length ? 4 : 3;
@@ -87,6 +91,8 @@ export function headerStates({
   working = false,
   failed = false,
   unread = false,
+  over = false,
+  importing = false,
 }: {
   screen: SetupStep;
   progress: SetupProgress;
@@ -99,8 +105,14 @@ export function headerStates({
    * address and a key, so the first two steps show done rather than to come for a moment.
    */
   unread?: boolean;
+  /** Every account is imported: the setup is done, all of it. */
+  over?: boolean;
+  /** The guide's import left an account to import: the step is not done, even with another one synced. */
+  importing?: boolean;
 }): HeaderStates {
   const state = (n: SetupStep): StepState => {
+    if (over) return 'done';
+    if (n === 4 && n !== screen && importing) return 'todo';
     if (n === screen) return working ? 'wait' : failed ? 'fail' : 'current';
     if (progress.steps[n].status === 'done' || (unread && n < 3)) return 'done';
     return n === 2 && progress.steps[1].status === 'done' && toFix(progress) ? 'redo' : 'todo';

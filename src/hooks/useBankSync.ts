@@ -66,7 +66,7 @@ import { importStartSuggestion, type ImportStart } from '../lib/import-start';
 import { calendarDate } from '../lib/formatting';
 import { API_HOST, approvedHostsOnce, hostStatus, type HostApprovals } from '../lib/host-approval';
 import { signJwt } from '../lib/jwt';
-import { watchAutoSync } from '../lib/auto-sync';
+import { countAsAutoRun, watchAutoSync } from '../lib/auto-sync';
 import { appendLog, loadLog, watchLog, type LogEntry, type NewLogEntry } from '../lib/log';
 import { summarizeRun, type Run } from '../lib/run-summary';
 import { mapTransactions } from '../lib/mapping';
@@ -91,6 +91,7 @@ import {
   type PendingAspsp,
   type PendingSignIn,
 } from '../lib/pending';
+import { importLines, type FirstImport, type ImportFailure, type ImportProgress } from '../lib/first-import';
 import { hasSynced } from '../lib/setup';
 import {
   guideNext,
@@ -118,6 +119,7 @@ import {
   importRefused,
   recordSyncs,
   refusedBank,
+  storedFailure,
   syncConnection,
   unexplained,
   type AccountFailure,
@@ -175,6 +177,8 @@ interface StartedSignIn {
 const startingOn = (page: View, started: Map<string, StartedSignIn>, latest: number) =>
   [...started.values()].some((s) => s.startingOn === page && (s.attempt === undefined || s.attempt === latest));
 
+const ended = (held: FirstImport): FirstImport => ({ ...held, stage: 'over', endedAt: Date.now() });
+
 /**
  * `visit` is any value that changes each time Wealthfolio shows the page again: the iframe stays mounted while
  * the user is elsewhere, so the tab gets no focus or visibility event when they come back by the menu.
@@ -214,14 +218,33 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
     guideOpenRef.current = next;
     showGuideOpen(next);
   }, []);
+  /** The setup guide's import, held from its start until the user leaves the guide. */
+  const [firstImport, showFirstImport] = useState<FirstImport>();
+  // Read by the bank list's watcher and between the accounts of the import, outside React's renders.
+  const firstImportRef = useRef<FirstImport>(undefined);
+  const setFirstImport = useCallback((next: FirstImport | undefined) => {
+    firstImportRef.current = next;
+    showFirstImport(next);
+  }, []);
+  /** Another step opens, or Back: a failure no longer shows, but what was imported is not asked for again. */
+  const settleImport = useCallback(() => {
+    const held = firstImportRef.current;
+    if (held?.stage === 'over') setFirstImport({ ...held, stage: 'ready' });
+  }, [setFirstImport]);
   const setView = useCallback(
     (next: View) => {
       viewRef.current = next;
       showView(next);
       if (next !== 'overview') setArrival(undefined);
-      if (guideOpenRef.current !== undefined && next !== 'add' && next !== 'renew') setGuideOpen(next === 'guide');
+      if (next === 'add' || next === 'renew' || next === 'guide') {
+        if (guideOpenRef.current !== undefined && next === 'guide') setGuideOpen(true);
+        if (next !== 'guide') settleImport();
+        return;
+      }
+      if (guideOpenRef.current !== undefined) setGuideOpen(false);
+      setFirstImport(undefined);
     },
-    [setArrival, setGuideOpen],
+    [setArrival, setGuideOpen, setFirstImport, settleImport],
   );
   /** What the setup guide shows on its own page. */
   const [guide, showGuide] = useState<GuideScreen>('welcome');
@@ -326,6 +349,7 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
   const openGuide = useCallback(
     (next: GuideScreen) => {
       setGuideOpen(true);
+      if (next !== 4) settleImport();
       if (next !== 3) {
         guideRef.current = next;
         showGuide(next);
@@ -336,7 +360,12 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
       const renewal = 'renewal' in current ? current.renewal : authPageRef.current === 'renew';
       setView(current.step !== 'choose' && current.step !== 'accounts' && renewal ? 'renew' : 'add');
     },
-    [setGuideOpen, setView],
+    [setGuideOpen, setView, settleImport],
+  );
+  /** Where the guide goes on from `from`: back to its own import, even once an account of it synced. */
+  const nextInGuide = useCallback(
+    (from: GuideScreen) => guideNext(from, connectionsRef.current, firstImportRef.current !== undefined),
+    [],
   );
   /** Renew has nothing left to show: back to the overview, or to the choice of a bank in the setup guide. */
   const leaveRenew = useCallback(() => setView(guideOpenRef.current ? 'add' : 'overview'), [setView]);
@@ -375,9 +404,9 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
       view: viewRef.current,
       flow: flowRef.current,
       starting: startingOn(viewRef.current, startedRef.current, attemptRef.current),
-      ...(guideOpenRef.current && { guide: guideNext(3, connectionsRef.current) }),
+      ...(guideOpenRef.current && { guide: nextInGuide(3) }),
     }),
-    [],
+    [nextInGuide],
   );
   /**
    * `bank` connected, or its renewal landed: a new sign-in to it still starting on its page, Add a bank or Renew,
@@ -475,14 +504,17 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
     [api],
   );
 
-  /** The import start to propose for a bank account about to feed this Wealthfolio account, if any. */
+  /**
+   * The import start to propose for a bank account about to feed this Wealthfolio account, if any, or `'unread'` when
+   * its activities could not be read, which says nothing of a start proposed before.
+   */
   const suggestImportStart = useCallback(
-    async (accountId: string): Promise<ImportStart | undefined> => {
+    async (accountId: string): Promise<ImportStart | 'unread' | undefined> => {
       try {
         return importStartSuggestion(await api.activities.getAll(accountId));
       } catch {
         api.logger.warn('The activities of the chosen account could not be read');
-        return undefined;
+        return 'unread';
       }
     },
     [api],
@@ -812,8 +844,11 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
       const told = arrivalRef.current;
       const now = told && arrivalNow(told, list);
       if (now !== told) setArrival(now);
-      // The import has nothing left to bring: back to the bank, whose accounts are to link again.
-      if (viewRef.current === 'guide' && guideRef.current === 4 && !linkedBanks(list).length) openGuide(3);
+      // The import has nothing left to bring: back to the bank, whose accounts are to link again. One under way, or
+      // whose results show, stays until the user leaves it.
+      const importing = firstImportRef.current;
+      const held = importing !== undefined && importing.stage !== 'ready';
+      if (viewRef.current === 'guide' && guideRef.current === 4 && !held && !linkedBanks(list).length) openGuide(3);
     },
     [api, text, setFlow, setArrival, openGuide],
   );
@@ -1558,7 +1593,7 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
 
   /** The setup guide's screen is done: on to the next one, or out of the guide. */
   const continueGuide = () => {
-    const next = guideNext(guide, connectionsRef.current);
+    const next = nextInGuide(guide);
     if (next === 'overview') setView(next);
     else openGuide(next);
   };
@@ -2134,7 +2169,7 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
     const connection = connectionsRef.current.find((c) => c.sessionId === sessionId);
     if (!connection) return false;
     const inGuide = guideOpenRef.current;
-    const next = guideNext(3, connectionsRef.current);
+    const next = nextInGuide(3);
     if (inGuide && next !== 'overview') {
       setFlow({ step: 'choose' });
       openGuide(next);
@@ -2151,12 +2186,57 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
     return true;
   };
 
-  /** The setup guide's import: the first sync of the accounts linked, which the overview shows and tells. */
+  /**
+   * The setup guide's import: the first sync of the accounts linked, one after the other, on its own step, which
+   * tells how each stands. After a failure, it only tries what is left, and the totals add up.
+   */
   const startImport = async () => {
+    const held = firstImportRef.current;
+    if (held?.stage === 'running') return;
+    const list = connectionsRef.current;
+    if (!linkedBanks(list).length) return openGuide(3);
+    const lines = importLines(list, held?.lines);
+    // Every linked account is paused: the overview says so.
+    if (!lines.length) return setView('overview');
+    setFirstImport({ stage: 'running', lines });
+    const mark = (uids: readonly string[], progress: ImportProgress) => {
+      const shown = firstImportRef.current;
+      if (!shown) return;
+      setFirstImport({ ...shown, lines: shown.lines.map((l) => (uids.includes(l.uid) ? { ...l, progress } : l)) });
+    };
+    const left = lines.filter((l) => l.progress.state === 'waiting');
+    const jobs = left.map((l) => ({ connection: list.find((c) => c.sessionId === l.sessionId)!, uid: l.uid }));
+    if (jobs.length) await sync({}, 'manual', { first: true, steps: { jobs, mark } });
+    const shown = firstImportRef.current;
+    if (shown) setFirstImport(ended(shown));
+  };
+
+  /** Back to the import's way in, after a failure; to the bank once nothing is linked any more. */
+  const leaveImport = () => {
+    settleImport();
+    if (!linkedBanks(connectionsRef.current).length) openGuide(3);
+  };
+
+  /** The setup is over: the overview tells the bank connected. */
+  const finishImport = () => {
     const last = linkedBanks(connectionsRef.current).at(-1);
     setView('overview');
     if (last) setArrival(linkedArrival(last));
-    await sync({}, 'manual', { keepArrival: true, first: true });
+  };
+
+  /**
+   * The import's switch of the auto sync. Turned on, the import counts as its last pass: the first one would
+   * otherwise ask every bank again within minutes, and banks allow few a day.
+   */
+  const turnAutoSync = async (on: boolean) => {
+    const endedAt = firstImportRef.current?.endedAt;
+    if (on && endedAt !== undefined) {
+      // Stored first: a pass that reads the auto sync on must find the import counted.
+      await countAsAutoRun(api.storage, endedAt).then(setLastAutoRun, () =>
+        api.logger.warn('The import could not be counted as an auto sync'),
+      );
+    }
+    await updateSettings({ autoSync: on });
   };
 
   /** Back to the overview from the found accounts: the bank stays, its accounts to link, as the overview tells. */
@@ -2289,11 +2369,23 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
   /**
    * `keepArrival`: the sync that follows a new bank's linking, which the band tells. Any other sync the user starts
    * replaces that sentence. `first`: that same sync, logged as the bank's first import when it succeeds.
+   * `steps`: the setup guide's import, one job per account, told how each goes; its step tells what a success brought.
    */
   const sync = async (
     scope: { sessionId?: string; uid?: string },
     kind: Run['kind'],
-    { keepArrival = false, first = false } = {},
+    {
+      keepArrival = false,
+      first = false,
+      steps,
+    }: {
+      keepArrival?: boolean;
+      first?: boolean;
+      steps?: {
+        jobs: ReadonlyArray<{ connection: Connection; uid: string }>;
+        mark: (uids: readonly string[], progress: ImportProgress) => void;
+      };
+    } = {},
   ) => {
     if (!keepArrival) setArrival(undefined);
     setBusy(scope.uid ?? scope.sessionId ?? 'all');
@@ -2305,6 +2397,12 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
         // Missing credentials are a state the overview tells, with the way to Settings: no toast on top of it.
         if (e instanceof MissingCredentialsError) setConfigured(false);
         else fail(e);
+        const failure: ImportFailure =
+          e instanceof MissingCredentialsError ? { cause: 'noCredentials' } : storedFailure(e);
+        steps?.mark(
+          steps.jobs.map((job) => job.uid),
+          { state: 'failed', failure },
+        );
         await writeLog({ at: Date.now(), kind, ok: false, title: msg('log.manualSyncFailed'), detail: wordingOf(e) });
         return;
       }
@@ -2313,21 +2411,31 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
       const totals = { imported: 0, duplicates: 0, limited: false };
       // Failures the overview cannot explain, each account named as its line names it.
       const toasted: AccountFailure[] = [];
-      const synced = connectionsRef.current.filter((x) => !scope.sessionId || x.sessionId === scope.sessionId);
+      const synced = steps
+        ? [...new Set(steps.jobs.map((job) => job.connection))]
+        : connectionsRef.current.filter((x) => !scope.sessionId || x.sessionId === scope.sessionId);
+      const jobs = steps?.jobs ?? synced.map((connection) => ({ connection, uid: scope.uid }));
 
-      for (const c of synced) {
+      for (const { connection: c, uid: only } of jobs) {
+        if (only !== undefined) steps?.mark([only], { state: 'running' });
+        const tried = outcomes.length;
+        let duplicates = 0;
+        let limited = false;
         const title = (uid: string) => {
           const account = c.accounts.find((a) => a.uid === uid)!;
           return accountTitle(account, c.accounts, names);
         };
         const sentAt = Date.now();
         try {
-          const result = await syncConnection(c, deps, scope.uid);
+          const result = await syncConnection(c, deps, only);
           outcomes.push(...result.outcomes);
           result.reports.forEach((r) => {
             totals.imported += r.imported ?? 0;
             totals.duplicates += r.duplicates ?? 0;
+            duplicates += r.duplicates ?? 0;
             totals.limited ||= r.limited === true;
+            // What came before the start of the account shows that nothing it imports is missing.
+            limited ||= r.limited === true && !r.beforeStart;
             if (!r.failure) return;
             api.logger.warn(failureLine('Sync', r.failure));
             const outcome = result.outcomes.find((o) => o.uid === r.uid);
@@ -2336,13 +2444,21 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
             }
           });
         } catch (e) {
-          const refused = refusedBank(c, e, Date.now(), scope.uid, sentAt);
+          const refused = refusedBank(c, e, Date.now(), only, sentAt);
           outcomes.push(...refused);
           for (const { uid, result } of refused) {
             if ('failure' in result && unexplained(result.failure)) {
               toasted.push({ bank: c.aspsp.name, account: title(uid), error: wordingOf(e) });
             }
           }
+        }
+        for (const { uid, result } of steps ? outcomes.slice(tried) : []) {
+          steps?.mark(
+            [uid],
+            'imported' in result
+              ? { state: 'done', imported: result.imported, duplicates, ...(limited ? { limited: true } : {}) }
+              : { state: 'failed', failure: result.failure },
+          );
         }
       }
 
@@ -2357,7 +2473,7 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
       });
       // The overview tells every other failure, by its cause, on the band and on the account's line.
       if (toasted.length) api.toast.error(text(msg('sync.errors', { errors: failureMessages(toasted) })));
-      else if (summary.ok) {
+      else if (summary.ok && !steps) {
         api.toast.success(text(totals.limited ? summary.detail : msg('sync.imported', { count: totals.imported })));
       }
       await loadStats(list);
@@ -2473,7 +2589,11 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
     guide,
     openGuide,
     continueGuide,
+    firstImport,
     startImport,
+    leaveImport,
+    finishImport,
+    turnAutoSync,
     approvals,
     apiHost,
     openAddons,
