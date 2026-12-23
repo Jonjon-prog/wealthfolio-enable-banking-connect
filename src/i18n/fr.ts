@@ -38,6 +38,9 @@ export const fr = {
     imported_one: '{{count}} nouvelle transaction importée',
     imported_many: '{{count}} de nouvelles transactions importées',
     imported_other: '{{count}} nouvelles transactions importées',
+    refused_one: 'Wealthfolio a refusé {{count}} transaction.',
+    refused_many: 'Wealthfolio a refusé {{count}} de transactions.',
+    refused_other: 'Wealthfolio a refusé {{count}} transactions.',
     errors: '{{errors}}',
   },
   log: {
@@ -599,6 +602,9 @@ export const fr = {
     type: {
       deposit: 'Dépôt',
       withdrawal: 'Retrait',
+      purchase: 'Achat',
+      payment: 'Paiement',
+      refund: 'Remboursement',
     },
     field: {
       activityType: 'Type d’activité',

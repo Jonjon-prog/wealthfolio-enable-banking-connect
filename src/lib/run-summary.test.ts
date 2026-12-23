@@ -59,6 +59,26 @@ describe('summarizeRun', () => {
     expect(summarizeRun({ kind: 'auto' })).toMatchObject({ ok: true, title: 'Auto sync' });
   });
 
+  it('tells the transactions Wealthfolio refused, whatever else happened', () => {
+    const withRefused = (connection: Connection, uid: string, imported: number, refused: number): AccountOutcome => {
+      const outcome = done(connection, uid, imported);
+      return { ...outcome, result: { ...outcome.result, imported, refused } };
+    };
+    expect(summarizeRun({ kind: 'auto', outcomes: [withRefused(example, '1', 3, 1), done(demo, '4', 0)] })).toEqual({
+      ok: true,
+      title: 'Auto sync',
+      detail: 'Wealthfolio refused 1 transaction. New: 3, already in Wealthfolio: 40',
+    });
+    const mixed = [failed(example, '1'), withRefused(example, '2', 1, 2), withRefused(demo, '4', 5, 3)];
+    expect(summarizeRun({ kind: 'auto', outcomes: mixed })).toEqual({
+      ok: false,
+      title: 'Auto sync failed',
+      detail:
+        'Example Bank: Checking not synced. Joint: 1 new. Wealthfolio refused 2 transactions.\n' +
+        'Demo Credit Union: 5 new. Wealthfolio refused 3 transactions.',
+    });
+  });
+
   it('tells when the bank limited how far back it went', () => {
     expect(summarizeRun({ kind: 'manual', totals: { ...totals, limited: true } }).detail).toBe(
       'New: 3, already in Wealthfolio: 40. The bank limits how far back it goes, so the oldest transactions were not fetched.',

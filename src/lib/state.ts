@@ -12,6 +12,7 @@ export interface StoredFailure {
 /**
  * What the last sync did for an account: entries imported, or why it failed. It holds for the Wealthfolio
  * account linked then (`accountId`) and is read through `lastResultOf`, which ignores it once the link changed.
+ * `refused`: how many transactions Wealthfolio refused one by one, beside those it imported or already had.
  */
 export type AccountResult = {
   at: number;
@@ -22,7 +23,7 @@ export type AccountResult = {
    */
   sentAt?: number;
   accountId: string;
-} & ({ imported: number } | { failure: StoredFailure });
+} & ({ imported: number; refused?: number } | { failure: StoredFailure });
 
 export interface CredentialsVerdict {
   /** The last request Enable Banking accepted (`sentAt`), and `lastSyncedAt` once its result was recorded (`at`). */

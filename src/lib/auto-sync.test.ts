@@ -63,6 +63,22 @@ describe('autoSyncIfDue', () => {
     expect(saved[0].accounts[0].lastSyncedOn).toBe('2026-11-27');
   });
 
+  it('tells the transactions Wealthfolio refused, in the log and by their number alone to the host', async () => {
+    const { deps, store, syncDeps } = setup();
+    syncDeps.importActivities.mockResolvedValue({
+      summary: { imported: 1, duplicates: 2, skipped: 5, success: true },
+    } as never);
+    await autoSyncIfDue(deps);
+    const [entry] = JSON.parse(store.get('eb-sync-log')!) as LogEntry[];
+    expect(entry).toMatchObject({
+      ok: true,
+      detail: 'Wealthfolio refused 3 transactions. New: 1, already in Wealthfolio: 2',
+    });
+    expect(deps.log).toHaveBeenCalledExactlyOnceWith('Auto sync: Wealthfolio refused 3 transactions.');
+    const saved = JSON.parse(store.get('eb-connections')!) as Connection[];
+    expect(saved[0].accounts[0].lastResult).toMatchObject({ imported: 1, refused: 3 });
+  });
+
   it('skips expired connections but still syncs the others', async () => {
     const { deps, syncDeps } = setup({ connections: [conn('old', '2026-01-01T00:00:00Z'), conn('ok')] });
     await autoSyncIfDue(deps);

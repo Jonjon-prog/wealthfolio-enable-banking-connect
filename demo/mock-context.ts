@@ -1,4 +1,5 @@
 import type { ActivityImport, AddonContext } from '@wealthfolio/addon-sdk';
+import { activityTypeFor, CREDIT_CARD } from '../src/lib/activity-type';
 import { ADDON_ID, SOURCE_PREFIX } from '../src/lib/addon-id';
 import { CONTROL_PANEL_URL, type RedirectFlowResult } from '../src/lib/navigation';
 import {
@@ -24,6 +25,9 @@ const REDIRECT_WAIT_MS = 1500;
 /** Wealthfolio keeps what an addon stores with an activity under the addon's id, and `getAll` returns it so. */
 const hostMetadata = (metadata: Record<string, unknown> | undefined): Record<string, unknown> =>
   metadata ? { addons: { [ADDON_ID]: metadata } } : {};
+
+/** The types Wealthfolio accepts on a credit card account (`crates/core/src/activities/activities_service.rs`). */
+const CARD_TYPES = ['WITHDRAWAL', 'TRANSFER_IN', 'TRANSFER_OUT', 'CREDIT', 'FEE', 'INTEREST'];
 
 /** One `POST /auth` the addon made, so the fictional bank can answer it. */
 export interface DemoSignIn {
@@ -193,6 +197,7 @@ export async function createDemoContext(scenario: Scenario): Promise<AddonContex
   if (world.log.length) storage.set('eb-sync-log', JSON.stringify(world.log));
 
   const wfAccounts = [...world.wfAccounts];
+  const accountType = (id: string) => wfAccounts.find((a) => a.id === id)?.accountType;
   const accountName = (id: string) => wfAccounts.find((a) => a.id === id)?.name ?? id;
   /** The bank behind each account a session returned. Stored connections all belong to Example Bank. */
   const bankOfAccount = new Map<string, string>();
@@ -215,7 +220,7 @@ export async function createDemoContext(scenario: Scenario): Promise<AddonContex
               id: `${a.uid}-activity-${i}`,
               accountId: a.accountId!,
               accountName: accountName(a.accountId!),
-              activityType: tx.credit_debit_indicator === 'CRDT' ? 'DEPOSIT' : 'WITHDRAWAL',
+              activityType: activityTypeFor(tx.credit_debit_indicator === 'CRDT', accountType(a.accountId!)) as string,
               amount: tx.transaction_amount.amount,
               currency: tx.transaction_amount.currency,
               date: new Date(tx.booking_date as string),
@@ -234,6 +239,9 @@ export async function createDemoContext(scenario: Scenario): Promise<AddonContex
     currency: 'EUR',
   }));
 
+  const refusesType = (row: ActivityImport) =>
+    accountType(row.accountId!) === CREDIT_CARD && !CARD_TYPES.includes(row.activityType);
+
   // Wealthfolio skips a row whose source id it already holds and counts it as a duplicate.
   const importActivities = async (rows: ActivityImport[]) => {
     // Wealthfolio imports nothing once a row is invalid, and says it of an empty list too, without an error.
@@ -242,7 +250,13 @@ export async function createDemoContext(scenario: Scenario): Promise<AddonContex
     }
     let imported = 0;
     let duplicates = 0;
+    let refused = 0;
     for (const row of rows) {
+      // Refused alone, the import still a success: only `skipped` counts it.
+      if (refusesType(row) || world.refusesAlone?.includes(row.sourceRecordId!)) {
+        refused++;
+        continue;
+      }
       const sourceRecordId = `${SOURCE_PREFIX}${row.sourceRecordId}`;
       if (activities.some((a) => a.sourceRecordId === sourceRecordId)) {
         duplicates++;
@@ -262,7 +276,7 @@ export async function createDemoContext(scenario: Scenario): Promise<AddonContex
       });
       imported++;
     }
-    return { summary: { imported, duplicates, skipped: duplicates, success: true } };
+    return { summary: { imported, duplicates, skipped: duplicates + refused, success: true } };
   };
 
   const reply = (status: number, body?: unknown) => ({
@@ -424,7 +438,16 @@ export async function createDemoContext(scenario: Scenario): Promise<AddonContex
     activities: {
       getAll: async (accountId?: string) =>
         [...activities, ...others].filter((a) => !accountId || a.accountId === accountId),
-      checkImport: async (rows: ActivityImport[]) => rows,
+      checkImport: async (rows: ActivityImport[]) =>
+        rows.map((row) =>
+          refusesType(row)
+            ? {
+                ...row,
+                isValid: false,
+                errors: { activityType: [`${row.activityType} activities are not supported for credit card accounts`] },
+              }
+            : row,
+        ),
       import: importActivities,
     },
     spending: {

@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useI18n } from '../i18n';
 import { accountLabel, accountTitle, buildAccountPayload } from '../lib/accounts';
 import { apiProblem, sessionEnded } from '../lib/api-problem';
+import { readAccountTypes } from '../lib/activity-type';
 import { createClient, createSyncDeps } from '../lib/api-deps';
 import { parseCallback, searchFromPasted, type Grant, type Refusal } from '../lib/auth-callback';
 import { bankRefusal, type AuthNote } from '../lib/auth-refusal';
@@ -114,11 +115,14 @@ import {
 } from '../lib/state';
 import { recentBankTexts } from '../lib/rewrite-preview';
 import {
+  checkRows,
   failureLine,
   failureMessages,
-  importRefused,
   recordSyncs,
   refusedBank,
+  refusedCount,
+  refusedLine,
+  refusedRows,
   storedFailure,
   syncConnection,
   unexplained,
@@ -161,6 +165,8 @@ export interface EntryItem extends EntryRow {
   bank: string;
   accountName: Wording;
   activity?: ActivityDetails;
+  /** The type of the Wealthfolio account linked, when known. */
+  accountType?: string;
 }
 
 /** A sign-in started here. Its attempt is counted once the return address is known. */
@@ -2459,11 +2465,20 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
           steps?.mark(
             [uid],
             'imported' in result
-              ? { state: 'done', imported: result.imported, duplicates, ...(limited ? { limited: true } : {}) }
+              ? {
+                  state: 'done',
+                  imported: result.imported,
+                  duplicates,
+                  ...(limited ? { limited: true } : {}),
+                  ...(result.refused ? { refused: result.refused } : {}),
+                }
               : { state: 'failed', failure: result.failure },
           );
         }
       }
+
+      const refused = refusedCount(outcomes);
+      if (refused) api.logger.warn(refusedLine('Sync', refused));
 
       // Not on the list it started from: a change made while the banks answered stays.
       const { list } = await updateConnections(api.storage, (current) => recordSyncs(current, outcomes));
@@ -2477,7 +2492,9 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
       // The overview tells every other failure, by its cause, on the band and on the account's line.
       if (toasted.length) api.toast.error(text(msg('sync.errors', { errors: failureMessages(toasted) })));
       else if (summary.ok && !steps) {
-        api.toast.success(text(totals.limited ? summary.detail : msg('sync.imported', { count: totals.imported })));
+        api.toast.success(
+          text(totals.limited || refused ? summary.detail : msg('sync.imported', { count: totals.imported })),
+        );
       }
       await loadStats(list);
     } catch (e) {
@@ -2489,7 +2506,10 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
 
   const fetchEntries = useCallback(
     async (days: number): Promise<EntryItem[]> => {
-      const client = await createClient(api);
+      const [client, accountTypes] = await Promise.all([
+        createClient(api),
+        readAccountTypes(api.accounts, (message) => api.logger.warn(message)),
+      ]);
       const dateFrom = new Date(Date.now() - days * DAY_MS).toISOString().slice(0, 10);
       // An account left out of imports is not asked for: the addon reads nothing of it.
       const jobs = connectionsRef.current.flatMap((c) =>
@@ -2501,12 +2521,14 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
               client.getTransactions(a.uid, { dateFrom }),
             ]);
             const byRef = new Map(activities.map((x) => [importedRef(x.sourceRecordId), x]));
-            return toEntryRows(a.uid, transactions, importedRefs(activities)).map<EntryItem>((r) => ({
+            const accountType = a.accountId ? accountTypes.get(a.accountId) : undefined;
+            return toEntryRows(a.uid, transactions, importedRefs(activities), accountType).map<EntryItem>((r) => ({
               ...r,
               sessionId: c.sessionId,
               bank: c.aspsp.name,
               accountName: accountLabel(a, c.accounts),
               activity: byRef.get(r.ref),
+              accountType,
             }));
           }),
       );
@@ -2523,11 +2545,14 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
       return api.toast.error(text(msg('entries.beforeStart', { date: calendarDate(account.importFrom) })));
     }
     try {
-      const checked = await api.activities.checkImport(
-        mapTransactions(account.accountId, [item.raw], settings.rewrites),
+      // Read now, as a sync does: the user may have changed the type of the account since the list was shown.
+      const accountTypes = await readAccountTypes(api.accounts, (message) => api.logger.warn(message));
+      const checked = await checkRows(
+        mapTransactions(account.accountId, [item.raw], settings.rewrites, accountTypes.get(account.accountId)),
+        (rows) => api.activities.checkImport(rows),
       );
       const { summary } = await api.activities.import(checked);
-      if (importRefused(checked, summary)) return api.toast.error(text(msg('entries.refused')));
+      if (refusedRows(checked, summary)) return api.toast.error(text(msg('entries.refused')));
       api.toast.success(text(summary.imported ? msg('entries.entryImported') : msg('entries.alreadyImported')));
     } catch (e) {
       fail(e);

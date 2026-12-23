@@ -4222,6 +4222,25 @@ describe('useBankSync: an Enable Banking error during a manual sync', () => {
     );
   });
 
+  it('tells the transactions Wealthfolio refused, in the log and in the toast', async () => {
+    const { ctx, api, data } = makeCtx();
+    data.set('eb-connections', JSON.stringify([BANK_A]));
+    syncDeps = {
+      ...failingSync(),
+      getTransactions: vi.fn(async () => []),
+      importActivities: vi.fn(async () => ({ summary: { imported: 4, duplicates: 1, skipped: 3, success: true } })),
+    };
+    const { result } = renderHook(() => useBankSync(ctx, ''));
+    await waitFor(() => expect(result.current.connections).toHaveLength(1));
+
+    await act(() => result.current.sync({}, 'manual'));
+
+    const told = 'Wealthfolio refused 2 transactions. New: 4, already in Wealthfolio: 1';
+    expect(lastEntry(data)).toMatchObject({ ok: true, title: 'Manual sync', detail: told });
+    expect(api.toast.success).toHaveBeenCalledExactlyOnceWith(told);
+    expect(api.logger.warn).toHaveBeenCalledExactlyOnceWith('Sync: Wealthfolio refused 2 transactions.');
+  });
+
   it('shows and logs no account id, no path and no pagination cursor', async () => {
     const { api, data } = await syncWith([BOTH_LINKED]);
 
@@ -4386,6 +4405,7 @@ describe('useBankSync: a transaction imported alone', () => {
     [{ imported: 1, duplicates: 0, skipped: 0, success: true }, 'success', 'Transaction imported'],
     [{ imported: 0, duplicates: 1, skipped: 1, success: true }, 'success', 'Already in Wealthfolio'],
     [{ imported: 0, duplicates: 0, skipped: 1, success: false }, 'error', 'Wealthfolio refused this transaction'],
+    [{ imported: 0, duplicates: 0, skipped: 1, success: true }, 'error', 'Wealthfolio refused this transaction'],
   ] as const)('tells what Wealthfolio did of it: %o', async (summary, tone, told) => {
     const { ctx, api, data } = makeCtx();
     data.set(
@@ -4400,6 +4420,64 @@ describe('useBankSync: a transaction imported alone', () => {
     await waitFor(() => expect(result.current.connections).toHaveLength(1));
     await act(() => result.current.importEntry(ITEM));
     expect(api.toast[tone]).toHaveBeenCalledExactlyOnceWith(told);
+  });
+
+  it.each([
+    ['CREDIT_CARD', 'TRANSFER_IN'],
+    ['CASH', 'DEPOSIT'],
+  ])('gives a credit the type an account of type %s accepts, read at the import', async (accountType, expected) => {
+    const { ctx, api, data } = makeCtx();
+    data.set(
+      'eb-connections',
+      JSON.stringify([{ ...BANK_A, accounts: [{ uid: 'uid-a', name: 'A', currency: 'EUR', accountId: 'wf-1' }] }]),
+    );
+    const importActivities = vi.fn(async (_rows: unknown[]) => ({
+      summary: { imported: 1, duplicates: 0, skipped: 0, success: true },
+    }));
+    Object.assign(api.activities, { checkImport: async (rows: unknown[]) => rows, import: importActivities });
+    const { result } = renderHook(() => useBankSync(ctx, ''));
+    await waitFor(() => expect(result.current.connections).toHaveLength(1));
+    const credit = { ...ITEM.raw, credit_debit_indicator: 'CRDT' as const };
+    // Changed in Wealthfolio since the addon read its accounts.
+    api.accounts.getAll.mockResolvedValue([{ id: 'wf-1', name: 'Main', accountType }]);
+
+    getTransactions.mockResolvedValue([credit]);
+    const [item] = await act(() => result.current.fetchEntries(365));
+    expect([item.activityType, item.accountType]).toEqual([expected, accountType]);
+
+    await act(() => result.current.importEntry(item));
+    expect(importActivities.mock.calls[0][0]).toMatchObject([{ activityType: expected, sourceRecordId: 'ref-1' }]);
+  });
+});
+
+describe('useBankSync: a credit of an archived card imported alone', () => {
+  it('goes in as a payment once Wealthfolio refused its type at the check', async () => {
+    const { ctx, api, data } = makeCtx();
+    data.set(
+      'eb-connections',
+      JSON.stringify([{ ...BANK_A, accounts: [{ uid: 'uid-a', name: 'A', currency: 'EUR', accountId: 'wf-1' }] }]),
+    );
+    const importActivities = vi.fn(async (_rows: unknown[]) => ({
+      summary: { imported: 1, duplicates: 0, skipped: 0, success: true },
+    }));
+    Object.assign(api.activities, {
+      checkImport: async (rows: Array<{ activityType: string }>) =>
+        rows.map((r) => (r.activityType === 'DEPOSIT' ? { ...r, errors: { activityType: ['No'] } } : r)),
+      import: importActivities,
+    });
+    const { result } = renderHook(() => useBankSync(ctx, ''));
+    await waitFor(() => expect(result.current.connections).toHaveLength(1));
+    const raw = {
+      entry_reference: 'ref-1',
+      transaction_amount: { amount: '1.00', currency: 'EUR' },
+      credit_debit_indicator: 'CRDT',
+      booking_date: '2026-12-10',
+    };
+    await act(() =>
+      result.current.importEntry({ accountUid: 'uid-a', date: '2026-12-10', raw } as unknown as EntryItem),
+    );
+    expect(importActivities.mock.calls[0][0]).toMatchObject([{ activityType: 'TRANSFER_IN' }]);
+    expect(api.toast.success).toHaveBeenCalledExactlyOnceWith('Transaction imported');
   });
 });
 

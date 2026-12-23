@@ -4,7 +4,16 @@ import { formatEnglish, wordingOf } from './message';
 import { summarizeRun } from './run-summary';
 import { isSyncDue, loadSettings } from './settings';
 import { loadConnections, updateConnections } from './state';
-import { failureLine, recordSyncs, refusedBank, syncConnection, type AccountOutcome, type SyncDeps } from './sync';
+import {
+  failureLine,
+  recordSyncs,
+  refusedBank,
+  refusedCount,
+  refusedLine,
+  syncConnection,
+  type AccountOutcome,
+  type SyncDeps,
+} from './sync';
 import { MissingCredentialsError } from './token';
 
 const LAST_RUN_KEY = 'eb-last-auto-sync';
@@ -126,6 +135,9 @@ export async function autoSyncIfDue({
         log(`Auto sync skipped ${connection.aspsp.name}: ${formatEnglish(wordingOf(error))}`);
       }
     }
+
+    const refused = refusedCount(outcomes);
+    if (refused) log(refusedLine('Auto sync', refused));
 
     // Not on the list read above: a change made while the banks answered stays.
     await updateConnections(storage, (list) => recordSyncs(list, outcomes));

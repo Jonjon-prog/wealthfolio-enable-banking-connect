@@ -10,6 +10,7 @@ import {
   importFailure,
   lineReason,
   nothingImported,
+  refusedNote,
   spendingRows,
   type ImportFailureView,
   type ImportLine,
@@ -159,14 +160,16 @@ function RunningLine({ line }: { line: ImportLine }) {
 
 /** Every account is imported, with or without a transaction. */
 function Imported({ app, lines }: { app: BankSync; lines: ImportLine[] }) {
-  const { t } = useI18n();
+  const { t, text } = useI18n();
   const number = useCount();
   const total = importedTotal(lines);
+  const refused = refusedNote(lines);
   return (
     <>
       {total ? (
         <div className="ebs-g-head">
           <StepTitle app={app}>{t('guide.import.imported', { count: total, number: number(total) })}</StepTitle>
+          {refused && <p className="ebs-g-lede">{text(refused)}</p>}
           {historyLimited(lines) && <p className="ebs-g-lede">{t('guide.import.limited')}</p>}
           <div>
             <button className="ebs-link ebs-g-see" onClick={() => app.setView('entries')}>

@@ -26,19 +26,21 @@ addon keeps that key in Wealthfolio's secrets vault, signs a one-hour token with
 it, and hands the token to Wealthfolio's network broker, which is the only thing
 allowed to call out. You authorize each bank once, at the bank. After that the
 addon fetches booked transactions, turns each one into a deposit or a
-withdrawal, and skips anything it has already imported.
+withdrawal (a payment or a purchase on a credit card account), and skips anything
+it has already imported.
 
-A sync re-reads only the last seven days of an account it already knows, and
-every transaction has a stable id, so running it twice does nothing the second time.
+Every sync asks the bank for its longest history, and every transaction has a
+stable id, so running it twice does nothing the second time.
 
 ## How transactions are imported
 
 Each booked transaction from the bank becomes one cash activity:
 
-| Bank says | Becomes      | Why                                                   |
-| --------- | ------------ | ----------------------------------------------------- |
-| Debit     | `WITHDRAWAL` | Counts as spending in a Spending-tracked cash account |
-| Credit    | `DEPOSIT`    | Categorizable as income                               |
+| Bank says | Account     | Becomes       | In Spending, once it tracks the account |
+| --------- | ----------- | ------------- | --------------------------------------- |
+| Debit     | any         | `WITHDRAWAL`  | Counts as spending                      |
+| Credit    | credit card | `TRANSFER_IN` | A payment of the card, which it ignores |
+| Credit    | any other   | `DEPOSIT`     | Categorizable as income                 |
 
 The amount is always positive and the direction comes from the type. Pending
 transactions are not fetched, only booked ones.
@@ -54,9 +56,28 @@ Every activity carries:
   `addons.enable-banking-connect.raw`, with the IBANs, bank transaction code and
   reference number lifted out when the bank provides them.
 
-Account type matters. Use a **cash** account: on a credit-card account a
-`DEPOSIT` is hidden from Spending, and a `CREDIT` activity counts as "Neutre",
-neither spending nor income. The addon creates cash accounts when you ask it to.
+The addon creates cash accounts when you ask it to, and you can link a bank
+account to any account you already have.
+
+### Credit card accounts
+
+Wealthfolio refuses a `DEPOSIT` on a credit card account, so a credit arrives
+there as a payment. The bank does not say which credits are refunds, so a few
+things are left to you in Wealthfolio:
+
+- **A refund arrives as a payment too**, and does not lower your spending. Change
+  its type to Refund if you want it to.
+- **Link each payment** to the withdrawal of the account that paid the card.
+  Otherwise that withdrawal counts as spending, on top of the purchases it pays.
+
+Versions up to 2.0 lost the credits of these accounts without a word. The first
+sync after the update brings them back, as far as the bank's history goes. If you
+typed some of them by hand, they would appear twice: **before you update**, set
+**Import from** to a date after the last one you typed. Auto sync may run as soon
+as the new version loads.
+
+When Wealthfolio refuses some transactions, whatever the account, its line and the
+history count them, and each sync tries them again.
 
 ## Settings
 

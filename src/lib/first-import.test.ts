@@ -132,6 +132,11 @@ describe('nothingImported', () => {
     );
   });
 
+  it('tells what Wealthfolio refused, never that it already had everything', () => {
+    const refused: ImportProgress = { state: 'done', imported: 0, duplicates: 12, refused: 2 };
+    expect(said(with_([bank([JANE, CARD])], refused, done(0)))).toBe(`Wealthfolio refused 2 transactions. ${NEXT}`);
+  });
+
   it('names each bank once, and one account as one', () => {
     const two = [bank([JANE]), bank([{ ...CARD, uid: 'u4' }], { sessionId: 's2', aspsp: OTHER })];
     expect(said(with_(two, done(0), done(0)))).toContain('at Demo Bank and Example Savings.');

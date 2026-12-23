@@ -35,6 +35,7 @@ export const zh = {
   },
   sync: {
     imported_other: '已导入 {{count}} 笔新交易',
+    refused_other: 'Wealthfolio 拒绝了 {{count}} 笔交易。',
     errors: '{{errors}}',
   },
   log: {
@@ -504,6 +505,9 @@ export const zh = {
     type: {
       deposit: '存入',
       withdrawal: '取出',
+      purchase: '消费',
+      payment: '还款',
+      refund: '退款',
     },
     field: {
       activityType: '活动类型',

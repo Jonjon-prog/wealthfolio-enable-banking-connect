@@ -35,6 +35,7 @@ export const ko = {
   },
   sync: {
     imported_other: '새 거래 {{count}}건을 가져왔습니다',
+    refused_other: 'Wealthfolio가 거래 {{count}}건을 거부했습니다.',
     errors: '{{errors}}',
   },
   log: {
@@ -516,6 +517,9 @@ export const ko = {
     type: {
       deposit: '입금',
       withdrawal: '출금',
+      purchase: '구매',
+      payment: '대금 납부',
+      refund: '환불',
     },
     field: {
       activityType: '활동 유형',

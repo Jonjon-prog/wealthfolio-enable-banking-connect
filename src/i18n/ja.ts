@@ -36,6 +36,7 @@ export const ja = {
   },
   sync: {
     imported_other: '新しい取引を {{count}} 件インポートしました',
+    refused_other: 'Wealthfolio が取引を {{count}} 件拒否しました。',
     errors: '{{errors}}',
   },
   log: {
@@ -522,6 +523,9 @@ export const ja = {
     type: {
       deposit: '入金',
       withdrawal: '出金',
+      purchase: 'ショッピング',
+      payment: '支払い',
+      refund: '返金',
     },
     field: {
       activityType: '取引種別',

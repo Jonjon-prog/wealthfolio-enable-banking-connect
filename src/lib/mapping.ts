@@ -1,4 +1,5 @@
 import type { ActivityImport } from '@wealthfolio/addon-sdk';
+import { activityTypeFor } from './activity-type';
 import { applyRewrites, type Rewrite } from './rewrite';
 
 export interface BankTransaction {
@@ -56,6 +57,8 @@ export function mapTransactions(
   accountId: string,
   transactions: BankTransaction[],
   rewrites: Rewrite[] = [],
+  /** The type of the Wealthfolio account; absent when unknown. */
+  accountType?: string,
 ): ActivityImport[] {
   const seen = new Map<string, number>();
   const rows: ActivityImport[] = [];
@@ -66,7 +69,7 @@ export function mapTransactions(
 
     rows.push({
       accountId,
-      activityType: entry.isCredit ? 'DEPOSIT' : 'WITHDRAWAL',
+      activityType: activityTypeFor(entry.isCredit, accountType),
       date: atNoonUtc(entry.date),
       symbol: '',
       amount: Math.abs(Number(tx.transaction_amount.amount)),

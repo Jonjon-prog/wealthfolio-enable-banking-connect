@@ -62,6 +62,16 @@ describe('toEntryRows', () => {
     ]);
   });
 
+  it('tells the type the importer would give each entry on its account', () => {
+    const credit = { ...tx('222', '1.00'), credit_debit_indicator: 'CRDT' as const };
+    const debit = { ...tx('111', '1.00'), credit_debit_indicator: 'DBIT' as const };
+    const types = (accountType?: string) =>
+      toEntryRows('u1', [debit, credit], new Set(), accountType).map((r) => r.activityType);
+    expect(types('CREDIT_CARD')).toEqual(['WITHDRAWAL', 'TRANSFER_IN']);
+    expect(types('CASH')).toEqual(['WITHDRAWAL', 'DEPOSIT']);
+    expect(types()).toEqual(['WITHDRAWAL', 'DEPOSIT']);
+  });
+
   it('keeps the untouched raw entry for the debug view', () => {
     const t = tx('111', '1.00');
     expect(toEntryRows('u1', [t], new Set())[0].raw).toBe(t);
@@ -89,6 +99,16 @@ describe('activityTypeLabel', () => {
   it('names the types the addon imports, as Wealthfolio does', () => {
     expect(formatEnglish(activityTypeLabel('DEPOSIT'))).toBe('Deposit');
     expect(formatEnglish(activityTypeLabel('WITHDRAWAL'))).toBe('Withdrawal');
+  });
+
+  it('names them on a credit card as Wealthfolio does there', () => {
+    const named = (type: string) => formatEnglish(activityTypeLabel(type, 'CREDIT_CARD'));
+    expect(named('WITHDRAWAL')).toBe('Purchase');
+    expect(named('TRANSFER_IN')).toBe('Payment');
+    expect(named('CREDIT')).toBe('Refund');
+    expect(named('FEE')).toBe('FEE');
+    expect(formatEnglish(activityTypeLabel('DEPOSIT', 'CASH'))).toBe('Deposit');
+    expect(activityTypeLabel('CREDIT', 'CASH')).toBe('CREDIT');
   });
 
   it('shows any other type as Wealthfolio stores it', () => {

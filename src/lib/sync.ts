@@ -1,5 +1,6 @@
 import type { ActivityImport } from '@wealthfolio/addon-sdk';
 import { legacyRefs } from './entries';
+import { activityTypeFor, CREDIT_CARD } from './activity-type';
 import { mapTransactions, type BankTransaction } from './mapping';
 import { accountLabel } from './accounts';
 import { apiProblem, problemCause, type FailureCause } from './api-problem';
@@ -32,6 +33,8 @@ export interface SyncDeps {
   today(): string;
   now?(): number;
   rewrites?: Rewrite[];
+  /** The types of the Wealthfolio accounts by id, which decide the type of a credit; one absent is unknown. */
+  accountTypes?: ReadonlyMap<string, string>;
   /** The names of the Wealthfolio accounts by id, for the log: the names the overview shows. */
   accountNames?(): Promise<ReadonlyMap<string, string>>;
 }
@@ -90,12 +93,26 @@ export class RejectedImportError extends AddonError {
 }
 
 /**
- * Whether Wealthfolio refused a whole import. It throws nothing then: one row it finds invalid stops them all, and only
- * `success` says so. It answers the same to an empty list, which is no refusal. A row it refuses on its own, such as a
- * deposit on a credit card, is only counted in `skipped`, with `success: true`: not told yet.
+ * How many rows of an import Wealthfolio refused. It throws nothing then. One row it finds invalid stops them all, and
+ * only `success` says so; it answers the same to an empty list, which is no refusal. A row it refuses on its own, such
+ * as a deposit on a credit card, is only counted in `skipped`, beside the duplicates, with `success: true`.
  */
-export const importRefused = (rows: readonly ActivityImport[], summary: ImportSummary) =>
-  rows.length > 0 && summary.success === false;
+export const refusedRows = (rows: readonly ActivityImport[], summary: ImportSummary): number =>
+  summary.success === false ? rows.length : Math.max(0, summary.skipped - summary.duplicates);
+
+/**
+ * The rows as Wealthfolio's check gives them back, ready to import. A card whose type could not be read, such as an
+ * archived one, is known by this check: it refuses the type of a deposit there and nowhere else, and the credits go
+ * as payments then. Left as they are, they would be refused at each sync, those Wealthfolio already holds included,
+ * as it looks at the type before it looks for a duplicate.
+ */
+export async function checkRows(rows: ActivityImport[], check: SyncDeps['checkImport']): Promise<ActivityImport[]> {
+  const checked = await check(rows);
+  if (!checked.some((r) => r.activityType === 'DEPOSIT' && r.errors?.activityType)) return checked;
+  return check(
+    rows.map((r) => (r.activityType === 'DEPOSIT' ? { ...r, activityType: activityTypeFor(true, CREDIT_CARD) } : r)),
+  );
+}
 
 // The API's text is shown under "Details" one day: enough to read it, not a whole page a proxy sent instead.
 const MAX_STORED_TEXT = 200;
@@ -186,27 +203,36 @@ export async function syncConnection(connection: Connection, deps: SyncDeps, onl
     const sentAt = now();
     try {
       const { transactions, limited } = await fetchLongestHistory(deps, account.uid);
-      const mapped = mapTransactions(account.accountId, transactions, deps.rewrites);
+      const accountType = deps.accountTypes?.get(account.accountId);
+      const mapped = mapTransactions(account.accountId, transactions, deps.rewrites, accountType);
       // Filter after mapping, so ids that count repeated entries stay the same whatever the start date.
       const rows = account.importFrom ? mapped.filter((r) => String(r.date) >= account.importFrom!) : mapped;
       const known = legacyRefs(await deps.getActivities(account.accountId));
       const fresh = known.size ? rows.filter((r) => !known.has(r.sourceRecordId!)) : rows;
-      const checked = await deps.checkImport(fresh);
+      const checked = await checkRows(fresh, deps.checkImport);
       const { summary } = await deps.importActivities(checked);
-      if (importRefused(checked, summary)) throw new RejectedImportError();
+      const refused = refusedRows(checked, summary);
+      const duplicates = summary.duplicates + rows.length - fresh.length;
+      // Nothing came in and nothing was there: the account did not sync, even if Wealthfolio calls it a success.
+      if (refused && (summary.success === false || !(summary.imported + duplicates))) throw new RejectedImportError();
 
       reports.push({
         uid: account.uid,
         fetched: transactions.length,
         imported: summary.imported,
-        duplicates: summary.duplicates + rows.length - fresh.length,
+        duplicates,
         ...(limited && { limited }),
         ...(rows.length < mapped.length && { beforeStart: mapped.length - rows.length }),
       });
       outcomes.push({
         sessionId: connection.sessionId,
         uid: account.uid,
-        result: { ...resultTimes(sentAt, now()), accountId: account.accountId, imported: summary.imported },
+        result: {
+          ...resultTimes(sentAt, now()),
+          accountId: account.accountId,
+          imported: summary.imported,
+          ...(refused > 0 && { refused }),
+        },
         lastSyncedOn: today,
       });
     } catch (error) {
@@ -255,6 +281,14 @@ export function failureMessages(failures: readonly AccountFailure[]): Message[] 
 export function failureLine(run: string, { bank, account, error, call }: AccountFailure): string {
   return `${run} failed for ${bank}, ${formatEnglish(account)}: ${formatEnglish(error)}${call ? ` [${call}]` : ''}`;
 }
+
+/** How many transactions Wealthfolio refused one by one, on the accounts that synced. */
+export const refusedCount = (outcomes: readonly AccountOutcome[]): number =>
+  outcomes.reduce((sum, { result }) => sum + ('imported' in result ? (result.refused ?? 0) : 0), 0);
+
+/** The English line for `logger.warn`: a number, and nothing of the transactions nor of their account. */
+export const refusedLine = (run: string, count: number): string =>
+  `${run}: ${formatEnglish(msg('sync.refused', { count }))}`;
 
 /**
  * What a result adds to what the account's syncs learned of the credentials, ordered by when the requests went out:
