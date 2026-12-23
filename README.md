@@ -74,7 +74,7 @@ After you authorize, your bank opens that page with `?code=…&state=…`. The p
 
 [`docs/return-page.html`](docs/return-page.html) does all of this: put it on any static HTTPS host as it is. If your host lets you set headers, also send `Referrer-Policy: no-referrer` and `Cache-Control: no-store`.
 
-A self-hosted Wealthfolio served over HTTPS needs no such page: the bank returns to `/addons/enable-banking-connect` on Wealthfolio 3.13.1, or to `/addon-callback/enable-banking-connect` on later versions _(in preparation: it needs a Wealthfolio release that is not out yet)_. Details in [Connecting Enable Banking](docs/enable-banking.md#1-choose-your-return-address).
+A self-hosted Wealthfolio served over HTTPS needs no such page: the bank returns to `/addons/enable-banking-connect` on Wealthfolio 3.13.1, or to `/addon-callback/enable-banking-connect` on Wealthfolio 3.14 or newer _(in preparation)_. Details in [Connecting Enable Banking](docs/enable-banking.md#1-choose-your-return-address).
 
 ## Good to know
 
