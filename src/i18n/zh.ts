@@ -81,6 +81,7 @@ export const zh = {
     },
     syncFailed_other: '无法同步 {{count}} 个账户：{{accounts}}。{{problem}}',
     bankAccounts: '{{bank}}（{{accounts}}）',
+    importRejected: 'Wealthfolio 拒绝了此账户的至少一笔交易，因此未导入任何交易。',
     tooManyPages: '银行发送的交易超过 {{pages}} 页，超出了插件一次读取的量。',
     consentExpired: '{{bank}} 的银行授权已于 {{date}} 过期；请重新连接',
     notConfigured: '尚未配置 Enable Banking 凭据',
@@ -189,6 +190,7 @@ export const zh = {
         rateLimit: '银行收到的请求过多。请稍后再试。',
         unavailable: 'Enable Banking 暂时不可用。',
         period: '银行拒绝了所请求的历史期间，连其默认期间也被拒绝。',
+        rejected: 'Wealthfolio 拒绝了至少一笔交易，因此未导入任何交易。',
         other: '意外错误中断了同步。',
       },
       line: {
@@ -197,6 +199,7 @@ export const zh = {
         rateLimit: '未同步：请求过多',
         unavailable: '未同步：Enable Banking 不可用',
         period: '未同步：银行拒绝了期间',
+        rejected: '未同步：Wealthfolio 拒绝了交易',
         other: '未同步：意外错误',
       },
       credentials: {
@@ -496,6 +499,7 @@ export const zh = {
     linkFirst: '请先将此银行账户关联到 Wealthfolio 账户',
     beforeStart: '此笔交易早于账户的开始日期（{{date}}），因此不会导入。',
     entryImported: '已导入交易',
+    refused: 'Wealthfolio 拒绝了此交易',
     alreadyImported: '已在 Wealthfolio 中',
     type: {
       deposit: '存入',

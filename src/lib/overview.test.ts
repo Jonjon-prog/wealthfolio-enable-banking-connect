@@ -242,6 +242,7 @@ describe('bandState after a failed sync', () => {
     ['rateLimit', 'The bank received too many requests. Try again later.', undefined],
     ['unavailable', 'Enable Banking is unavailable for now.', 'retry'],
     ['period', 'The bank refuses the history period asked for, even its default one.', 'retry'],
+    ['rejected', 'Wealthfolio refused at least one transaction, so it imported none.', 'retry'],
     ['other', 'An unexpected error stopped the sync.', 'retry'],
   ])('tells %s in one sentence, with its one action', (cause, sentence, action) => {
     const band = bandState([bank('a', 60 * DAY, [failed('1', failing(cause))])], NOW, false);
@@ -404,6 +405,7 @@ describe('bandState after a failed sync', () => {
       'consent',
       'bank',
       'period',
+      'rejected',
       'rateLimit',
       'other',
     ];
@@ -493,6 +495,7 @@ describe('lineFailure', () => {
     ['rateLimit', 'Not synced: too many requests'],
     ['unavailable', 'Not synced: Enable Banking unavailable'],
     ['period', 'Not synced: history period refused by the bank'],
+    ['rejected', 'Not synced: transactions refused by Wealthfolio'],
     ['other', 'Not synced: unexpected error'],
   ])('gives the reason of %s under the name', (cause, reason) => {
     expect(formatEnglish(line(failing(cause), cause)!.reason)).toBe(reason);

@@ -70,6 +70,8 @@ export const FAILURE_CAUSES = [
   'rateLimit',
   'unavailable',
   'period',
+  // Not an answer of Enable Banking: Wealthfolio refused what the bank sent (`RejectedImportError`, `sync.ts`).
+  'rejected',
   'hostNotApproved',
   'unreachable',
   'other',

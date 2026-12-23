@@ -345,11 +345,12 @@ export function credentialsVerdictOf(account: LinkedAccount): CredentialsVerdict
 
 /**
  * Whether Enable Banking accepted the credentials of this result's request: a success, or an answer about the consent,
- * the bank or the period, which it gives only past them. A failure with no answer, or a limit it may set before
- * reading them, tells nothing.
+ * the bank or the period, which it gives only past them, and transactions Wealthfolio then refused. A failure with no
+ * answer, or a limit it may set before reading them, tells nothing.
  */
 export const credentialsAccepted = (result: AccountResult) =>
   'imported' in result ||
+  result.failure.cause === 'rejected' ||
   (result.failure.status !== undefined && ['consent', 'bank', 'period'].includes(result.failure.cause));
 
 /** When the request of a result went out: what it says of the credentials holds from then. */

@@ -16,7 +16,7 @@ import { MissingCredentialsError } from '../lib/token';
 import { updateAccount } from '../lib/bank';
 import { updateConnections, type Connection } from '../lib/state';
 import { installTestI18n } from '../test-utils/i18n';
-import { useBankSync, type BankSync, type Dialog } from './useBankSync';
+import { useBankSync, type BankSync, type Dialog, type EntryItem } from './useBankSync';
 
 const createSession = vi.fn();
 const deleteSession = vi.fn();
@@ -4367,6 +4367,39 @@ describe('useBankSync: the transactions of every bank account', () => {
       ['a-1', msg('common.unnamedAccountNumbered', { number: 1 })],
       ['a-2', msg('common.unnamedAccountNumbered', { number: 2 })],
     ]);
+  });
+});
+
+describe('useBankSync: a transaction imported alone', () => {
+  const ITEM = {
+    accountUid: 'uid-a',
+    date: '2026-12-10',
+    raw: {
+      entry_reference: 'ref-1',
+      transaction_amount: { amount: '1.00', currency: 'EUR' },
+      credit_debit_indicator: 'DBIT',
+      booking_date: '2026-12-10',
+    },
+  } as unknown as EntryItem;
+
+  it.each([
+    [{ imported: 1, duplicates: 0, skipped: 0, success: true }, 'success', 'Transaction imported'],
+    [{ imported: 0, duplicates: 1, skipped: 1, success: true }, 'success', 'Already in Wealthfolio'],
+    [{ imported: 0, duplicates: 0, skipped: 1, success: false }, 'error', 'Wealthfolio refused this transaction'],
+  ] as const)('tells what Wealthfolio did of it: %o', async (summary, tone, told) => {
+    const { ctx, api, data } = makeCtx();
+    data.set(
+      'eb-connections',
+      JSON.stringify([{ ...BANK_A, accounts: [{ uid: 'uid-a', name: 'A', currency: 'EUR', accountId: 'wf-1' }] }]),
+    );
+    Object.assign(api.activities, {
+      checkImport: vi.fn(async (rows: unknown[]) => rows),
+      import: vi.fn(async () => ({ summary })),
+    });
+    const { result } = renderHook(() => useBankSync(ctx, ''));
+    await waitFor(() => expect(result.current.connections).toHaveLength(1));
+    await act(() => result.current.importEntry(ITEM));
+    expect(api.toast[tone]).toHaveBeenCalledExactlyOnceWith(told);
   });
 });
 

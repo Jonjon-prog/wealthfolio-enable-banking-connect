@@ -98,6 +98,7 @@ export const fr = {
     syncFailed_many: 'Impossible de synchroniser {{count}} de comptes : {{accounts}}. {{problem}}',
     syncFailed_other: 'Impossible de synchroniser {{count}} comptes : {{accounts}}. {{problem}}',
     bankAccounts: '{{bank}} ({{accounts}})',
+    importRejected: 'Wealthfolio a refusé au moins une transaction de ce compte, il n’en a donc importé aucune.',
     tooManyPages:
       'La banque a envoyé plus de {{pages}} pages de transactions, plus que ce que l’extension lit en une fois.',
     consentExpired: 'Le consentement bancaire de {{bank}} a expiré le {{date}} ; reconnectez la banque',
@@ -231,6 +232,7 @@ export const fr = {
         rateLimit: 'La banque a reçu trop de requêtes. Réessayez plus tard.',
         unavailable: 'Enable Banking est indisponible pour le moment.',
         period: 'La banque refuse la période d’historique demandée, même sa période par défaut.',
+        rejected: 'Wealthfolio a refusé au moins une transaction, il n’en a donc importé aucune.',
         other: 'Une erreur inattendue a interrompu la synchronisation.',
       },
       line: {
@@ -239,6 +241,7 @@ export const fr = {
         rateLimit: 'Non synchronisé : trop de requêtes',
         unavailable: 'Non synchronisé : Enable Banking indisponible',
         period: 'Non synchronisé : période refusée par la banque',
+        rejected: 'Non synchronisé : transactions refusées par Wealthfolio',
         other: 'Non synchronisé : erreur inattendue',
       },
       credentials: {
@@ -591,6 +594,7 @@ export const fr = {
     beforeStart:
       'Cette transaction est antérieure à la date de début du compte ({{date}}), elle n’est donc pas importée.',
     entryImported: 'Transaction importée',
+    refused: 'Wealthfolio a refusé cette transaction',
     alreadyImported: 'Déjà dans Wealthfolio',
     type: {
       deposit: 'Dépôt',

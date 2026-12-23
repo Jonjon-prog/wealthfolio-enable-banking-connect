@@ -115,6 +115,7 @@ import { recentBankTexts } from '../lib/rewrite-preview';
 import {
   failureLine,
   failureMessages,
+  importRefused,
   recordSyncs,
   refusedBank,
   syncConnection,
@@ -2407,6 +2408,7 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
         mapTransactions(account.accountId, [item.raw], settings.rewrites),
       );
       const { summary } = await api.activities.import(checked);
+      if (importRefused(checked, summary)) return api.toast.error(text(msg('entries.refused')));
       api.toast.success(text(summary.imported ? msg('entries.entryImported') : msg('entries.alreadyImported')));
     } catch (e) {
       fail(e);

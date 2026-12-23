@@ -96,6 +96,7 @@ const CAUSE_ORDER: readonly FailureCause[] = [
   'consent',
   'bank',
   'period',
+  'rejected',
   'rateLimit',
   'other',
 ];
@@ -144,6 +145,7 @@ const CAUSE_SENTENCES: Record<Exclude<FailureCause, EveryBankCause>, Message> = 
   rateLimit: msg('overview.failure.sentence.rateLimit'),
   unavailable: msg('overview.failure.sentence.unavailable'),
   period: msg('overview.failure.sentence.period'),
+  rejected: msg('overview.failure.sentence.rejected'),
   other: msg('overview.failure.sentence.other'),
 };
 
@@ -153,6 +155,7 @@ const LINE_REASONS: typeof CAUSE_SENTENCES = {
   rateLimit: msg('overview.failure.line.rateLimit'),
   unavailable: msg('overview.failure.line.unavailable'),
   period: msg('overview.failure.line.period'),
+  rejected: msg('overview.failure.line.rejected'),
   other: msg('overview.failure.line.other'),
 };
 
