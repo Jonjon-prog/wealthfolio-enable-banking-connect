@@ -82,6 +82,7 @@ export const ko = {
     },
     syncFailed_other: '계좌 {{count}}개를 동기화하지 못했습니다: {{accounts}}. {{problem}}',
     bankAccounts: '{{bank}} ({{accounts}})',
+    importRejected: 'Wealthfolio가 이 계좌의 거래를 하나 이상 거부하여 아무 거래도 가져오지 못했습니다.',
     tooManyPages: '은행이 {{pages}}페이지가 넘는 거래를 보냈습니다. 애드온이 한 번에 읽는 양보다 많습니다.',
     consentExpired: '{{bank}}의 은행 동의가 {{date}}에 만료되었습니다. 다시 연결하세요',
     notConfigured: 'Enable Banking 인증 정보가 설정되지 않았습니다',
@@ -190,6 +191,7 @@ export const ko = {
         rateLimit: '은행이 너무 많은 요청을 받았습니다. 나중에 다시 시도하세요.',
         unavailable: '현재 Enable Banking을 이용할 수 없습니다.',
         period: '은행이 요청한 조회 기간을 거부하며, 은행의 기본 기간도 거부합니다.',
+        rejected: 'Wealthfolio가 거래를 하나 이상 거부하여 아무 거래도 가져오지 못했습니다.',
         other: '예기치 않은 오류로 동기화가 중단되었습니다.',
       },
       line: {
@@ -198,6 +200,7 @@ export const ko = {
         rateLimit: '동기화 안 됨: 요청이 너무 많음',
         unavailable: '동기화 안 됨: Enable Banking 이용 불가',
         period: '동기화 안 됨: 은행이 기간을 거부함',
+        rejected: '동기화 안 됨: Wealthfolio가 거래를 거부함',
         other: '동기화 안 됨: 예기치 않은 오류',
       },
       credentials: {
@@ -508,6 +511,7 @@ export const ko = {
     linkFirst: '먼저 이 은행 계좌를 Wealthfolio 계좌에 연결하세요',
     beforeStart: '이 거래는 계좌 시작일({{date}}) 이전이라 가져오지 않습니다.',
     entryImported: '거래를 가져왔습니다',
+    refused: 'Wealthfolio가 이 거래를 거부했습니다',
     alreadyImported: '이미 Wealthfolio에 있음',
     type: {
       deposit: '입금',

@@ -6,7 +6,7 @@ import type { PendingAspsp } from '../src/lib/pending';
 import type { Rewrite } from '../src/lib/rewrite';
 import { summarizeRun } from '../src/lib/run-summary';
 import type { Connection } from '../src/lib/state';
-import { recordSyncs, storedFailure, type AccountOutcome } from '../src/lib/sync';
+import { recordSyncs, RejectedImportError, storedFailure, type AccountOutcome } from '../src/lib/sync';
 
 /*
  * Every bank, account, amount, code and error body here is made up. The error
@@ -168,6 +168,8 @@ export interface DemoWorld {
   banks: Record<string, DemoBank[]>;
   /** Wealthfolio refuses to write the bank list, as when its storage fails. */
   failListWrite?: boolean;
+  /** The Wealthfolio account whose imports Wealthfolio refuses, a transaction of them being invalid. */
+  refusesImport?: string;
 }
 
 /** A bank as `GET /aspsps` lists it; `maximum_consent_validity` is in seconds. */
@@ -1376,6 +1378,16 @@ export const SCENARIOS: Scenario[] = [
       'Enable Banking answers 400 with a text the addon does not know, for Card account only. The band offers Retry and shows the answer under Details.',
     apply(world) {
       failing(world, apiError(400, 'Invalid date range'), ['uid-card']);
+    },
+  },
+  {
+    id: 'sync-rejected',
+    title: 'Sync failed: transactions refused by Wealthfolio',
+    description:
+      'Wealthfolio refuses the transactions of Card account and throws nothing: the band and the line say none was imported, never that all is up to date. Sync and Retry meet the same refusal, and so does the import of one of its transactions alone on Transactions.',
+    apply(world) {
+      failing(world, new RejectedImportError(), ['uid-card']);
+      world.refusesImport = world.connections[0].accounts.find((a) => a.uid === 'uid-card')!.accountId;
     },
   },
   {

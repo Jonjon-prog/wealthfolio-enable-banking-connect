@@ -49,6 +49,42 @@ function deps(overrides: Partial<SyncDeps> = {}): SyncDeps {
 }
 
 describe('syncConnection', () => {
+  describe('an import Wealthfolio answers without success', () => {
+    const answered = (summary: Awaited<ReturnType<SyncDeps['importActivities']>>['summary']) =>
+      vi.fn(async () => ({ summary }));
+
+    it('is a failure of the account, never a sync that brought nothing', async () => {
+      const importActivities = answered({ imported: 0, duplicates: 0, skipped: 1, success: false });
+      const { reports, outcomes } = await syncConnection(connection, deps({ importActivities }));
+      expect(outcomes).toEqual([
+        {
+          sessionId: 's1',
+          uid: 'u1',
+          result: { at: 1_800_000_000_000, accountId: 'wf-1', failure: { cause: 'rejected' } },
+        },
+      ]);
+      expect(formatEnglish(reports[0].failure!.error)).toBe(
+        'Wealthfolio refused at least one transaction of this account, so it imported none.',
+      );
+      expect(reports[0]).not.toHaveProperty('imported');
+      expect(unexplained({ cause: 'rejected' })).toBe(false);
+    });
+
+    it('is a success when no transaction was sent, as Wealthfolio says the same of an empty list', async () => {
+      const importActivities = answered({ imported: 0, duplicates: 0, skipped: 0, success: false });
+      const { outcomes } = await syncConnection(
+        connection,
+        deps({ importActivities, getTransactions: vi.fn(async () => []) }),
+      );
+      expect(outcomes[0]).toMatchObject({ result: { imported: 0 }, lastSyncedOn: '2026-11-27' });
+    });
+
+    it('is a success on a Wealthfolio that does not say', async () => {
+      const { outcomes } = await syncConnection(connection, deps());
+      expect(outcomes[0].result).toMatchObject({ imported: 2 });
+    });
+  });
+
   it('does not import entries booked before the account start date', async () => {
     const checkImport = vi.fn(async (rows: ActivityImport[]) => rows);
     const d = deps({

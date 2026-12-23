@@ -17,13 +17,18 @@ import {
   type StoredFailure,
 } from './state';
 
+export interface ImportSummary {
+  imported: number;
+  duplicates: number;
+  skipped: number;
+  success?: boolean;
+}
+
 export interface SyncDeps {
   getTransactions(uid: string, options: TransactionsOptions): Promise<BankTransaction[]>;
   getActivities(accountId: string): Promise<Array<{ sourceRecordId?: string }>>;
   checkImport(rows: ActivityImport[]): Promise<ActivityImport[]>;
-  importActivities(
-    rows: ActivityImport[],
-  ): Promise<{ summary: { imported: number; duplicates: number; skipped: number } }>;
+  importActivities(rows: ActivityImport[]): Promise<{ summary: ImportSummary }>;
   today(): string;
   now?(): number;
   rewrites?: Rewrite[];
@@ -76,6 +81,22 @@ export class ExpiredConsentError extends AddonError {
   }
 }
 
+/** Wealthfolio refused the transactions of an account. */
+export class RejectedImportError extends AddonError {
+  constructor() {
+    super(msg('errors.importRejected'));
+    this.name = 'RejectedImportError';
+  }
+}
+
+/**
+ * Whether Wealthfolio refused a whole import. It throws nothing then: one row it finds invalid stops them all, and only
+ * `success` says so. It answers the same to an empty list, which is no refusal. A row it refuses on its own, such as a
+ * deposit on a credit card, is only counted in `skipped`, with `success: true`: not told yet.
+ */
+export const importRefused = (rows: readonly ActivityImport[], summary: ImportSummary) =>
+  rows.length > 0 && summary.success === false;
+
 // The API's text is shown under "Details" one day: enough to read it, not a whole page a proxy sent instead.
 const MAX_STORED_TEXT = 200;
 
@@ -86,7 +107,8 @@ function clip(text: string): string {
 
 /** Why a sync failed, known by the error's type and fields. */
 export function failureCause(error: unknown): FailureCause {
-  return error instanceof ExpiredConsentError ? 'consent' : problemCause(error);
+  if (error instanceof ExpiredConsentError) return 'consent';
+  return error instanceof RejectedImportError ? 'rejected' : problemCause(error);
 }
 
 /** What a failure leaves on the account: its cause, and the status and the text Enable Banking answered, if any. */
@@ -171,6 +193,7 @@ export async function syncConnection(connection: Connection, deps: SyncDeps, onl
       const fresh = known.size ? rows.filter((r) => !known.has(r.sourceRecordId!)) : rows;
       const checked = await deps.checkImport(fresh);
       const { summary } = await deps.importActivities(checked);
+      if (importRefused(checked, summary)) throw new RejectedImportError();
 
       reports.push({
         uid: account.uid,

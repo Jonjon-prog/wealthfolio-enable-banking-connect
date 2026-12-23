@@ -117,6 +117,7 @@ export const ar = {
     syncFailed_many: 'تعذّرت مزامنة {{count}} حسابًا: {{accounts}}. {{problem}}',
     syncFailed_other: 'تعذّرت مزامنة {{count}} حساب: {{accounts}}. {{problem}}',
     bankAccounts: '{{bank}} ({{accounts}})',
+    importRejected: 'رفض Wealthfolio معاملة واحدة على الأقل من هذا الحساب، فلم يستورد أيًا منها.',
     tooManyPages: 'أرسل البنك أكثر من {{pages}} صفحة من المعاملات، وهذا أكثر مما تقرؤه الإضافة دفعة واحدة.',
     consentExpired: 'انتهت موافقة البنك {{bank}} في {{date}}؛ أعد ربطه',
     notConfigured: 'لم تُضبط بيانات اعتماد Enable Banking',
@@ -285,6 +286,7 @@ export const ar = {
         rateLimit: 'تلقّى البنك طلبات كثيرة جدًا. حاول مرة أخرى لاحقًا.',
         unavailable: 'Enable Banking غير متاح حاليًا.',
         period: 'يرفض البنك فترة السجل المطلوبة، حتى فترته الافتراضية.',
+        rejected: 'رفض Wealthfolio معاملة واحدة على الأقل، فلم يستورد أيًا منها.',
         other: 'أوقف خطأ غير متوقع المزامنة.',
       },
       line: {
@@ -293,6 +295,7 @@ export const ar = {
         rateLimit: 'لم تتم المزامنة: طلبات كثيرة جدًا',
         unavailable: 'لم تتم المزامنة: Enable Banking غير متاح',
         period: 'لم تتم المزامنة: رفض البنك الفترة',
+        rejected: 'لم تتم المزامنة: رفض Wealthfolio المعاملات',
         other: 'لم تتم المزامنة: خطأ غير متوقع',
       },
       credentials: {
@@ -675,6 +678,7 @@ export const ar = {
     linkFirst: 'اربط هذا الحساب البنكي بحساب في Wealthfolio أولًا',
     beforeStart: 'هذه المعاملة سابقة لتاريخ بدء الحساب ({{date}})، لذا لا تُستورد.',
     entryImported: 'تم استيراد المعاملة',
+    refused: 'رفض Wealthfolio هذه المعاملة',
     alreadyImported: 'موجودة في Wealthfolio',
     type: {
       deposit: 'إيداع',

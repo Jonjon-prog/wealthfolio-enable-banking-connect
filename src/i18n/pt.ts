@@ -99,6 +99,7 @@ export const pt = {
     syncFailed_many: 'Não foi possível sincronizar {{count}} de contas: {{accounts}}. {{problem}}',
     syncFailed_other: 'Não foi possível sincronizar {{count}} contas: {{accounts}}. {{problem}}',
     bankAccounts: '{{bank}} ({{accounts}})',
+    importRejected: 'O Wealthfolio recusou pelo menos uma transação desta conta, por isso não importou nenhuma.',
     tooManyPages: 'O banco enviou mais de {{pages}} páginas de transações, mais do que o complemento lê de uma vez.',
     consentExpired: 'O consentimento bancário de {{bank}} expirou em {{date}}; reconecte o banco',
     notConfigured: 'As credenciais do Enable Banking não estão configuradas',
@@ -231,6 +232,7 @@ export const pt = {
         rateLimit: 'O banco recebeu solicitações demais. Tente novamente mais tarde.',
         unavailable: 'O Enable Banking está indisponível no momento.',
         period: 'O banco recusa o período de histórico solicitado, até mesmo o seu período padrão.',
+        rejected: 'O Wealthfolio recusou pelo menos uma transação, por isso não importou nenhuma.',
         other: 'Um erro inesperado interrompeu a sincronização.',
       },
       line: {
@@ -239,6 +241,7 @@ export const pt = {
         rateLimit: 'Sem sincronizar: solicitações demais',
         unavailable: 'Sem sincronizar: Enable Banking indisponível',
         period: 'Sem sincronizar: período recusado pelo banco',
+        rejected: 'Sem sincronizar: transações recusadas pelo Wealthfolio',
         other: 'Sem sincronizar: erro inesperado',
       },
       credentials: {
@@ -583,6 +586,7 @@ export const pt = {
     linkFirst: 'Primeiro vincule esta conta bancária a uma conta do Wealthfolio',
     beforeStart: 'Esta transação é anterior à data de início da conta ({{date}}), por isso não é importada.',
     entryImported: 'Transação importada',
+    refused: 'O Wealthfolio recusou esta transação',
     alreadyImported: 'Já está no Wealthfolio',
     type: {
       deposit: 'Depósito',

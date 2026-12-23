@@ -89,6 +89,7 @@ export const en = {
     syncFailed_one: 'Could not sync {{count}} account: {{accounts}}. {{problem}}',
     syncFailed_other: 'Could not sync {{count}} accounts: {{accounts}}. {{problem}}',
     bankAccounts: '{{bank}} ({{accounts}})',
+    importRejected: 'Wealthfolio refused at least one transaction of this account, so it imported none.',
     tooManyPages: 'The bank sent more than {{pages}} pages of transactions, more than the addon reads at once.',
     consentExpired: 'Bank consent for {{bank}} expired on {{date}}; reconnect it',
     notConfigured: 'Enable Banking credentials are not configured',
@@ -209,6 +210,7 @@ export const en = {
         rateLimit: 'The bank received too many requests. Try again later.',
         unavailable: 'Enable Banking is unavailable for now.',
         period: 'The bank refuses the history period asked for, even its default one.',
+        rejected: 'Wealthfolio refused at least one transaction, so it imported none.',
         other: 'An unexpected error stopped the sync.',
       },
       line: {
@@ -217,6 +219,7 @@ export const en = {
         rateLimit: 'Not synced: too many requests',
         unavailable: 'Not synced: Enable Banking unavailable',
         period: 'Not synced: history period refused by the bank',
+        rejected: 'Not synced: transactions refused by Wealthfolio',
         other: 'Not synced: unexpected error',
       },
       credentials: {
@@ -543,6 +546,7 @@ export const en = {
     linkFirst: 'Link this bank account to a Wealthfolio account first',
     beforeStart: 'This transaction is before the start date of the account ({{date}}), so it is not imported.',
     entryImported: 'Transaction imported',
+    refused: 'Wealthfolio refused this transaction',
     alreadyImported: 'Already in Wealthfolio',
     type: {
       deposit: 'Deposit',

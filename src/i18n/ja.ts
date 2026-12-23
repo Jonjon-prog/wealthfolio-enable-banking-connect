@@ -84,6 +84,8 @@ export const ja = {
     },
     syncFailed_other: '{{count}} 口座を同期できませんでした: {{accounts}}。{{problem}}',
     bankAccounts: '{{bank}}（{{accounts}}）',
+    importRejected:
+      'Wealthfolio がこの口座の取引を少なくとも 1 件拒否したため、取引は 1 件もインポートされませんでした。',
     tooManyPages: '銀行から {{pages}} ページを超える取引が送られました。アドオンが一度に読み取る量を超えています。',
     consentExpired: '{{bank}} の銀行同意は {{date}} に期限切れになりました。再接続してください',
     notConfigured: 'Enable Banking の認証情報が設定されていません',
@@ -192,6 +194,7 @@ export const ja = {
         rateLimit: '銀行へのリクエストが多すぎます。後でもう一度お試しください。',
         unavailable: 'Enable Banking は現在利用できません。',
         period: '銀行が要求された履歴の期間を拒否しています。銀行の既定の期間も拒否されました。',
+        rejected: 'Wealthfolio が少なくとも 1 件の取引を拒否したため、取引は 1 件もインポートされませんでした。',
         other: '予期しないエラーにより同期が中断されました。',
       },
       line: {
@@ -200,6 +203,7 @@ export const ja = {
         rateLimit: '未同期: リクエストが多すぎます',
         unavailable: '未同期: Enable Banking を利用できません',
         period: '未同期: 銀行が期間を拒否しました',
+        rejected: '未同期: Wealthfolio が取引を拒否',
         other: '未同期: 予期しないエラー',
       },
       credentials: {
@@ -513,6 +517,7 @@ export const ja = {
     linkFirst: '先にこの銀行口座を Wealthfolio の口座に連携してください',
     beforeStart: 'この取引は口座の開始日（{{date}}）より前のため、インポートされません。',
     entryImported: '取引をインポートしました',
+    refused: 'Wealthfolio がこの取引を拒否しました',
     alreadyImported: 'Wealthfolio に登録済み',
     type: {
       deposit: '入金',

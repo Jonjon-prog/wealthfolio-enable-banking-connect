@@ -94,6 +94,7 @@ export const de = {
     syncFailed_one: '{{count}} Konto konnte nicht synchronisiert werden: {{accounts}}. {{problem}}',
     syncFailed_other: '{{count}} Konten konnten nicht synchronisiert werden: {{accounts}}. {{problem}}',
     bankAccounts: '{{bank}} ({{accounts}})',
+    importRejected: 'Wealthfolio hat mindestens eine Transaktion dieses Kontos abgelehnt und daher keine importiert.',
     tooManyPages:
       'Die Bank hat mehr als {{pages}} Seiten Transaktionen gesendet, mehr als das Add-on auf einmal liest.',
     consentExpired: 'Die Bankeinwilligung für {{bank}} ist am {{date}} abgelaufen; verbinden Sie die Bank erneut',
@@ -216,6 +217,7 @@ export const de = {
         rateLimit: 'Die Bank hat zu viele Anfragen erhalten. Versuchen Sie es später erneut.',
         unavailable: 'Enable Banking ist derzeit nicht verfügbar.',
         period: 'Die Bank lehnt den angefragten Verlaufszeitraum ab, selbst ihren Standardzeitraum.',
+        rejected: 'Wealthfolio hat mindestens eine Transaktion abgelehnt und daher keine importiert.',
         other: 'Ein unerwarteter Fehler hat die Synchronisierung unterbrochen.',
       },
       line: {
@@ -224,6 +226,7 @@ export const de = {
         rateLimit: 'Nicht synchronisiert: zu viele Anfragen',
         unavailable: 'Nicht synchronisiert: Enable Banking nicht verfügbar',
         period: 'Nicht synchronisiert: Zeitraum von der Bank abgelehnt',
+        rejected: 'Nicht synchronisiert: Transaktionen von Wealthfolio abgelehnt',
         other: 'Nicht synchronisiert: unerwarteter Fehler',
       },
       credentials: {
@@ -558,6 +561,7 @@ export const de = {
     linkFirst: 'Verknüpfen Sie dieses Bankkonto zuerst mit einem Wealthfolio-Konto',
     beforeStart: 'Diese Transaktion liegt vor dem Startdatum des Kontos ({{date}}) und wird daher nicht importiert.',
     entryImported: 'Transaktion importiert',
+    refused: 'Wealthfolio hat diese Transaktion abgelehnt',
     alreadyImported: 'Bereits in Wealthfolio',
     type: {
       deposit: 'Einzahlung',

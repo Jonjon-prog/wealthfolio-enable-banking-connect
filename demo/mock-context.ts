@@ -236,6 +236,10 @@ export async function createDemoContext(scenario: Scenario): Promise<AddonContex
 
   // Wealthfolio skips a row whose source id it already holds and counts it as a duplicate.
   const importActivities = async (rows: ActivityImport[]) => {
+    // Wealthfolio imports nothing once a row is invalid, and says it of an empty list too, without an error.
+    if (rows.every((row) => row.accountId === world.refusesImport)) {
+      return { summary: { imported: 0, duplicates: 0, skipped: rows.length, success: false } };
+    }
     let imported = 0;
     let duplicates = 0;
     for (const row of rows) {
@@ -258,7 +262,7 @@ export async function createDemoContext(scenario: Scenario): Promise<AddonContex
       });
       imported++;
     }
-    return { summary: { imported, duplicates, skipped: 0 } };
+    return { summary: { imported, duplicates, skipped: duplicates, success: true } };
   };
 
   const reply = (status: number, body?: unknown) => ({

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  credentialsAccepted,
   credentialsVerdictOf,
   bankInitials,
   BANK_COLORS,
@@ -731,6 +732,13 @@ describe('renewConnection with one account per currency', () => {
     const usd = pocket('o2', 'wf-2', 'USD');
     const after = [newPocket('n1', ''), newPocket('n2', 'USD')];
     expect(renew([pocket('o1', 'wf-1', 'EUR'), usd], after)).toEqual([after[0], keeps(after[1], usd)]);
+  });
+});
+
+describe('credentialsAccepted', () => {
+  it('counts an import Wealthfolio refused, as the bank had already given its transactions', () => {
+    expect(credentialsAccepted({ at: 1, accountId: 'wf-1', failure: { cause: 'rejected' } })).toBe(true);
+    expect(credentialsAccepted({ at: 1, accountId: 'wf-1', failure: { cause: 'other' } })).toBe(false);
   });
 });
 
