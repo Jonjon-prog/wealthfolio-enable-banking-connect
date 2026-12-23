@@ -7654,6 +7654,22 @@ describe('useBankSync: the bank and the import in the setup guide', () => {
     }
   });
 
+  it('shows the step to fix after a renewal read on load that failed before the list was read', async () => {
+    const { ctx, api, data, release } = setup([LINKED], { holdFirstConnectionsRead: true });
+    data.set('eb-application', JSON.stringify({ ...SANDBOX_CHECK, kid: 'app-id', active: false }));
+    await savePending(api.storage, 's', DEMO);
+    createSession.mockRejectedValueOnce(new Error('No answer'));
+    const { result } = open(ctx, '?code=c&state=s');
+    try {
+      await waitFor(() => expect(api.toast.error).toHaveBeenCalledWith('No answer'));
+      expect(result.current.guideOpen).toBeUndefined();
+    } finally {
+      release();
+    }
+    await waitFor(() => expect(result.current).toMatchObject({ view: 'guide', guide: 2, guideOpen: true }));
+    expect(data.has('eb-pending:s')).toBe(true);
+  });
+
   it('goes back to the choice of a bank after a renewal that leaves its accounts to link, or a renewal given up', async () => {
     const { ctx, api } = setup([{ ...LINKED, accounts: [{ ...LINKED.accounts[0], accountId: undefined }] }]);
     startAuth.mockResolvedValue({ url: 'https://bank.example/auth' });
@@ -7740,6 +7756,35 @@ describe('useBankSync: the bank and the import in the setup guide', () => {
     expect(result.current.log[0]).toMatchObject({ title: 'First import' });
     await waitFor(() => expect(data.get('eb-setup-done')).toBe('1'));
     expect(api.toast.error).not.toHaveBeenCalled();
+  });
+
+  it('leaves the guide without syncing when an auto sync ends the setup while the links are saved', async () => {
+    const other: Connection = { ...LINKED, sessionId: 'sess-b', aspsp: { name: 'Other Bank', country: 'FR' } };
+    const { ctx, api, data } = setup([
+      { ...LINKED, accounts: [{ ...LINKED.accounts[0], accountId: undefined }] },
+      { ...other, accounts: [{ ...LINKED.accounts[0], uid: 'b-1', accountId: 'wf-2' }] },
+    ]);
+    const deps = quietSync();
+    syncDeps = deps;
+    const { result } = open(ctx);
+    await guideOn(result);
+    act(() => result.current.openGuide(3));
+    act(() => result.current.setFlow({ step: 'accounts', sessionId: 'sess-a' }));
+
+    await act(async () => {
+      const linking = result.current.linkAccounts('sess-a', [{ uid: 'old-1', patch: { accountId: 'wf-1' } }]);
+      await updateConnections(api.storage, (list) =>
+        list.map((c) =>
+          c.sessionId === 'sess-b' ? { ...c, accounts: c.accounts.map((x) => ({ ...x, lastSyncedAt: SYNCED_AT })) } : c,
+        ),
+      );
+      await linking;
+    });
+    await tick();
+    expect(stored(data).find((c) => c.sessionId === 'sess-a')!.accounts[0].accountId).toBe('wf-1');
+    expect(result.current).toMatchObject({ view: 'overview', guideOpen: false, flow: { step: 'choose' } });
+    expect(result.current.arrival).toMatchObject({ bank: 'Demo Bank', linked: 1 });
+    expect(deps.getTransactions).not.toHaveBeenCalled();
   });
 
   it('stays on the found accounts when a link cannot be saved', async () => {

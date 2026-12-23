@@ -276,6 +276,19 @@ describe('GuideView: step 3, the accounts found', () => {
     for (const b of [step(1), step(2), button('Skip for now')]) expect(b.disabled).toBe(true);
   });
 
+  it('locks its own ways on and back too, on the session or the choice another tab left on screen meanwhile', () => {
+    show({ ...found, connections: [LINKED], linking: 'session-0' });
+    expect(button('Back').disabled).toBe(true);
+    expect(button('Link 2 accounts and continue').disabled).toBe(true);
+    cleanup();
+    show({ linking: 'session-0' });
+    expect(button('Back').disabled).toBe(true);
+    cleanup();
+    show({ ...found, connections: [LINKED] });
+    expect(button('Back').disabled).toBe(false);
+    expect(button('Link 2 accounts and continue').disabled).toBe(false);
+  });
+
   it('keeps the bank, its accounts to link, on Skip for now', async () => {
     const app = show(found);
     await userEvent.click(button('Skip for now'));
@@ -311,6 +324,22 @@ describe('GuideView: step 4', () => {
     }
   });
 
+  it('goes back to the accounts of the bank just linked, not of the last one of the list', async () => {
+    const last = bankWith([{ ...FIRST, uid: 'uid-9', accountId: 'wf-9' }], { sessionId: 's9', aspsp: OTHER });
+    const connections = [LINKED, last];
+    const setFlow = vi.fn();
+    const view = render(page(fakeApp({ flow: { step: 'accounts', sessionId: 'session-1' }, connections })));
+    view.rerender(page(fakeApp({ ...ready, connections, setFlow })));
+    await userEvent.click(button('Back'));
+    expect(setFlow).toHaveBeenLastCalledWith({ step: 'accounts', sessionId: 'session-1' });
+
+    // Its session is gone meanwhile, renewed in another tab.
+    const renewed = [last, { ...LINKED, sessionId: 'session-2' }];
+    view.rerender(page(fakeApp({ ...ready, connections: renewed, setFlow })));
+    await userEvent.click(button('Back'));
+    expect(setFlow).toHaveBeenLastCalledWith({ step: 'accounts', sessionId: 'session-2' });
+  });
+
   it('goes back to the choice of a bank by its step', async () => {
     const app = show(ready);
     expect(step(3).disabled).toBe(false);
@@ -343,6 +372,15 @@ describe('GuideView: steps 3 and 4 as a page', () => {
       expect(screen.getAllByRole('heading', { level: 1 }), JSON.stringify(state)).toHaveLength(1);
       cleanup();
     }
+  });
+
+  it('give the focus to the title again when another tab renewed the bank whose accounts are on screen', async () => {
+    const on = (sessionId: string) =>
+      page(fakeApp({ flow: { step: 'accounts', sessionId }, connections: [{ ...TO_LINK, sessionId }] }));
+    const view = render(on('session-1'));
+    screen.getAllByRole('combobox')[0].focus();
+    view.rerender(on('session-2'));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1 })));
   });
 
   it('give the focus to the title of each screen of the bank as it comes, but take none as the page opens', async () => {
