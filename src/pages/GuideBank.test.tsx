@@ -139,7 +139,7 @@ describe('GuideView: step 3, the bank to choose', () => {
   it('starts from a bank whose accounts are left to link, and shows them in the guide', async () => {
     const app = show({ connections: [TO_LINK] });
     expect(await screen.findByRole<HTMLInputElement>('radio', { name: /Demo Bank/ })).toHaveProperty('checked', true);
-    expect(screen.getByText('Demo Bank is already connected: its accounts are left to link.')).toBeTruthy();
+    expect(screen.getByText('Demo Bank is already connected: 2 accounts left to link.')).toBeTruthy();
     await userEvent.click(button('View its accounts'));
     expect(app.setFlow).toHaveBeenCalledWith({ step: 'accounts', sessionId: 'session-1' });
     expect(app.setDialog).not.toHaveBeenCalled();
@@ -264,6 +264,49 @@ describe('GuideView: step 3, the accounts found', () => {
     ]);
   });
 
+  describe('another Wealthfolio account for a bank account linked before', () => {
+    const from = (importFrom: string): Partial<BankSync> => ({
+      ...found,
+      connections: [bankWith([{ ...FIRST, accountId: 'wf-1', importFrom }])],
+      suggestImportStart: vi.fn(async (id: string) =>
+        id === 'wf-1'
+          ? { count: 2, last: '2026-12-20', suggested: '2026-12-21' }
+          : { count: 3, last: '2026-06-30', suggested: '2026-07-01' },
+      ),
+      wfAccountName: (id?: string) => (id === 'wf-2' ? 'Card' : 'Checking'),
+    });
+    const linkedFrom = (app: BankSync) => vi.mocked(app.linkAccounts).mock.lastCall![1][0].patch;
+
+    it('replaces the start proposed for the first one, and says why', async () => {
+      const app = show(from('2026-12-21'));
+      await pick('JANE DOE', 'Card');
+      expect(await screen.findByText(/^Card already holds 3 transactions/)).toBeTruthy();
+      await userEvent.click(button('Link 1 account and continue'));
+      expect(linkedFrom(app)).toEqual({ accountId: 'wf-2', importFrom: '2026-07-01' });
+    });
+
+    it('drops it when the new one holds nothing', async () => {
+      const app = show({
+        ...from('2026-12-21'),
+        suggestImportStart: vi.fn(async (id: string) =>
+          id === 'wf-1' ? { count: 2, last: '2026-12-20', suggested: '2026-12-21' } : undefined,
+        ),
+      });
+      await pick('JANE DOE', 'Card');
+      await waitFor(() => expect(button('Link 1 account and continue').disabled).toBe(false));
+      await userEvent.click(button('Link 1 account and continue'));
+      expect(linkedFrom(app)).toEqual({ accountId: 'wf-2', importFrom: undefined });
+    });
+
+    it('keeps a date the user had typed', async () => {
+      const app = show(from('2026-11-05'));
+      await pick('JANE DOE', 'Card');
+      await waitFor(() => expect(button('Link 1 account and continue').disabled).toBe(false));
+      await userEvent.click(button('Link 1 account and continue'));
+      expect(linkedFrom(app)).toEqual({ accountId: 'wf-2', importFrom: '2026-11-05' });
+    });
+  });
+
   it('goes back to the banks, this one still chosen, without leaving the guide', async () => {
     render(<Live start={found} />);
     await userEvent.click(button('Back'));
@@ -338,6 +381,37 @@ describe('GuideView: step 4', () => {
     view.rerender(page(fakeApp({ ...ready, connections: renewed, setFlow })));
     await userEvent.click(button('Back'));
     expect(setFlow).toHaveBeenLastCalledWith({ step: 'accounts', sessionId: 'session-2' });
+  });
+
+  it('never replaces a sign-in still waiting with accounts linked before', async () => {
+    const other: Partial<BankSync> = { ...WAITING, authBank: OTHER, connections: [LINKED] };
+    const app = show(other);
+    expect(button(/^2 accounts linked/).disabled).toBe(true);
+    cleanup();
+    const back = show({ ...other, view: 'guide', guide: 4 });
+    expect(button(/^2 accounts linked/).disabled).toBe(true);
+    await userEvent.click(button('Back'));
+    expect(back.openGuide).toHaveBeenCalledWith(3);
+    expect(back.setFlow).not.toHaveBeenCalled();
+    expect(app.setFlow).not.toHaveBeenCalled();
+    cleanup();
+    show({ ...REFUSED, connections: [LINKED] });
+    expect(button(/^2 accounts linked/).disabled).toBe(false);
+  });
+
+  it('keeps the first steps done while what is saved is still read, as the sign-in answered needed both', () => {
+    const unread: Partial<BankSync> = {
+      flow: { step: 'connecting' },
+      redirectUrl: '',
+      configured: undefined,
+      application: undefined,
+      savedUnread: true,
+    };
+    show(unread);
+    expect([1, 2, 3, 4].map(stateOf)).toEqual(['Done', 'Done', 'Waiting', 'To come']);
+    cleanup();
+    show({ ...unread, savedUnread: false });
+    expect([1, 2].map(stateOf)).toEqual(['To come', 'To come']);
   });
 
   it('goes back to the choice of a bank by its step', async () => {

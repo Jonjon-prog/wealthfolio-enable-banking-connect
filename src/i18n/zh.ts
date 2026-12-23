@@ -585,7 +585,7 @@ export const zh = {
       pointsLeft_other: '还有 {{count}} 项需要处理',
     },
     bank: {
-      toLink: '{{bank}} 已连接：还需关联其账户。',
+      toLink_other: '{{bank}} 已连接：还有 {{count}} 个账户待关联。',
       notImported: '{{bank}} 已连接，但没有导入其任何账户。',
       linked: '{{bank}} 已连接，其账户也已关联。',
       link_other: '关联 {{count}} 个账户并继续',

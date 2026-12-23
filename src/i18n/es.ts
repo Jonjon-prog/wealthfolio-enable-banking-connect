@@ -679,7 +679,9 @@ export const es = {
       pointsLeft_other: 'Quedan {{count}} puntos por resolver',
     },
     bank: {
-      toLink: '{{bank}} ya está conectado: falta vincular sus cuentas.',
+      toLink_one: '{{bank}} ya está conectado: queda {{count}} cuenta por vincular.',
+      toLink_many: '{{bank}} ya está conectado: quedan {{count}} de cuentas por vincular.',
+      toLink_other: '{{bank}} ya está conectado: quedan {{count}} cuentas por vincular.',
       notImported: '{{bank}} ya está conectado, pero no se importa ninguna de sus cuentas.',
       linked: '{{bank}} ya está conectado y sus cuentas están vinculadas.',
       link_one: 'Vincular {{count}} cuenta y continuar',

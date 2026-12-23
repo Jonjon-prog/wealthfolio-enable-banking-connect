@@ -653,7 +653,8 @@ export const de = {
       pointsLeft_other: 'Noch {{count}} Punkte zu klären',
     },
     bank: {
-      toLink: '{{bank}} ist bereits verbunden: Die Konten müssen noch verknüpft werden.',
+      toLink_one: '{{bank}} ist bereits verbunden: Noch {{count}} Konto zu verknüpfen.',
+      toLink_other: '{{bank}} ist bereits verbunden: Noch {{count}} Konten zu verknüpfen.',
       notImported: '{{bank}} ist bereits verbunden, aber keines der Konten wird importiert.',
       linked: '{{bank}} ist bereits verbunden, und die Konten sind verknüpft.',
       link_one: '{{count}} Konto verknüpfen und weiter',

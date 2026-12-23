@@ -7807,6 +7807,104 @@ describe('useBankSync: the bank and the import in the setup guide', () => {
     expect(result.current).toMatchObject({ view: 'add', guideOpen: true, flow: { step: 'choose' } });
   });
 
+  it('stays on the bank after a renewal read on load that left nothing linked, once the rest was read', async () => {
+    const { ctx, api, data } = setup([LINKED]);
+    await savePending(api.storage, 's', DEMO);
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    createSession.mockImplementation(async () => {
+      await gate;
+      return {
+        session_id: 'sess-1',
+        access: { valid_until: '2027-03-01T00:00:00Z' },
+        accounts: [{ uid: 'new-1', name: 'JOHN DOE', currency: 'EUR' }],
+      };
+    });
+    const { result } = open(ctx, '?code=c&state=s');
+    try {
+      await waitFor(() => expect(result.current.settingsLoaded).toBe(true));
+    } finally {
+      release();
+    }
+    await waitFor(() => expect(data.has('eb-connected')).toBe(true));
+    await tick();
+    expect(api.toast.success).toHaveBeenCalledTimes(1);
+    expect(result.current).toMatchObject({ view: 'add', guideOpen: true, flow: { step: 'choose' } });
+  });
+
+  it('closes behind a renewal read on load when an account synced before the load ended', async () => {
+    const { ctx, api, data, release } = setup([LINKED], { holdFirstConnectionsRead: true });
+    await savePending(api.storage, 's', DEMO);
+    createSession.mockResolvedValue({
+      session_id: 'sess-1',
+      access: { valid_until: '2027-03-01T00:00:00Z' },
+      accounts: [{ uid: 'uid-1', name: 'JANE DOE', currency: 'EUR' }],
+    });
+    let read = () => {};
+    const gate = new Promise<void>((resolve) => (read = resolve));
+    const get = api.storage.get.getMockImplementation()!;
+    api.storage.get.mockImplementation(async (key: string) => {
+      const value = await get(key);
+      if (key === 'eb-setup-done') await gate;
+      return value;
+    });
+    const { result } = open(ctx, '?code=c&state=s');
+    try {
+      await waitFor(() => expect(data.has('eb-connected')).toBe(true));
+      await tick();
+      release();
+      await waitFor(() => expect(api.storage.get).toHaveBeenCalledWith('eb-setup-done'));
+      await act(async () => {
+        await updateConnections(api.storage, (list) =>
+          list.map((c) => ({ ...c, accounts: c.accounts.map((a) => ({ ...a, lastSyncedAt: SYNCED_AT })) })),
+        );
+      });
+    } finally {
+      release();
+      read();
+    }
+    await tick();
+    expect(result.current).toMatchObject({ view: 'overview', guideOpen: false });
+    expect(api.toast.success).not.toHaveBeenCalled();
+  });
+
+  it('creates the account asked for when the user links again an account already created and linked', async () => {
+    const { ctx, api, data } = setup([{ ...LINKED, accounts: [{ ...LINKED.accounts[0], accountId: undefined }] }]);
+    const { result } = open(ctx);
+    await guideOn(result);
+    const create = async (id: string, name: string) => {
+      api.accounts.create.mockResolvedValueOnce({ id, name });
+      await act(async () => {
+        await result.current.linkAccounts('sess-a', [{ uid: 'old-1', patch: { accountId: 'new', name } }]);
+      });
+      return stored(data)[0].accounts[0].accountId;
+    };
+    expect(await create('wf-first', 'Demo Bank Checking')).toBe('wf-first');
+    expect(await create('wf-second', 'Household')).toBe('wf-second');
+    expect(api.accounts.create).toHaveBeenCalledTimes(2);
+  });
+
+  it('says what is saved is unread until the address and the credentials are, over an answer read on load', async () => {
+    const { ctx, api, secrets } = setup();
+    await savePending(api.storage, 's', DEMO);
+    createSession.mockImplementation(() => new Promise(() => {}));
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    api.secrets.get.mockImplementation(async (key: string) => {
+      await gate;
+      return secrets.get(key) ?? null;
+    });
+    const { result } = open(ctx, '?code=c&state=s');
+    try {
+      await guideOn(result);
+      expect(result.current.savedUnread).toBe(true);
+    } finally {
+      release();
+    }
+    await waitFor(() => expect(result.current.savedUnread).toBe(false));
+    expect(result.current.application).toBeDefined();
+  });
+
   it('tells by a toast a bank another tab connected while the guide shows another step', async () => {
     const { ctx, api, data } = setup();
     startAuth.mockResolvedValue({ url: 'https://bank.example/auth' });

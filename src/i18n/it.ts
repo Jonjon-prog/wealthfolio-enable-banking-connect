@@ -684,7 +684,9 @@ export const it = {
       pointsLeft_other: 'Restano {{count}} punti da risolvere',
     },
     bank: {
-      toLink: '{{bank}} è già collegata: restano da collegare i suoi conti.',
+      toLink_one: '{{bank}} è già collegata: resta {{count}} conto da collegare.',
+      toLink_many: '{{bank}} è già collegata: restano {{count}} di conti da collegare.',
+      toLink_other: '{{bank}} è già collegata: restano {{count}} conti da collegare.',
       notImported: '{{bank}} è già collegata, ma nessuno dei suoi conti viene importato.',
       linked: '{{bank}} è già collegata e i suoi conti sono collegati.',
       link_one: 'Collega {{count}} conto e continua',
