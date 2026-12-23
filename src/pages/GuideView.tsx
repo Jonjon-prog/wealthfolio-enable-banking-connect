@@ -1,5 +1,4 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
-import { Icons } from '@wealthfolio/ui';
 import { BankSteps, leaveSteps } from '../components/BankSteps';
 import { CheckButton } from '../components/CheckButton';
 import { useKeyReplacement } from '../components/credentials-parts';
@@ -7,6 +6,7 @@ import { useCredentialsWork } from '../components/credentials-work';
 import { GuideActions, GuideContinue } from '../components/GuideActions';
 import { GuideApplication } from '../components/GuideApplication';
 import { GuideHeader } from '../components/GuideHeader';
+import { GuideImport } from '../components/GuideImport';
 import { GuideKey } from '../components/GuideKey';
 import { GuideWelcome } from '../components/GuideWelcome';
 import { KeySave, useKeyForm } from '../components/KeyForm';
@@ -14,7 +14,8 @@ import { StepHead } from '../components/StepHead';
 import type { BankSync } from '../hooks/useBankSync';
 import { useI18n } from '../i18n';
 import { waitOf } from '../lib/bank-flow';
-import { andList, msg, type Message } from '../lib/message';
+import { importOver } from '../lib/first-import';
+import { msg, type Message } from '../lib/message';
 import { sentences } from '../lib/overview';
 import { checkReturnAddress } from '../lib/return-address';
 import { credentialsState, returnAddressState } from '../lib/settings-page';
@@ -43,7 +44,11 @@ export function GuideView({ app }: { app: BankSync }) {
   const [entering, setEntering] = useState(false);
   const [error, setError] = useState<Message>();
   const [saving, setSaving] = useState(false);
-  const locked = saving || !!work || app.linking !== undefined;
+  const imported = guide === 4 && app.firstImport?.stage === 'over' ? app.firstImport.lines : undefined;
+  const importing = guide === 4 && app.firstImport?.stage === 'running';
+  /** Every account is imported: the setup is over, with nothing to go back to. */
+  const over = !!imported && importOver(imported);
+  const locked = saving || !!work || app.linking !== undefined || importing || over;
   /** The accounts the found accounts on screen would link. */
   const [chosen, setChosen] = useState<number>();
   /** The bank whose accounts were on screen last. */
@@ -53,7 +58,12 @@ export function GuideView({ app }: { app: BankSync }) {
   const refused = flow.step === 'signIn' && app.authStatus === 'refused';
   const session = flow.step === 'accounts' ? flow.sessionId : undefined;
   /** What is on screen: the bank's step has several screens, and the accounts found start afresh on a new session. */
-  const place = guide === 3 ? `3 ${refused ? 'refused' : flow.step} ${session ?? ''}` : guide;
+  const place =
+    guide === 3
+      ? `3 ${refused ? 'refused' : flow.step} ${session ?? ''}`
+      : guide === 4
+        ? `4 ${importing ? 'running' : imported ? 'over' : 'ready'}`
+        : guide;
   const shown = useRef(place);
   /** Set once the user moved: the page then fades in, and nothing moves as it opens. */
   const [first, setFirst] = useState(guide);
@@ -66,8 +76,11 @@ export function GuideView({ app }: { app: BankSync }) {
   useEffect(() => {
     if (shown.current === place) return;
     shown.current = place;
+    // The import may end while the user is elsewhere in Wealthfolio, whose focus is not ours to take. Every other
+    // screen comes from a click here, or from the bank's answer the user waits for.
+    if (guide === 4 && !document.hasFocus()) return;
     stage.current?.querySelector('h1')?.focus();
-  }, [place]);
+  }, [place, guide]);
 
   const address = returnAddressState({
     redirectUrl,
@@ -108,6 +121,9 @@ export function GuideView({ app }: { app: BankSync }) {
     if ('error' in checked) setError(checked.error);
     else if (await store(checked.url)) app.continueGuide();
   };
+
+  /** Once an account is imported, Finish leads to the overview instead. */
+  const skippable = !importing && !imported?.some((l) => l.progress.state === 'done');
 
   let head: { title: string; intro: Message } | undefined;
   let body: ReactNode;
@@ -241,21 +257,7 @@ export function GuideView({ app }: { app: BankSync }) {
   } else if (guide === 3) {
     body = <BankSteps app={app} onChosen={setChosen} />;
   } else {
-    head = {
-      title: t('guide.titles.import'),
-      intro: msg('guide.import.ready', {
-        count: progress.linkedAccounts,
-        banks: andList(linked.map((c) => c.aspsp.name)),
-      }),
-    };
-    actions = (
-      <GuideActions onBack={reviewAccounts}>
-        <button className="ebs-btn ebs-btn-primary" onClick={() => void app.startImport()}>
-          <Icons.Refresh aria-hidden="true" />
-          {t('guide.import.start')}
-        </button>
-      </GuideActions>
-    );
+    body = <GuideImport app={app} onBack={reviewAccounts} />;
   }
 
   return (
@@ -270,8 +272,10 @@ export function GuideView({ app }: { app: BankSync }) {
           states={headerStates({
             screen: guide,
             progress,
-            working: !!work || (guide === 3 && bankWaits),
-            failed: guide === 2 ? keyFailed : guide === 3 && bankFailed,
+            working: !!work || (guide === 3 && bankWaits) || importing,
+            failed: guide === 2 ? keyFailed : guide === 3 ? bankFailed : !!imported,
+            over,
+            importing: app.firstImport !== undefined,
             unread: app.savedUnread,
           })}
           accounts={accountsChip({ screen: guide, linked: progress.linkedAccounts, chosen, held: signingIn })}
@@ -283,9 +287,11 @@ export function GuideView({ app }: { app: BankSync }) {
           {head && <StepHead app={app} title={head.title} intro={head.intro} />}
           {body}
           {actions}
-          <button className="ebs-link ebs-g-skip" disabled={locked} onClick={() => leaveSteps(app)}>
-            {t('guide.skip')}
-          </button>
+          {skippable && (
+            <button className="ebs-link ebs-g-skip" disabled={locked} onClick={() => leaveSteps(app)}>
+              {t('guide.skip')}
+            </button>
+          )}
         </div>
       </div>
     </div>

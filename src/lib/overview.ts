@@ -88,7 +88,7 @@ function lastSyncSentence(accounts: LinkedAccount[], now: number, busy: boolean)
 }
 
 // The cause that stops the most comes first: every bank, then a bank, then an account.
-const CAUSE_ORDER: readonly FailureCause[] = [
+export const CAUSE_ORDER: readonly FailureCause[] = [
   'credentials',
   'hostNotApproved',
   'unreachable',
@@ -102,9 +102,9 @@ const CAUSE_ORDER: readonly FailureCause[] = [
 ];
 
 /** Causes that stop every bank: the band alone tells them, and no line does. */
-type EveryBankCause = 'credentials' | 'hostNotApproved' | 'unreachable' | 'noCredentials';
+export type EveryBankCause = 'credentials' | 'hostNotApproved' | 'unreachable' | 'noCredentials';
 const EVERY_BANK_CAUSES: readonly BandCause[] = ['credentials', 'hostNotApproved', 'unreachable', 'noCredentials'];
-const everyBank = (cause: BandCause): cause is EveryBankCause => EVERY_BANK_CAUSES.includes(cause);
+export const everyBank = (cause: BandCause): cause is EveryBankCause => EVERY_BANK_CAUSES.includes(cause);
 
 /** The last result of an account a sync still tries, on a consent that has not ended, when it is a failure. */
 function lastFailure(connection: Connection, account: LinkedAccount, now: number) {
@@ -132,7 +132,7 @@ function failedAccounts(connections: Connection[], now: number): Failed[] {
 }
 
 /** What Enable Banking answered, "error 400, Error interacting with ASPSP", or its status alone; none unanswered. */
-function apiAnswer({ status, apiMessage }: StoredFailure): Message | undefined {
+export function apiAnswer({ status, apiMessage }: StoredFailure): Message | undefined {
   if (status === undefined) return undefined;
   return apiMessage
     ? msg('overview.failure.apiAnswer', { status, text: apiMessage })
@@ -149,7 +149,7 @@ const CAUSE_SENTENCES: Record<Exclude<FailureCause, EveryBankCause>, Message> = 
   other: msg('overview.failure.sentence.other'),
 };
 
-const LINE_REASONS: typeof CAUSE_SENTENCES = {
+export const LINE_REASONS: typeof CAUSE_SENTENCES = {
   bank: msg('overview.failure.line.bank'),
   consent: msg('overview.failure.line.consent'),
   rateLimit: msg('overview.failure.line.rateLimit'),
@@ -209,6 +209,22 @@ const EVERY_BANK = {
 } satisfies Record<string, { action: FailureAction; title: Message; sentence: Message }>;
 
 /**
+ * What to say of a cause that stops every bank, and what fixes it. With the host approved, nothing but the network is
+ * left to blame for an Enable Banking unreached: no add-ons to open.
+ */
+export function everyBankFailure(
+  cause: EveryBankCause,
+  apiHost: HostStatus | undefined,
+): { action: FailureAction; title: Message; sentence: Message } {
+  if (cause !== 'unreachable' || !apiHost?.approved) return EVERY_BANK[cause];
+  return {
+    action: { kind: 'retry' },
+    title: msg('overview.failure.unreachableApproved.title'),
+    sentence: msg('overview.failure.unreachableApproved.sentence'),
+  };
+}
+
+/**
  * The failure the band tells, if any: the cause that stops the most, its accounts, its one action and what Enable
  * Banking answered. The accounts another cause stopped are counted; their lines tell why.
  */
@@ -240,17 +256,14 @@ function bandFailure(
   const othersCount = failed.filter((f) => f.failure.cause !== cause && !everyBank(f.failure.cause)).length;
   const others = othersCount ? msg('overview.failure.others', { count: othersCount }) : undefined;
 
-  // The host approved, nothing but the network is left to blame: no add-ons to open, and the auto sync tries again.
-  if (cause === 'unreachable' && apiHost?.approved) {
-    return {
-      failure: { cause, action: { kind: 'retry' }, details },
-      title: msg('overview.failure.unreachableApproved.title'),
-      sentence: sentences(msg('overview.failure.unreachableApproved.sentence'), retry(schedule), others),
-    };
-  }
   if (everyBank(cause)) {
-    const { action, title, sentence } = EVERY_BANK[cause];
-    return { failure: { cause, action, details }, title, sentence: sentences(sentence, others) };
+    const { action, title, sentence } = everyBankFailure(cause, apiHost);
+    return {
+      failure: { cause, action, details },
+      title,
+      // Only a retry is worth telling when the next one comes.
+      sentence: sentences(sentence, action.kind === 'retry' ? retry(schedule) : undefined, others),
+    };
   }
   const action: FailureAction | undefined =
     cause === 'consent'

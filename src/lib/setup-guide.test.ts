@@ -132,6 +132,12 @@ describe('guideNext', () => {
     expect(guideNext(2, [SYNCED])).toBe('overview');
     expect(guideNext(3, [SYNCED])).toBe('overview');
   });
+
+  it('goes back to the import while the guide runs it, as an account that failed is left to import', () => {
+    expect(guideNext(2, [SYNCED], true)).toBe(4);
+    expect(guideNext(3, [SYNCED], true)).toBe(4);
+    expect(guideNext(1, [SYNCED], true)).toBe(2);
+  });
 });
 
 describe('the record that the setup is done', () => {
@@ -203,7 +209,11 @@ describe('headerStates', () => {
 });
 
 describe('headerStates: the bank and the import', () => {
-  const at = (screen: 3 | 4, connections: Connection[], more: { working?: boolean; failed?: boolean } = {}) =>
+  const at = (
+    screen: 3 | 4,
+    connections: Connection[],
+    more: { working?: boolean; failed?: boolean; over?: boolean; importing?: boolean } = {},
+  ) =>
     list(headerStates({ screen, progress: setupProgress({ ...saved({ connections }), redirectUrl: URL_A }), ...more }));
 
   it('waits for the bank, and fails on its refusal', () => {
@@ -214,6 +224,18 @@ describe('headerStates: the bank and the import', () => {
 
   it('has the bank done once an account is linked, the import being next', () => {
     expect(at(4, [bank({ accountId: 'w1' })])).toEqual(['done', 'done', 'done', 'current']);
+  });
+
+  it('has every step done once the import is over, whatever the last check left to say', () => {
+    expect(at(4, [SYNCED], { over: true })).toEqual(['done', 'done', 'done', 'done']);
+    const { redirectUrl: _url, ...unchecked } = saved({ connections: [SYNCED], application: undefined });
+    const progress = setupProgress({ ...unchecked, redirectUrl: URL_A });
+    expect(list(headerStates({ screen: 4, progress, over: true }))).toEqual(['done', 'done', 'done', 'done']);
+  });
+
+  it('keeps the import to come, seen from the step before, while an account that failed is left', () => {
+    expect(at(3, [SYNCED])).toEqual(['done', 'done', 'current', 'done']);
+    expect(at(3, [SYNCED], { importing: true })).toEqual(['done', 'done', 'current', 'todo']);
   });
 });
 

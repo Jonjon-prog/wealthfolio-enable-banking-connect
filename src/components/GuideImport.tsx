@@ -1,0 +1,327 @@
+import { Icons, useNumberFormatting } from '@wealthfolio/ui';
+import { Hourglass } from 'lucide-react';
+import { useId, useState, type ReactNode } from 'react';
+import type { BankSync } from '../hooks/useBankSync';
+import { useI18n } from '../i18n';
+import { accountTitle } from '../lib/accounts';
+import {
+  historyLimited,
+  importedTotal,
+  importFailure,
+  lineReason,
+  nothingImported,
+  spendingRows,
+  type ImportFailureView,
+  type ImportLine,
+} from '../lib/first-import';
+import { calendarDate } from '../lib/formatting';
+import { andList, msg } from '../lib/message';
+import { sentences } from '../lib/overview';
+import { MIN_INTERVAL_HOURS } from '../lib/settings';
+import { linkedBanks } from '../lib/setup-guide';
+import { accountState } from '../lib/state';
+import { GuideActions } from './GuideActions';
+import { StepHead, StepTitle } from './StepHead';
+import { Details, Sentences, Switch } from './ui';
+
+const INTERVALS = [MIN_INTERVAL_HOURS, 24];
+
+/** Whole numbers, in the user's format. */
+function useCount() {
+  const { formatDecimal } = useNumberFormatting();
+  return (n: number) => formatDecimal(n, { maximumFractionDigits: 0 });
+}
+
+/**
+ * Step 4 of the setup guide: what Spending tracks, then the import account by account, then what it brought or why it
+ * failed. `onBack`: to the accounts linked, before it starts.
+ */
+export function GuideImport({ app, onBack }: { app: BankSync; onBack: () => void }) {
+  const { t } = useI18n();
+  const { firstImport } = app;
+
+  if (!firstImport || firstImport.stage === 'ready') return <Ready app={app} onBack={onBack} />;
+  const { lines, stage } = firstImport;
+  if (stage === 'running') {
+    return (
+      <>
+        <StepHead app={app} title={t('guide.import.running')} intro={msg('guide.import.runningText')} />
+        <div role="status" aria-atomic="false">
+          <ul className="ebs-panel ebs-lcard">
+            {lines.map((line) => (
+              <RunningLine key={line.uid} line={line} />
+            ))}
+          </ul>
+        </div>
+      </>
+    );
+  }
+  const failure = importFailure(
+    lines,
+    app.apiHost,
+    app.connections.map((c) => c.sessionId),
+  );
+  return failure ? <Failed app={app} lines={lines} failure={failure} /> : <Imported app={app} lines={lines} />;
+}
+
+function Ready({ app, onBack }: { app: BankSync; onBack: () => void }) {
+  const { t, text } = useI18n();
+  const banks = linkedBanks(app.connections);
+  const spending = spendingRows(app.spending, app.connections, app.accountNames);
+  return (
+    <>
+      <StepHead
+        app={app}
+        title={t('guide.titles.import')}
+        intro={msg('guide.import.ready', {
+          count: banks.flatMap((c) => c.accounts).filter((a) => accountState(a) === 'linked').length,
+          banks: andList(banks.map((c) => c.aspsp.name)),
+        })}
+      />
+      {spending && (
+        <section className="ebs-panel ebs-lcard">
+          <div className="ebs-lrow ebs-g-line">
+            <h2 className="ebs-lgrow">{t('guide.import.spending')}</h2>
+            <span className="ebs-badge plain">{t('guide.import.optional')}</span>
+          </div>
+          <ul className="ebs-lrows">
+            {spending.rows.map(({ accountId, title, tracked }) => (
+              <li key={accountId} className="ebs-lrow ebs-g-line">
+                <span className="ebs-lgrow">{text(title)}</span>
+                <span className={`ebs-badge ${tracked ? 'good' : 'warn'}`}>
+                  {tracked && <Icons.Check aria-hidden="true" />}
+                  {tracked ? t('guide.import.tracked') : t('guide.import.untracked')}
+                </span>
+              </li>
+            ))}
+          </ul>
+          {spending.note && (
+            <div className="ebs-lrow">
+              <span className="ebs-lgrow ebs-g-note">
+                <Sentences wording={spending.note} />
+              </span>
+              <button className="ebs-btn ebs-btn-sm" onClick={() => void app.openSpending()}>
+                {t('spending.open')}
+              </button>
+            </div>
+          )}
+        </section>
+      )}
+      <GuideActions onBack={onBack}>
+        <button className="ebs-btn ebs-btn-primary" onClick={() => void app.startImport()}>
+          <Icons.Refresh aria-hidden="true" />
+          {t('guide.import.start')}
+        </button>
+      </GuideActions>
+    </>
+  );
+}
+
+const Mark = ({ state }: { state: ImportLine['progress']['state'] }) =>
+  state === 'done' ? (
+    <Icons.Check className="ebs-tick" aria-hidden="true" />
+  ) : state === 'failed' ? (
+    <Icons.XCircle className="ebs-cross" aria-hidden="true" />
+  ) : state === 'running' ? (
+    <Icons.Spinner className="ebs-untick ebs-spin" aria-hidden="true" />
+  ) : (
+    <Hourglass className="ebs-untick" aria-hidden="true" />
+  );
+
+function Line({ line, name, children }: { line: ImportLine; name?: string; children: ReactNode }) {
+  const { text } = useI18n();
+  const { state } = line.progress;
+  return (
+    <li className="ebs-lrow ebs-g-line">
+      <Mark state={state} />
+      <span className="ebs-lgrow">{name ?? text(line.account)}</span>
+      <span className={state === 'failed' ? 'ebs-g-out bad' : 'ebs-g-out'}>{children}</span>
+    </li>
+  );
+}
+
+function RunningLine({ line }: { line: ImportLine }) {
+  const { t, text } = useI18n();
+  const number = useCount();
+  const { progress } = line;
+  return (
+    <Line line={line}>
+      {progress.state === 'done'
+        ? t('overview.account.transactions', { count: progress.imported, number: number(progress.imported) })
+        : progress.state === 'failed'
+          ? text(lineReason(progress.failure))
+          : progress.state === 'running'
+            ? t('guide.states.current')
+            : t('guide.states.wait')}
+    </Line>
+  );
+}
+
+/** Every account is imported, with or without a transaction. */
+function Imported({ app, lines }: { app: BankSync; lines: ImportLine[] }) {
+  const { t } = useI18n();
+  const number = useCount();
+  const total = importedTotal(lines);
+  return (
+    <>
+      {total ? (
+        <div className="ebs-g-head">
+          <StepTitle app={app}>{t('guide.import.imported', { count: total, number: number(total) })}</StepTitle>
+          {historyLimited(lines) && <p className="ebs-g-lede">{t('guide.import.limited')}</p>}
+          <div>
+            <button className="ebs-link ebs-g-see" onClick={() => app.setView('entries')}>
+              {t('guide.import.see')}
+            </button>
+          </div>
+        </div>
+      ) : (
+        <StepHead app={app} title={t('guide.import.none')} intro={nothingImported(lines)} />
+      )}
+      {total > 0 && <PerAccount app={app} lines={lines} />}
+      <AutoSync app={app} />
+      <GuideActions>
+        <button className="ebs-btn ebs-btn-primary" onClick={app.finishImport}>
+          {t('guide.import.finish')}
+          <Icons.ArrowRight className="ebs-flip" aria-hidden="true" />
+        </button>
+      </GuideActions>
+    </>
+  );
+}
+
+/** What each account received, and in which Wealthfolio account, folded. */
+function PerAccount({ app, lines }: { app: BankSync; lines: ImportLine[] }) {
+  const { t, text } = useI18n();
+  const number = useCount();
+  const id = useId();
+  const [open, setOpen] = useState(false);
+  const target = ({ uid, sessionId, accountId, account }: ImportLine) => {
+    const accounts = app.connections.find((c) => c.sessionId === sessionId)?.accounts ?? [];
+    const source = accounts.find((a) => a.uid === uid);
+    // A bank removed meanwhile, in another tab, leaves what was imported.
+    return source ? accountTitle({ ...source, accountId }, accounts, app.accountNames) : account;
+  };
+  return (
+    <section className="ebs-panel ebs-lcard">
+      <button
+        className="ebs-how-toggle ebs-g-fold"
+        aria-expanded={open}
+        aria-controls={open ? id : undefined}
+        onClick={() => setOpen(!open)}
+      >
+        <Icons.ChevronRight className="ebs-caret" aria-hidden="true" />
+        {t('guide.import.details')}
+      </button>
+      {open && (
+        <ul id={id} className="ebs-lrows">
+          {lines.map((line) => {
+            const count = line.progress.state === 'done' ? number(line.progress.imported) : '';
+            return (
+              <Line
+                key={line.uid}
+                line={line}
+                name={t('guide.import.feeds', { account: text(line.account), target: text(target(line)) })}
+              >
+                {line.importFrom
+                  ? t('guide.import.since', { number: count, date: text(calendarDate(line.importFrom)) })
+                  : count}
+              </Line>
+            );
+          })}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+/** The auto sync, off until the user turns it on. Nothing while the saved settings are unread, or it would replace them. */
+function AutoSync({ app }: { app: BankSync }) {
+  const { t } = useI18n();
+  const { settings } = app;
+  if (!app.settingsLoaded) return null;
+  return (
+    <section className="ebs-panel ebs-lpad ebs-g-auto">
+      <div className="ebs-g-switch">
+        <div className="ebs-lgrow">
+          <strong>{t('overview.schedule.autoSyncLabel')}</strong>
+          <p className="ebs-g-note">
+            <Sentences wording={sentences(msg('overview.schedule.hint'), msg('guide.import.away'))} />
+          </p>
+        </div>
+        <Switch
+          on={settings.autoSync}
+          label={t('overview.schedule.autoSyncLabel')}
+          onChange={(on) => void app.turnAutoSync(on)}
+        />
+      </div>
+      {settings.autoSync && (
+        <div className="ebs-seg ebs-way" role="group" aria-label={t('overview.schedule.interval')}>
+          {INTERVALS.map((hours) => (
+            <button
+              key={hours}
+              aria-pressed={settings.intervalHours === hours}
+              onClick={() => void app.updateSettings({ intervalHours: hours })}
+            >
+              {t('guide.import.every', { count: hours })}
+            </button>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
+
+function Failed({ app, lines, failure }: { app: BankSync; lines: ImportLine[]; failure: ImportFailureView }) {
+  const { t, text } = useI18n();
+  const number = useCount();
+  const { fix, retry } = failure;
+  // The add-ons are only a second way out while the network may be all there is to blame.
+  const retryFirst = retry && (!fix || fix.kind === 'addons');
+  const style = (primary: boolean) => (primary ? 'ebs-btn ebs-btn-primary' : 'ebs-btn');
+  const [label, act] =
+    fix?.kind === 'renew'
+      ? [t('overview.consent.renew'), () => void app.renew(fix.sessionId)]
+      : fix?.kind === 'settings'
+        ? [t('guide.titles.key'), () => app.openGuide(2)]
+        : [t('overview.failure.openAddons'), () => void app.openAddons()];
+  return (
+    <>
+      <div className="ebs-g-head">
+        <StepTitle app={app}>{text(failure.title)}</StepTitle>
+        <div role="alert">
+          <p className="ebs-g-lede">
+            <Sentences wording={failure.sentence} />
+          </p>
+          <Details details={failure.details} />
+        </div>
+      </div>
+      <ul className="ebs-panel ebs-lcard">
+        {lines.map((line) => (
+          <Line key={line.uid} line={line}>
+            {line.progress.state === 'done'
+              ? t('guide.import.added', { number: number(line.progress.imported) })
+              : line.progress.state === 'failed' && text(lineReason(line.progress.failure))}
+          </Line>
+        ))}
+      </ul>
+      <GuideActions onBack={app.leaveImport}>
+        {lines.some((l) => l.progress.state === 'done') && (
+          <button className="ebs-btn" onClick={app.finishImport}>
+            {t('guide.import.finish')}
+          </button>
+        )}
+        {fix && (
+          <button className={style(!retryFirst)} onClick={act}>
+            {label}
+          </button>
+        )}
+        {retry && (
+          <button className={style(retryFirst)} onClick={() => void app.startImport()}>
+            <Icons.Refresh aria-hidden="true" />
+            {t('overview.failure.retry')}
+          </button>
+        )}
+      </GuideActions>
+    </>
+  );
+}

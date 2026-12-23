@@ -1,0 +1,280 @@
+import { describe, expect, it } from 'vitest';
+import {
+  historyLimited,
+  importedTotal,
+  importFailure,
+  importLines,
+  importOver,
+  lineReason,
+  nothingImported,
+  spendingRows,
+  type ImportLine,
+  type ImportProgress,
+} from './first-import';
+import { formatEnglish } from './message';
+import type { Connection, LinkedAccount } from './state';
+
+const BANK = { name: 'Demo Bank', country: 'FR' };
+const OTHER = { name: 'Example Savings', country: 'FR' };
+const JANE: LinkedAccount = { uid: 'u1', name: 'JANE DOE', currency: 'EUR', accountId: 'wf-1' };
+const CARD: LinkedAccount = { uid: 'u2', name: 'JANE DOE CARD', currency: 'EUR', accountId: 'wf-2' };
+const bank = (accounts: LinkedAccount[], more: Partial<Connection> = {}): Connection => ({
+  sessionId: 's1',
+  aspsp: BANK,
+  validUntil: '2027-03-01T00:00:00Z',
+  accounts,
+  ...more,
+});
+const done = (imported: number, duplicates = 0): ImportProgress => ({ state: 'done', imported, duplicates });
+const failed = (failure: Extract<ImportProgress, { state: 'failed' }>['failure']): ImportProgress => ({
+  state: 'failed',
+  failure,
+});
+const with_ = (connections: Connection[], ...progress: ImportProgress[]): ImportLine[] =>
+  importLines(connections).map((line, i) => ({ ...line, progress: progress[i] }));
+const names = new Map([
+  ['wf-1', 'Checking'],
+  ['wf-2', 'Card'],
+]);
+
+describe('importLines', () => {
+  it('has a line for each account the import tries: linked and not paused, bank by bank', () => {
+    const lines = importLines([
+      bank([JANE, { ...CARD, syncEnabled: false }, { uid: 'u3', name: 'LEFT', currency: 'EUR', ignored: true }]),
+      bank([{ ...CARD, uid: 'u4', importFrom: '2026-12-01' }], { sessionId: 's2', aspsp: OTHER }),
+    ]);
+    expect(lines.map((l) => [l.sessionId, l.uid, l.accountId, l.bank, formatEnglish(l.account), l.importFrom])).toEqual(
+      [
+        ['s1', 'u1', 'wf-1', 'Demo Bank', 'JANE DOE · EUR', undefined],
+        ['s2', 'u4', 'wf-2', 'Example Savings', 'JANE DOE CARD · EUR', '2026-12-01'],
+      ],
+    );
+    expect(lines.every((l) => l.progress.state === 'waiting')).toBe(true);
+  });
+
+  it('keeps what an earlier try imported, and waits again for what failed', () => {
+    const before = with_([bank([JANE, CARD])], failed({ cause: 'bank' }), done(49));
+    expect(importLines([bank([JANE, CARD])], before).map((l) => l.progress)).toEqual([{ state: 'waiting' }, done(49)]);
+  });
+
+  it('tries an account again once it feeds another Wealthfolio account, or from another day', () => {
+    const before = with_([bank([JANE, CARD])], done(79), done(49));
+    const changed = [
+      bank([
+        { ...JANE, accountId: 'wf-9' },
+        { ...CARD, importFrom: '2026-12-01' },
+      ]),
+    ];
+    expect(importLines(changed, before).map((l) => l.progress.state)).toEqual(['waiting', 'waiting']);
+  });
+});
+
+describe('importLines, once a consent is renewed', () => {
+  const IBAN = 'FR7630006000011234567890189';
+  const before = with_([bank([{ ...JANE, iban: IBAN }, CARD])], done(79), failed({ cause: 'consent' }));
+  const renewed = (accounts: LinkedAccount[], more: Partial<Connection> = {}) =>
+    importLines([bank(accounts, { sessionId: 's9', ...more })], before).map((l) => l.progress);
+  const NEXT = { ...JANE, uid: 'n1', iban: IBAN };
+
+  it('keeps what the account had brought, by its IBAN, and asks again only for the one that failed', () => {
+    expect(renewed([{ ...CARD, uid: 'n2' }, NEXT])).toEqual([{ state: 'waiting' }, done(79)]);
+  });
+
+  it('keeps it by the name where the bank sends no IBAN', () => {
+    const lines = with_([bank([JANE])], done(79));
+    expect(importLines([bank([{ ...JANE, uid: 'n1' }], { sessionId: 's9' })], lines)[0].progress).toEqual(done(79));
+  });
+
+  it('asks again for an account that is not surely the same, or no longer imports the same', () => {
+    const waiting = [{ state: 'waiting' }];
+    expect(renewed([{ ...NEXT, accountId: 'wf-9' }])).toEqual(waiting);
+    expect(renewed([{ ...NEXT, importFrom: '2026-12-01' }])).toEqual(waiting);
+    expect(renewed([{ ...NEXT, iban: 'FR7630006000019876543210123', name: 'OTHER' }])).toEqual(waiting);
+    expect(renewed([NEXT, { ...NEXT, uid: 'n3', currency: 'USD' }])).toEqual([...waiting, ...waiting]);
+    expect(renewed([NEXT], { aspsp: OTHER })).toEqual(waiting);
+  });
+});
+
+describe('historyLimited', () => {
+  it('says so once an account brought less than its whole history', () => {
+    const limited: ImportProgress = { state: 'done', imported: 3, duplicates: 0, limited: true };
+    expect(historyLimited(with_([bank([JANE, CARD])], done(1), limited))).toBe(true);
+    expect(historyLimited(with_([bank([JANE, CARD])], done(1), done(0)))).toBe(false);
+    expect(historyLimited(with_([bank([JANE])], failed({ cause: 'bank' })))).toBe(false);
+  });
+});
+
+describe('importedTotal and importOver', () => {
+  it('adds up what every try brought, and is over once each account is imported', () => {
+    const lines = with_([bank([JANE, CARD])], done(79), done(49));
+    expect(importedTotal(lines)).toBe(128);
+    expect(importOver(lines)).toBe(true);
+    const partial = with_([bank([JANE, CARD])], done(79), failed({ cause: 'bank' }));
+    expect(importedTotal(partial)).toBe(79);
+    expect(importOver(partial)).toBe(false);
+  });
+});
+
+describe('nothingImported', () => {
+  const said = (lines: ImportLine[]) => formatEnglish(nothingImported(lines));
+  const NEXT = 'Your accounts are linked: the next transactions will arrive at the next sync.';
+
+  it('says the bank had nothing, since the days chosen when there is one', () => {
+    expect(said(with_([bank([JANE, CARD])], done(0), done(0)))).toBe(`No transaction to import at Demo Bank. ${NEXT}`);
+    expect(said(with_([bank([JANE, { ...CARD, importFrom: '2026-12-01' }])], done(0), done(0)))).toBe(
+      `No transaction to import at Demo Bank since the dates chosen. ${NEXT}`,
+    );
+  });
+
+  it('never says so of transactions Wealthfolio already had', () => {
+    expect(said(with_([bank([JANE, CARD])], done(0, 12), done(0)))).toBe(
+      `Everything was already in Wealthfolio. ${NEXT}`,
+    );
+  });
+
+  it('names each bank once, and one account as one', () => {
+    const two = [bank([JANE]), bank([{ ...CARD, uid: 'u4' }], { sessionId: 's2', aspsp: OTHER })];
+    expect(said(with_(two, done(0), done(0)))).toContain('at Demo Bank and Example Savings.');
+    expect(said(with_([bank([JANE])], done(0)))).toContain('Your account is linked:');
+  });
+});
+
+describe('importFailure', () => {
+  const read = (lines: ImportLine[], approved?: boolean, listed = ['s1']) => {
+    const apiHost = approved === undefined ? undefined : { approved, readAt: 0 };
+    const failure = importFailure(lines, apiHost, listed)!;
+    return {
+      ...failure,
+      title: formatEnglish(failure.title),
+      sentence: formatEnglish(failure.sentence),
+      details: failure.details.map((d) => formatEnglish(d)),
+    };
+  };
+
+  it('has nothing to tell while no account failed', () => {
+    expect(importFailure(with_([bank([JANE])], done(0)), undefined, ['s1'])).toBeUndefined();
+  });
+
+  it('names the account its bank failed, what the others became, and what the bank answered', () => {
+    const lines = with_(
+      [bank([JANE, CARD])],
+      failed({ cause: 'bank', status: 400, apiMessage: 'Error interacting with ASPSP' }),
+      done(49),
+    );
+    expect(read(lines)).toEqual({
+      title: 'Could not sync 1 account',
+      sentence:
+        'Demo Bank (JANE DOE · EUR): the bank did not answer, or refused the request. The other account is imported, and all stay linked.',
+      details: ['error 400, Error interacting with ASPSP'],
+      retry: true,
+    });
+  });
+
+  it('tells each cause with its accounts, and says every account stays linked when none was imported', () => {
+    const lines = with_([bank([JANE, CARD])], failed({ cause: 'other' }), failed({ cause: 'rateLimit', status: 429 }));
+    expect(read(lines)).toEqual({
+      title: 'Could not sync 2 accounts',
+      sentence:
+        'Demo Bank (JANE DOE CARD · EUR): the bank received too many requests, try again later. Demo Bank (JANE DOE · EUR): an unexpected error stopped the sync. Your accounts stay linked.',
+      details: ['error 429'],
+      retry: true,
+    });
+  });
+
+  it('sends refused or missing credentials to the key, and an unapproved host to the add-ons, with no retry', () => {
+    const refused = read(with_([bank([JANE])], failed({ cause: 'credentials', status: 401 })));
+    expect(refused).toMatchObject({
+      title: 'Enable Banking refuses your credentials',
+      fix: { kind: 'settings' },
+      retry: false,
+    });
+    expect(refused.sentence).toMatch(/Your account stays linked\.$/);
+    expect(read(with_([bank([JANE])], failed({ cause: 'noCredentials' })))).toMatchObject({
+      title: 'Enable Banking credentials missing',
+      fix: { kind: 'settings' },
+      retry: false,
+    });
+    expect(read(with_([bank([JANE])], failed({ cause: 'hostNotApproved' })))).toMatchObject({
+      fix: { kind: 'addons' },
+      retry: false,
+    });
+  });
+
+  it('offers to try again when Enable Banking was not reached, and the add-ons only while the host may be refused', () => {
+    const lines = with_([bank([JANE])], failed({ cause: 'unreachable' }));
+    expect(read(lines, true)).toMatchObject({ title: 'Could not reach Enable Banking', retry: true });
+    expect(read(lines, true)).not.toHaveProperty('fix');
+    expect(read(lines)).toMatchObject({ fix: { kind: 'addons' }, retry: true });
+  });
+
+  it('renews the bank whose consent ended, and still tries the others again', () => {
+    const consent = with_([bank([JANE])], failed({ cause: 'consent' }));
+    expect(read(consent)).toMatchObject({ fix: { kind: 'renew', sessionId: 's1' }, retry: false });
+    const both = with_([bank([JANE, CARD])], failed({ cause: 'consent' }), failed({ cause: 'bank' }));
+    expect(read(both)).toMatchObject({ fix: { kind: 'renew', sessionId: 's1' }, retry: true });
+  });
+
+  it('tries again a bank renewed or removed in another tab meanwhile, as its old consent cannot be renewed', () => {
+    const consent = with_([bank([JANE])], failed({ cause: 'consent' }));
+    expect(read(consent, undefined, ['s2'])).toMatchObject({ retry: true });
+    expect(read(consent, undefined, ['s2'])).not.toHaveProperty('fix');
+  });
+
+  it('words each cause that stops one bank or one account', () => {
+    const said = (cause: 'unavailable' | 'consent' | 'period' | 'rejected') =>
+      read(with_([bank([JANE])], failed({ cause }))).sentence;
+    expect(said('unavailable')).toMatch(/^Demo Bank \(JANE DOE · EUR\): Enable Banking is unavailable for now\./);
+    expect(said('consent')).toMatch(/: the consent has expired, or was revoked at the bank\./);
+    expect(said('period')).toMatch(/: the bank refuses the history period asked for, even its default one\./);
+    expect(said('rejected')).toMatch(/: Wealthfolio refused at least one transaction, so it imported none\./);
+  });
+
+  it('gives each different answer once', () => {
+    const answer = failed({ cause: 'bank', status: 400, apiMessage: 'Down' });
+    expect(read(with_([bank([JANE, CARD])], answer, answer)).details).toEqual(['error 400, Down']);
+  });
+});
+
+describe('lineReason', () => {
+  it('says why an account failed, or only that it did when the title tells the cause of all', () => {
+    expect(formatEnglish(lineReason({ cause: 'bank' }))).toBe('Not synced: the bank did not answer');
+    expect(formatEnglish(lineReason({ cause: 'credentials' }))).toBe('Not synced');
+    expect(formatEnglish(lineReason({ cause: 'noCredentials' }))).toBe('Not synced');
+  });
+});
+
+describe('spendingRows', () => {
+  const connections = [bank([JANE, CARD, { uid: 'u3', name: 'LEFT', currency: 'EUR', ignored: true }])];
+
+  it('says which linked accounts Spending tracks, by their Wealthfolio name', () => {
+    const view = spendingRows({ enabled: true, accountIds: ['wf-1'] }, connections, names)!;
+    expect(view.rows).toEqual([
+      { accountId: 'wf-1', title: 'Checking', tracked: true },
+      { accountId: 'wf-2', title: 'Card', tracked: false },
+    ]);
+    expect(formatEnglish(view.note!)).toBe(
+      'Spending does not track new accounts, and the addon cannot turn it on for you. It checks again when you come back.',
+    );
+  });
+
+  it('has nothing left to say once every account is tracked', () => {
+    expect(spendingRows({ enabled: true, accountIds: ['wf-1', 'wf-2'] }, connections, names)).not.toHaveProperty(
+      'note',
+    );
+  });
+
+  it('tracks nothing, and says why, while Spending is off', () => {
+    const view = spendingRows({ enabled: false, accountIds: ['wf-1'] }, connections, names)!;
+    expect(view.rows.map((r) => r.tracked)).toEqual([false, false]);
+    expect(formatEnglish(view.note!)).toBe('Spending is disabled in Wealthfolio.');
+  });
+
+  it('shows a Wealthfolio account fed twice once', () => {
+    const shared = [bank([JANE, { ...CARD, accountId: 'wf-1' }])];
+    expect(spendingRows({ enabled: true, accountIds: [] }, shared, names)!.rows).toHaveLength(1);
+  });
+
+  it('says nothing while Spending could not be read', () => {
+    expect(spendingRows(null, connections, names)).toBeUndefined();
+  });
+});

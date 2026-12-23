@@ -124,13 +124,19 @@ export function FoundAccounts({
       former === undefined ? undefined : app.suggestImportStart(former),
     ]);
     if (reads.current.get(account.uid) !== read || !shown.current) return;
-    const users = kept && before?.suggested !== account.importFrom;
+    // Read or not, a saved start is dropped only once known to come from the former account, with one to replace it.
+    const unread = found === 'unread' || before === 'unread';
+    const users = kept && (unread || before?.suggested !== account.importFrom);
     update(account.uid, (d) => ({
       ...d,
       looking: false,
       ...(!users && { kept: false, importFrom: '' }),
       ...(!users &&
-        found && { importFrom: found.suggested, proposal: { ...found, account: app.wfAccountName(target) ?? '' } }),
+        found &&
+        found !== 'unread' && {
+          importFrom: found.suggested,
+          proposal: { ...found, account: app.wfAccountName(target) ?? '' },
+        }),
     }));
   };
 

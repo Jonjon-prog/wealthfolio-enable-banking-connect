@@ -643,6 +643,12 @@ function lastRunFailed(world: DemoWorld, failures: Record<string, Failure | Erro
   world.log = [logEntry(at, 'auto', ok, title, detail), ...older];
 }
 
+/** The bank gives its default history only, never the longest one. */
+const longestRefused: NonNullable<DemoWorld['fail']> = (request) =>
+  isTransactions(request) && request.params.get('strategy') === 'longest'
+    ? apiError(422, 'Wrong transactions period requested')
+    : undefined;
+
 /** Example Bank with its three accounts, the last auto sync failed with `failure` for each account in `uids`. */
 function failing(world: DemoWorld, failure: Failure | Error, uids = ['uid-checking', 'uid-joint', 'uid-card']) {
   threeAccounts(world);
@@ -694,6 +700,25 @@ function newUser(world: DemoWorld) {
 function bankInSetup(world: DemoWorld, accounts: Connection['accounts']) {
   settingUp(world);
   world.connections = [{ ...exampleBank(Date.now() + 89 * DAY, 0), accounts }];
+}
+
+/**
+ * Ready to import: Example Bank's three accounts linked, the first two under a name of the user's own, none of their
+ * transactions in Wealthfolio yet, and a bank that takes a moment for each.
+ */
+function readyToImport(world: DemoWorld) {
+  threeAccounts(world);
+  world.log = [];
+  world.lastAutoSync = null;
+  world.settings = { autoSync: false, intervalHours: 6 };
+  bankInSetup(world, [
+    { ...pick(CHECKING), accountId: 'wf-checking', importFrom: isoDaysAgo(20) },
+    { ...pick(JOINT), accountId: 'wf-joint' },
+    { ...pick(CARD), accountId: 'wf-card' },
+  ]);
+  world.spending.accountIds = ['wf-checking'];
+  world.notImported = Object.fromEntries(Object.entries(world.transactions).map(([uid, list]) => [uid, list.length]));
+  world.delayMs = (request) => (isTransactions(request) ? 1_500 : slowCheck(request));
 }
 
 export const DEFAULT_SCENARIO = 'connected';
@@ -858,7 +883,7 @@ export const SCENARIOS: Scenario[] = [
     id: 'guide-bank',
     title: 'Setup guide: the bank',
     description:
-      'Return address and key checked, no bank yet: step 3 lists the banks, with Back to step 2. Pick Example Bank and open it: the wait, then its three accounts on the same page. Link them and continue: nothing syncs before step 4, and Start the first sync ends on the overview.',
+      'Return address and key checked, no bank yet: step 3 lists the banks, with Back to step 2. Pick Example Bank and open it: the wait, then its three accounts on the same page. Link them and continue: nothing syncs before step 4, where Start the first sync imports them.',
     apply(world) {
       settingUp(world);
       world.sessionAccounts = [CHECKING, JOINT, CARD];
@@ -915,14 +940,100 @@ export const SCENARIOS: Scenario[] = [
   },
   {
     id: 'guide-import',
-    title: 'Setup guide: ready to import',
+    title: 'Setup guide: the import',
     description:
-      'Two accounts linked, never synced: the guide opens on step 4. Start the first sync ends on the overview with its band, and the guide does not open again. Accounts, on the wire, goes back to step 3.',
-    apply: (world) =>
-      bankInSetup(world, [
-        { ...pick(CHECKING), accountId: 'wf-checking' },
-        { ...pick(JOINT), accountId: 'wf-joint' },
-      ]),
+      'Three accounts linked, never synced, one tracked by Spending: the guide opens on step 4. Start the first sync imports them one after the other on the page, then tells what each brought and offers the auto sync. Finish opens the overview.',
+    apply: readyToImport,
+  },
+  {
+    id: 'guide-import-empty',
+    title: 'Setup guide: nothing to import',
+    description:
+      'The same three accounts, for which the bank has no transaction: a successful import that says so, not a failure.',
+    apply(world) {
+      readyToImport(world);
+      world.transactions = {};
+    },
+  },
+  {
+    id: 'guide-import-known',
+    title: 'Setup guide: everything already imported',
+    description:
+      'The transactions of the three accounts are already in Wealthfolio, as after the addon was removed and installed again: the import adds none, and says why.',
+    apply(world) {
+      readyToImport(world);
+      world.notImported = {};
+    },
+  },
+  {
+    id: 'guide-import-failed',
+    title: 'Setup guide: an account not imported',
+    description:
+      'The bank fails for the first account, once: step 4 says why, with what the bank answered under Details. Retry asks for that account alone, and the total counts them all. Finish leaves it to the overview.',
+    apply(world) {
+      readyToImport(world);
+      let failed = false;
+      world.fail = (request) => {
+        if (failed || !isTransactions(request) || !request.path.includes('uid-checking')) return undefined;
+        failed = true;
+        return apiError(400, 'Error interacting with ASPSP', 'ASPSP_ERROR');
+      };
+    },
+  },
+  {
+    id: 'guide-import-limited',
+    title: 'Setup guide: a history the bank limits',
+    description:
+      'The bank refuses the longest history, so the import falls back to its default one: a success that says the oldest transactions are missing.',
+    apply(world) {
+      readyToImport(world);
+      world.fail = longestRefused;
+    },
+  },
+  {
+    id: 'guide-import-refused',
+    title: 'Setup guide: the import refused',
+    description:
+      'Enable Banking no longer accepts the key: no account is imported, and step 4 leads back to step 2 rather than try again.',
+    apply(world) {
+      readyToImport(world);
+      world.fail = (request) => (isTransactions(request) ? apiError(401, 'Unauthorized') : undefined);
+    },
+  },
+  {
+    id: 'guide-import-many',
+    title: 'Setup guide: the import of seven accounts',
+    description:
+      'Two banks and seven accounts, one with a long name, two without a transaction: for the lines of step 4 in every width.',
+    apply(world) {
+      readyToImport(world);
+      const [bank] = world.connections;
+      const more = [
+        ['uid-m1', 'MR AND MRS JONATHAN MONTGOMERY-FITZGERALD HOUSEHOLD ACCOUNT', 64],
+        ['uid-m2', 'JANE DOE SAVINGS', 5],
+        ['uid-m3', 'JANE DOE TRAVEL', 0],
+        ['uid-m4', 'JANE DOE BUSINESS', 1_240],
+      ] as const;
+      world.wfAccounts = [
+        ...world.wfAccounts,
+        ...more.map(([uid, name]) => ({ ...world.wfAccounts[0], id: `wf-${uid}`, name })),
+      ];
+      world.connections = [
+        bank,
+        {
+          ...bank,
+          sessionId: 'demo-session-savings',
+          aspsp: { name: 'Example Savings', country: 'FR' },
+          color: undefined,
+          accounts: more.map(([uid, name]) => ({ uid, name, currency: 'EUR', accountId: `wf-${uid}` })),
+        },
+      ];
+      more.forEach(([uid, , count], i) => {
+        world.transactions[uid] = fakeTransactions(`95${i}0`, count);
+        world.notImported[uid] = count;
+      });
+      world.delayMs = (request) => (isTransactions(request) ? 500 : slowCheck(request));
+    },
   },
   {
     id: 'guide-return-on-load',
@@ -1440,10 +1551,7 @@ export const SCENARIOS: Scenario[] = [
       'Connected, but the bank refuses the longest history with 422 "transactions period", so the sync falls back to the default period. Click Sync.',
     apply(world) {
       connected(world);
-      world.fail = (request) =>
-        isTransactions(request) && request.params.get('strategy') === 'longest'
-          ? apiError(422, 'Wrong transactions period requested')
-          : undefined;
+      world.fail = longestRefused;
     },
   },
   {
