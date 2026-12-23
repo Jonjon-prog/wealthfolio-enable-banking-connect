@@ -60,7 +60,7 @@ jobs:
             Do not report style, what the type checker or the linter catches, a missing test alone, or a defect that was there before this pull request.
 
             Publish, once every finding is verified
-            - Post one inline comment per finding with `mcp__github_inline_comment__create_inline_comment` and `confirmed: true`, on a line of the diff. Say what is wrong, the scenario, the effect, and a direction for the fix.
+            - Post one inline comment per finding with `mcp__github_inline_comment__create_inline_comment`, `confirmed: true` and `commit_id: ${{ github.event.pull_request.head.sha }}`, the commit you read, on a line of the diff. Say what is wrong, the scenario, the effect, and a direction for the fix.
             - If a finding has no line in the diff, or its inline comment is refused, put it in the summary instead.
             - Always end with exactly one summary, posted with `gh pr comment ${{ github.event.pull_request.number }}`, even without any finding. Its first line is `## Claude review`. It gives the number of findings, what you read, and what you did not read or could not verify.
             - Write in English, one sentence per line, with no dash in the middle of a sentence and no signature or attribution.
@@ -70,11 +70,14 @@ jobs:
           settings: '{"attribution":{"commit":"","pr":""},"env":{"CLAUDE_CODE_DISABLE_BACKGROUND_TASKS":"1"}}'
           # One session reads everything: subagents would each read the diff again, without these instructions.
           # The Claude app may write to the repository, so its tools are narrowed here rather than by `permissions`.
+          # Without a mode, the action picks `auto`, where a call that no rule covers may still run: `dontAsk`
+          # refuses it. Git writes a file with `--output`, even from a command that otherwise only reads.
           claude_args: |
             --model claude-opus-5-5
             --effort high
+            --permission-mode dontAsk
             --allowedTools "Read,Glob,Grep,Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(git blame:*),Bash(gh pr view:*),Bash(gh pr comment:*),mcp__github_inline_comment__create_inline_comment"
-            --disallowedTools "Agent,WebFetch,WebSearch,Edit,Write,MultiEdit,NotebookEdit,Bash(git commit:*),Bash(git push:*),mcp__github_file_ops__commit_files,mcp__github_file_ops__delete_files"
+            --disallowedTools "Agent,WebFetch,WebSearch,Edit,Write,MultiEdit,NotebookEdit,Bash(git commit:*),Bash(git push:*),Bash(git * --output*),mcp__github_file_ops__commit_files,mcp__github_file_ops__delete_files"
 
       - name: claude usage
         if: always()
