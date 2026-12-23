@@ -62,7 +62,7 @@ jobs:
             Publish, once every finding is verified
             - Post one inline comment per finding with `mcp__github_inline_comment__create_inline_comment`, `confirmed: true` and `commit_id: ${{ github.event.pull_request.head.sha }}`, the commit you read, on a line of the diff. Say what is wrong, the scenario, the effect, and a direction for the fix.
             - If a finding has no line in the diff, or its inline comment is refused, put it in the summary instead.
-            - Always end with exactly one summary, posted with `gh pr comment ${{ github.event.pull_request.number }}`, even without any finding. Its first line is `## Claude review`. It gives the number of findings, what you read, and what you did not read or could not verify.
+            - Always end with exactly one summary, even without any finding. Post it with `gh pr comment ${{ github.event.pull_request.number }} --body-file - <<'EOF'`, then its text, then `EOF` alone on the last line: any other form is refused. Its first line is `## Claude review`. It gives the number of findings, what you read, and what you did not read or could not verify.
             - Write in English, one sentence per line, with no dash in the middle of a sentence and no signature or attribution.
           # The empty attribution keeps "Generated with Claude Code" out of what Claude writes. The action ends the
           # session at Claude's first result (anthropics/claude-code-action issue 1646), so nothing may be left
@@ -72,12 +72,14 @@ jobs:
           # The Claude app may write to the repository, so its tools are narrowed here rather than by `permissions`.
           # Without a mode, the action picks `auto`, where a call that no rule covers may still run: `dontAsk`
           # refuses it. Git writes a file with `--output`, even from a command that otherwise only reads.
+          # The summary has one form, from standard input and on this pull request: with any argument allowed, a file
+          # of the runner could be published.
           claude_args: |
             --model claude-opus-5-5
             --effort high
             --permission-mode dontAsk
-            --allowedTools "Read,Glob,Grep,Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(git blame:*),Bash(gh pr view:*),Bash(gh pr comment:*),mcp__github_inline_comment__create_inline_comment"
-            --disallowedTools "Agent,WebFetch,WebSearch,Edit,Write,MultiEdit,NotebookEdit,Bash(git commit:*),Bash(git push:*),Bash(git * --output*),mcp__github_file_ops__commit_files,mcp__github_file_ops__delete_files"
+            --allowedTools "Read,Glob,Grep,Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(git blame:*),Bash(gh pr view:*),Bash(gh pr comment ${{ github.event.pull_request.number }} --body-file -),mcp__github_inline_comment__create_inline_comment"
+            --disallowedTools "Agent,WebFetch,WebSearch,Edit,Write,MultiEdit,NotebookEdit,Bash(git commit:*),Bash(git push:*),Bash(git *--output*),mcp__github_file_ops__commit_files,mcp__github_file_ops__delete_files"
 
       - name: claude usage
         if: always()
