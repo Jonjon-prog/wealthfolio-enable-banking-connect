@@ -647,6 +647,22 @@ function failing(world: DemoWorld, failure: Failure | Error, uids = ['uid-checki
   lastRunFailed(world, Object.fromEntries(uids.map((uid) => [uid, failure])));
 }
 
+/**
+ * Example Bank with no account tracked by Spending, so each linked line carries the tag and its button: one paused,
+ * one whose last sync failed, one with entries to import, and one to link. For the width an account's name keeps.
+ */
+function untrackedRows(world: DemoWorld) {
+  threeAccounts(world);
+  const [bank] = world.connections;
+  const [checking, joint, card] = bank.accounts;
+  bank.accounts = [{ ...checking, syncEnabled: false }, joint, card, pick(LIVRET)];
+  world.sessionAccounts = [CHECKING, JOINT, CARD, LIVRET];
+  world.wfAccounts = world.wfAccounts.map((a) => (a.id === 'wf-card' ? { ...a, name: 'Household expenses' } : a));
+  world.spending = { enabled: true, accountIds: [] };
+  lastRunFailed(world, { 'uid-joint': apiError(400, 'Error interacting with ASPSP', 'ASPSP_ERROR') });
+  world.notImported = { 'uid-card': 2 };
+}
+
 const isTransactions = ({ method, path }: ApiRequest) =>
   method === 'GET' && /^\/accounts\/[^/]+\/transactions$/.test(path);
 
@@ -1182,6 +1198,13 @@ export const SCENARIOS: Scenario[] = [
       world.connections[0].accounts = [{ ...checking, syncEnabled: false }, joint];
       world.spending = { enabled: true, accountIds: ['wf-checking'] };
     },
+  },
+  {
+    id: 'untracked-rows',
+    title: 'Rows Spending does not track',
+    description:
+      "No account is tracked by Spending: Current account is paused, Joint account's last sync failed, Household expenses syncs (its line's Sync imports two entries and says so), and the savings account is to link. For the width the names keep next to the tags and the button.",
+    apply: untrackedRows,
   },
   {
     id: 'no-bank',

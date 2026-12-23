@@ -159,6 +159,25 @@ describe('host theme', () => {
     expect(narrow).toMatch(/\.ebs-cnt,\.ebs-last\{[^}]*white-space:normal/);
   });
 
+  // The tags column takes its content's width first: without a floor, a long tag and its button left the
+  // name a few pixels, one letter per line.
+  it('keeps room for the name of an account beside its tags', () => {
+    expect(STYLES).toMatch(/^\.ebs-acct\{[^}]*grid-template-columns:minmax\(10rem,1fr\) auto auto auto;/m);
+  });
+
+  // With that floor, a button that cannot wrap pushed the row's actions out of the card in the theme's mono font.
+  it('lets the label of the button beside an account wrap when the row is too tight', () => {
+    expect(STYLES).toMatch(/^\.ebs-ov \.ebs-acct \.ebs-tags \.ebs-btn\{[^}]*white-space:normal/m);
+  });
+
+  it('lets the last sync of an account wrap beside its tags too', () => {
+    const rules = [...STYLES.matchAll(/([^{}\n]*)\{([^{}]*)\}/g)].filter(([, selector]) =>
+      /\.ebs-last\b/.test(selector),
+    );
+    expect(rules.length).toBeGreaterThan(0);
+    for (const [, , declarations] of rules) expect(declarations).not.toContain('white-space:nowrap');
+  });
+
   // Wealthfolio's stylesheet has a utility of that name, which drew a second, dark border around the badge.
   it('names no variant of a badge after a Tailwind utility', () => {
     expect(STYLES).not.toMatch(/\.outline\b/);

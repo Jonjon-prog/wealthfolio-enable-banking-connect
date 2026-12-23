@@ -144,13 +144,14 @@ export const STYLES = `
 .ebs-link{padding:.25rem .125rem;border:0;background:none;color:var(--muted-foreground);font:inherit;font-size:.8125rem;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
 .ebs-link:hover{color:var(--foreground)}
 .ebs-renew{margin:-.375rem;padding:.625rem .5rem;font-size:.75rem;line-height:1rem}
-.ebs-acct{display:grid;grid-template-columns:minmax(0,1fr) auto auto auto;grid-template-areas:"l cnt tags act";gap:.25rem .75rem}
+.ebs-acct{display:grid;grid-template-columns:minmax(10rem,1fr) auto auto auto;grid-template-areas:"l cnt tags act";gap:.25rem .75rem}
 .ebs-acct>.ebs-line-l{grid-area:l}
 .ebs-cnt{grid-area:cnt;color:var(--muted-foreground);font-size:.8125rem;white-space:nowrap}
 .ebs-cnt.flash{color:var(--foreground);font-weight:500;animation:ebs-fade .25s ease-out}
 .ebs-cnt.back{animation:ebs-fade .25s ease-out}
 .ebs-tags{grid-area:tags;display:flex;flex-wrap:wrap;align-items:center;gap:.375rem .5rem}
-.ebs-last{grid-area:last;justify-self:end;color:var(--muted-foreground);font-size:.75rem;line-height:1rem;white-space:nowrap}
+.ebs-ov .ebs-acct .ebs-tags .ebs-btn{padding-block:.25rem;text-align:center;white-space:normal}
+.ebs-last{grid-area:last;justify-self:end;color:var(--muted-foreground);font-size:.75rem;line-height:1rem;text-align:end}
 .ebs-act{grid-area:act;display:flex;align-items:center;justify-content:flex-end;gap:.25rem;margin-inline-end:-.375rem}
 .ebs-badge{display:inline-flex;align-items:center;gap:.25rem;white-space:nowrap;padding:.125rem .5rem;border:1px solid transparent;border-radius:var(--badge-radius);font-size:.75rem;line-height:1rem;font-weight:500}
 .ebs-badge svg{flex:none;width:.75rem;height:.75rem}
@@ -236,7 +237,7 @@ export const STYLES = `
 .ebs-ov .ebs-band-btn{grid-column:1/-1;width:100%;min-height:2.75rem;margin-block-start:.25rem}
 .ebs-acct{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"l act" "cnt act" "tags tags";row-gap:.125rem}
 .ebs-acct.has-last{grid-template-areas:"l act" "cnt act" "last act" "tags tags"}
-.ebs-cnt,.ebs-last{justify-self:start;white-space:normal}
+.ebs-cnt,.ebs-last{justify-self:start;text-align:start;white-space:normal}
 .ebs-tags{margin-block-start:.25rem}
 .ebs-consent>.ebs-line-l{flex-basis:100%}
 .ebs-consent>.ebs-line-r{flex:3 1 15rem}

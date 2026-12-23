@@ -23,6 +23,30 @@ describe('the scenarios with several banks', () => {
   });
 });
 
+describe('the scenario with rows Spending does not track', () => {
+  it('shows no tracked account: one paused, one failed, one healthy with entries to import, one to link', () => {
+    const w = world('untracked-rows');
+    const [paused, failed, healthy, unlinked] = w.connections[0].accounts;
+    expect(w.spending).toEqual({ enabled: true, accountIds: [] });
+    expect(paused.syncEnabled).toBe(false);
+    expect(failed.lastResult).toMatchObject({ failure: { cause: 'bank' } });
+    expect(healthy.lastResult).not.toHaveProperty('failure');
+    expect(w.notImported[healthy.uid]).toBeGreaterThan(0);
+    expect(unlinked.accountId).toBeUndefined();
+  });
+
+  it('stores its accounts in the shape the addon writes', () => {
+    for (const account of world('untracked-rows').connections[0].accounts) {
+      expect(account).not.toHaveProperty('cash_account_type');
+    }
+  });
+
+  it('offers no two Wealthfolio accounts under one name when linking', () => {
+    const names = world('untracked-rows').wfAccounts.map((a) => a.name);
+    expect(new Set(names).size).toBe(names.length);
+  });
+});
+
 describe('sessionAccountsFor', () => {
   it('falls back on the accounts every new session returns', () => {
     const w = baseWorld();
