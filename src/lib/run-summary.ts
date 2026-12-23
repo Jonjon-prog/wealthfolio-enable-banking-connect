@@ -4,7 +4,7 @@ import type { NewLogEntry } from './log';
 import { andList, inLines, msg, type Message } from './message';
 import { sentences } from './overview';
 import { accountState, type AccountResult, type Connection, type LinkedAccount } from './state';
-import type { AccountOutcome } from './sync';
+import { refusedCount, type AccountOutcome } from './sync';
 
 export interface RunTotals {
   imported: number;
@@ -35,19 +35,28 @@ function everyBankStopped(outcomes: AccountOutcome[]): Message | undefined {
   return undefined;
 }
 
+/** What Wealthfolio refused of those accounts, if anything. */
+function refusedNote(outcomes: readonly AccountOutcome[]): Message | undefined {
+  const count = refusedCount(outcomes);
+  return count ? msg('sync.refused', { count }) : undefined;
+}
+
 /** One line for each bank the sync tried: the accounts it could not sync, and what each other one brought. */
 function bankLine(connection: Connection, outcomes: AccountOutcome[], names: ReadonlyMap<string, string>) {
   const tried = connection.accounts.flatMap((account) => {
     const outcome = outcomes.find((o) => o.sessionId === connection.sessionId && o.uid === account.uid);
-    return outcome ? [{ account, result: outcome.result }] : [];
+    return outcome ? [{ account, result: outcome.result, outcome }] : [];
   });
   if (!tried.length) return [];
   const bank = connection.aspsp.name;
   const name = (account: LinkedAccount) => accountTitle(account, connection.accounts, names);
   const failed = tried.filter(({ result }) => 'failure' in result);
-  const synced = tried.flatMap(({ account, result }) => ('imported' in result ? [{ account, ...result }] : []));
+  const synced = tried.flatMap(({ account, result, outcome }) =>
+    'imported' in result ? [{ account, imported: result.imported, refused: refusedNote([outcome]) }] : [],
+  );
   if (!failed.length) {
-    return [msg('log.bankNew', { bank, count: synced.reduce((sum, s) => sum + s.imported, 0) })];
+    const count = synced.reduce((sum, s) => sum + s.imported, 0);
+    return [sentences(msg('log.bankNew', { bank, count }), refusedNote(tried.map((t) => t.outcome)))];
   }
   const notSynced = msg('log.bankNotSynced', {
     bank,
@@ -58,7 +67,7 @@ function bankLine(connection: Connection, outcomes: AccountOutcome[], names: Rea
     return [
       sentences(
         notSynced,
-        ...synced.map((s) => msg('log.accountNew', { account: name(s.account), count: s.imported })),
+        ...synced.flatMap((s) => [msg('log.accountNew', { account: name(s.account), count: s.imported }), s.refused]),
       ),
     ];
   }
@@ -68,8 +77,9 @@ function bankLine(connection: Connection, outcomes: AccountOutcome[], names: Rea
 }
 
 /**
- * The log entry of a sync: its counts when every account it tried synced; else, under a title that says it failed,
- * each bank on its own line, naming the accounts it could not sync and what the others brought.
+ * The log entry of a sync: its counts when every account it tried synced, after what Wealthfolio refused; else, under
+ * a title that says it failed, each bank on its own line, naming the accounts it could not sync and what the others
+ * brought.
  */
 export function summarizeRun({
   kind,
@@ -89,9 +99,12 @@ export function summarizeRun({
     };
   }
   const counts = { imported: totals.imported, duplicates: totals.duplicates };
+  const detail = totals.limited ? msg('log.countsLimited', counts) : msg('log.counts', counts);
+  const refused = refusedNote(outcomes);
   return {
     ok,
     title: kind === 'auto' ? msg('log.autoSync') : msg('log.manualSync'),
-    detail: totals.limited ? msg('log.countsLimited', counts) : msg('log.counts', counts),
+    // The refusal first: the counts end without a period.
+    detail: refused ? sentences(refused, detail) : detail,
   };
 }

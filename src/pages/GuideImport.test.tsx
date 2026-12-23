@@ -234,6 +234,26 @@ describe('GuideView: the import over', () => {
   });
 });
 
+describe('GuideView: transactions Wealthfolio refused', () => {
+  const refused = (imported: number, count: number): ImportProgress => ({
+    state: 'done',
+    imported,
+    duplicates: 3,
+    refused: count,
+  });
+
+  it('are counted together under the total', () => {
+    show({ firstImport: imports('over', refused(4, 1), refused(5, 2)) });
+    expect(title().textContent).toBe('9 transactions imported');
+    expect(screen.getByText('Wealthfolio refused 3 transactions.')).toBeDefined();
+  });
+
+  it('are told beside an account not imported', () => {
+    show({ firstImport: imports('over', refused(4, 1), DOWN) });
+    expect(within(screen.getByRole('alert')).getByText('Wealthfolio refused 1 transaction.')).toBeDefined();
+  });
+});
+
 describe('GuideView: a history the bank limits', () => {
   const LIMITED = 'The bank limits how far back it goes, so the oldest transactions were not fetched.';
   const limited = (imported: number): ImportProgress => ({ state: 'done', imported, duplicates: 0, limited: true });

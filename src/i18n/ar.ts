@@ -41,6 +41,12 @@ export const ar = {
     imported_few: 'تم استيراد {{count}} معاملات جديدة',
     imported_many: 'تم استيراد {{count}} معاملة جديدة',
     imported_other: 'تم استيراد {{count}} معاملة جديدة',
+    refused_zero: 'لم يرفض Wealthfolio أي معاملة.',
+    refused_one: 'رفض Wealthfolio معاملة واحدة.',
+    refused_two: 'رفض Wealthfolio معاملتين.',
+    refused_few: 'رفض Wealthfolio {{count}} معاملات.',
+    refused_many: 'رفض Wealthfolio {{count}} معاملة.',
+    refused_other: 'رفض Wealthfolio {{count}} معاملة.',
     errors: '{{errors}}',
   },
   log: {
@@ -683,6 +689,9 @@ export const ar = {
     type: {
       deposit: 'إيداع',
       withdrawal: 'سحب',
+      purchase: 'شراء',
+      payment: 'سداد',
+      refund: 'استرداد',
     },
     field: {
       activityType: 'نوع النشاط',

@@ -11,6 +11,8 @@ import {
   failureMessages,
   recordSyncs,
   refusedBank,
+  refusedCount,
+  refusedLine,
   storedFailure,
   syncConnection,
   unexplained,
@@ -82,6 +84,140 @@ describe('syncConnection', () => {
     it('is a success on a Wealthfolio that does not say', async () => {
       const { outcomes } = await syncConnection(connection, deps());
       expect(outcomes[0].result).toMatchObject({ imported: 2 });
+    });
+  });
+
+  describe('transactions Wealthfolio refuses one by one', () => {
+    const answered = (imported: number, duplicates: number, skipped: number) =>
+      deps({ importActivities: vi.fn(async () => ({ summary: { imported, duplicates, skipped, success: true } })) });
+
+    it('are counted beside what it imported, apart from the duplicates', async () => {
+      const { outcomes } = await syncConnection(connection, answered(1, 3, 5));
+      expect(outcomes[0]).toMatchObject({ result: { imported: 1, refused: 2 }, lastSyncedOn: '2026-11-27' });
+      expect(refusedCount(outcomes)).toBe(2);
+      expect(refusedLine('Sync', 2)).toBe('Sync: Wealthfolio refused 2 transactions.');
+    });
+
+    it('are still told when nothing was new, as each sync meets them again', async () => {
+      const { outcomes } = await syncConnection(connection, answered(0, 3, 5));
+      expect(outcomes[0].result).toMatchObject({ imported: 0, refused: 2 });
+    });
+
+    it('fail the account when it refused them all: nothing was imported, and nothing was there already', async () => {
+      const { outcomes } = await syncConnection(connection, answered(0, 0, 2));
+      expect(outcomes[0].result).toMatchObject({ failure: { cause: 'rejected' } });
+      expect(outcomes[0]).not.toHaveProperty('lastSyncedOn');
+      expect(refusedCount(outcomes)).toBe(0);
+    });
+
+    it('do not fail an account whose transactions came under the former addon id', async () => {
+      const d = answered(0, 0, 1);
+      d.getActivities = vi.fn(async () => [{ sourceRecordId: 'addon:enable-banking-sync:a' }]);
+      const { outcomes } = await syncConnection(connection, d);
+      expect(outcomes[0].result).toMatchObject({ imported: 0, refused: 1 });
+    });
+
+    it('leave no trace when only duplicates were skipped', async () => {
+      const { outcomes } = await syncConnection(connection, answered(1, 1, 1));
+      expect(outcomes[0].result).not.toHaveProperty('refused');
+    });
+  });
+
+  describe('a credit card account', () => {
+    /** Wealthfolio as it stores activities: one per source id, and on a card only the types it accepts there. */
+    function wealthfolio(accountType: string) {
+      const stored: ActivityImport[] = [];
+      const accepted = ['WITHDRAWAL', 'TRANSFER_IN', 'TRANSFER_OUT', 'CREDIT', 'FEE', 'INTEREST'];
+      const importActivities: SyncDeps['importActivities'] = async (rows) => {
+        const summary = { imported: 0, duplicates: 0, skipped: 0, success: rows.length > 0 };
+        for (const row of rows) {
+          if (accountType === 'CREDIT_CARD' && !accepted.includes(row.activityType)) summary.skipped++;
+          else if (stored.some((s) => s.sourceRecordId === row.sourceRecordId)) {
+            summary.duplicates++;
+            summary.skipped++;
+          } else {
+            stored.push(row);
+            summary.imported++;
+          }
+        }
+        return { summary };
+      };
+      return { stored, importActivities };
+    }
+    const credit = (ref: string, day: string) => ({
+      ...tx(ref),
+      credit_debit_indicator: 'CRDT' as const,
+      booking_date: day,
+    });
+    const getTransactions = vi.fn(async () => [
+      tx('purchase'),
+      credit('payment', '2026-11-20'),
+      credit('old', '2026-10-01'),
+    ]);
+    const known = { accountTypes: new Map([['wf-1', 'CREDIT_CARD']]) };
+
+    it('gets back at the next sync a credit refused before, once, and none booked before its start date', async () => {
+      const host = wealthfolio('CREDIT_CARD');
+      const card = { ...connection, accounts: [{ ...connection.accounts[0], importFrom: '2026-11-01' }] };
+      const sync = async (more: Partial<SyncDeps>) =>
+        (await syncConnection(card, deps({ getTransactions, importActivities: host.importActivities, ...more })))
+          .outcomes[0].result;
+
+      // Without the type of the account, as every version up to this one.
+      expect(await sync({})).toMatchObject({ imported: 1, refused: 1 });
+      expect(host.stored.map((r) => r.sourceRecordId)).toEqual(['purchase']);
+
+      const caughtUp = await sync(known);
+      expect(caughtUp).toMatchObject({ imported: 1 });
+      expect(caughtUp).not.toHaveProperty('refused');
+      expect(host.stored.map((r) => [r.sourceRecordId, r.activityType])).toEqual([
+        ['purchase', 'WITHDRAWAL'],
+        ['payment', 'TRANSFER_IN'],
+      ]);
+
+      expect(await sync(known)).toMatchObject({ imported: 0 });
+      expect(host.stored).toHaveLength(2);
+    });
+
+    it('takes the word of Wealthfolio for a card whose type cannot be read, such as an archived one', async () => {
+      const host = wealthfolio('CREDIT_CARD');
+      // As its check answers a deposit on a card: the refused row, with an error on its type.
+      const checkImport = vi.fn(async (rows: ActivityImport[]) =>
+        rows.map((r) =>
+          r.activityType === 'DEPOSIT' ? { ...r, isValid: false, errors: { activityType: ['No'] } } : r,
+        ),
+      );
+      for (const accountTypes of [undefined, new Map([['wf-1', 'CASH']])]) {
+        const run = deps({ getTransactions, importActivities: host.importActivities, checkImport, accountTypes });
+        const { outcomes } = await syncConnection(connection, run);
+        expect(outcomes[0].result).toMatchObject({ imported: accountTypes ? 0 : 3 });
+        expect(outcomes[0].result).not.toHaveProperty('refused');
+      }
+      expect(host.stored.map((r) => r.activityType)).toEqual(['WITHDRAWAL', 'TRANSFER_IN', 'TRANSFER_IN']);
+      expect(host.stored.every((r) => r.isValid && !r.errors)).toBe(true);
+    });
+
+    it('checks the transactions once when Wealthfolio accepts their types, and keeps them after another error', async () => {
+      const checkImport = vi.fn(async (rows: ActivityImport[]) =>
+        rows.map((r) => ({ ...r, errors: { activityDate: ['No'] } })),
+      );
+      const importActivities = vi.fn(wealthfolio('CASH').importActivities);
+      await syncConnection(connection, deps({ getTransactions, checkImport, importActivities }));
+      expect(checkImport).toHaveBeenCalledTimes(1);
+      expect(importActivities.mock.calls[0][0].map((r) => r.activityType)).toEqual([
+        'WITHDRAWAL',
+        'DEPOSIT',
+        'DEPOSIT',
+      ]);
+    });
+
+    it('imports nothing twice once the type of the account changed in Wealthfolio', async () => {
+      const host = wealthfolio('CASH');
+      const run = deps({ getTransactions, importActivities: host.importActivities });
+      await syncConnection(connection, run);
+      const { outcomes } = await syncConnection(connection, { ...run, ...known });
+      expect(outcomes[0].result).toMatchObject({ imported: 0 });
+      expect(host.stored).toHaveLength(3);
     });
   });
 

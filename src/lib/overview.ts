@@ -59,7 +59,10 @@ export interface BandContext {
 
 export interface Band {
   kind: 'none' | 'busy' | 'ok' | 'warn' | 'fail';
-  /** What the user has to see to: each consent expired or ending within 14 days, each bank account not linked. */
+  /**
+   * What the user has to see to: each consent expired or ending within 14 days, each bank account not linked, each one
+   * of whose transactions Wealthfolio refused some at the last sync.
+   */
   points: number;
   /** A consent expired: a renewal is then the one filled button of the page. */
   expired: boolean;
@@ -301,6 +304,16 @@ export function lineFailure(
 }
 
 /**
+ * What Wealthfolio refused one by one at the last sync, on the line of an account that synced. Nothing once the account
+ * is paused or its consent has ended, as for a failure.
+ */
+export function refusedNote(connection: Connection, account: LinkedAccount, now: number): Message | undefined {
+  if (!syncs(account) || consentEnded(connection, now)) return undefined;
+  const result = lastResultOf(account);
+  return result && 'imported' in result && result.refused ? msg('sync.refused', { count: result.refused }) : undefined;
+}
+
+/**
  * When a linked account that is not up to date last synced, under its name: on a failure, its last success; paused
  * or on a consent that has ended, its last sync, as nothing is tried any more. Nothing on an account up to date or
  * never synced. Short words, as the line has little room: "Last success 7 hr. ago".
@@ -340,7 +353,8 @@ export function bandState(connections: Connection[], now: number, busy: boolean,
   const accounts = connections.flatMap((c) => c.accounts);
   const points =
     connections.filter((c) => consentTone(daysLeft(c.validUntil, now)) !== 'ok').length +
-    accounts.filter((a) => accountState(a) === 'toLink').length;
+    accounts.filter((a) => accountState(a) === 'toLink').length +
+    connections.reduce((n, c) => n + c.accounts.filter((a) => refusedNote(c, a, now)).length, 0);
   const failed = bandFailure(connections, now, context);
   const kind = busy ? 'busy' : failed ? 'fail' : points ? 'warn' : 'ok';
   const renew = connections.find((c) => consentEnded(c, now))?.sessionId;

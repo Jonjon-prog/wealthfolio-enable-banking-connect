@@ -36,6 +36,8 @@ export const en = {
   sync: {
     imported_one: 'Imported {{count}} new transaction',
     imported_other: 'Imported {{count}} new transactions',
+    refused_one: 'Wealthfolio refused {{count}} transaction.',
+    refused_other: 'Wealthfolio refused {{count}} transactions.',
     errors: '{{errors}}',
   },
   log: {
@@ -551,6 +553,9 @@ export const en = {
     type: {
       deposit: 'Deposit',
       withdrawal: 'Withdrawal',
+      purchase: 'Purchase',
+      payment: 'Payment',
+      refund: 'Refund',
     },
     field: {
       activityType: 'Activity type',

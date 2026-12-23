@@ -46,6 +46,27 @@ describe('mapTransactions', () => {
     expect(row.comment).toBe('Employer');
   });
 
+  it('maps a credit of a credit card account to a TRANSFER_IN, as Wealthfolio refuses a DEPOSIT there', () => {
+    const credit: BankTransaction = { ...base, entry_reference: 'ref-2', credit_debit_indicator: 'CRDT' };
+    const types = (accountType?: string) =>
+      mapTransactions('wf-1', [credit, base], [], accountType).map((r) => r.activityType);
+    expect(types('CREDIT_CARD')).toEqual(['TRANSFER_IN', 'WITHDRAWAL']);
+    expect(types('CASH')).toEqual(['DEPOSIT', 'WITHDRAWAL']);
+    expect(types()).toEqual(['DEPOSIT', 'WITHDRAWAL']);
+  });
+
+  it('changes nothing else with the type of the account, the record ids first, or everything would import twice', () => {
+    const credit: BankTransaction = { ...base, credit_debit_indicator: 'CRDT' };
+    const unreferenced = { ...credit, entry_reference: undefined };
+    const all = [base, credit, unreferenced, unreferenced, { ...base, entry_reference: undefined }];
+    const rows = (accountType?: string) =>
+      mapTransactions('wf-1', all, [], accountType).map((row) => ({ ...row, activityType: undefined }));
+    const asBefore = rows();
+    expect(new Set(asBefore.map((r) => r.sourceRecordId)).size).toBe(5);
+    for (const type of ['CASH', 'CREDIT_CARD', 'SECURITIES', 'CRYPTOCURRENCY']) expect(rows(type)).toEqual(asBefore);
+    expect(mapTransactions('wf-1', all, [], 'CASH')).toEqual(mapTransactions('wf-1', all));
+  });
+
   it('does not send flow flags; the host classifies cash flows by type', () => {
     const [credit] = mapTransactions('w', [{ ...base, credit_debit_indicator: 'CRDT' }]);
     expect(credit).not.toHaveProperty('isExternal');

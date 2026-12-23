@@ -313,10 +313,12 @@ export const lostAtRenewal = (before: Connection, after: Connection): LinkedAcco
 export function lastResultOf(account: LinkedAccount): AccountResult | undefined {
   const stored: unknown = account.lastResult;
   if (!isObject(stored) || !account.accountId) return undefined;
-  const { at, accountId, imported, failure } = stored;
+  const { at, accountId, imported, refused, failure } = stored;
   if (typeof at !== 'number' || accountId !== account.accountId) return undefined;
   const sent = typeof stored.sentAt === 'number' ? { sentAt: stored.sentAt } : {};
-  if (typeof imported === 'number') return { at, ...sent, accountId, imported };
+  if (typeof imported === 'number') {
+    return { at, ...sent, accountId, imported, ...(typeof refused === 'number' && refused > 0 && { refused }) };
+  }
   // A success came since, recorded by a version that does not write results: the failure is over.
   if (!isObject(failure) || (account.lastSyncedAt ?? 0) > at) return undefined;
   const { cause, status, apiMessage } = failure;

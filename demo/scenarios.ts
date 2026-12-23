@@ -1,4 +1,5 @@
 import { ApiError, HostNotApprovedError, TransactionsPeriodError, UnreachableError } from '../src/lib/client';
+import { CREDIT_CARD } from '../src/lib/activity-type';
 import type { LogEntry } from '../src/lib/log';
 import { formatEnglish, msg, type Message } from '../src/lib/message';
 import type { BankTransaction } from '../src/lib/mapping';
@@ -170,6 +171,8 @@ export interface DemoWorld {
   failListWrite?: boolean;
   /** The Wealthfolio account whose imports Wealthfolio refuses, a transaction of them being invalid. */
   refusesImport?: string;
+  /** The bank references Wealthfolio refuses one by one, for a reason of its own, while it imports the others. */
+  refusesAlone?: string[];
 }
 
 /** A bank as `GET /aspsps` lists it; `maximum_consent_validity` is in seconds. */
@@ -583,6 +586,29 @@ function threeAccounts(world: DemoWorld) {
   ];
   world.sessionAccounts = [CHECKING, JOINT, CARD];
   world.spending.accountIds.push('wf-card');
+}
+
+/**
+ * The same three accounts, the card one linked to a credit card account of Wealthfolio, with a payment and a refund
+ * the bank just gave.
+ */
+function creditCard(world: DemoWorld) {
+  threeAccounts(world);
+  world.wfAccounts = world.wfAccounts.map((a) => (a.id === 'wf-card' ? { ...a, accountType: CREDIT_CARD } : a));
+  const credit = (entry_reference: string, daysAgo: number, amount: string, text: string): BankTransaction => ({
+    entry_reference,
+    transaction_amount: { amount, currency: 'EUR' },
+    credit_debit_indicator: 'CRDT',
+    booking_date: isoDaysAgo(daysAgo),
+    value_date: isoDaysAgo(daysAgo),
+    remittance_information: [text],
+  });
+  world.transactions['uid-card'] = [
+    credit('94001001', 1, '312.40', 'PAYMENT RECEIVED THANK YOU'),
+    credit('94001000', 2, '28.47', 'REFUND 1234 GROCERY MARKET'),
+    ...world.transactions['uid-card'],
+  ];
+  world.notImported = { ...world.notImported, 'uid-card': 2 };
 }
 
 /** The error a sync meets when Enable Banking answers `failure` for the account `uid`. */
@@ -1500,6 +1526,25 @@ export const SCENARIOS: Scenario[] = [
       failing(world, new RejectedImportError(), ['uid-card']);
       world.refusesImport = world.connections[0].accounts.find((a) => a.uid === 'uid-card')!.accountId;
       world.notImported = { ...world.notImported, 'uid-card': 2 };
+    },
+  },
+  {
+    id: 'credit-card',
+    title: 'Credit card account',
+    description:
+      'Card account is a credit card in Wealthfolio, and the bank just gave a payment and a refund. On Transactions both would be a Payment, as the bank does not tell them apart; Sync imports them, and a second one brings nothing.',
+    apply: creditCard,
+  },
+  {
+    id: 'sync-partly-refused',
+    title: 'Transactions refused one by one',
+    description:
+      'Wealthfolio refuses two transactions of Card account alone and calls the import a success. The line of the account and the log count them, the band says one item needs attention, and each Sync meets the same refusal.',
+    apply(world) {
+      creditCard(world);
+      world.refusesAlone = ['94001001', '94001000'];
+      const card = world.connections[0].accounts.find((a) => a.uid === 'uid-card')!;
+      card.lastResult = { at: card.lastSyncedAt!, accountId: 'wf-card', imported: 0, refused: 2 };
     },
   },
   {

@@ -12,6 +12,7 @@ import {
   countryName,
   lastSuccess,
   lineFailure,
+  refusedNote,
   type BandCause,
 } from '../lib/overview';
 import { accountState, type Connection, type LinkedAccount } from '../lib/state';
@@ -236,15 +237,18 @@ function AccountLine({
   // A line syncing again no longer says why it failed, nor how old its last sync is: the sync under way tells
   // what comes of it, and so does what it just imported.
   const failure = spinning ? undefined : lineFailure(connection, account, app.now, told);
+  const refused = spinning ? undefined : refusedNote(connection, account, app.now);
   const last = spinning || imported !== undefined ? undefined : lastSuccess(connection, account, app.now);
 
   return (
     <li className={`ebs-line ebs-acct${failure ? ' bad' : ''}${last ? ' has-last' : ''}`}>
       <div className="ebs-line-l">
         {failure && <Icons.XCircle className="ebs-wi" />}
+        {refused && <Icons.AlertTriangle className="ebs-wi" />}
         <div>
           <strong>{title}</strong>
           <span>{failure ? text(failure.reason) : line}</span>
+          {refused && <span>{text(refused)}</span>}
           {failure?.details && <Details details={[failure.details]} />}
         </div>
       </div>

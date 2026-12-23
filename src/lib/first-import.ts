@@ -30,8 +30,11 @@ export type ImportFailure = StoredFailure | { cause: 'noCredentials' };
 export type ImportProgress =
   | { state: 'waiting' }
   | { state: 'running' }
-  /** `limited`: the bank gave less than the whole history, and what is missing would have been imported. */
-  | { state: 'done'; imported: number; duplicates: number; limited?: true }
+  /**
+   * `limited`: the bank gave less than the whole history, and what is missing would have been imported.
+   * `refused`: how many transactions Wealthfolio refused one by one.
+   */
+  | { state: 'done'; imported: number; duplicates: number; limited?: true; refused?: number }
   | { state: 'failed'; failure: ImportFailure };
 
 export interface ImportLine {
@@ -106,6 +109,12 @@ export const historyLimited = (lines: readonly ImportLine[]): boolean =>
 
 const limitedNote = (lines: readonly ImportLine[]) => (historyLimited(lines) ? msg('guide.import.limited') : undefined);
 
+/** What Wealthfolio refused of the accounts imported, if anything. */
+export function refusedNote(lines: readonly ImportLine[]): Message | undefined {
+  const count = lines.reduce((sum, { progress }) => sum + (progress.state === 'done' ? (progress.refused ?? 0) : 0), 0);
+  return count ? msg('sync.refused', { count }) : undefined;
+}
+
 const bankNames = (lines: readonly ImportLine[]) => andList([...new Set(lines.map((l) => l.bank))]);
 
 /** Why an import that went well brought nothing, and what comes next. */
@@ -113,11 +122,12 @@ export function nothingImported(lines: readonly ImportLine[]): Message {
   const known = lines.some(({ progress }) => progress.state === 'done' && progress.duplicates > 0);
   const since = lines.some((l) => l.importFrom !== undefined);
   return sentences(
-    known
-      ? msg('guide.import.allKnown')
-      : since
-        ? msg('guide.import.nothingSince', { banks: bankNames(lines) })
-        : msg('guide.import.nothing', { banks: bankNames(lines) }),
+    refusedNote(lines) ??
+      (known
+        ? msg('guide.import.allKnown')
+        : since
+          ? msg('guide.import.nothingSince', { banks: bankNames(lines) })
+          : msg('guide.import.nothing', { banks: bankNames(lines) })),
     limitedNote(lines),
     msg('guide.import.next', { count: lines.length }),
   );
@@ -198,7 +208,7 @@ export function importFailure(
     everywhere?.action ?? (consent ? { kind: 'renew', sessionId: consent.sessionId } : undefined);
   return {
     title: everywhere?.title ?? msg('guide.import.failed.title', { count: failed.length }),
-    sentence: sentences(opening, ...others, limitedNote(lines)),
+    sentence: sentences(opening, ...others, refusedNote(lines), limitedNote(lines)),
     details: [...new Map(answers.map((m) => [JSON.stringify(m), m])).values()],
     retry: failed.some((l) => !TO_FIX.includes(causeOf(l)) && !toRenew(l)),
     ...(action && action.kind !== 'retry' && { fix: action }),

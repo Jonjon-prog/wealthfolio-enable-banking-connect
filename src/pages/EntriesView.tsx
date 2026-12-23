@@ -233,7 +233,10 @@ export function EntriesView({ app }: { app: BankSync }) {
                     <div className="ebs-pre ebs-col" style={{ gap: '0.5rem' }}>
                       {(e.activity
                         ? [
-                            [t('entries.field.activityType'), text(activityTypeLabel(e.activity.activityType))],
+                            [
+                              t('entries.field.activityType'),
+                              text(activityTypeLabel(e.activity.activityType, e.accountType)),
+                            ],
                             [t('entries.field.amount'), formatAmount(e.activity.amount, e.activity.currency)],
                             [t('entries.field.date'), text(calendarDate(new Date(e.activity.date)))],
                             [t('entries.field.account'), e.activity.accountName],
@@ -243,10 +246,7 @@ export function EntriesView({ app }: { app: BankSync }) {
                           ]
                         : [
                             [t('entries.field.status'), t('entries.notImportedYet')],
-                            [
-                              t('entries.field.wouldBe'),
-                              text(activityTypeLabel(e.amount < 0 ? 'WITHDRAWAL' : 'DEPOSIT')),
-                            ],
+                            [t('entries.field.wouldBe'), text(activityTypeLabel(e.activityType, e.accountType))],
                             [t('entries.field.sourceRecordId'), `${SOURCE_PREFIX}${e.ref}`],
                           ]
                       ).map(([k, v]) => (

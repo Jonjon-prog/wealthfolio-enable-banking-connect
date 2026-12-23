@@ -10,6 +10,7 @@ import {
   countryName,
   historyView,
   lastSuccess,
+  refusedNote,
   lineFailure,
   newImports,
   scheduleState,
@@ -518,6 +519,42 @@ describe('lineFailure', () => {
     expect(line(BANK_DOWN, 'bank', { validUntil: iso(NOW - DAY) })).toBeUndefined();
     const connection = bank('a', 60 * DAY, [account('1'), failed('2', BANK_DOWN, { syncEnabled: false })]);
     expect(connection.accounts.map((a) => lineFailure(connection, a, NOW, 'bank'))).toEqual([undefined, undefined]);
+  });
+});
+
+describe('refusedNote', () => {
+  const result = { at: NOW - HOUR, accountId: 'wf-1', imported: 4 };
+  const read = (more: Partial<LinkedAccount>, validFor = 30 * DAY) => {
+    const linked = account('1', { accountId: 'wf-1', lastResult: { ...result, refused: 2 }, ...more });
+    return refusedNote(bank('s', validFor, [linked]), linked, NOW);
+  };
+
+  it('counts the transactions the last sync could not get in', () => {
+    expect(read({})).toEqual(msg('sync.refused', { count: 2 }));
+    expect(read({ lastResult: result })).toBeUndefined();
+  });
+
+  it('makes its account one more thing to see to on the band, whatever their number', () => {
+    const linked = (uid: string, refused?: number) =>
+      account(uid, {
+        accountId: `wf-${uid}`,
+        lastSyncedAt: NOW - HOUR,
+        lastResult: { at: NOW - HOUR, accountId: `wf-${uid}`, imported: 1, refused },
+      });
+    const band = (...accounts: LinkedAccount[]) => bandState([bank('s', 30 * DAY, accounts)], NOW, false);
+    expect(band(linked('1'), linked('2'))).toMatchObject({ kind: 'ok', points: 0 });
+    expect(band(linked('1', 40), linked('2'))).toMatchObject({
+      kind: 'warn',
+      points: 1,
+      title: msg('overview.band.points', { count: 1 }),
+    });
+    expect(band(linked('1', 40), { ...linked('2', 3), syncEnabled: false })).toMatchObject({ points: 1 });
+  });
+
+  it('says nothing where no sync runs any more, as for a failure', () => {
+    expect(read({ syncEnabled: false })).toBeUndefined();
+    expect(read({}, -DAY)).toBeUndefined();
+    expect(read({ accountId: 'wf-9' })).toBeUndefined();
   });
 });
 

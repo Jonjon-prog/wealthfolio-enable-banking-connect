@@ -1,9 +1,18 @@
+import { activityTypeFor, CREDIT_CARD, type ImportedType } from './activity-type';
 import { LEGACY_SOURCE_PREFIX, SOURCE_PREFIX } from './addon-id';
 import { resolveEntry, type BankTransaction } from './mapping';
 import { msg, type Wording } from './message';
 
-/** Wealthfolio's activity type in words, for the two this addon imports; any other as stored. */
-export function activityTypeLabel(type: string): Wording {
+/**
+ * Wealthfolio's activity type in words, for those this addon imports, and the refund a card's credit can be corrected
+ * to; any other as stored. A credit card has words of its own.
+ */
+export function activityTypeLabel(type: string, accountType?: string): Wording {
+  if (accountType === CREDIT_CARD) {
+    if (type === 'WITHDRAWAL') return msg('entries.type.purchase');
+    if (type === 'TRANSFER_IN') return msg('entries.type.payment');
+    if (type === 'CREDIT') return msg('entries.type.refund');
+  }
   if (type === 'DEPOSIT') return msg('entries.type.deposit');
   if (type === 'WITHDRAWAL') return msg('entries.type.withdrawal');
   return type;
@@ -19,6 +28,8 @@ export interface EntryRow {
   amount: number;
   currency: string;
   status: EntryStatus;
+  /** The type an import gives it, on the Wealthfolio account linked. */
+  activityType: ImportedType;
   raw: BankTransaction;
 }
 
@@ -61,7 +72,12 @@ export function legacyRefs(activities: Stored[]): Set<string> {
   return refs;
 }
 
-export function toEntryRows(accountUid: string, transactions: BankTransaction[], imported: Set<string>): EntryRow[] {
+export function toEntryRows(
+  accountUid: string,
+  transactions: BankTransaction[],
+  imported: Set<string>,
+  accountType?: string,
+): EntryRow[] {
   const seen = new Map<string, number>();
   const rows: EntryRow[] = [];
 
@@ -77,6 +93,7 @@ export function toEntryRows(accountUid: string, transactions: BankTransaction[],
       amount: entry.isCredit ? amount : -amount,
       currency: raw.transaction_amount.currency,
       status: imported.has(entry.id) ? 'imported' : 'not-imported',
+      activityType: activityTypeFor(entry.isCredit, accountType),
       raw,
     });
   }

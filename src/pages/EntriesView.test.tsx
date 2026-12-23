@@ -236,3 +236,47 @@ describe('EntriesView: an imported transaction', () => {
     expect(error).not.toHaveBeenCalled();
   });
 });
+
+describe('EntriesView: the type of a transaction', () => {
+  const item = (more: object) => ({
+    ref: 'ref-1',
+    accountUid: 'u1',
+    sessionId: 's1',
+    bank: 'Bank',
+    accountName: 'JANE DOE CARD',
+    date: '2026-12-10',
+    text: 'PAYMENT RECEIVED',
+    amount: 50,
+    currency: 'EUR',
+    status: 'not-imported',
+    activityType: 'TRANSFER_IN',
+    accountType: 'CREDIT_CARD',
+    raw: {},
+    ...more,
+  });
+  const open = async (more: object) => {
+    const app = {
+      api: { toast: { success: vi.fn(), error: vi.fn() } },
+      connections: [],
+      fetchEntries: vi.fn(async () => [item(more)]),
+    } as unknown as BankSync;
+    render(<EntriesView app={app} />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Details' }));
+  };
+
+  it('says what a credit of a credit card would be', async () => {
+    await open({});
+    expect(screen.getByText('Would be').nextSibling?.textContent).toBe('Payment');
+  });
+
+  it('says what a credit of a cash account would be', async () => {
+    await open({ activityType: 'DEPOSIT', accountType: 'CASH' });
+    expect(screen.getByText('Would be').nextSibling?.textContent).toBe('Deposit');
+  });
+
+  it('names the type a card transaction has in Wealthfolio, as corrected there', async () => {
+    const activity = { id: 'a', activityType: 'CREDIT', amount: '50', currency: 'EUR', date: '2026-12-10T12:00:00Z' };
+    await open({ status: 'imported', activity: { ...activity, accountName: 'Card' } });
+    expect(screen.getByText('Activity type').nextSibling?.textContent).toBe('Refund');
+  });
+});
