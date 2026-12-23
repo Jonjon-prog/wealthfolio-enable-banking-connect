@@ -194,7 +194,7 @@ The commands use `~/wf-web-test` as the test folder.
    mkdir -m 700 ~/wf-web-test && mkdir ~/wf-web-test/data && (umask 077; openssl rand -base64 32 > ~/wf-web-test/secret-key)
    ```
 
-   If the folder already exists, keep its `secret-key`: it encrypts the addon's secrets in the test database, and a new key cannot read them. A folder from the earlier procedure, which built the server from a Wealthfolio clone, works with the image and that same key. Its `target` folder can be deleted.
+   If the folder already exists, keep its `secret-key`: it encrypts the addon's secrets in the test database, and a new key cannot read them. A folder from the earlier procedure, which built the server from a Wealthfolio clone, works with the image and that same key. Its `target` folder can be deleted. If an existing folder has no `data` folder, create it with `mkdir ~/wf-web-test/data`: the server's container does not start without it.
 
 3. Start the server in its own terminal:
 
@@ -212,7 +212,9 @@ The commands use `~/wf-web-test` as the test folder.
 
    The server reads the key from the mounted file, so its value never appears in a command. `--user` runs it as you instead of the image's own user, so that it can read the key and write in `data`. `--init` lets Ctrl+C stop it.
 
-   `WF_AUTH_REQUIRED=false` starts it with no password. That is acceptable only because its port and Caddy are reachable on the loopback address alone. Inside the container the server listens on every address, so `-p` is what protects it. **Never write `-p 8088:8088`**, and do not use Wealthfolio's `compose.yml` as it is: both publish the port on every interface, which exposes a Wealthfolio without a password to your local network. Docker releases older than 28.0.0 also let machines on the same network segment reach a port published on `127.0.0.1`.
+   `WF_AUTH_REQUIRED=false` starts it with no password, which is acceptable only while nothing but your machine can reach it. Inside the container the server listens on every address, so `-p` is what keeps it off your local network. **Never write `-p 8088:8088`**. Do not use Wealthfolio's `compose.yml` for this either: it publishes the port on every interface, so adding `WF_AUTH_REQUIRED=false` to it would expose a Wealthfolio without a password. Docker releases older than 28.0.0 also let machines on the same network segment reach a port published on `127.0.0.1`.
+
+   Other containers running on this machine can reach it too, without going through `-p`, even from another Docker network: run none you do not trust during the test.
 
 4. Save this as `~/wf-web-test/Caddyfile`, with your home folder in the `storage` line:
 
