@@ -302,7 +302,6 @@ export const de = {
       readOnlyDays_one: 'Nur Lesezugriff, {{count}} Tag.',
       readOnlyDays_other: 'Nur Lesezugriff, {{count}} Tage.',
       readOnly: 'Nur Lesezugriff.',
-      back: 'Zurück',
       open: '{{bank}} öffnen',
       openAny: 'Bank öffnen',
       connected: 'Bereits verbunden',
@@ -652,6 +651,24 @@ export const de = {
         'Schritt 3 fragt Sie erneut nach einer Autorisierung, das ist normal: Diese hier aktiviert die Anwendung, die andere lässt das Add-on Ihre Konten lesen.',
       pointsLeft_one: 'Noch {{count}} Punkt zu klären',
       pointsLeft_other: 'Noch {{count}} Punkte zu klären',
+    },
+    bank: {
+      toLink: '{{bank}} ist bereits verbunden: Die Konten müssen noch verknüpft werden.',
+      notImported: '{{bank}} ist bereits verbunden, aber keines der Konten wird importiert.',
+      linked: '{{bank}} ist bereits verbunden, und die Konten sind verknüpft.',
+      link_one: '{{count}} Konto verknüpfen und weiter',
+      link_other: '{{count}} Konten verknüpfen und weiter',
+    },
+    accounts: {
+      linked_one: '{{count}} Konto verknüpft, Verknüpfung wieder öffnen',
+      linked_other: '{{count}} Konten verknüpft, Verknüpfung wieder öffnen',
+      chosen_one: '{{count}} Konto zu verknüpfen, noch zu bestätigen',
+      chosen_other: '{{count}} Konten zu verknüpfen, noch zu bestätigen',
+    },
+    import: {
+      ready_one: 'Alles ist bereit: {{count}} Konto bei {{banks}} verknüpft.',
+      ready_other: 'Alles ist bereit: {{count}} Konten bei {{banks}} verknüpft.',
+      start: 'Erste Synchronisierung starten',
     },
   },
   settings: {

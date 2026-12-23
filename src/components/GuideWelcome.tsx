@@ -1,6 +1,6 @@
 import { Icons } from '@wealthfolio/ui';
 import { AppWindow, Download, KeyRound, Landmark, Plug } from 'lucide-react';
-import type { ReactNode, Ref } from 'react';
+import type { ReactNode } from 'react';
 import { useI18n } from '../i18n';
 import { msg } from '../lib/message';
 import { Sentences } from './ui';
@@ -21,7 +21,7 @@ const Wire = () => (
 );
 
 /** What the addon does and the four steps ahead, before anything is saved. */
-export function GuideWelcome({ title, onStart }: { title: Ref<HTMLHeadingElement>; onStart: () => void }) {
+export function GuideWelcome({ onStart }: { onStart: () => void }) {
   const { t } = useI18n();
   const steps = [
     { icon: <AppWindow />, name: t('guide.welcome.application'), text: msg('guide.welcome.applicationText') },
@@ -36,7 +36,7 @@ export function GuideWelcome({ title, onStart }: { title: Ref<HTMLHeadingElement
           <Icons.Eye aria-hidden="true" />
           {t('guide.welcome.readOnly')}
         </span>
-        <h1 ref={title} tabIndex={-1} className="ebs-focus">
+        <h1 tabIndex={-1} className="ebs-focus">
           {t('guide.welcome.title')}
         </h1>
         <p className="ebs-g-lede">

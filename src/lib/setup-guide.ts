@@ -6,10 +6,10 @@ import {
   type SetupProgress,
   type SetupStep,
 } from './setup';
-import type { Connection } from './state';
+import { accountState, type Connection } from './state';
 
-/** What the guide itself shows: its welcome, then a step. The bank is connected on Add a bank. */
-export type GuideScreen = 'welcome' | 1 | 2;
+/** What the guide shows: its welcome, then a step. The bank's, 3, shows the screens of Add a bank and Renew. */
+export type GuideScreen = 'welcome' | SetupStep;
 
 const SETUP_DONE_KEY = 'eb-setup-done';
 
@@ -43,26 +43,28 @@ export function guideOver({
 /** What is saved, as the load read it: `undefined` for an address, or for credentials, that could not be read. */
 export type SavedSetup = Omit<SetupInput, 'redirectUrl'> & { redirectUrl: string | undefined };
 
-/**
- * Where the guide opens: the first step not done, or nothing once only the bank and the import are left, or once an
- * account synced, as one may have while the rest was read.
- */
+/** Where the guide opens: the first step not done, or nowhere once an account synced, as one may have meanwhile. */
 export function guideScreen(saved: SavedSetup): GuideScreen | undefined {
   const { redirectUrl, configured, connections } = saved;
   if (hasSynced(connections)) return undefined;
   if (redirectUrl === undefined) return 1;
   if (!redirectUrl) return configured === false ? 'welcome' : 1;
-  const { current } = setupProgress({ ...saved, redirectUrl });
-  return current === 1 || current === 2 ? current : undefined;
+  return setupProgress({ ...saved, redirectUrl }).current;
 }
 
-/** Where Continue leads, once the screen shown is done. An account that synced meanwhile closes the guide. */
-export function guideNext(screen: GuideScreen, connections: readonly Connection[]): GuideScreen | 'add' | 'overview' {
+/** The banks with a linked account, in the order of the list: what the import brings, and whose accounts to review. */
+export const linkedBanks = (connections: readonly Connection[]) =>
+  connections.filter((c) => c.accounts.some((a) => accountState(a) === 'linked'));
+
+/**
+ * Where the guide goes on, once the screen shown is done: the bank stays until an account is linked. An account that
+ * synced meanwhile closes the guide.
+ */
+export function guideNext(screen: GuideScreen, connections: readonly Connection[]): GuideScreen | 'overview' {
   if (hasSynced(connections)) return 'overview';
   if (screen === 'welcome') return 1;
   if (screen === 1) return 2;
-  // A bank connected before has its accounts to link, or a first sync to start, on the overview.
-  return connections.length ? 'overview' : 'add';
+  return linkedBanks(connections).length ? 4 : 3;
 }
 
 /** How a step stands in the header. `redo`: done before, or saved, and to fix now. */
@@ -98,6 +100,28 @@ export function headerStates({
     return n === 2 && progress.steps[1].status === 'done' && toFix(progress) ? 'redo' : 'todo';
   };
   return { 1: state(1), 2: state(2), 3: state(3), 4: state(4) };
+}
+
+/** The accounts, on the wire to the import. `done`: they are linked, and lead back to where they were chosen. */
+export interface AccountsChip {
+  count: number;
+  done: boolean;
+}
+
+/** The accounts chosen while the user links them (`chosen`), else those linked; nothing without any. */
+export function accountsChip({
+  screen,
+  linked,
+  chosen,
+}: {
+  screen: SetupStep;
+  linked: number;
+  /** How many accounts the found accounts on screen would link; none while they are not on screen. */
+  chosen: number | undefined;
+}): AccountsChip | undefined {
+  const choosing = screen === 3 && chosen !== undefined;
+  const count = choosing ? chosen : linked;
+  return count ? { count, done: !choosing } : undefined;
 }
 
 /** A stretch of the wire, named after the step it leads to. */

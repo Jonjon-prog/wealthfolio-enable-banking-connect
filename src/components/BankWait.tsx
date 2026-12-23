@@ -1,10 +1,10 @@
 import { Icons } from '@wealthfolio/ui';
-import { useId, useState } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import type { BankSync } from '../hooks/useBankSync';
 import { useI18n } from '../i18n';
-import { sameBank } from '../lib/bank';
-import { pasteAllowed } from '../lib/navigation';
+import { waitOf } from '../lib/bank-flow';
 import { CopyField } from './CopyField';
+import { StepTitle } from './StepHead';
 import { Note, Sentences } from './ui';
 
 /**
@@ -26,6 +26,20 @@ export function useHandoffEntry() {
 
 export type HandoffEntry = ReturnType<typeof useHandoffEntry>;
 
+/** A wait, centered in its card: the wheel turns while an answer may still come (`busy`). */
+export function WaitCard({ busy, labelledBy, children }: { busy: boolean; labelledBy?: string; children: ReactNode }) {
+  return (
+    <section className="ebs-card ebs-af-card ebs-wait" aria-labelledby={labelledBy} aria-busy={busy}>
+      {busy && (
+        <span className="ebs-wait-wheel">
+          <Icons.Spinner className="ebs-spin" aria-hidden="true" />
+        </span>
+      )}
+      {children}
+    </section>
+  );
+}
+
 /**
  * Waiting for the bank: the sign-in opened in the browser, or is starting. The way back, when the host cannot bring
  * it, is folded under a question: the link to open by hand and, where the answer can be pasted, the field for the
@@ -43,15 +57,14 @@ export function BankWait({ app, entry }: { app: BankSync; entry: HandoffEntry })
   const bank = app.authBank;
   if (!bank) return null;
   // A sign-in still starting shows only the wheel: the link and status still are those of a sign-in to another bank.
-  const own = !app.authShown || sameBank(app.authShown, bank);
-  const status = own ? app.authStatus : undefined;
-  const link = own ? app.authUrl : undefined;
+  const { own, link, status, paste, waiting, stopped } = waitOf({
+    bank,
+    shown: app.authShown,
+    status: app.authStatus,
+    link: app.authUrl,
+    mode: app.authMode,
+  });
   const note = own ? app.authNote : undefined;
-  const paste = pasteAllowed(app.authMode);
-  // The host waits for the bank's answer: the wheel turns until it comes, or the wait stops.
-  const waiting = !link || status === 'waiting' || status === 'opened';
-  // Without the paste field, a stopped sign-in can only start again.
-  const stopped = !!link && !paste && status !== 'waiting';
   const manual = status === 'manual';
   const open = fold && fold.link === link && fold.manual === manual ? fold.open : manual;
   const returned = draft(link);
@@ -68,15 +81,14 @@ export function BankWait({ app, entry }: { app: BankSync; entry: HandoffEntry })
 
   return (
     <>
-      <section className="ebs-card ebs-af-card" aria-labelledby={`${id}-title`} aria-busy={waiting && !stopped}>
-        <div className="ebs-af-wait">
-          {waiting && !stopped && <Icons.Spinner className="ebs-spin ebs-af-wheel" aria-hidden="true" />}
-          <div className="ebs-col" style={{ gap: '0.25rem' }}>
-            <h2 id={`${id}-title`}>{t('addBank.wait.title', { bank: bank.name })}</h2>
-            <p className="ebs-muted">
-              {app.authMode === 'web-host' ? t('addBank.wait.hintWeb') : t('addBank.wait.hint')}
-            </p>
-          </div>
+      <WaitCard busy={waiting} labelledBy={`${id}-title`}>
+        <div className="ebs-wait-text">
+          <StepTitle app={app} id={`${id}-title`}>
+            {t('addBank.wait.title', { bank: bank.name })}
+          </StepTitle>
+          <p className="ebs-muted">
+            {app.authMode === 'web-host' ? t('addBank.wait.hintWeb') : t('addBank.wait.hint')}
+          </p>
         </div>
         {note ? (
           <Note tone={note.tone === 'alert' ? 'warn' : 'info'}>
@@ -95,66 +107,63 @@ export function BankWait({ app, entry }: { app: BankSync; entry: HandoffEntry })
         ) : (
           stopped && <Note tone="info">{t('auth.restartHint')}</Note>
         )}
-        {link && (
-          <div className="ebs-col" style={{ alignItems: 'flex-start' }}>
-            <button
-              className="ebs-link"
-              aria-expanded={open}
-              aria-controls={open ? `${id}-fold` : undefined}
-              onClick={() => setFold({ link, manual, open: !open })}
-            >
-              {t('addBank.wait.notBack')}
+        <div className="ebs-wait-actions">
+          {link && (
+            <button className={stopped ? 'ebs-btn ebs-btn-primary' : 'ebs-btn'} onClick={() => void app.reopenAuth()}>
+              {t('addBank.wait.reopen')}
+              <Icons.ExternalLink aria-hidden="true" />
             </button>
-            {open && (
-              <div id={`${id}-fold`} className="ebs-col ebs-af-fold">
-                <span>{t('auth.manual')}</span>
-                <CopyField
-                  value={link}
-                  label={t('auth.linkLabel')}
-                  blocked={t('auth.copyBlocked')}
-                  toast={app.api.toast}
-                />
-                {paste && (
-                  <>
-                    <label className="ebs-label" htmlFor={`${id}-paste`}>
-                      {t('addBank.wait.paste')}
-                    </label>
-                    <div className="ebs-row" style={{ flexWrap: 'nowrap', gap: '0.5rem' }}>
-                      <input
-                        id={`${id}-paste`}
-                        className="ebs-input"
-                        dir="ltr"
-                        placeholder="https://…"
-                        value={returned}
-                        onChange={(e) => edit(link, e.target.value)}
-                        spellCheck={false}
-                      />
-                      <button
-                        className="ebs-btn ebs-btn-primary"
-                        disabled={!returned.trim() || busy}
-                        onClick={() => void finish()}
-                      >
-                        {busy ? t('auth.connecting') : t('addBank.wait.confirm')}
-                      </button>
-                    </div>
-                    <span className="ebs-small ebs-muted">{t('addBank.wait.older')}</span>
-                  </>
-                )}
-              </div>
-            )}
-          </div>
-        )}
-      </section>
-      <div className="ebs-af-actions">
-        <button className="ebs-btn" onClick={() => void app.cancelSignIn()}>
-          {t('addBank.wait.cancel')}
-        </button>
-        {link && (
-          <button className={stopped ? 'ebs-btn ebs-btn-primary' : 'ebs-btn'} onClick={() => void app.reopenAuth()}>
-            {t('addBank.wait.reopen')}
+          )}
+          <button className="ebs-btn ebs-btn-ghost" onClick={() => void app.cancelSignIn()}>
+            {t('addBank.wait.cancel')}
           </button>
-        )}
-      </div>
+        </div>
+      </WaitCard>
+      {link && (
+        <div className="ebs-col" style={{ alignItems: 'flex-start' }}>
+          <button
+            className="ebs-link"
+            aria-expanded={open}
+            aria-controls={open ? `${id}-fold` : undefined}
+            onClick={() => setFold({ link, manual, open: !open })}
+          >
+            {t('addBank.wait.notBack')}
+          </button>
+          {open && (
+            <div id={`${id}-fold`} className="ebs-col ebs-af-fold">
+              <span>{t('auth.manual')}</span>
+              <CopyField
+                value={link}
+                label={t('auth.linkLabel')}
+                blocked={t('auth.copyBlocked')}
+                toast={app.api.toast}
+              />
+              {paste && (
+                <>
+                  <label className="ebs-label" htmlFor={`${id}-paste`}>
+                    {t('addBank.wait.paste')}
+                  </label>
+                  <div className="ebs-row" style={{ flexWrap: 'nowrap', gap: '0.5rem' }}>
+                    <input
+                      id={`${id}-paste`}
+                      className="ebs-input"
+                      dir="ltr"
+                      placeholder="https://…"
+                      value={returned}
+                      onChange={(e) => edit(link, e.target.value)}
+                      spellCheck={false}
+                    />
+                    <button className="ebs-btn" disabled={!returned.trim() || busy} onClick={() => void finish()}>
+                      {busy ? t('auth.connecting') : t('addBank.wait.confirm')}
+                    </button>
+                  </div>
+                  <span className="ebs-small ebs-muted">{t('addBank.wait.older')}</span>
+                </>
+              )}
+            </div>
+          )}
+        </div>
+      )}
     </>
   );
 }

@@ -1,16 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import {
+  accessNote,
   answerLanding,
   arrivalNote,
   arrivalNow,
   arrivalOf,
   bankAccess,
+  bankToResume,
   initialFlow,
   linkedArrival,
   pendingBanks,
   pendingNote,
   stopTitle,
   waitingSignIns,
+  waitOf,
   type Flow,
   type View,
 } from './bank-flow';
@@ -204,6 +207,24 @@ describe('answerLanding', () => {
     expect(answerLanding({ kind: 'renewed' }, screen('add', found))).toEqual({ stay: true });
   });
 
+  it('goes on in the setup guide after a renewal: to the import once an account is linked, else to its accounts', () => {
+    const at = (guide: 3 | 4 | 'overview') =>
+      answerLanding({ kind: 'renewed' }, { ...screen('renew', { step: 'signIn' }), guide });
+    expect(at(4)).toEqual({ view: 'guide', flow: { step: 'choose' } });
+    expect(at(3)).toEqual({ view: 'add', flow: { step: 'choose' } });
+    expect(at('overview')).toEqual({ view: 'overview', flow: { step: 'choose' } });
+  });
+
+  it('shows a new bank and a stop in the setup guide on the same pages as outside it', () => {
+    const stop: Flow = { step: 'spent', bank: DEMO, renewal: false };
+    const place = { ...screen('add', { step: 'signIn' }), guide: 3 as const };
+    expect(answerLanding({ kind: 'connected', sessionId: 'new' }, place)).toEqual({
+      view: 'add',
+      flow: { step: 'accounts', sessionId: 'new' },
+    });
+    expect(answerLanding({ kind: 'stopped', flow: stop }, place)).toEqual({ view: 'add', flow: stop });
+  });
+
   it('opens the found accounts of a new bank, unless those of another bank are on screen', () => {
     const accounts = { view: 'add', flow: { step: 'accounts', sessionId: 'new' } };
     expect(answerLanding({ kind: 'connected', sessionId: 'new' }, screen('overview'))).toEqual(accounts);
@@ -331,5 +352,81 @@ describe('bankAccess', () => {
   it('takes the first of two connections already stored for one bank, the one a renewal replaces', () => {
     const list = [{ ...bank('first', []), ...ended }, bank('second', [])];
     expect(bankAccess(list, EXAMPLE, NOW)).toMatchObject({ connection: { sessionId: 'first' }, renew: true });
+  });
+});
+
+describe('waitOf', () => {
+  const DEMO = { name: 'Demo Bank', country: 'FR' };
+  const shown = { bank: DEMO, shown: DEMO, link: 'https://bank', mode: 'flow' as const };
+
+  it('waits while the sign-in starts, nothing of another bank on screen told', () => {
+    const other = { name: 'Other Bank', country: 'FR' };
+    expect(waitOf({ bank: DEMO, shown: undefined, status: undefined, link: undefined, mode: undefined })).toMatchObject(
+      {
+        waiting: true,
+        stopped: false,
+      },
+    );
+    expect(waitOf({ ...shown, shown: other, status: 'manual' })).toEqual({
+      own: false,
+      link: undefined,
+      status: undefined,
+      paste: true,
+      waiting: true,
+      stopped: false,
+    });
+  });
+
+  it('waits while the host or the browser has the sign-in, and no longer once it is left to paste', () => {
+    expect(waitOf({ ...shown, status: 'waiting' }).waiting).toBe(true);
+    expect(waitOf({ ...shown, status: 'opened' }).waiting).toBe(true);
+    expect(waitOf({ ...shown, status: 'manual' })).toMatchObject({ waiting: false, stopped: false });
+  });
+
+  it('is stopped, not waiting, where nothing can be pasted and the host gave up', () => {
+    const web = { ...shown, mode: 'web-host' as const };
+    expect(waitOf({ ...web, status: 'waiting' })).toMatchObject({ waiting: true, stopped: false, paste: false });
+    expect(waitOf({ ...web, status: 'opened' })).toMatchObject({ waiting: false, stopped: true });
+    expect(waitOf({ ...web, status: 'manual' })).toMatchObject({ waiting: false, stopped: true });
+  });
+});
+
+describe('a bank connected already, as the choice of a bank tells it', () => {
+  const access = (accounts: LinkedAccount[], renew = false) => ({ connection: bank('s', accounts), index: 0, renew });
+  const told = (...args: Parameters<typeof accessNote>) => formatEnglish(accessNote(...args));
+
+  it('leads to the overview outside the setup guide, whatever its accounts', () => {
+    expect(told(access([account('a')]), false)).toBe(
+      'Example Bank is already connected: manage its accounts from the overview.',
+    );
+  });
+
+  it('tells in the guide what is left to do of its accounts', () => {
+    expect(told(access([account('a'), account('b', { ignored: true })]), true)).toBe(
+      'Example Bank is already connected: its accounts are left to link.',
+    );
+    expect(told(access([account('a', { ignored: true })]), true)).toBe(
+      'Example Bank is already connected, but none of its accounts is imported.',
+    );
+    expect(told(access([account('a', { accountId: 'w' }), account('b')]), true)).toBe(
+      'Example Bank is already connected, and its accounts are linked.',
+    );
+  });
+
+  it('tells an ended consent first, in the guide too', () => {
+    for (const guide of [true, false]) {
+      expect(told(access([account('a')], true), guide)).toMatch(
+        /^Example Bank is already connected, but its consent has ended\./,
+      );
+    }
+  });
+
+  it('resumes the bank added last that has accounts to link, else the one added last', () => {
+    const linked = bank('a', [account('1', { accountId: 'w' })], 'A');
+    const toLink = bank('b', [account('2')], 'B');
+    const ignored = bank('c', [account('3', { ignored: true })], 'C');
+    expect(bankToResume([toLink, linked, ignored])).toBe(toLink);
+    expect(bankToResume([linked, ignored])).toBe(ignored);
+    expect(bankToResume([])).toBeUndefined();
   });
 });

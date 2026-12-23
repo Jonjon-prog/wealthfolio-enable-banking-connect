@@ -293,7 +293,6 @@ export const en = {
       readOnlyDays_one: 'Read-only, {{count}} day.',
       readOnlyDays_other: 'Read-only, {{count}} days.',
       readOnly: 'Read-only.',
-      back: 'Back',
       open: 'Open {{bank}}',
       openAny: 'Open the bank',
       connected: 'Already connected',
@@ -633,6 +632,24 @@ export const en = {
         'Step 3 will ask you for an authorization again, which is normal: this one activates the application, the other lets the addon read your accounts.',
       pointsLeft_one: 'There is {{count}} thing left to fix',
       pointsLeft_other: 'There are {{count}} things left to fix',
+    },
+    bank: {
+      toLink: '{{bank}} is already connected: its accounts are left to link.',
+      notImported: '{{bank}} is already connected, but none of its accounts is imported.',
+      linked: '{{bank}} is already connected, and its accounts are linked.',
+      link_one: 'Link {{count}} account and continue',
+      link_other: 'Link {{count}} accounts and continue',
+    },
+    accounts: {
+      linked_one: '{{count}} account linked, back to its linking',
+      linked_other: '{{count}} accounts linked, back to their linking',
+      chosen_one: '{{count}} account to link, to confirm',
+      chosen_other: '{{count}} accounts to link, to confirm',
+    },
+    import: {
+      ready_one: 'Everything is in place: {{count}} account linked at {{banks}}.',
+      ready_other: 'Everything is in place: {{count}} accounts linked at {{banks}}.',
+      start: 'Start the first sync',
     },
   },
   settings: {

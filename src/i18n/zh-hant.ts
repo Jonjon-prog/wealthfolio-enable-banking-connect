@@ -270,7 +270,6 @@ export const zhHant = {
       authorizationsAny: '需要兩步授權：先 Enable Banking，再您的銀行。',
       readOnlyDays_other: '唯讀，{{count}} 天。',
       readOnly: '唯讀。',
-      back: '返回',
       open: '開啟 {{bank}}',
       openAny: '開啟銀行',
       connected: '已連線',
@@ -585,6 +584,20 @@ export const zhHant = {
       everyLine: '若要繼續，下方的每一行都必須已勾選。',
       inactiveNote: '第 3 步會再次要求授權，這是正常的：這一次授權用於啟用應用程式，另一次授權讓附加元件讀取您的帳戶。',
       pointsLeft_other: '還有 {{count}} 項需要處理',
+    },
+    bank: {
+      toLink: '{{bank}} 已連線：還需連結其帳戶。',
+      notImported: '{{bank}} 已連線，但沒有匯入其任何帳戶。',
+      linked: '{{bank}} 已連線，其帳戶也已連結。',
+      link_other: '連結 {{count}} 個帳戶並繼續',
+    },
+    accounts: {
+      linked_other: '已連結 {{count}} 個帳戶，返回連結頁面',
+      chosen_other: '{{count}} 個帳戶待連結，尚未確認',
+    },
+    import: {
+      ready_other: '一切就緒：已連結 {{banks}} 的 {{count}} 個帳戶。',
+      start: '開始首次同步',
     },
   },
   settings: {

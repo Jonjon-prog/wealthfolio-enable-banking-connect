@@ -2,15 +2,18 @@ import { Icons } from '@wealthfolio/ui';
 import type { ReactNode } from 'react';
 import { useI18n } from '../i18n';
 
-/** Under a step of the setup guide: the way back, then what is missing and the way on. */
+/** Under a step of the setup guide or of a bank sign-in: the way back, then what is missing and the way on. */
 export function GuideActions({
   onBack,
+  back,
   locked,
   children,
 }: {
   /** Absent where there is nowhere to go back to. */
   onBack?: () => void;
-  locked: boolean;
+  /** Names a way back that is not to the step before, so without its arrow. */
+  back?: string;
+  locked?: boolean;
   children?: ReactNode;
 }) {
   const { t } = useI18n();
@@ -18,8 +21,8 @@ export function GuideActions({
     <div className="ebs-g-actions">
       {onBack && (
         <button className="ebs-btn ebs-btn-ghost" disabled={locked} onClick={onBack}>
-          <Icons.ArrowLeft className="ebs-flip" aria-hidden="true" />
-          {t('guide.back')}
+          {!back && <Icons.ArrowLeft className="ebs-flip" aria-hidden="true" />}
+          {back ?? t('guide.back')}
         </button>
       )}
       <span className="ebs-g-on">{children}</span>

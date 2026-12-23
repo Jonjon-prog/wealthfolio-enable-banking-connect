@@ -270,7 +270,6 @@ export const ko = {
       authorizationsAny: '두 번의 승인이 필요합니다: Enable Banking, 그다음 내 은행.',
       readOnlyDays_other: '읽기 전용, {{count}}일.',
       readOnly: '읽기 전용.',
-      back: '뒤로',
       open: '{{bank}} 열기',
       openAny: '은행 열기',
       connected: '이미 연결됨',
@@ -597,6 +596,20 @@ export const ko = {
       inactiveNote:
         '3단계에서 승인을 다시 요청하는 것은 정상입니다. 이번 승인은 애플리케이션을 활성화하고, 다음 승인은 애드온이 계좌를 읽을 수 있게 합니다.',
       pointsLeft_other: '해결할 항목이 {{count}}개 남았습니다',
+    },
+    bank: {
+      toLink: '{{bank}}은(는) 이미 연결되어 있습니다. 이제 계좌만 연결하면 됩니다.',
+      notImported: '{{bank}}은(는) 이미 연결되어 있지만 가져오는 계좌가 없습니다.',
+      linked: '{{bank}}은(는) 이미 연결되어 있고 계좌도 연결되어 있습니다.',
+      link_other: '계좌 {{count}}개 연결 후 계속',
+    },
+    accounts: {
+      linked_other: '계좌 {{count}}개 연결됨, 연결 화면으로 돌아가기',
+      chosen_other: '연결할 계좌 {{count}}개, 확인 전',
+    },
+    import: {
+      ready_other: '모두 준비되었습니다. {{banks}}의 계좌 {{count}}개가 연결되었습니다.',
+      start: '첫 동기화 시작',
     },
   },
   settings: {

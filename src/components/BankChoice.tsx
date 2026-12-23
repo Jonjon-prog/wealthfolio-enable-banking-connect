@@ -13,13 +13,15 @@ import { useI18n } from '../i18n';
 import { apiProblem } from '../lib/api-problem';
 import { filterAspsps } from '../lib/aspsps';
 import { bankInitials, connectionColor, defaultBankColor, sameBank } from '../lib/bank';
-import { bankAccess } from '../lib/bank-flow';
+import { accessNote, bankAccess, bankToResume } from '../lib/bank-flow';
 import type { Aspsp } from '../lib/client';
 import { consentDays } from '../lib/consent';
 import { banksIn, countryOptions, initialCountry } from '../lib/countries';
 import { API_HOST } from '../lib/host-approval';
 import { msg, type Message, type Wording } from '../lib/message';
 import { countryName, sentences } from '../lib/overview';
+import { GuideActions } from './GuideActions';
+import { StepHead } from './StepHead';
 import { BankLabel, BankMark, Sentences } from './ui';
 
 // The consent length every bank allows at least: a shorter one is worth telling before the user picks the bank.
@@ -55,7 +57,7 @@ function useRead<T>(key: string | undefined, load: (key: string) => Promise<T>) 
  * box of fixed height that scrolls, so the way on stays in sight below it whatever the number of banks. Every state
  * of the list shows in that box: loading, its failure, a host not approved, missing credentials, no country, no
  * match. A bank already connected is labeled, and choosing it leads to its accounts or to its renewal, never to a
- * second connection.
+ * second connection. The setup guide starts from the bank connected already, its accounts one click away.
  */
 export function BankChoice({ app }: { app: BankSync }) {
   const { t, language } = useI18n();
@@ -68,11 +70,12 @@ export function BankChoice({ app }: { app: BankSync }) {
   const codes = countries.read.status === 'ready' ? countries.read.value : undefined;
   const options = useMemo(() => (codes ? countryOptions(codes, language) : []), [codes, language]);
   const [picked, setPicked] = useState<string>();
+  const left = app.guideOpen ? bankToResume(app.connections) : undefined;
   const country =
     picked ??
     (codes
       ? initialCountry(
-          app.connections,
+          left ? [left] : app.connections,
           locale,
           options.map((o) => o.code),
         )
@@ -94,6 +97,9 @@ export function BankChoice({ app }: { app: BankSync }) {
   // Kept while the search hides it, as the button names it; gone once the list shown no longer holds it, such as
   // for another country shown by default after a bank was added elsewhere.
   const chosen = bankPicked && listed.some((b) => sameBank(b, bankPicked)) ? bankPicked : undefined;
+  // Until the user picks a country or a bank, and whether the list loads or not.
+  const resumed = !picked && !bankPicked ? left?.aspsp : undefined;
+  const selected = chosen ?? resumed;
   const shown = useMemo(() => filterAspsps(listed, query), [listed, query]);
 
   const pickCountry = (code: string) => {
@@ -129,8 +135,11 @@ export function BankChoice({ app }: { app: BankSync }) {
     content = failure(
       t('addBank.choice.blocked'),
       msg('addBank.missingCredentials'),
-      <button className="ebs-btn ebs-btn-sm" onClick={() => app.setView('settings')}>
-        {t('addBank.openSettings')}
+      <button
+        className="ebs-btn ebs-btn-sm"
+        onClick={() => (app.guideOpen ? app.openGuide(2) : app.setView('settings'))}
+      >
+        {app.guideOpen ? t('guide.titles.key') : t('addBank.openSettings')}
       </button>,
     );
   } else if (blocked) {
@@ -183,7 +192,7 @@ export function BankChoice({ app }: { app: BankSync }) {
                 type="radio"
                 name={`${fieldsId}-bank`}
                 className="ebs-sr"
-                checked={chosen !== undefined && sameBank(chosen, bank)}
+                checked={selected !== undefined && sameBank(selected, bank)}
                 onChange={() => setChosen(bank)}
               />
               <BankMark initials={bankInitials(bank.name)} color={color} />
@@ -203,15 +212,12 @@ export function BankChoice({ app }: { app: BankSync }) {
     );
   }
   const listing = banks.read.status === 'ready' && listed.length > 0;
-  const access = chosen && bankAccess(app.connections, chosen, app.now);
-  const ready = chosen !== undefined && !!app.redirectUrl && canAsk;
+  const access = selected && bankAccess(app.connections, selected, app.now);
+  const ready = selected !== undefined && !!app.redirectUrl && canAsk;
 
   let note: Message;
   if (access) {
-    const params = { bank: access.connection.aspsp.name };
-    note = access.renew
-      ? sentences(msg('addBank.choice.connectedEnded', params), msg('overview.consent.failedNote'))
-      : msg('addBank.choice.connectedNote', params);
+    note = accessNote(access, app.guideOpen === true);
   } else if (chosen) {
     note = sentences(
       msg('addBank.choice.authorizations', { bank: chosen.name }),
@@ -222,17 +228,19 @@ export function BankChoice({ app }: { app: BankSync }) {
   }
 
   const viewAccounts = (sessionId: string) => {
+    if (app.guideOpen) return app.setFlow({ step: 'accounts', sessionId });
     app.setDialog({ kind: 'bank', sessionId });
     app.setView('overview');
   };
 
   return (
     <>
-      <section className="ebs-card ebs-af-card" aria-labelledby={`${fieldsId}-title`}>
-        <div className="ebs-col" style={{ gap: '0.25rem' }}>
-          <h2 id={`${fieldsId}-title`}>{t('addBank.choice.title')}</h2>
-          <p className="ebs-muted">{t('addBank.choice.hint')}</p>
-        </div>
+      <StepHead
+        app={app}
+        title={app.guideOpen ? t('guide.titles.bank') : t('addBank.choice.title')}
+        intro={msg('addBank.choice.hint')}
+      />
+      <section className="ebs-card ebs-af-card">
         <div className="ebs-af-fields">
           <div className="ebs-col">
             <label className="ebs-label" htmlFor={`${fieldsId}-country`}>
@@ -289,10 +297,7 @@ export function BankChoice({ app }: { app: BankSync }) {
       <p className="ebs-muted ebs-af-note">
         <Sentences wording={note} />
       </p>
-      <div className="ebs-af-actions">
-        <button className="ebs-btn" onClick={() => app.setView('overview')}>
-          {t('addBank.choice.back')}
-        </button>
+      <GuideActions onBack={() => (app.guideOpen ? app.openGuide(2) : app.setView('overview'))}>
         {access && !access.renew ? (
           <button className="ebs-btn ebs-btn-primary" onClick={() => viewAccounts(access.connection.sessionId)}>
             {t('addBank.choice.viewAccounts')}
@@ -315,7 +320,7 @@ export function BankChoice({ app }: { app: BankSync }) {
             <Icons.ExternalLink aria-hidden="true" />
           </button>
         )}
-      </div>
+      </GuideActions>
     </>
   );
 }

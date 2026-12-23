@@ -38,7 +38,11 @@ const NO_KEY = { configured: false, savedAppId: undefined, application: undefine
 
 function fakeApp(overrides: Partial<BankSync> = {}): BankSync {
   return {
+    view: 'guide',
+    guideOpen: true,
     guide: 1,
+    flow: { step: 'choose' },
+    linking: undefined,
     configured: true,
     savedAppId: SAVED_ID,
     application: CHECKED,
@@ -51,7 +55,8 @@ function fakeApp(overrides: Partial<BankSync> = {}): BankSync {
     apiHost: undefined,
     credentialsUnread: false,
     setView: vi.fn(),
-    setGuide: vi.fn(),
+    setFlow: vi.fn(),
+    openGuide: vi.fn(),
     continueGuide: vi.fn(),
     rereadCredentials: vi.fn(async () => {}),
     rereadRedirectUrl: vi.fn(async () => {}),
@@ -69,7 +74,7 @@ function fakeApp(overrides: Partial<BankSync> = {}): BankSync {
 function Live({ start, onApp }: { start: Partial<BankSync>; onApp?: (app: BankSync) => void }) {
   const [state, setState] = useState<Partial<BankSync>>(start);
   const app = fakeApp({
-    setGuide: ((guide: GuideScreen) => setState((s) => ({ ...s, guide }))) as BankSync['setGuide'],
+    openGuide: ((guide: GuideScreen) => setState((s) => ({ ...s, guide }))) as BankSync['openGuide'],
     continueGuide: () => setState((s) => ({ ...s, guide: s.guide === 'welcome' ? 1 : 2 })),
     saveRedirectUrl: async (redirectUrl: string) => {
       setState((s) => ({ ...s, redirectUrl }));
@@ -182,7 +187,7 @@ describe('GuideView: the header', () => {
     render(<GuideView app={app} />);
     expect([1, 2, 3, 4].map((n) => step(n).disabled)).toEqual([false, true, true, true]);
     await userEvent.click(step(1));
-    expect(app.setGuide).toHaveBeenCalledWith(1);
+    expect(app.openGuide).toHaveBeenCalledWith(1);
   });
 
   it('opens a key to fix from step 1', async () => {
@@ -190,19 +195,21 @@ describe('GuideView: the header', () => {
     render(<GuideView app={app} />);
     expect(step(2).getAttribute('aria-label')).toMatch(/, To fix$/);
     await userEvent.click(step(2));
-    expect(app.setGuide).toHaveBeenCalledWith(2);
+    expect(app.openGuide).toHaveBeenCalledWith(2);
   });
 
-  it('never leads to a bank step, which has no page in the guide', () => {
+  it('goes on to a bank already done, as from a key to replace', async () => {
     const linked = {
       sessionId: 's',
       aspsp: { name: 'Demo Bank', country: 'FR' },
       validUntil: '2027-01-01',
       accounts: [{ uid: 'u', name: 'A', currency: 'EUR', accountId: 'w' }],
     };
-    render(<GuideView app={fakeApp({ guide: 2, refusedAt: 5, connections: [linked] })} />);
+    const app = fakeApp({ guide: 2, refusedAt: 5, connections: [linked] });
+    render(<GuideView app={app} />);
     expect(step(3).getAttribute('aria-label')).toMatch(/, Done$/);
-    expect(step(3).disabled).toBe(true);
+    await userEvent.click(step(3));
+    expect(app.openGuide).toHaveBeenCalledWith(3);
   });
 });
 
@@ -408,7 +415,7 @@ describe('GuideView: step 1, on the desktop app', () => {
     const app = fakeApp(desktop);
     const { rerender } = render(<GuideView app={app} />);
     await userEvent.click(button('Back'));
-    expect(app.setGuide).toHaveBeenCalledWith('welcome');
+    expect(app.openGuide).toHaveBeenCalledWith('welcome');
     rerender(<GuideView app={fakeApp({ guide: 1, ...NO_KEY })} />);
     expect(screen.queryByRole('button', { name: 'Back' })).toBeNull();
     rerender(<GuideView app={fakeApp({ guide: 1, redirectUrl: '' })} />);

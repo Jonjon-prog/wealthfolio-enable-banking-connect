@@ -1,4 +1,6 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { Icons } from '@wealthfolio/ui';
+import { BankSteps, leaveSteps } from '../components/BankSteps';
 import { CheckButton } from '../components/CheckButton';
 import { useKeyReplacement } from '../components/credentials-parts';
 import { useCredentialsWork } from '../components/credentials-work';
@@ -8,24 +10,27 @@ import { GuideHeader } from '../components/GuideHeader';
 import { GuideKey } from '../components/GuideKey';
 import { GuideWelcome } from '../components/GuideWelcome';
 import { KeySave, useKeyForm } from '../components/KeyForm';
-import { Sentences } from '../components/ui';
+import { StepHead } from '../components/StepHead';
 import type { BankSync } from '../hooks/useBankSync';
 import { useI18n } from '../i18n';
-import { msg, type Message } from '../lib/message';
+import { waitOf } from '../lib/bank-flow';
+import { andList, msg, type Message } from '../lib/message';
 import { sentences } from '../lib/overview';
 import { checkReturnAddress } from '../lib/return-address';
 import { credentialsState, returnAddressState } from '../lib/settings-page';
 import { setupProgress } from '../lib/setup';
-import { headerStates, pointsLeft } from '../lib/setup-guide';
+import { accountsChip, headerStates, linkedBanks, pointsLeft, type GuideScreen } from '../lib/setup-guide';
 
 /**
  * The setup guide, one step at a time under its header: a welcome while nothing is saved, the application to create,
- * then the key. What the user gave and did not save yet stays from a step to the other, as long as the page lives.
+ * the key, the bank, whose steps are those of Add a bank, then the import. What the user gave for the first two and did
+ * not save yet stays from a step to the other, as long as the page lives.
  */
 export function GuideView({ app }: { app: BankSync }) {
   const { t, text } = useI18n();
   const id = useId();
-  const { guide, redirectUrl, hostRedirectUri: host } = app;
+  const { flow, redirectUrl, hostRedirectUri: host } = app;
+  const guide: GuideScreen = app.view === 'guide' ? app.guide : 3;
 
   const { work, answered, check, save, problemFrom } = useCredentialsWork(app);
   const form = useKeyForm({ busy: !!work, onSave: (candidate) => replacement.save(candidate) });
@@ -38,10 +43,15 @@ export function GuideView({ app }: { app: BankSync }) {
   const [entering, setEntering] = useState(false);
   const [error, setError] = useState<Message>();
   const [saving, setSaving] = useState(false);
-  const locked = saving || !!work;
+  const locked = saving || !!work || app.linking !== undefined;
+  /** The accounts the found accounts on screen would link. */
+  const [chosen, setChosen] = useState<number>();
 
-  const title = useRef<HTMLHeadingElement>(null);
-  const shown = useRef(guide);
+  const stage = useRef<HTMLDivElement>(null);
+  const refused = flow.step === 'signIn' && app.authStatus === 'refused';
+  /** What is on screen: the bank's step has several screens. */
+  const place = guide === 3 ? `3 ${refused ? 'refused' : flow.step}` : guide;
+  const shown = useRef(place);
   /** Set once the user moved: the page then fades in, and nothing moves as it opens. */
   const [first, setFirst] = useState(guide);
   const [moved, setMoved] = useState(false);
@@ -50,10 +60,10 @@ export function GuideView({ app }: { app: BankSync }) {
     setMoved(true);
   }
   useEffect(() => {
-    if (shown.current === guide) return;
-    shown.current = guide;
-    title.current?.focus();
-  }, [guide]);
+    if (shown.current === place) return;
+    shown.current = place;
+    stage.current?.querySelector('h1')?.focus();
+  }, [place]);
 
   const address = returnAddressState({
     redirectUrl,
@@ -95,7 +105,7 @@ export function GuideView({ app }: { app: BankSync }) {
     else if (await store(checked.url)) app.continueGuide();
   };
 
-  let head: { title: string; intro: Message };
+  let head: { title: string; intro: Message } | undefined;
   let body: ReactNode;
   let actions: ReactNode;
 
@@ -103,8 +113,8 @@ export function GuideView({ app }: { app: BankSync }) {
     return (
       <div className="ebs-af ebs-set ebs-guide">
         <div className="ebs-g-wrap">
-          <div className={moved ? 'ebs-g-stage moved' : 'ebs-g-stage'}>
-            <GuideWelcome title={title} onStart={app.continueGuide} />
+          <div ref={stage} className={moved ? 'ebs-g-stage moved' : 'ebs-g-stage'}>
+            <GuideWelcome onStart={app.continueGuide} />
           </div>
         </div>
       </div>
@@ -114,10 +124,29 @@ export function GuideView({ app }: { app: BankSync }) {
   const left = pointsLeft(app);
   const hostBlocked = !!app.apiHost && !app.apiHost.approved;
   const giving = credentials === 'empty' || replacement.replacing;
-  const failed =
-    guide === 2 &&
-    !hostBlocked &&
-    (replacement.asked ? replacement.asked.problem !== undefined : giving ? form.failed : left > 0);
+  const keyFailed =
+    !hostBlocked && (replacement.asked ? replacement.asked.problem !== undefined : giving ? form.failed : left > 0);
+  const bankFailed = refused || flow.step === 'spent' || flow.step === 'notSaved';
+  const bankWaits =
+    flow.step === 'connecting' ||
+    (flow.step === 'signIn' &&
+      !refused &&
+      !!app.authBank &&
+      waitOf({
+        bank: app.authBank,
+        shown: app.authShown,
+        status: app.authStatus,
+        link: app.authUrl,
+        mode: app.authMode,
+      }).waiting);
+  const progress = setupProgress(app);
+  const linked = linkedBanks(app.connections);
+  /** Where the accounts of the bank linked last were chosen. */
+  const reviewAccounts = () => {
+    const last = linked.at(-1);
+    if (last) app.setFlow({ step: 'accounts', sessionId: last.sessionId });
+    app.openGuide(3);
+  };
 
   if (guide === 1) {
     head = { title: t('guide.titles.application'), intro: msg('guide.application.intro') };
@@ -140,7 +169,7 @@ export function GuideView({ app }: { app: BankSync }) {
     const missing = !web && !app.redirectUnread && !value.trim();
     const nothingSaved = !redirectUrl && !app.redirectUnread && app.configured === false;
     actions = (
-      <GuideActions locked={locked} onBack={nothingSaved ? () => app.setGuide('welcome') : undefined}>
+      <GuideActions locked={locked} onBack={nothingSaved ? () => app.openGuide('welcome') : undefined}>
         <GuideContinue
           hint={missing ? { id: `${id}-missing`, text: t('guide.application.needAddress') } : undefined}
           disabled={locked || missing || app.redirectUnread}
@@ -148,7 +177,7 @@ export function GuideView({ app }: { app: BankSync }) {
         />
       </GuideActions>
     );
-  } else {
+  } else if (guide === 2) {
     const saved = !giving && credentials !== 'loading' && credentials !== 'unread' && !replacement.asked;
     head = {
       title: t('guide.titles.key'),
@@ -198,8 +227,26 @@ export function GuideView({ app }: { app: BankSync }) {
       );
     }
     actions = (
-      <GuideActions locked={locked} onBack={() => app.setGuide(1)}>
+      <GuideActions locked={locked} onBack={() => app.openGuide(1)}>
         {next}
+      </GuideActions>
+    );
+  } else if (guide === 3) {
+    body = <BankSteps app={app} onChosen={setChosen} />;
+  } else {
+    head = {
+      title: t('guide.titles.import'),
+      intro: msg('guide.import.ready', {
+        count: progress.linkedAccounts,
+        banks: andList(linked.map((c) => c.aspsp.name)),
+      }),
+    };
+    actions = (
+      <GuideActions onBack={reviewAccounts}>
+        <button className="ebs-btn ebs-btn-primary" onClick={() => void app.startImport()}>
+          <Icons.Refresh aria-hidden="true" />
+          {t('guide.import.start')}
+        </button>
       </GuideActions>
     );
   }
@@ -213,22 +260,22 @@ export function GuideView({ app }: { app: BankSync }) {
       <div className="ebs-g-wrap">
         <GuideHeader
           screen={guide}
-          states={headerStates({ screen: guide, progress: setupProgress(app), working: !!work, failed })}
+          states={headerStates({
+            screen: guide,
+            progress,
+            working: !!work || (guide === 3 && bankWaits),
+            failed: guide === 2 ? keyFailed : guide === 3 && bankFailed,
+          })}
+          accounts={accountsChip({ screen: guide, linked: progress.linkedAccounts, chosen })}
           locked={locked}
-          onGo={app.setGuide}
+          onGo={app.openGuide}
+          onAccounts={reviewAccounts}
         />
-        <div key={guide} className={moved ? 'ebs-g-stage moved' : 'ebs-g-stage'}>
-          <div className="ebs-g-head">
-            <h1 ref={title} tabIndex={-1} className="ebs-focus">
-              {head.title}
-            </h1>
-            <p className="ebs-g-lede">
-              <Sentences wording={head.intro} />
-            </p>
-          </div>
+        <div ref={stage} key={guide} className={moved ? 'ebs-g-stage moved' : 'ebs-g-stage'}>
+          {head && <StepHead app={app} title={head.title} intro={head.intro} />}
           {body}
           {actions}
-          <button className="ebs-link ebs-g-skip" disabled={locked} onClick={() => app.setView('overview')}>
+          <button className="ebs-link ebs-g-skip" disabled={locked} onClick={() => leaveSteps(app)}>
             {t('guide.skip')}
           </button>
         </div>

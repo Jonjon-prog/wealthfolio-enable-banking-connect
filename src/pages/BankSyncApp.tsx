@@ -13,14 +13,17 @@ import { SettingsView } from './SettingsView';
 export function BankSyncApp({ ctx, search, visit }: { ctx: AddonContext; search: string; visit?: unknown }) {
   const app = useBankSync(ctx, search, visit);
   const { language } = useI18n();
+  const banking = app.view === 'add' || app.view === 'renew';
+  // Over the bank's answer read on load, nothing shows either until the guide is known open or not.
+  const opening = app.view === 'opening' || app.guideOpen === undefined;
 
   return (
     <div className={app.view === 'entries' ? 'ebs' : 'ebs ebs-flush'} lang={language}>
       <style>{STYLES}</style>
-      {app.view === 'opening' && <OpeningView />}
-      {app.view === 'guide' && <GuideView app={app} />}
-      {app.view === 'overview' && <OverviewView app={app} />}
-      {(app.view === 'add' || app.view === 'renew') && <AddBankView app={app} />}
+      {opening && <OpeningView />}
+      {!opening && (app.view === 'guide' || (banking && app.guideOpen)) && <GuideView app={app} />}
+      {!opening && app.view === 'overview' && <OverviewView app={app} />}
+      {!opening && banking && !app.guideOpen && <AddBankView app={app} />}
       {app.view === 'entries' && <EntriesView app={app} />}
       {app.view === 'settings' && <SettingsView app={app} />}
       <OpenDialog app={app} />

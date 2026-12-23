@@ -3,7 +3,9 @@ import { consentEnded, lostAtRenewal, sameBank } from './bank';
 import type { Aspsp } from './client';
 import { andList, msg, type Message } from './message';
 import { consentFailed, sentences } from './overview';
+import { pasteAllowed, type ReturnMode } from './navigation';
 import { RECENT_MS, type PendingAspsp, type PendingSignIn } from './pending';
+import type { GuideScreen } from './setup-guide';
 import { accountState, type Connection, type LinkedAccount } from './state';
 
 /**
@@ -49,6 +51,47 @@ export function bankAccess(connections: Connection[], bank: FlowBank, now: numbe
   return { connection, index, renew: consentEnded(connection, now) || consentFailed(connection, now) };
 }
 
+/** The bank to go on with in the setup guide: the last one with accounts to link, else the last one connected. */
+export const bankToResume = (connections: readonly Connection[]): Connection | undefined =>
+  connections.filter((c) => c.accounts.some((a) => accountState(a) === 'toLink')).at(-1) ?? connections.at(-1);
+
+/** Why the choice of a connected bank opens no sign-in. The setup guide, open, leads to its accounts itself. */
+export function accessNote({ connection, renew }: BankAccess, guide: boolean): Message {
+  const params = { bank: connection.aspsp.name };
+  if (renew) return sentences(msg('addBank.choice.connectedEnded', params), msg('overview.consent.failedNote'));
+  if (!guide) return msg('addBank.choice.connectedNote', params);
+  const states = connection.accounts.map(accountState);
+  if (states.includes('linked')) return msg('guide.bank.linked', params);
+  return states.includes('toLink') ? msg('guide.bank.toLink', params) : msg('guide.bank.notImported', params);
+}
+
+/**
+ * Where the bank sign-in stands: waiting on the host, opened in the browser, left to copy and paste,
+ * or refused by the bank, which ends it: only a new sign-in can follow.
+ */
+export type AuthStatus = 'waiting' | 'opened' | 'manual' | 'refused';
+
+/**
+ * The wait for `bank`, from the sign-in the hook shows. One still starting has neither link nor status yet: those the
+ * hook holds are of a sign-in to another bank (`own`). `waiting`: an answer may come without the user; `stopped`: none
+ * will, and nothing can be pasted, so only a new sign-in can follow.
+ */
+export function waitOf(signIn: {
+  bank: FlowBank;
+  shown: FlowBank | undefined;
+  status: AuthStatus | undefined;
+  link: string | undefined;
+  mode: ReturnMode | undefined;
+}) {
+  const own = !signIn.shown || sameBank(signIn.shown, signIn.bank);
+  const status = own ? signIn.status : undefined;
+  const link = own ? signIn.link : undefined;
+  const paste = pasteAllowed(signIn.mode);
+  const stopped = !!link && !paste && status !== 'waiting';
+  const waiting = !stopped && (!link || status === 'waiting' || status === 'opened');
+  return { own, link, status, paste, waiting, stopped };
+}
+
 /** A stop after the bank's answer, shown on the page of its sign-in. */
 export type StopFlow = { step: 'noAccounts' | 'notSaved' | 'spent'; bank: FlowBank; renewal: boolean };
 
@@ -81,24 +124,28 @@ export interface Screen {
   view: View;
   flow: Flow;
   starting: boolean;
+  /** Where the setup guide goes on from its bank, while it is open. */
+  guide?: GuideScreen | 'overview';
 }
 
 /** Where an answer takes the user, or nowhere: what is on screen stays, and the answer is told otherwise. */
-export type Landing = { view: 'overview' | 'add' | 'renew'; flow: Flow } | { stay: true };
+export type Landing = { view: 'overview' | 'add' | 'renew' | 'guide'; flow: Flow } | { stay: true };
 
 /**
- * Where an answer takes the user, the same whichever tab got it. A renewal lands on the overview, which tells it;
- * a new bank on its found accounts; a stop or a refusal on the page of its sign-in, Renew for a bank already
- * listed. Found accounts on screen are never replaced, nor a sign-in still starting on the page on screen by a
- * renewal, a stop or a refusal: the user stays, and the overview or a toast tells the rest. They stay on Settings and
- * on the setup guide too, where leaving would lose a key or an address not saved yet.
+ * Where an answer takes the user, the same whichever tab got it. A renewal lands on the overview, which tells it, or
+ * goes on in the setup guide, on its import (`guide`) once an account is linked; a new bank on its found accounts;
+ * a stop or a refusal on the page of its sign-in, Renew for a bank already listed. Found accounts on screen are never
+ * replaced, nor a sign-in still starting on the page on screen by a renewal, a stop or a refusal: the user stays, and
+ * the overview or a toast tells the rest. They stay on Settings and on the guide's own steps too, where leaving would
+ * lose a key or an address not saved yet.
  */
-export function answerLanding(answer: Answer, { view, flow, starting }: Screen): Landing {
+export function answerLanding(answer: Answer, { view, flow, starting, guide }: Screen): Landing {
   if (view === 'settings' || view === 'guide') return { stay: true };
   const found = view === 'add' && flow.step === 'accounts';
   if (answer.kind === 'renewed') {
     if (found || starting) return { stay: true };
-    return { view: 'overview', flow: { step: 'choose' } };
+    const next = guide === 4 ? 'guide' : guide === 3 ? 'add' : 'overview';
+    return { view: next, flow: { step: 'choose' } };
   }
   if (answer.kind === 'connected') {
     if (found && flow.sessionId !== answer.sessionId) return { stay: true };
