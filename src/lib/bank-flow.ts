@@ -61,8 +61,9 @@ export function accessNote({ connection, renew }: BankAccess, guide: boolean): M
   if (renew) return sentences(msg('addBank.choice.connectedEnded', params), msg('overview.consent.failedNote'));
   if (!guide) return msg('addBank.choice.connectedNote', params);
   const states = connection.accounts.map(accountState);
-  if (states.includes('linked')) return msg('guide.bank.linked', params);
-  return states.includes('toLink') ? msg('guide.bank.toLink', params) : msg('guide.bank.notImported', params);
+  const toLink = states.filter((s) => s === 'toLink').length;
+  if (toLink) return msg('guide.bank.toLink', { ...params, count: toLink });
+  return states.includes('linked') ? msg('guide.bank.linked', params) : msg('guide.bank.notImported', params);
 }
 
 /**

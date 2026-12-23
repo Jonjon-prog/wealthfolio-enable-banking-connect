@@ -586,7 +586,7 @@ export const zhHant = {
       pointsLeft_other: '還有 {{count}} 項需要處理',
     },
     bank: {
-      toLink: '{{bank}} 已連線：還需連結其帳戶。',
+      toLink_other: '{{bank}} 已連線：還有 {{count}} 個帳戶待連結。',
       notImported: '{{bank}} 已連線，但沒有匯入其任何帳戶。',
       linked: '{{bank}} 已連線，其帳戶也已連結。',
       link_other: '連結 {{count}} 個帳戶並繼續',

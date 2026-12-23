@@ -598,7 +598,7 @@ export const ko = {
       pointsLeft_other: '해결할 항목이 {{count}}개 남았습니다',
     },
     bank: {
-      toLink: '{{bank}}은(는) 이미 연결되어 있습니다. 이제 계좌만 연결하면 됩니다.',
+      toLink_other: '{{bank}}은(는) 이미 연결되어 있습니다. 연결이 필요한 계좌가 {{count}}개 남았습니다.',
       notImported: '{{bank}}은(는) 이미 연결되어 있지만 가져오는 계좌가 없습니다.',
       linked: '{{bank}}은(는) 이미 연결되어 있고 계좌도 연결되어 있습니다.',
       link_other: '계좌 {{count}}개 연결 후 계속',

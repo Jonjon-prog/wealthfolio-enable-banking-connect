@@ -145,8 +145,11 @@ export function GuideView({ app }: { app: BankSync }) {
       }).waiting);
   const progress = setupProgress(app);
   const linked = linkedBanks(app.connections);
-  /** Back to the accounts just linked, or to those of the last bank once theirs is gone. */
+  /** A sign-in not over yet: its link and its field to paste show nowhere else. */
+  const signingIn = flow.step === 'connecting' || (flow.step === 'signIn' && !refused);
+  /** Back to the accounts just linked, or to those of the last bank once theirs is gone; to a sign-in under way first. */
   const reviewAccounts = () => {
+    if (signingIn) return app.openGuide(3);
     const bank = linked.find((c) => c.sessionId === reviewed) ?? linked.at(-1);
     if (bank) app.setFlow({ step: 'accounts', sessionId: bank.sessionId });
     app.openGuide(3);
@@ -269,8 +272,9 @@ export function GuideView({ app }: { app: BankSync }) {
             progress,
             working: !!work || (guide === 3 && bankWaits),
             failed: guide === 2 ? keyFailed : guide === 3 && bankFailed,
+            unread: app.savedUnread,
           })}
-          accounts={accountsChip({ screen: guide, linked: progress.linkedAccounts, chosen })}
+          accounts={accountsChip({ screen: guide, linked: progress.linkedAccounts, chosen, held: signingIn })}
           locked={locked}
           onGo={app.openGuide}
           onAccounts={reviewAccounts}

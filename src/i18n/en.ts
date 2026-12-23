@@ -634,7 +634,8 @@ export const en = {
       pointsLeft_other: 'There are {{count}} things left to fix',
     },
     bank: {
-      toLink: '{{bank}} is already connected: its accounts are left to link.',
+      toLink_one: '{{bank}} is already connected: {{count}} account left to link.',
+      toLink_other: '{{bank}} is already connected: {{count}} accounts left to link.',
       notImported: '{{bank}} is already connected, but none of its accounts is imported.',
       linked: '{{bank}} is already connected, and its accounts are linked.',
       link_one: 'Link {{count}} account and continue',

@@ -288,6 +288,8 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
   const [redirectUrl, setRedirectUrl] = useState('');
   /** The saved return address could not be read: the setup guide says so and offers Retry (`rereadRedirectUrl`). */
   const [redirectUnread, setRedirectUnread] = useState(false);
+  /** Whether the address and the credentials are still to read, a first time: nothing is known of steps 1 and 2. */
+  const [savedUnread, setSavedUnread] = useState(true);
   /** The address the host expects the bank to return to; none on a host without `getRedirectUri`. */
   const [hostRedirectUri, setHostRedirectUri] = useState<string>();
   /** The hosts the user approved, read once the module loaded; unknown on an older host. */
@@ -425,6 +427,7 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
   const landArrival = useCallback(
     (bank: FlowBank, arrived: Arrival) => {
       const renewed = arrived.kind === 'renewed';
+      landedRef.current = true;
       endStarting(bank, renewed ? 'renew' : 'add');
       const moved = land(
         answerLanding(renewed ? { kind: 'renewed' } : { kind: 'connected', sessionId: arrived.sessionId }, screen()),
@@ -603,6 +606,8 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
   const guideStartRef = useRef<GuideScreen>(undefined);
   /** That answer opened no bank and left nothing to show. */
   const answerLostRef = useRef(false);
+  /** Whether an answer connected or renewed a bank, wherever it led: it is not lost. */
+  const landedRef = useRef(false);
   /** The guide then opens on the step left to do, which may be why the answer opened nothing. */
   const resumeGuide = useCallback(() => {
     const start = guideStartRef.current;
@@ -651,18 +656,24 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
         // step left to do once the rest is read (`resumeGuide`).
         const told = arrivalRef.current;
         const next = guideNext(3, connectionsRef.current);
-        if (told) api.toast.success(text(arrivalNote(told)));
-        if (!told) setView('add');
-        else if (next !== 'overview') openGuide(next);
+        if (next === 'overview') {
+          // An account synced since the list was read: the setup is over, and the band tells the renewal.
+          setGuideOpen(false);
+        } else {
+          if (told) api.toast.success(text(arrivalNote(told)));
+          if (told) openGuide(next);
+          else setView('add');
+        }
       }
     }
 
     // The overview shows without them, and the vault may be slow to open.
     const guideFirst = !over && first;
-    const readSaved = async () => ({
-      address: await attempt(readRedirectUrl),
-      credentials: await attempt(readCredentials),
-    });
+    const readSaved = async () => {
+      const saved = { address: await attempt(readRedirectUrl), credentials: await attempt(readCredentials) };
+      setSavedUnread(false);
+      return saved;
+    };
     if (guideFirst) {
       const { address, credentials } = await readSaved();
       // Neither ever fails: unknown approvals say nothing, and step 1 asks the host for its address again.
@@ -1366,7 +1377,7 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
     if (!callback) return;
     const onLoad = flowRef.current.step === 'connecting';
     ('error' in callback ? showRefusal(callback) : completeAuthorization(callback)).catch(fail).finally(() => {
-      if (onLoad && flowRef.current.step === 'choose') {
+      if (onLoad && !landedRef.current && flowRef.current.step === 'choose') {
         answerLostRef.current = true;
         resumeGuide();
       }
@@ -2113,6 +2124,9 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
           return false;
         }
       }
+      // All saved: nothing is left to try again. The setup guide leads back here, where another account asked for
+      // is another one to create.
+      for (const { uid } of choices) linkedNewRef.current.delete(`${sessionId}:${uid}`);
     } finally {
       setLinking(undefined);
     }
@@ -2449,6 +2463,7 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
     refusedAt,
     redirectUrl,
     redirectUnread,
+    savedUnread,
     rereadRedirectUrl,
     hostRedirectUri,
     askHostRedirectUri: hostRedirectUriOnce,

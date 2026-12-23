@@ -86,6 +86,7 @@ export function headerStates({
   progress,
   working = false,
   failed = false,
+  unread = false,
 }: {
   screen: SetupStep;
   progress: SetupProgress;
@@ -93,10 +94,15 @@ export function headerStates({
   working?: boolean;
   /** The step on screen shows an error. */
   failed?: boolean;
+  /**
+   * What is saved is still read, over the bank's answer the addon opened on. Its sign-in could not start without an
+   * address and a key, so the first two steps show done rather than to come for a moment.
+   */
+  unread?: boolean;
 }): HeaderStates {
   const state = (n: SetupStep): StepState => {
     if (n === screen) return working ? 'wait' : failed ? 'fail' : 'current';
-    if (progress.steps[n].status === 'done') return 'done';
+    if (progress.steps[n].status === 'done' || (unread && n < 3)) return 'done';
     return n === 2 && progress.steps[1].status === 'done' && toFix(progress) ? 'redo' : 'todo';
   };
   return { 1: state(1), 2: state(2), 3: state(3), 4: state(4) };
@@ -106,6 +112,8 @@ export function headerStates({
 export interface AccountsChip {
   count: number;
   done: boolean;
+  /** A sign-in to another bank waits: going back to the accounts would take it off the screen for good. */
+  held?: true;
 }
 
 /** The accounts chosen while the user links them (`chosen`), else those linked; nothing without any. */
@@ -113,15 +121,17 @@ export function accountsChip({
   screen,
   linked,
   chosen,
+  held = false,
 }: {
   screen: SetupStep;
   linked: number;
+  held?: boolean;
   /** How many accounts the found accounts on screen would link; none while they are not on screen. */
   chosen: number | undefined;
 }): AccountsChip | undefined {
   const choosing = screen === 3 && chosen !== undefined;
   const count = choosing ? chosen : linked;
-  return count ? { count, done: !choosing } : undefined;
+  return count ? { count, done: !choosing, ...(held && { held }) } : undefined;
 }
 
 /** A stretch of the wire, named after the step it leads to. */

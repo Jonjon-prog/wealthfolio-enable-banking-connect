@@ -145,7 +145,7 @@ export function GuideHeader({
               ? t('guide.accounts.linked', { count: accounts.count })
               : t('guide.accounts.chosen', { count: accounts.count }))
           }
-          disabled={!accounts?.done || locked}
+          disabled={!accounts?.done || accounts.held || locked}
           onClick={onAccounts}
         >
           <Wallet aria-hidden="true" />

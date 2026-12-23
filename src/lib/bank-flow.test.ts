@@ -403,13 +403,21 @@ describe('a bank connected already, as the choice of a bank tells it', () => {
 
   it('tells in the guide what is left to do of its accounts', () => {
     expect(told(access([account('a'), account('b', { ignored: true })]), true)).toBe(
-      'Example Bank is already connected: its accounts are left to link.',
+      'Example Bank is already connected: 1 account left to link.',
     );
     expect(told(access([account('a', { ignored: true })]), true)).toBe(
       'Example Bank is already connected, but none of its accounts is imported.',
     );
-    expect(told(access([account('a', { accountId: 'w' }), account('b')]), true)).toBe(
+    expect(told(access([account('a', { accountId: 'w' }), account('b', { ignored: true })]), true)).toBe(
       'Example Bank is already connected, and its accounts are linked.',
+    );
+  });
+
+  it('tells the accounts left to link before those linked, as the guide chooses that bank for them', () => {
+    const one = account('a', { accountId: 'w' });
+    expect(told(access([one, account('b')]), true)).toBe('Example Bank is already connected: 1 account left to link.');
+    expect(told(access([one, account('b'), account('c')]), true)).toBe(
+      'Example Bank is already connected: 2 accounts left to link.',
     );
   });
 

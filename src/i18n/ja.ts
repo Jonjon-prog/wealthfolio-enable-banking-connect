@@ -603,7 +603,7 @@ export const ja = {
       pointsLeft_other: '対応が必要な項目が残り {{count}} 件あります',
     },
     bank: {
-      toLink: '{{bank}} はすでに接続されています。残りは口座の連携です。',
+      toLink_other: '{{bank}} はすでに接続されています。あと {{count}} 口座の連携が必要です。',
       notImported: '{{bank}} はすでに接続されていますが、インポートされる口座がありません。',
       linked: '{{bank}} はすでに接続され、口座も連携されています。',
       link_other: '{{count}} 口座を連携して続ける',

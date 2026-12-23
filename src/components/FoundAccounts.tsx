@@ -26,13 +26,16 @@ const NEW = 'new';
 
 /**
  * What the user chose for one bank account, not saved yet. `typed`: the date is the user's, which no later choice
- * replaces; `proposal`: the start proposed for the Wealthfolio account chosen, which the date holds until then.
+ * replaces; `kept`: it is the one saved, the user's too unless it is the start proposed for the account linked, which
+ * another account outdates; `proposal`: the start proposed for the Wealthfolio account chosen, which the date holds
+ * until then.
  */
 interface Draft {
   target: string;
   name: string;
   importFrom: string;
   typed: boolean;
+  kept: boolean;
   proposal?: ImportStart & { account: string };
   /** The start proposed for the account chosen is being read: linking now would import from no start. */
   looking?: boolean;
@@ -42,7 +45,8 @@ const initialDraft = (connection: Connection, account: LinkedAccount): Draft => 
   target: account.accountId ?? (accountState(account) === 'ignored' ? DONT_IMPORT : ''),
   name: defaultAccountName(connection.aspsp.name, account),
   importFrom: account.importFrom ?? '',
-  typed: account.importFrom !== undefined,
+  typed: false,
+  kept: account.importFrom !== undefined,
 });
 
 /** A choice that links the account: an existing Wealthfolio account or a new one. */
@@ -99,22 +103,34 @@ export function FoundAccounts({
   const choose = async (account: LinkedAccount, target: string) => {
     const read = (reads.current.get(account.uid) ?? 0) + 1;
     reads.current.set(account.uid, read);
-    const typed = draftOf(account).typed;
-    const looking = !typed && target !== '' && target !== NEW && target !== DONT_IMPORT;
+    const { typed, kept } = draftOf(account);
+    const former = kept ? account.accountId : undefined;
+    const looking =
+      !typed &&
+      (!kept || (former !== undefined && former !== target)) &&
+      target !== '' &&
+      target !== NEW &&
+      target !== DONT_IMPORT;
     update(account.uid, (d) => ({
       ...d,
       target,
       proposal: undefined,
-      importFrom: d.typed ? d.importFrom : '',
+      importFrom: d.typed || d.kept ? d.importFrom : '',
       looking,
     }));
     if (!looking) return;
-    const found = await app.suggestImportStart(target);
+    const [found, before] = await Promise.all([
+      app.suggestImportStart(target),
+      former === undefined ? undefined : app.suggestImportStart(former),
+    ]);
     if (reads.current.get(account.uid) !== read || !shown.current) return;
+    const users = kept && before?.suggested !== account.importFrom;
     update(account.uid, (d) => ({
       ...d,
       looking: false,
-      ...(found && { importFrom: found.suggested, proposal: { ...found, account: app.wfAccountName(target) ?? '' } }),
+      ...(!users && { kept: false, importFrom: '' }),
+      ...(!users &&
+        found && { importFrom: found.suggested, proposal: { ...found, account: app.wfAccountName(target) ?? '' } }),
     }));
   };
 
@@ -183,7 +199,7 @@ export function FoundAccounts({
             const existing = links(d) && d.target !== NEW ? d.target : undefined;
             const warning = app.warningFor(existing, { button: true });
             const iban = maskIban(account.iban);
-            const dated = existing !== undefined && (d.typed || d.proposal !== undefined);
+            const dated = existing !== undefined && (d.typed || d.kept || d.proposal !== undefined);
             const proposed = d.proposal !== undefined && d.importFrom === d.proposal.suggested;
             const menuId = `${id}-${account.uid}-menu`;
             // Two accounts may share a name: what tells them apart on screen tells them apart when read aloud.
@@ -250,6 +266,7 @@ export function FoundAccounts({
                         update(account.uid, (now) => ({
                           ...now,
                           typed: true,
+                          kept: false,
                           looking: false,
                           importFrom: date ? isoDay(date) : '',
                         }));

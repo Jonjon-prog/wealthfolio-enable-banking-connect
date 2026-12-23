@@ -685,7 +685,9 @@ export const fr = {
       pointsLeft_other: 'Il reste {{count}} points à régler',
     },
     bank: {
-      toLink: '{{bank}} est déjà connectée : il reste à lier ses comptes.',
+      toLink_one: '{{bank}} est déjà connectée : il reste {{count}} compte à lier.',
+      toLink_many: '{{bank}} est déjà connectée : il reste {{count}} de comptes à lier.',
+      toLink_other: '{{bank}} est déjà connectée : il reste {{count}} comptes à lier.',
       notImported: '{{bank}} est déjà connectée, mais aucun de ses comptes n’est importé.',
       linked: '{{bank}} est déjà connectée, et ses comptes sont liés.',
       link_one: 'Lier {{count}} compte et continuer',
