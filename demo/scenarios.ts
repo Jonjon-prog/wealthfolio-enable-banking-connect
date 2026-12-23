@@ -1004,7 +1004,7 @@ export const SCENARIOS: Scenario[] = [
     id: 'guide-import-many',
     title: 'Setup guide: the import of seven accounts',
     description:
-      'Two banks and seven accounts, one with a long name, two without a transaction: for the lines of step 4 in every width.',
+      'Two banks and seven accounts, one with a long name, one without a transaction: for the lines of step 4 in every width.',
     apply(world) {
       readyToImport(world);
       const [bank] = world.connections;
@@ -1499,6 +1499,7 @@ export const SCENARIOS: Scenario[] = [
     apply(world) {
       failing(world, new RejectedImportError(), ['uid-card']);
       world.refusesImport = world.connections[0].accounts.find((a) => a.uid === 'uid-card')!.accountId;
+      world.notImported = { ...world.notImported, 'uid-card': 2 };
     },
   },
   {
