@@ -11,7 +11,7 @@ A Wealthfolio addon that connects to your banks through [Enable Banking](https:/
 
 ## Status
 
-The published version is **v2.0.0**, the one you can install today. This page describes the version in preparation, which is ahead of it. What only exists there is marked _(in preparation)_.
+The published version is **v2.0.0**, the one you can install today. This page describes the version in preparation, which is ahead of it and needs Wealthfolio 3.14 or newer. What only exists there is marked _(in preparation)_.
 
 What the version in preparation adds:
 
