@@ -47,6 +47,14 @@ describe('the scenario with rows Spending does not track', () => {
   });
 });
 
+describe('the scenario with transactions Wealthfolio refuses', () => {
+  it('leaves transactions of the refused account to import alone', () => {
+    const w = world('sync-rejected');
+    const refused = w.connections[0].accounts.find((a) => a.accountId === w.refusesImport)!;
+    expect(w.notImported[refused.uid]).toBeGreaterThan(0);
+  });
+});
+
 describe('sessionAccountsFor', () => {
   it('falls back on the accounts every new session returns', () => {
     const w = baseWorld();
