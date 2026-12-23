@@ -1598,11 +1598,14 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
     else openGuide(next);
   };
 
-  /** Says whether the settings were written; if not, the screen goes back to what is stored. */
-  const updateSettings = async (patch: Partial<Settings>) => {
+  /**
+   * Says whether the settings were written; if not, the screen goes back to what is stored. `before`: what must be
+   * stored first, done in the same turn, so a setting changed meanwhile adds to this one; it never rejects.
+   */
+  const updateSettings = async (patch: Partial<Settings>, before?: () => Promise<void>) => {
     const next = { ...settings, ...patch };
     setSettings(next);
-    const write = settingsQueueRef.current.then(() => saveSettings(api.storage, next));
+    const write = settingsQueueRef.current.then(before).then(() => saveSettings(api.storage, next));
     settingsQueueRef.current = write.catch(() => {});
     try {
       await write;
@@ -2230,13 +2233,13 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
    */
   const turnAutoSync = async (on: boolean) => {
     const endedAt = firstImportRef.current?.endedAt;
-    if (on && endedAt !== undefined) {
-      // Stored first: a pass that reads the auto sync on must find the import counted.
-      await countAsAutoRun(api.storage, endedAt).then(setLastAutoRun, () =>
+    // Stored first: a pass that reads the auto sync on must find the import counted.
+    const count = async (at: number) => {
+      await countAsAutoRun(api.storage, at).then(setLastAutoRun, () =>
         api.logger.warn('The import could not be counted as an auto sync'),
       );
-    }
-    await updateSettings({ autoSync: on });
+    };
+    await updateSettings({ autoSync: on }, on && endedAt !== undefined ? () => count(endedAt) : undefined);
   };
 
   /** Back to the overview from the found accounts: the bank stays, its accounts to link, as the overview tells. */

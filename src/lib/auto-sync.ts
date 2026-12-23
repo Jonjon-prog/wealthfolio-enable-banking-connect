@@ -41,15 +41,26 @@ function tellWatchers() {
   }
 }
 
+let lastRunQueue: Promise<unknown> = Promise.resolve();
+
+/** One write of the last run at a time: an import counted while a pass ends would put back its earlier time. */
+function lastRunTurn<T>(work: () => Promise<T>): Promise<T> {
+  const turn = lastRunQueue.then(work);
+  lastRunQueue = turn.catch(() => {});
+  return turn;
+}
+
 /**
  * Counts a sync that ended at `at` as the last pass, unless a later one ran, and returns when the last pass ran: the
  * auto sync turned on just after an import then waits for its interval, rather than ask every bank again at once.
  */
-export async function countAsAutoRun(storage: AutoSyncDeps['storage'], at: number): Promise<number> {
-  const last = Number((await storage.get(LAST_RUN_KEY)) ?? 0);
-  if (last >= at) return last;
-  await storage.set(LAST_RUN_KEY, String(at));
-  return at;
+export function countAsAutoRun(storage: AutoSyncDeps['storage'], at: number): Promise<number> {
+  return lastRunTurn(async () => {
+    const last = Number((await storage.get(LAST_RUN_KEY)) ?? 0);
+    if (last >= at) return last;
+    await storage.set(LAST_RUN_KEY, String(at));
+    return at;
+  });
 }
 
 /** The names of the Wealthfolio accounts; without them, the log names an account as the bank does. */
@@ -118,7 +129,7 @@ export async function autoSyncIfDue({
 
     // Not on the list read above: a change made while the banks answered stays.
     await updateConnections(storage, (list) => recordSyncs(list, outcomes));
-    await storage.set(LAST_RUN_KEY, String(now()));
+    await lastRunTurn(() => storage.set(LAST_RUN_KEY, String(now())));
     const names = await accountNames(syncDeps);
     await appendLog(storage, {
       at: now(),
