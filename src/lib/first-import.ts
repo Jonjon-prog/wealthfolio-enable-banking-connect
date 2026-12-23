@@ -195,8 +195,7 @@ export function importFailure(
   const toRenew = (l: FailedLine) => causeOf(l) === 'consent' && listed.includes(l.sessionId);
   const consent = failed.find(toRenew);
   const action: FailureAction | undefined =
-    everywhere?.action ??
-    (first === 'consent' && consent ? { kind: 'renew', sessionId: consent.sessionId } : undefined);
+    everywhere?.action ?? (consent ? { kind: 'renew', sessionId: consent.sessionId } : undefined);
   return {
     title: everywhere?.title ?? msg('guide.import.failed.title', { count: failed.length }),
     sentence: sentences(opening, ...others, limitedNote(lines)),

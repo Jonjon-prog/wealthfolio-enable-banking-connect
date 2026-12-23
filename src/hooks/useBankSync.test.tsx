@@ -8314,6 +8314,30 @@ describe("useBankSync: the setup guide's import", () => {
     expect(counted).toBeDefined();
   });
 
+  it('keeps a setting changed while the import is being counted', async () => {
+    const { result, answer, start, ended, data, api } = await importing([{ ...TWO, accounts: [TWO.accounts[0]] }]);
+    await start();
+    await answer('old-1', 1);
+    await ended();
+    const read = api.storage.get.getMockImplementation()!;
+    let release!: () => void;
+    const held = new Promise<void>((r) => (release = r));
+    api.storage.get.mockImplementation(async (key: string) => {
+      if (key === 'eb-last-auto-sync') await held;
+      return read(key);
+    });
+    const changes: Promise<unknown>[] = [];
+    try {
+      await act(async () => void changes.push(result.current.turnAutoSync(true)));
+      await act(async () => void changes.push(result.current.updateSettings({ intervalHours: 24 })));
+    } finally {
+      release();
+    }
+    await act(() => Promise.all(changes));
+    expect(result.current.settings).toMatchObject({ autoSync: true, intervalHours: 24 });
+    expect(JSON.parse(data.get('eb-settings')!)).toMatchObject({ autoSync: true, intervalHours: 24 });
+  });
+
   it('turns the auto sync on even when the last pass cannot be recorded', async () => {
     const { result, answer, start, ended, data, api } = await importing([{ ...TWO, accounts: [TWO.accounts[0]] }]);
     await start();

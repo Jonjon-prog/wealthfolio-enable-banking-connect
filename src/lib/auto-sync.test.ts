@@ -400,4 +400,37 @@ describe('countAsAutoRun', () => {
     expect(await countAsAutoRun(storage, 1_000)).toBe(2_000);
     expect(storage.set).not.toHaveBeenCalled();
   });
+
+  it('never moves back a pass that ends while the last one is read', async () => {
+    const { deps, store: data, syncDeps } = setup();
+    let answer!: () => void;
+    syncDeps.getTransactions.mockImplementation(async () => {
+      await new Promise<void>((r) => (answer = r));
+      return [];
+    });
+    const pass = autoSyncIfDue(deps);
+    await vi.waitFor(() => expect(syncDeps.getTransactions).toHaveBeenCalled());
+    let release!: () => void;
+    const held = new Promise<void>((r) => (release = r));
+    const reading = vi.fn();
+    const slow = {
+      ...deps.storage,
+      get: async (key: string) => {
+        const value = await deps.storage.get(key);
+        reading();
+        await held;
+        return value;
+      },
+    };
+    const counted = countAsAutoRun(slow, deps.now() - 1_000);
+    try {
+      await vi.waitFor(() => expect(reading).toHaveBeenCalled());
+      answer();
+      await new Promise((r) => setTimeout(r, 20));
+    } finally {
+      release();
+    }
+    await Promise.all([pass, counted]);
+    expect(data.get('eb-last-auto-sync')).toBe(String(deps.now()));
+  });
 });

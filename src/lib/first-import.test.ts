@@ -214,6 +214,19 @@ describe('importFailure', () => {
     expect(read(both)).toMatchObject({ fix: { kind: 'renew', sessionId: 's1' }, retry: true });
   });
 
+  it('renews the bank whose consent ended even when Enable Banking was unavailable for another account', () => {
+    const lines = with_([bank([JANE, CARD])], failed({ cause: 'unavailable' }), failed({ cause: 'consent' }));
+    expect(read(lines)).toMatchObject({ fix: { kind: 'renew', sessionId: 's1' }, retry: true });
+  });
+
+  it('leaves the renewal for later while a cause stops every bank', () => {
+    const with2 = (cause: 'credentials' | 'unreachable') =>
+      read(with_([bank([JANE, CARD])], failed({ cause }), failed({ cause: 'consent' })), true);
+    expect(with2('credentials')).toMatchObject({ fix: { kind: 'settings' } });
+    expect(with2('unreachable')).toMatchObject({ retry: true });
+    expect(with2('unreachable')).not.toHaveProperty('fix');
+  });
+
   it('tries again a bank renewed or removed in another tab meanwhile, as its old consent cannot be renewed', () => {
     const consent = with_([bank([JANE])], failed({ cause: 'consent' }));
     expect(read(consent, undefined, ['s2'])).toMatchObject({ retry: true });
