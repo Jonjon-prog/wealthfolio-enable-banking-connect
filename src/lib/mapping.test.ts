@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { mapTransactions, type BankTransaction } from './mapping';
+import type { Rewrite } from './rewrite';
 
 const base: BankTransaction = {
   entry_reference: 'ref-1',
@@ -11,7 +12,7 @@ const base: BankTransaction = {
 };
 
 describe('mapTransactions', () => {
-  it('maps a debit to a WITHDRAWAL with the counterparty and remittance as comment', () => {
+  it('maps a debit to a WITHDRAWAL with the text of the bank as description and the other party as payee', () => {
     const [row] = mapTransactions('wf-1', [base]);
 
     expect(row).toMatchObject({
@@ -21,7 +22,8 @@ describe('mapTransactions', () => {
       currency: 'EUR',
       date: '2026-11-20T12:00:00Z',
       sourceRecordId: 'ref-1',
-      comment: 'Boulangerie — CB BOULANGERIE 20/11',
+      payee: 'Boulangerie',
+      description: 'CB BOULANGERIE 20/11',
       isValid: true,
       isDraft: false,
     });
@@ -43,7 +45,7 @@ describe('mapTransactions', () => {
       },
     ]);
     expect(row.activityType).toBe('DEPOSIT');
-    expect(row.comment).toBe('Employer');
+    expect(row.payee).toBe('Employer');
   });
 
   it('maps a credit of a credit card account to a TRANSFER_IN, as Wealthfolio refuses a DEPOSIT there', () => {
@@ -148,5 +150,92 @@ describe('mapTransactions', () => {
   it('keeps the full bank entry in metadata for debugging and for external agents', () => {
     const [row] = mapTransactions('w', [base]);
     expect(row.metadata).toMatchObject({ raw: base });
+  });
+});
+
+describe('the texts of an imported row', () => {
+  const texts = (more: Partial<BankTransaction>, rules: Rewrite[] = []) => {
+    const [{ payee, description }] = mapTransactions('w', [{ ...base, ...more }], rules);
+    return { payee, description };
+  };
+
+  it("leaves the note to the user: Wealthfolio keeps `comment` for the user's own", () => {
+    expect(mapTransactions('w', [base])[0]).not.toHaveProperty('comment');
+  });
+
+  it('sends no payee when the bank names nobody, and never looks for one in the text', () => {
+    for (const creditor of [undefined, null, {}, { name: '' }, { name: '  ' }]) {
+      const [row] = mapTransactions('w', [{ ...base, creditor }]);
+      expect(row).not.toHaveProperty('payee');
+      expect(row.description).toBe('CB BOULANGERIE 20/11');
+    }
+  });
+
+  it('takes the other party, never the one on the side of the account', () => {
+    const both = { creditor: { name: 'Shop' }, debtor: { name: 'Jane Doe' } };
+    expect(texts(both).payee).toBe('Shop');
+    expect(texts({ ...both, credit_debit_indicator: 'CRDT' }).payee).toBe('Jane Doe');
+    expect(texts({ creditor: undefined, debtor: { name: 'Jane Doe' } }).payee).toBeUndefined();
+  });
+
+  it('describes a transaction without a text by the name, as the Activities page shows no payee', () => {
+    for (const remittance_information of [undefined, null, [], [''], [' ', '']]) {
+      expect(texts({ remittance_information })).toEqual({ payee: 'Boulangerie', description: 'Boulangerie' });
+    }
+    expect(texts({}, [{ pattern: '.+', replacement: '' }]).description).toBe('Boulangerie');
+  });
+
+  it('sends neither field when the bank gives neither, or when the rules empty the text', () => {
+    const [bare] = mapTransactions('w', [{ ...base, creditor: undefined, remittance_information: [' '] }]);
+    expect(bare).not.toHaveProperty('payee');
+    expect(bare).not.toHaveProperty('description');
+    const [emptied] = mapTransactions('w', [{ ...base, creditor: null }], [{ pattern: '.+', replacement: ' ' }]);
+    expect(emptied).not.toHaveProperty('description');
+  });
+
+  it('cuts a name past the 200 characters Wealthfolio takes, which would refuse the whole import', () => {
+    const cut = (name: string) => texts({ creditor: { name } }).payee;
+    expect(cut('n'.repeat(200))).toBe('n'.repeat(200));
+    expect(cut('n'.repeat(201))).toBe('n'.repeat(200));
+    expect(cut(`  ${'n'.repeat(200)}  `)).toBe('n'.repeat(200));
+    expect(cut(`${'n'.repeat(199)} and more`)).toBe('n'.repeat(199));
+    // Counted as Wealthfolio does, by character and not by UTF-16 unit, so an emoji is never cut in two.
+    expect(cut('🥖'.repeat(201))).toBe('🥖'.repeat(200));
+  });
+
+  it('keeps the whole name in the raw transaction', () => {
+    const long = { ...base, creditor: { name: 'n'.repeat(300) } };
+    expect(mapTransactions('w', [long])[0].metadata?.raw).toEqual(long);
+  });
+});
+
+describe('the record id, which tells a transaction already imported', () => {
+  const ids = (transactions: BankTransaction[], rules?: Rewrite[]) =>
+    mapTransactions('w', transactions, rules).map((row) => row.sourceRecordId);
+  const unreferenced: BankTransaction = { ...base, entry_reference: undefined };
+
+  // Written out, as versions up to 2.0 stored them: another id would import everything twice.
+  it('is the one the versions that joined both texts in the note stored', () => {
+    const spaced = { ...unreferenced, creditor: { name: ' Shop ' }, remittance_information: ['A ', ' B'] };
+    const long = { ...unreferenced, creditor: { name: 'n'.repeat(201) } };
+    const nameless = { ...unreferenced, creditor: null, remittance_information: null };
+    expect(ids([base, base, unreferenced, unreferenced, spaced, long, nameless])).toEqual([
+      'ref-1',
+      'ref-1#1',
+      'h:2026-11-20|DBIT|12.50|EUR|Boulangerie|CB BOULANGERIE 20/11#0',
+      'h:2026-11-20|DBIT|12.50|EUR|Boulangerie|CB BOULANGERIE 20/11#1',
+      'h:2026-11-20|DBIT|12.50|EUR| Shop |A   B#0',
+      `h:2026-11-20|DBIT|12.50|EUR|${'n'.repeat(201)}|CB BOULANGERIE 20/11#0`,
+      'h:2026-11-20|DBIT|12.50|EUR||#0',
+    ]);
+  });
+
+  it('does not depend on the rules', () => {
+    const rules = [{ pattern: '.+', replacement: '' }];
+    expect(ids([base, unreferenced], rules)).toEqual(ids([base, unreferenced]));
+  });
+
+  it('tells apart two transactions alike in everything but their reference', () => {
+    expect(ids([base, { ...base, entry_reference: 'ref-2' }])).toEqual(['ref-1', 'ref-2']);
   });
 });

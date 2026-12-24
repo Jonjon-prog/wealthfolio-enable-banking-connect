@@ -537,7 +537,8 @@ export const pt = {
     summary_many: '{{count}} de regras, aplicadas antes de cada importação',
     summary_other: '{{count}} regras, aplicadas antes de cada importação',
     unsaved: 'Alterações não salvas',
-    intro: 'Localizar e substituir no texto de cada transação antes da importação. As regras rodam de cima para baixo.',
+    intro:
+      'Localizar e substituir na descrição de cada transação antes da importação. O beneficiário nunca é alterado. As regras rodam de cima para baixo.',
     find: 'Localizar',
     replaceWith: 'Substituir por',
     patternLabel: 'Regra {{n}}: localizar',
@@ -551,6 +552,7 @@ export const pt = {
     syntax: 'Expressões regulares, sem diferenciar maiúsculas. Use $1 para manter uma parte capturada.',
     preview: 'Pré-visualização nas suas últimas transações',
     previewExamples: 'Pré-visualização em exemplos',
+    payee: 'Beneficiário: {{name}}',
     unchanged: 'inalterado',
     emptied: '(vazio)',
     scope:

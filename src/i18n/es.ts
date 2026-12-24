@@ -539,7 +539,7 @@ export const es = {
     summary_other: '{{count}} reglas, aplicadas antes de cada importación',
     unsaved: 'Cambios sin guardar',
     intro:
-      'Buscar y reemplazar en el texto de cada transacción antes de importarla. Las reglas se aplican de arriba abajo.',
+      'Buscar y reemplazar en la descripción de cada transacción antes de importarla. El beneficiario nunca se modifica. Las reglas se aplican de arriba abajo.',
     find: 'Buscar',
     replaceWith: 'Reemplazar por',
     patternLabel: 'Regla {{n}}: buscar',
@@ -553,6 +553,7 @@ export const es = {
     syntax: 'Expresiones regulares, sin distinguir mayúsculas. Usa $1 para conservar una parte capturada.',
     preview: 'Vista previa con tus últimas transacciones',
     previewExamples: 'Vista previa con ejemplos',
+    payee: 'Beneficiario: {{name}}',
     unchanged: 'sin cambios',
     emptied: '(vacío)',
     scope:

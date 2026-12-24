@@ -192,12 +192,13 @@ export interface Scenario {
   apply?(world: DemoWorld): void;
 }
 
-const MERCHANTS = [
-  ['CARD PAYMENT 1234 BAKERY CORNER', '3.80'],
+/** The bank's text, the amount, and who was paid when the bank says it on its own, as only some banks do. */
+const MERCHANTS: [text: string, amount: string, name?: string][] = [
+  ['CARD PAYMENT 1234 BAKERY CORNER', '3.80', 'Bakery Corner'],
   ['CARD PAYMENT 1234 CITY TRANSIT', '2.10'],
-  ['CARD PAYMENT 1234 GROCERY MARKET', '28.47'],
+  ['CARD PAYMENT 1234 GROCERY MARKET', '28.47', 'Grocery Market'],
   ['CARD PAYMENT 1234 PHARMACY CENTRAL', '11.99'],
-  ['DIRECT DEBIT STREAMING SERVICE', '10.99'],
+  ['DIRECT DEBIT STREAMING SERVICE', '10.99', 'Streaming Service'],
   ['CARD PAYMENT 1234 TRAIN TICKETS', '36.00'],
   ['CARD PAYMENT 1234 COFFEE SHOP', '4.50'],
 ];
@@ -213,7 +214,9 @@ const csvActivity = (daysAgo: number, activityType: OtherActivity['activityType'
 function fakeTransactions(prefix: string, count: number): BankTransaction[] {
   return Array.from({ length: count }, (_, i) => {
     const credit = i % 9 === 0;
-    const [text, amount] = credit ? ['TRANSFER FROM EMPLOYER SALARY', '2450.00'] : MERCHANTS[i % MERCHANTS.length];
+    const [text, amount, name] = credit
+      ? ['TRANSFER FROM EMPLOYER SALARY', '2450.00', 'Example Employer']
+      : MERCHANTS[i % MERCHANTS.length];
     const date = isoDaysAgo(Math.floor(i * 0.7));
     return {
       entry_reference: `${prefix}${String(1000 + i)}`,
@@ -221,6 +224,7 @@ function fakeTransactions(prefix: string, count: number): BankTransaction[] {
       credit_debit_indicator: credit ? 'CRDT' : 'DBIT',
       booking_date: date,
       value_date: date,
+      ...(name && { [credit ? 'debtor' : 'creditor']: { name } }),
       remittance_information: [text],
     } as BankTransaction;
   });

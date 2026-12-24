@@ -510,7 +510,8 @@ export const de = {
     summary_one: '{{count}} Regel, vor jedem Import angewendet',
     summary_other: '{{count}} Regeln, vor jedem Import angewendet',
     unsaved: 'Nicht gespeicherte Änderungen',
-    intro: 'Suchen und Ersetzen im Text jeder Transaktion vor dem Import. Die Regeln laufen von oben nach unten.',
+    intro:
+      'Suchen und Ersetzen in der Beschreibung jeder Transaktion vor dem Import. Der Empfänger wird nie geändert. Die Regeln laufen von oben nach unten.',
     find: 'Suchen',
     replaceWith: 'Ersetzen durch',
     patternLabel: 'Regel {{n}}: suchen',
@@ -525,6 +526,7 @@ export const de = {
       'Reguläre Ausdrücke, ohne Unterscheidung von Groß- und Kleinschreibung. Mit $1 behalten Sie einen erfassten Teil.',
     preview: 'Vorschau mit Ihren letzten Transaktionen',
     previewExamples: 'Vorschau mit Beispielen',
+    payee: 'Empfänger: {{name}}',
     unchanged: 'unverändert',
     emptied: '(leer)',
     scope:

@@ -544,7 +544,7 @@ export const fr = {
     summary_other: '{{count}} règles, appliquées avant chaque import',
     unsaved: 'Modifications non enregistrées',
     intro:
-      'Rechercher et remplacer dans le texte de chaque transaction avant son import. Les règles s’appliquent de haut en bas.',
+      'Rechercher et remplacer dans la description de chaque transaction avant son import. Le bénéficiaire n’est jamais modifié. Les règles s’appliquent de haut en bas.',
     find: 'Rechercher',
     replaceWith: 'Remplacer par',
     patternLabel: 'Règle {{n}} : rechercher',
@@ -558,6 +558,7 @@ export const fr = {
     syntax: 'Expressions régulières, sans distinction de casse. Utilisez $1 pour garder une partie capturée.',
     preview: 'Aperçu sur vos dernières transactions',
     previewExamples: 'Aperçu sur des exemples',
+    payee: 'Bénéficiaire : {{name}}',
     unchanged: 'inchangé',
     emptied: '(vide)',
     scope:

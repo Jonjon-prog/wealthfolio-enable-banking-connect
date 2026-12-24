@@ -50,14 +50,25 @@ Every activity carries:
 - **A stable id**, the bank's `entry_reference` (else `transaction_id`, else a
   deterministic hash), stored by Wealthfolio as
   `addon:enable-banking-connect:<id>`. That is what makes a second sync a no-op.
-- **A comment** made of the counterparty name when the bank gives one, and the
-  remittance text.
+- **A description**, the bank's text for the transaction. When the bank sends none,
+  it is the name of the other party.
+- **A payee**, the name of the other party, when the bank gives it on its own. Some
+  banks, such as Crédit Agricole, only send a text: the addon never guesses a name in
+  it. In the accounts Spending tracks, Wealthfolio finds the payee by this name or
+  creates it. Elsewhere it shows no payee.
+- **No note**: that one is yours.
 - **The raw bank transaction**, in the activity's metadata under
   `addons.enable-banking-connect.raw`, with the IBANs, bank transaction code and
   reference number lifted out when the bank provides them.
 
 The addon creates cash accounts when you ask it to, and you can link a bank
 account to any account you already have.
+
+Versions up to 2.0 wrote the name and the text together in the note, as
+"name — text". Transactions imported by them stay as they are and are not imported
+again. Spending rules test the note, the description and the payee each on its own, so
+check yours after the update: a rule written for "name — text" as a whole no longer
+matches, and a `^$` rule now matches every new transaction, by its empty note.
 
 ### Credit card accounts
 
@@ -88,7 +99,7 @@ history count them, and each sync tries them again.
 | Sync this account   | Edit account | on          | Pauses one account without unlinking it                                                       |
 | Import from         | Edit account | none        | Skips transactions booked before this date, for an account that already holds them from a CSV |
 | Bank color          | Manage bank  | by position | The badge that marks a bank in the overview                                                   |
-| Description rewrite | Settings     | no rule     | Find and replace in each transaction text before import                                       |
+| Description rewrite | Settings     | no rule     | Find and replace in each transaction's description before import                              |
 
 Every sync asks the bank for its longest history; there is no date to choose and
 nothing to re-import. Transactions already in Wealthfolio are skipped, so repeating a
@@ -97,7 +108,7 @@ and the description rewrite.
 
 ## Rewrite descriptions
 
-**Settings → Description rewrite** cleans the text of new imports. Each rule is a
+**Settings → Description rewrite** cleans the description of new imports. Each rule is a
 regular expression (case-insensitive) and a replacement; leave the replacement
 empty to remove the match, or use `$1` to keep a captured part. Rules run top to
 bottom. The preview tries them, as you write them, on the last four transactions the
@@ -109,6 +120,11 @@ them; folding the card keeps the ones not saved yet, leaving Settings drops them
 | `PAIEMENT PAR CARTE` |              | removes the label           |
 | `X\d{4}`             |              | removes the card suffix     |
 | `\d{2}/\d{2}`        |              | removes a date like `25/11` |
+
+The rules never change the payee: Wealthfolio finds a payee again by the name the bank
+gives, so a rule changed later would create a second one. If a bank puts a date or a
+number in that name, add a rule in Wealthfolio's Spending that sets the payee. When the
+rules empty a description, the name of the other party takes its place.
 
 It only applies to new imports: transactions already in Wealthfolio keep their text.
 The bank's original text stays in the transaction details, and the key used to skip

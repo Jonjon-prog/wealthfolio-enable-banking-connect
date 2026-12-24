@@ -11,17 +11,17 @@ const tx = (remittance: string): BankTransaction => ({
 });
 
 describe('mapTransactions with rewrite rules', () => {
-  it('rewrites the comment with the rules', () => {
+  it('rewrites the description with the rules', () => {
     const [row] = mapTransactions(
       'wf',
-      [tx('PAIEMENT PAR CARTE X3480 25/11')],
+      [tx('PAIEMENT PAR CARTE X3480 25/11 PARIS')],
       [
         { pattern: 'PAIEMENT PAR CARTE', replacement: '' },
         { pattern: 'X\\d{4}', replacement: '' },
         { pattern: '\\d{2}/\\d{2}', replacement: '' },
       ],
     );
-    expect(row.comment).toBe('BOULANGERIE');
+    expect(row.description).toBe('PARIS');
   });
 
   it('keeps the original text in the metadata and the record id unchanged', () => {
@@ -29,13 +29,20 @@ describe('mapTransactions with rewrite rules', () => {
     const [plain] = mapTransactions('wf', [tx('PAIEMENT PAR CARTE')]);
     const [rewritten] = mapTransactions('wf', [tx('PAIEMENT PAR CARTE')], rules);
 
-    expect(rewritten.comment).toBe('BOULANGERIE — PAIEMENT PAR CB');
+    expect(rewritten.description).toBe('PAIEMENT PAR CB');
     expect(rewritten.sourceRecordId).toBe(plain.sourceRecordId);
     expect(rewritten.metadata?.raw).toEqual(plain.metadata?.raw);
   });
 
+  it('never changes the payee, whose name is how Wealthfolio finds it again', () => {
+    const [row] = mapTransactions('wf', [tx('PAIEMENT')], [{ pattern: 'BOULANGERIE|PAIEMENT', replacement: 'x' }]);
+    expect(row).toMatchObject({ payee: 'BOULANGERIE', description: 'x' });
+    const [emptied] = mapTransactions('wf', [tx('PAIEMENT')], [{ pattern: '.+', replacement: '' }]);
+    expect(emptied).toMatchObject({ payee: 'BOULANGERIE', description: 'BOULANGERIE' });
+  });
+
   it('changes nothing without rules', () => {
     const [row] = mapTransactions('wf', [tx('PAIEMENT PAR CARTE')]);
-    expect(row.comment).toBe('BOULANGERIE — PAIEMENT PAR CARTE');
+    expect(row.description).toBe('PAIEMENT PAR CARTE');
   });
 });

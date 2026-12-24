@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { SOURCE_PREFIX } from './addon-id';
-import { mapTransactions, type BankTransaction } from './mapping';
-import { recentBankTexts, rewriteBankText } from './rewrite-preview';
+import type { BankTransaction } from './mapping';
+import { recentBankTexts } from './rewrite-preview';
 
 const tx = (reference: string, text: string, more: Partial<BankTransaction> = {}): BankTransaction => ({
   entry_reference: reference,
@@ -35,6 +35,15 @@ describe('recentBankTexts', () => {
   it('shows a text once, so a repeated payment leaves room for others', () => {
     const list = [activity(tx('a', 'RENT')), activity(tx('b', 'RENT')), activity(tx('c', 'SALARY'))];
     expect(recentBankTexts(list).map((t) => t.remittance)).toEqual(['RENT', 'SALARY']);
+  });
+
+  it('tells texts apart by what the rules read, so four shops with one text leave room for others', () => {
+    const at = (name: string, text: string) => activity(tx(name, text, { creditor: { name } }));
+    const list = [at('A', 'CARD'), at('B', 'CARD '), at('C', 'CARD'), at('D', ''), at('E', 'TRANSFER')];
+    expect(recentBankTexts(list)).toEqual([
+      { counterparty: 'A', remittance: 'CARD' },
+      { counterparty: 'E', remittance: 'TRANSFER' },
+    ]);
   });
 
   it("leaves out the user's own activities, and what holds no readable text", () => {
@@ -81,16 +90,5 @@ describe('recentBankTexts', () => {
       { counterparty: 'Employer', remittance: 'SALARY' },
       { counterparty: 'Bakery', remittance: 'BREAD' },
     ]);
-  });
-});
-
-describe('rewriteBankText', () => {
-  it('gives the text the import writes, rule by rule on each part', () => {
-    const raw = tx('a', 'CARD PAYMENT 1234 BAKERY', { creditor: { name: 'Card payment bakery' } });
-    const rules = [{ pattern: '^card payment (\\d+ )?', replacement: '' }];
-    const [text] = recentBankTexts([activity(raw)]);
-    expect(rewriteBankText(text, rules)).toBe('bakery — BAKERY');
-    expect(rewriteBankText(text, rules)).toBe(mapTransactions('wf', [raw], rules)[0].comment);
-    expect(rewriteBankText(text, [])).toBe('Card payment bakery — CARD PAYMENT 1234 BAKERY');
   });
 });

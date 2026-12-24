@@ -44,3 +44,36 @@ describe('the demo host, on a credit card account', () => {
     expect(await syncCard(api)).toMatchObject({ imported: 0, refused: 2 });
   });
 });
+
+describe('the demo host, on the texts of an import', () => {
+  const row = (sourceRecordId: string, payee?: string) =>
+    ({
+      accountId: 'wf-checking',
+      activityType: 'WITHDRAWAL',
+      sourceRecordId,
+      amount: 1,
+      date: '2026-12-01',
+      description: 'CARD PAYMENT',
+      payee,
+    }) as unknown as ActivityImport;
+
+  it('keeps the description and the payee, each on its own', async () => {
+    const api = await open('connected');
+    await api.activities.import([row('new-1', 'Shop'), row('new-2')]);
+    const added = (await api.activities.getAll('wf-checking')).filter((a) => a.id.startsWith('imported-'));
+    expect(added).toMatchObject([
+      { description: 'CARD PAYMENT', payee: 'Shop' },
+      { description: 'CARD PAYMENT', payee: undefined },
+    ]);
+  });
+
+  it('refuses the whole import for one payee past 200 characters, as Wealthfolio does', async () => {
+    const api = await open('connected');
+    const rows = [row('new-1', 'n'.repeat(201)), row('new-2', `  ${'🥖'.repeat(200)} `)];
+    const checked = await api.activities.checkImport(rows);
+    expect(checked.map((r) => Object.keys(r.errors ?? {}))).toEqual([['payee'], []]);
+    const { summary } = await api.activities.import(rows);
+    expect(summary).toEqual({ imported: 0, duplicates: 0, skipped: 1, success: false });
+    expect((await api.activities.import([rows[1]])).summary).toMatchObject({ imported: 1, success: true });
+  });
+});

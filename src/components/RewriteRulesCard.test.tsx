@@ -2,7 +2,7 @@
 import { act, cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import type { BankText } from '../lib/mapping';
+import { mapTransactions, type BankText, type BankTransaction } from '../lib/mapping';
 import type { Rewrite } from '../lib/rewrite';
 import { installTestI18n } from '../test-utils/i18n';
 import { RewriteRulesCard } from './RewriteRulesCard';
@@ -31,6 +31,14 @@ const card = (
     reload: (next: Rewrite[] | undefined) => view.rerender(<RewriteRulesCard rules={next} {...props} />),
   };
 };
+const bankTransaction = ({ counterparty, remittance }: BankText): BankTransaction => ({
+  entry_reference: 'ref-1',
+  transaction_amount: { amount: '1.00', currency: 'EUR' },
+  credit_debit_indicator: 'DBIT',
+  booking_date: '2026-12-01',
+  creditor: { name: counterparty },
+  remittance_information: [remittance],
+});
 const toggle = () => screen.getByRole('button', { name: /Description rewrite/ });
 const save = () => screen.getByRole<HTMLButtonElement>('button', { name: 'Save rules' });
 const find = (n: number) => screen.getByLabelText<HTMLInputElement>(`Rule ${n}: find`);
@@ -76,10 +84,20 @@ describe('RewriteRulesCard', () => {
     card(RULES);
     await user.click(toggle());
     expect(screen.getByText('Preview on your latest transactions')).toBeTruthy();
-    expect(preview()).toEqual(['CARD PAYMENT 1234 CITY TRANSITCITY TRANSIT', 'City Hall — TAXunchanged']);
+    expect(preview()).toEqual(['CARD PAYMENT 1234 CITY TRANSITCITY TRANSIT', 'Payee: City HallTAXunchanged']);
     await user.clear(find(1));
     await user.type(find(1), '.+');
-    expect(preview()[0]).toBe('CARD PAYMENT 1234 CITY TRANSIT(empty)');
+    // The import describes a transaction left without a text by its payee, which no rule changes.
+    expect(preview()).toEqual(['CARD PAYMENT 1234 CITY TRANSIT(empty)', 'Payee: City HallTAXCity Hall']);
+  });
+
+  it('shows what an import writes, the payee as Wealthfolio takes it included', async () => {
+    const user = userEvent.setup();
+    const text = { counterparty: ` DEBIT ${'n'.repeat(300)}`, remittance: 'DEBIT 1' };
+    card(RULES, [text]);
+    await user.click(toggle());
+    const [row] = mapTransactions('wf', [bankTransaction(text)], RULES);
+    expect(preview()).toEqual([`Payee: ${row.payee}${text.remittance}${row.description}`]);
   });
 
   it('says the preview is on examples when no transaction was imported', async () => {
