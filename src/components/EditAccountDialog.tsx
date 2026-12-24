@@ -56,10 +56,11 @@ export function EditAccountDialog({
   const hintId = useId();
   const moreId = useId();
   const nameId = useId();
-  // The start proposed for the Wealthfolio account chosen here, which the field holds until the user changes it.
-  const [proposal, setProposal] = useState<ImportStart & { account: string }>();
-  // The start proposed for the account chosen is being read: saving now would import from no start.
-  const [looking, setLooking] = useState(false);
+  // The start proposed for the Wealthfolio account `target`, which the field holds while it is chosen, until the user
+  // types one.
+  const [proposal, setProposal] = useState<ImportStart & { target: string; account: string }>();
+  // The account whose start to propose is being read: saving it now would import from no start.
+  const [lookedUp, setLookedUp] = useState<string>();
   // Each choice and each typed date outdate the read under way: only the read of the last choice may fill the field.
   const read = useRef(0);
   // A save can end once this editor is gone, after Cancel and a reopen of the same account: it must not close
@@ -86,10 +87,12 @@ export function EditAccountDialog({
   ];
   // An account chosen here, then archived in Wealthfolio, is no choice any more: back to what is saved, without the
   // start proposed for it.
-  const lost = picked !== initial && picked !== '' && !options.some((o) => o.value === picked);
-  const target = lost ? initial : picked;
-  const proposed = proposal !== undefined && start === proposal.suggested;
-  const importFrom = lost && proposed ? '' : start;
+  const target = picked === '' || picked === initial || options.some((o) => o.value === picked) ? picked : initial;
+  // For good: restored in Wealthfolio meanwhile, it would be chosen again unseen.
+  if (target !== picked) setTarget(target);
+  const proposed = start === '' && proposal?.target === target ? proposal : undefined;
+  const importFrom = proposed?.suggested ?? start;
+  const looking = lookedUp !== undefined && lookedUp === target;
   const ignoring = target === DONT_IMPORT;
   const creating = target === NEW;
   // The Wealthfolio account chosen in the menu, whose Spending tracking the dialog tells.
@@ -99,7 +102,7 @@ export function EditAccountDialog({
     target !== initial ||
     (creating && name !== defaultAccountName(connection.aspsp.name, account)) ||
     (!ignoring && (syncEnabled !== (account.syncEnabled !== false) || importFrom !== (account.importFrom ?? '')));
-  const ready = target !== '' && (lost || !looking) && (!creating || name.trim() !== '');
+  const ready = target !== '' && !looking && (!creating || name.trim() !== '');
 
   // What the closed menu shows: "New account" once creating one, else the option chosen. The options keep their
   // own labels, which the bottom sheet lists on a screen of its own.
@@ -113,23 +116,21 @@ export function EditAccountDialog({
     setTarget(value);
     const current = ++read.current;
     setProposal(undefined);
-    if (proposed) setImportFrom('');
     // A date saved on this bank account or typed here is the user's: it is never replaced.
-    const free = !account.importFrom && (importFrom === '' || proposed);
+    const free = !account.importFrom && start === '';
     const lookup = free && value !== '' && value !== NEW && value !== DONT_IMPORT;
-    setLooking(lookup);
+    setLookedUp(lookup ? value : undefined);
     if (!lookup) return;
     const found = await app.suggestImportStart(value);
     if (current !== read.current || !shown.current) return;
-    setLooking(false);
+    setLookedUp(undefined);
     if (!found || found === 'unread') return;
-    setImportFrom(found.suggested);
-    setProposal({ ...found, account: app.wfAccountName(value) ?? '' });
+    setProposal({ ...found, target: value, account: app.wfAccountName(value) ?? '' });
   };
 
   const type = (value: string) => {
     read.current++;
-    setLooking(false);
+    setLookedUp(undefined);
     // A typed date is the user's, even one equal to the proposal: no later choice replaces it.
     setProposal(undefined);
     setImportFrom(value);
@@ -279,13 +280,13 @@ export function EditAccountDialog({
               onChange={(date) => type(date ? isoDay(date) : '')}
             />
             <span className="ebs-small ebs-muted">{t('editAccount.importFromHint')}</span>
-            {!lost && proposed && (
+            {proposed && (
               <span className="ebs-small ebs-muted">
                 {text(
                   msg('editAccount.importFromSuggested', {
-                    account: proposal.account,
-                    count: proposal.count,
-                    date: calendarDate(proposal.last),
+                    account: proposed.account,
+                    count: proposed.count,
+                    date: calendarDate(proposed.last),
                   }),
                 )}
               </span>

@@ -1,7 +1,7 @@
 import { useAmountFormatting } from '@wealthfolio/ui';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { SOURCE_PREFIX } from '../lib/addon-id';
-import { activityTypeLabel, summarizeEntries, type EntryStatus } from '../lib/entries';
+import { activityTypeLabel, summarizeEntries, wouldBeLabel, type EntryStatus } from '../lib/entries';
 import type { BankSync, EntryItem } from '../hooks/useBankSync';
 import { useI18n } from '../i18n';
 import { accountLabel } from '../lib/accounts';
@@ -246,7 +246,7 @@ export function EntriesView({ app }: { app: BankSync }) {
                           ]
                         : [
                             [t('entries.field.status'), t('entries.notImportedYet')],
-                            [t('entries.field.wouldBe'), text(activityTypeLabel(e.activityType, e.accountType))],
+                            [t('entries.field.wouldBe'), text(wouldBeLabel(e) ?? '—')],
                             [t('entries.field.sourceRecordId'), `${SOURCE_PREFIX}${e.ref}`],
                           ]
                       ).map(([k, v]) => (

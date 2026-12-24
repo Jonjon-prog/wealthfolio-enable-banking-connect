@@ -4443,7 +4443,7 @@ describe('useBankSync: a transaction imported alone', () => {
 
     getTransactions.mockResolvedValue([credit]);
     const [item] = await act(() => result.current.fetchEntries(365));
-    expect([item.activityType, item.accountType]).toEqual([expected, accountType]);
+    expect([item.activityType, item.accountType, item.linked]).toEqual([expected, accountType, true]);
 
     await act(() => result.current.importEntry(item));
     expect(importActivities.mock.calls[0][0]).toMatchObject([{ activityType: expected, sourceRecordId: 'ref-1' }]);

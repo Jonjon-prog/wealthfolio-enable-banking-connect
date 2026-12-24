@@ -165,6 +165,8 @@ export interface EntryItem extends EntryRow {
   bank: string;
   accountName: Wording;
   activity?: ActivityDetails;
+  /** Its bank account is linked to a Wealthfolio account. */
+  linked: boolean;
   /** The type of the Wealthfolio account linked, when known. */
   accountType?: string;
 }
@@ -2545,6 +2547,7 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
               bank: c.aspsp.name,
               accountName: accountLabel(a, c.accounts),
               activity: byRef.get(r.ref),
+              linked: a.accountId !== undefined,
               accountType,
             }));
           }),
