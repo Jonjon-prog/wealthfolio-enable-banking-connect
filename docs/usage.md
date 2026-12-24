@@ -47,9 +47,10 @@ transactions are not fetched, only booked ones.
 
 Every activity carries:
 
-- **A stable id**, the bank's `entry_reference` (else `transaction_id`, else a
-  deterministic hash), stored by Wealthfolio as
-  `addon:enable-banking-connect:<id>`. That is what makes a second sync a no-op.
+- **A stable id**, the bank's `entry_reference` (else a deterministic hash),
+  stored by Wealthfolio as `addon:enable-banking-connect:<id>`. That is what
+  makes a second sync a no-op. The bank's `transaction_id` is never used, as
+  Enable Banking says it can change from one fetch to the next.
 - **A description**, the bank's text for the transaction. When the bank sends none,
   it is the name of the other party.
 - **A payee**, the name of the other party, when the bank gives it on its own. Some
