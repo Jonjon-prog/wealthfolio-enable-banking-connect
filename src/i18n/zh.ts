@@ -112,6 +112,8 @@ export const zh = {
       syncedJustNow: '刚刚已同步',
       syncedOn: '{{date}} 已同步',
       neverSynced: '尚未同步',
+      unsynced: '尚未同步',
+      nothingImported_other: '账户已关联，但尚未导入任何内容。',
       previousAgo: '上次同步：{{when}}',
       previousJustNow: '上次同步：刚刚',
       previousOn: '上次同步：{{date}}',
@@ -167,6 +169,11 @@ export const zh = {
       paused: '已暂停',
     },
     addBank: '添加银行',
+    setup: {
+      title: '开始使用 · 已完成 {{done}}/4',
+      aside: '您已暂时搁置初始设置。可从上次停下的地方继续。',
+      fullHistory: '许多银行仅在登录后约一小时内提供全部历史记录。',
+    },
     empty: {
       title: '未连接银行',
       first: '连接第一家银行，将其交易导入 Wealthfolio。',
@@ -211,6 +218,8 @@ export const zh = {
         title: 'Wealthfolio 正在拦截发往 Enable Banking 的请求',
         sentence:
           '请勾选 api.enablebanking.com：在“插件”中选择 Enable Banking Connect，点击“查看权限”。所有银行都无法同步。',
+        noBank:
+          '请勾选 api.enablebanking.com：在“插件”中选择 Enable Banking Connect，点击“查看权限”。无法连接任何银行。',
       },
       unreachableApproved: {
         title: '无法连接 Enable Banking',
@@ -224,6 +233,7 @@ export const zh = {
       noCredentials: {
         title: '缺少 Enable Banking 凭据',
         sentence: '请在设置中保存应用 ID 和私钥。所有银行都无法同步。',
+        noBank: '请在设置中保存应用 ID 和私钥。无法连接任何银行。',
       },
       retryIn: '将于{{when}}自动重试。',
       retrySoon: '即将自动重试。',

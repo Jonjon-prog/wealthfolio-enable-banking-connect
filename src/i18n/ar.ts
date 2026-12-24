@@ -158,6 +158,13 @@ export const ar = {
       syncedJustNow: 'تمت المزامنة الآن',
       syncedOn: 'تمت المزامنة في {{date}}',
       neverSynced: 'لم تتم المزامنة بعد',
+      unsynced: 'لا مزامنة بعد',
+      nothingImported_zero: 'الحسابات مربوطة، ولم يُستورد شيء بعد.',
+      nothingImported_one: 'الحساب مربوط، ولم يُستورد شيء بعد.',
+      nothingImported_two: 'الحسابان مربوطان، ولم يُستورد شيء بعد.',
+      nothingImported_few: 'الحسابات مربوطة، ولم يُستورد شيء بعد.',
+      nothingImported_many: 'الحسابات مربوطة، ولم يُستورد شيء بعد.',
+      nothingImported_other: 'الحسابات مربوطة، ولم يُستورد شيء بعد.',
       previousAgo: 'المزامنة السابقة {{when}}',
       previousJustNow: 'المزامنة السابقة الآن',
       previousOn: 'المزامنة السابقة في {{date}}',
@@ -253,6 +260,11 @@ export const ar = {
       paused: 'متوقف مؤقتًا',
     },
     addBank: 'إضافة بنك',
+    setup: {
+      title: 'البدء · {{done}} من 4',
+      aside: 'لقد أجّلت الإعداد. يُستأنف من حيث توقفت.',
+      fullHistory: 'لا تقدّم بنوك كثيرة سجلها الكامل إلا لمدة ساعة تقريبًا بعد تسجيل الدخول.',
+    },
     empty: {
       title: 'لا يوجد بنك مربوط',
       first: 'اربط بنكًا أول لاستيراد معاملاته إلى Wealthfolio.',
@@ -312,6 +324,8 @@ export const ar = {
         title: 'يحظر Wealthfolio الطلبات إلى Enable Banking',
         sentence:
           'حدّد api.enablebanking.com: في الإضافات اختر Enable Banking Connect، ثم عرض الأذونات. لا يمكن مزامنة أي بنك.',
+        noBank:
+          'حدّد api.enablebanking.com: في الإضافات اختر Enable Banking Connect، ثم عرض الأذونات. لا يمكن ربط أي بنك.',
       },
       unreachableApproved: {
         title: 'تعذّر الوصول إلى Enable Banking',
@@ -325,6 +339,7 @@ export const ar = {
       noCredentials: {
         title: 'بيانات اعتماد Enable Banking مفقودة',
         sentence: 'احفظ معرّف التطبيق والمفتاح الخاص في الإعدادات. لا يمكن مزامنة أي بنك.',
+        noBank: 'احفظ معرّف التطبيق والمفتاح الخاص في الإعدادات. لا يمكن ربط أي بنك.',
       },
       retryIn: 'إعادة المحاولة تلقائيًا {{when}}.',
       retrySoon: 'إعادة المحاولة تلقائيًا قريبًا.',

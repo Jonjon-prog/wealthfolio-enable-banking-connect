@@ -122,6 +122,9 @@ export const en = {
       syncedJustNow: 'Synced just now',
       syncedOn: 'Synced on {{date}}',
       neverSynced: 'Not synced yet',
+      unsynced: 'No sync yet',
+      nothingImported_one: 'The account is linked, nothing is imported yet.',
+      nothingImported_other: 'The accounts are linked, nothing is imported yet.',
       previousAgo: 'Previous sync {{when}}',
       previousJustNow: 'Previous sync just now',
       previousOn: 'Previous sync on {{date}}',
@@ -185,6 +188,11 @@ export const en = {
       paused: 'Paused',
     },
     addBank: 'Add a bank',
+    setup: {
+      title: 'Getting started · {{done}} of 4',
+      aside: 'You set the setup aside. It picks up where you left off.',
+      fullHistory: 'Many banks give their whole history only for about an hour after the sign-in.',
+    },
     empty: {
       title: 'No bank connected',
       first: 'Connect a first bank to import its transactions into Wealthfolio.',
@@ -232,6 +240,8 @@ export const en = {
         title: 'Wealthfolio blocks the requests to Enable Banking',
         sentence:
           'Tick api.enablebanking.com: in Add-ons, choose Enable Banking Connect, then View permissions. No bank can be synced.',
+        noBank:
+          'Tick api.enablebanking.com: in Add-ons, choose Enable Banking Connect, then View permissions. No bank can be connected.',
       },
       unreachableApproved: {
         title: 'Could not reach Enable Banking',
@@ -245,6 +255,7 @@ export const en = {
       noCredentials: {
         title: 'Enable Banking credentials missing',
         sentence: 'Save the application id and the private key in Settings. No bank can be synced.',
+        noBank: 'Save the application id and the private key in Settings. No bank can be connected.',
       },
       retryIn: 'Automatic retry {{when}}.',
       retrySoon: 'Automatic retry shortly.',

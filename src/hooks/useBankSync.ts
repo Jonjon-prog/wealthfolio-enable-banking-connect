@@ -243,6 +243,11 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
     guideOpenRef.current = next;
     showGuideOpen(next);
   }, []);
+  /**
+   * Whether the setup was read and is not over: the overview then offers to resume it. Never true again once it was
+   * over, as the bank that synced may be removed since.
+   */
+  const [setupUnfinished, setSetupUnfinished] = useState(false);
   /** The setup guide's import, held from its start until the user leaves the guide. */
   const [firstImport, showFirstImport] = useState<FirstImport>();
   // Read by the bank list's watcher and between the accounts of the import, outside React's renders.
@@ -679,6 +684,15 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
     [readRedirectUrl, fail],
   );
 
+  /** On return, as another tab may have ended the setup and removed the bank since, which the list cannot tell. */
+  const readSetupBack = useCallback(async () => {
+    try {
+      if (await loadSetupDone(api.storage)) setSetupUnfinished(false);
+    } catch {
+      api.logger.warn('Whether the setup is over could not be read again');
+    }
+  }, [api]);
+
   /** Where the guide would have opened without the bank's answer read on load. */
   const guideStartRef = useRef<GuideScreen>(undefined);
   /** That answer opened no bank and left nothing to show. */
@@ -725,6 +739,8 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
     const known = listed ? connectionsRef.current : undefined;
     const setupDone = known && !hasSynced(known) ? await attempt(() => loadSetupDone(api.storage)) : true;
     const over = guideOver({ connections: known, setupDone });
+    // An account may have synced since the list was read.
+    if (first) setSetupUnfinished(!over && !hasSynced(connectionsRef.current));
     if (over) openOn(undefined);
     if (guideOpenRef.current === undefined && viewRef.current !== 'opening') {
       setGuideOpen(!over);
@@ -952,6 +968,7 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
   useEffect(() => {
     if (setupDoneRef.current || !hasSynced(connections)) return;
     setupDoneRef.current = true;
+    setSetupUnfinished(false);
     keepSetupDone(api.storage).catch(() => {
       setupDoneRef.current = false;
       api.logger.warn('The end of the setup could not be recorded');
@@ -1975,11 +1992,13 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
     const readAccountsOnce = once(readAccountsBack);
     // Another tab may have started, finished or given up a sign-in meanwhile.
     const readPendingBack = once(readPending);
+    const readSetupOnce = once(readSetupBack);
     const check = () => {
       if (document.visibilityState !== 'visible') return;
       void readAccountsOnce();
       void readSpendingBack();
       void readPendingBack();
+      void readSetupOnce();
       clearTimeout(timer);
       void watch(++run, RECHECKS)
         .then((outcome) => (outcome === 'connected' ? undefined : readList()))
@@ -1993,7 +2012,7 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
       document.removeEventListener('visibilitychange', check);
       window.removeEventListener('focus', check);
     };
-  }, [api, closeIfFinishedElsewhere, fail, readAccountsBack, readSpending, readPending]);
+  }, [api, closeIfFinishedElsewhere, fail, readAccountsBack, readSpending, readPending, readSetupBack]);
 
   // Wealthfolio shows the page again with a new `visit`, the iframe having stayed mounted meanwhile.
   const visited = useRef(visit);
@@ -2004,7 +2023,8 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
     void readAccountsBack();
     void readSpending(true);
     void readPending();
-  }, [visit, readAccountsBack, readSpending, readPending, setArrival]);
+    void readSetupBack();
+  }, [visit, readAccountsBack, readSpending, readPending, readSetupBack, setArrival]);
 
   /** A new sign-in, with a new state, since the provider ties each link to one state. */
   const reopenAuth = () => (authAspspRef.current ? connect(authAspspRef.current) : Promise.resolve());
@@ -2663,6 +2683,7 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
     hostRedirectUri,
     askHostRedirectUri: hostRedirectUriOnce,
     guideOpen,
+    setupUnfinished,
     guide,
     openGuide,
     continueGuide,

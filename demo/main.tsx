@@ -8,6 +8,7 @@ import { installHostUiI18n } from './host-ui-i18n';
 import { direction, installDemoI18n, languageTag } from './i18n';
 import { createDemoContext } from './mock-context';
 import { SCENARIOS, scenarioIdFrom } from './scenarios';
+import { setGuideAside } from './set-aside';
 import { applyTheme, themeFrom } from './theme';
 import { Toasts } from './toasts';
 import './host-components.css';
@@ -24,12 +25,14 @@ const locale = params.has('locale') ? languageTag(params.get('locale')) : langua
 const id = scenarioIdFrom(params);
 applyTheme(themeFrom(params));
 const scenario = SCENARIOS.find((s) => s.id === id);
-const root = createRoot(document.getElementById('root')!);
+const page = document.getElementById('root')!;
+const root = createRoot(page);
 
 if (!scenario) {
   root.render(<DemoPanel current={id} />);
 } else {
   void createDemoContext(scenario).then((ctx) => {
+    if (scenario.aside) setGuideAside(page);
     root.render(
       <>
         <DirectionProvider direction={direction(language)}>

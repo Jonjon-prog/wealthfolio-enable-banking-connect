@@ -137,6 +137,10 @@ export const it = {
       syncedJustNow: 'Sincronizzato proprio ora',
       syncedOn: 'Sincronizzato il {{date}}',
       neverSynced: 'Non ancora sincronizzato',
+      unsynced: 'Ancora nessuna sincronizzazione',
+      nothingImported_one: 'Il conto è collegato, ma non è ancora stato importato nulla.',
+      nothingImported_many: 'I conti sono collegati, ma non è ancora stato importato nulla.',
+      nothingImported_other: 'I conti sono collegati, ma non è ancora stato importato nulla.',
       previousAgo: 'Sincronizzazione precedente {{when}}',
       previousJustNow: 'Sincronizzazione precedente proprio ora',
       previousOn: 'Sincronizzazione precedente il {{date}}',
@@ -208,6 +212,11 @@ export const it = {
       paused: 'In pausa',
     },
     addBank: 'Aggiungi una banca',
+    setup: {
+      title: 'Primi passi · {{done}} di 4',
+      aside: 'Hai messo da parte la configurazione. Riprende da dove l’hai lasciata.',
+      fullHistory: 'Molte banche forniscono tutto lo storico solo per circa un’ora dopo l’accesso.',
+    },
     empty: {
       title: 'Nessuna banca collegata',
       first: 'Collega una prima banca per importarne le transazioni in Wealthfolio.',
@@ -258,6 +267,8 @@ export const it = {
         title: 'Wealthfolio blocca le richieste a Enable Banking',
         sentence:
           'Spunta api.enablebanking.com: in Add-on scegli Enable Banking Connect, poi Visualizza permessi. Nessuna banca può essere sincronizzata.',
+        noBank:
+          'Spunta api.enablebanking.com: in Add-on scegli Enable Banking Connect, poi Visualizza permessi. Nessuna banca può essere collegata.',
       },
       unreachableApproved: {
         title: 'Impossibile raggiungere Enable Banking',
@@ -272,6 +283,7 @@ export const it = {
         title: 'Credenziali di Enable Banking mancanti',
         sentence:
           'Salva l’ID applicazione e la chiave privata nelle impostazioni. Nessuna banca può essere sincronizzata.',
+        noBank: 'Salva l’ID applicazione e la chiave privata nelle impostazioni. Nessuna banca può essere collegata.',
       },
       retryIn: 'Nuovo tentativo automatico {{when}}.',
       retrySoon: 'Nuovo tentativo automatico a breve.',

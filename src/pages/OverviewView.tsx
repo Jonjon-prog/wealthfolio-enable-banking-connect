@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { BankCard, type Flash } from '../components/BankCard';
 import type { EndView } from '../components/SetupEnd';
 import { PendingCard } from '../components/PendingCard';
+import { SetupCard } from '../components/SetupCard';
 import { Details, Sentences, Switch } from '../components/ui';
 import type { BankSync } from '../hooks/useBankSync';
 import { useI18n } from '../i18n';
@@ -10,9 +11,18 @@ import { timeAgo } from '../lib/bank';
 import { spanAhead } from '../lib/formatting';
 import { logWording, type LogEntry } from '../lib/log';
 import { msg } from '../lib/message';
-import { bandState, historyView, newImports, scheduleState, type Band, type Schedule } from '../lib/overview';
+import {
+  bandState,
+  emptyState,
+  historyView,
+  newImports,
+  scheduleState,
+  type Band,
+  type Schedule,
+} from '../lib/overview';
 import { arrivalNote } from '../lib/bank-flow';
 import { endCount } from '../lib/setup-end';
+import { setupAside } from '../lib/setup-guide';
 import { MIN_INTERVAL_HOURS } from '../lib/settings';
 
 const INTERVALS = [MIN_INTERVAL_HOURS, 24];
@@ -29,12 +39,16 @@ export function OverviewView({ app, end }: { app: BankSync; end?: EndView }) {
   const { formatDecimal } = useNumberFormatting();
   const number = (n: number) => formatDecimal(n, { maximumFractionDigits: 0 });
   const { connections, arrival } = app;
+  /** The setup left before its end: its Continue is then the page's one filled button, whatever else the page tells. */
+  const aside = setupAside(app);
   const flash = useFlash(connections);
   const schedule = scheduleState(app.settings, app.lastAutoRun, app.now, connections, app.configured, app.apiHost);
   const band = bandState(connections, app.now, app.busy !== null, {
     configured: app.configured,
     apiHost: app.apiHost,
     schedule,
+    aside: aside !== undefined,
+    imported: connections.some((c) => c.accounts.some((a) => (app.stats[a.uid]?.imported ?? 0) > 0)),
     names: app.accountNames,
     credentialsCheckedAt: app.application?.checkedAt,
     arrival: arrival && arrivalNote(arrival, number),
@@ -63,7 +77,8 @@ export function OverviewView({ app, end }: { app: BankSync; end?: EndView }) {
           </div>
         </header>
 
-        <StatusBand app={app} band={band} schedule={schedule} />
+        {aside && <SetupCard app={app} aside={aside} />}
+        <StatusBand app={app} band={band} schedule={schedule} filled={!aside} />
 
         <div className="ebs-ov-grid">
           <div className={`ebs-ov-col ebs-ov-banks${connections.length === 1 ? ' ebs-n1' : ''}`}>
@@ -76,7 +91,7 @@ export function OverviewView({ app, end }: { app: BankSync; end?: EndView }) {
                 index={i}
                 flash={flash}
                 end={end}
-                filledRenew={band.renew === c.sessionId}
+                filledRenew={!aside && band.renew === c.sessionId}
                 told={band.failure?.cause}
               />
             ))}
@@ -86,7 +101,7 @@ export function OverviewView({ app, end }: { app: BankSync; end?: EndView }) {
                 {t('overview.addBank')}
               </button>
             ) : (
-              <EmptyCard app={app} />
+              <EmptyCard app={app} aside={aside !== undefined} band={band} />
             )}
           </div>
           <aside className="ebs-ov-col">
@@ -157,16 +172,28 @@ function bandIcon(band: Band) {
     if (cause === 'unreachable' || cause === 'hostNotApproved') return 'blocked';
     return cause === 'credentials' || cause === 'noCredentials' ? 'locked' : 'failed';
   }
+  if (band.kind === 'unsynced') return 'none';
   return band.kind === 'warn' && band.expired ? 'bad' : band.kind;
 }
 
-function StatusBand({ app, band, schedule }: { app: BankSync; band: Band; schedule: Schedule }) {
+/** `filled`: the page leaves its filled button to the band, unless a consent expired or no bank is connected. */
+function StatusBand({
+  app,
+  band,
+  schedule,
+  filled,
+}: {
+  app: BankSync;
+  band: Band;
+  schedule: Schedule;
+  filled: boolean;
+}) {
   const { t, text } = useI18n();
   const icon = bandIcon(band);
   const failure = band.kind === 'fail' ? band.failure : undefined;
   // A consent expired: the Renew of the first one is the page's filled button, and the band's own stays outlined.
-  const filled = !band.expired && band.kind !== 'none';
-  const buttonClass = `ebs-btn ebs-btn-sm ebs-band-btn${filled ? ' ebs-btn-primary' : ''}`;
+  const primary = filled && !band.expired && band.kind !== 'none';
+  const buttonClass = `ebs-btn ebs-btn-sm ebs-band-btn${primary ? ' ebs-btn-primary' : ''}`;
 
   const action = () => {
     const todo = failure?.action;
@@ -221,26 +248,32 @@ function StatusBand({ app, band, schedule }: { app: BankSync; band: Band; schedu
                 : t('overview.auto.every', { count: schedule.hours })}
         </span>
       )}
-      {failure ? (
-        action()
-      ) : (
-        <button
-          className={buttonClass}
-          disabled={band.kind === 'busy' || !band.canSync}
-          onClick={() => app.sync({}, 'manual')}
-        >
-          <Icons.RefreshCw className={band.kind === 'busy' ? 'ebs-spin' : undefined} />
-          {band.kind === 'busy' ? t('overview.band.syncBusy') : t('overview.band.sync')}
-        </button>
-      )}
+      {failure
+        ? action()
+        : !band.blocked && (
+            <button
+              className={buttonClass}
+              disabled={band.kind === 'busy' || !band.canSync}
+              onClick={() => app.sync({}, 'manual')}
+            >
+              <Icons.RefreshCw className={band.kind === 'busy' ? 'ebs-spin' : undefined} />
+              {band.kind === 'busy' ? t('overview.band.syncBusy') : t('overview.band.sync')}
+            </button>
+          )}
     </section>
   );
 }
 
-function EmptyCard({ app }: { app: BankSync }) {
+function EmptyCard({ app, aside, band }: { app: BankSync; aside: boolean; band: Band }) {
   const { t } = useI18n();
-  const ready = app.configured && !!app.redirectUrl;
-  const synced = app.log.some((l) => l.kind === 'manual' || l.kind === 'auto');
+  const { text, action } = emptyState({
+    told: band.failure !== undefined || band.blocked === true,
+    aside,
+    synced: app.log.some((l) => l.kind === 'manual' || l.kind === 'auto'),
+    addressMissing: !app.redirectUrl && !app.savedUnread && !app.redirectUnread,
+    credentialsUnread: app.credentialsUnread,
+  });
+  const buttonClass = aside ? 'ebs-btn' : 'ebs-btn ebs-btn-primary';
   return (
     <section className="ebs-panel ebs-empty">
       <div className="ebs-empty-media">
@@ -248,25 +281,16 @@ function EmptyCard({ app }: { app: BankSync }) {
       </div>
       <h2>{t('overview.empty.title')}</h2>
       <p>
-        <Sentences
-          wording={
-            !app.configured
-              ? msg('addBank.missingCredentials')
-              : !app.redirectUrl
-                ? msg('addBank.missingReturnAddress')
-                : synced
-                  ? msg('overview.empty.again')
-                  : msg('overview.empty.first')
-          }
-        />
+        <Sentences wording={text} />
       </p>
-      {ready ? (
-        <button className="ebs-btn ebs-btn-primary" onClick={() => app.setView('add')}>
+      {action === 'add' && (
+        <button className={buttonClass} onClick={() => app.setView('add')}>
           <Icons.Plus />
           {t('overview.addBank')}
         </button>
-      ) : (
-        <button className="ebs-btn ebs-btn-primary" onClick={() => app.setView('settings')}>
+      )}
+      {action === 'settings' && (
+        <button className={buttonClass} onClick={() => app.setView('settings')}>
           <Icons.Settings />
           {t('addBank.openSettings')}
         </button>

@@ -52,6 +52,34 @@ export function guideScreen(saved: SavedSetup): GuideScreen | undefined {
   return setupProgress({ ...saved, redirectUrl }).current;
 }
 
+/** What the hook knows of the setup, once the user left the guide or the addon opened on the overview. */
+export interface AsideInput extends SetupInput {
+  /** The setup was read, and is not over. */
+  setupUnfinished: boolean;
+  guideOpen: boolean | undefined;
+  savedUnread: boolean;
+  redirectUnread: boolean;
+  credentialsUnread: boolean;
+}
+
+/** The guide set aside: how many steps are done, and the one to go on with. */
+export interface SetupAside {
+  done: number;
+  next: SetupStep;
+}
+
+/**
+ * The setup left before its end, for the overview to offer to resume. Nothing while something it counts is unread: a
+ * step would show as to do again. The welcome, which has no way out but on, was seen already.
+ */
+export function setupAside(state: AsideInput): SetupAside | undefined {
+  const unread = state.savedUnread || state.redirectUnread || state.credentialsUnread || state.configured === undefined;
+  if (!state.setupUnfinished || state.guideOpen !== false || unread) return undefined;
+  const { mode, current, steps } = setupProgress(state);
+  if (mode === 'daily' || !current) return undefined;
+  return { done: Object.values(steps).filter((s) => s.status === 'done').length, next: current };
+}
+
 /** The banks with a linked account, in the order of the list: what the import brings, and whose accounts to review. */
 export const linkedBanks = (connections: readonly Connection[]) =>
   connections.filter((c) => c.accounts.some((a) => accountState(a) === 'linked'));

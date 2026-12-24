@@ -134,6 +134,10 @@ export const fr = {
       syncedJustNow: 'Synchronisé à l’instant',
       syncedOn: 'Synchronisé le {{date}}',
       neverSynced: 'Pas encore synchronisé',
+      unsynced: 'Aucune synchronisation pour l’instant',
+      nothingImported_one: 'Le compte est lié, rien n’est encore importé.',
+      nothingImported_many: 'Les comptes sont liés, rien n’est encore importé.',
+      nothingImported_other: 'Les comptes sont liés, rien n’est encore importé.',
       previousAgo: 'Précédente {{when}}',
       previousJustNow: 'Précédente à l’instant',
       previousOn: 'Précédente le {{date}}',
@@ -205,6 +209,12 @@ export const fr = {
       paused: 'En pause',
     },
     addBank: 'Ajouter une banque',
+    setup: {
+      title: 'Démarrage · {{done}} sur 4',
+      aside: 'Vous avez mis la configuration de côté. Elle reprend où vous l’avez laissée.',
+      fullHistory:
+        'Beaucoup de banques ne donnent tout leur historique que pendant environ une heure après la connexion.',
+    },
     empty: {
       title: 'Aucune banque connectée',
       first: 'Connectez une première banque pour importer ses transactions dans Wealthfolio.',
@@ -256,6 +266,8 @@ export const fr = {
         title: 'Wealthfolio bloque les requêtes vers Enable Banking',
         sentence:
           'Cochez api.enablebanking.com : dans Extensions, choisissez Enable Banking Connect, puis Voir les permissions. Aucune banque ne peut être synchronisée.',
+        noBank:
+          'Cochez api.enablebanking.com : dans Extensions, choisissez Enable Banking Connect, puis Voir les permissions. Aucune banque ne peut être connectée.',
       },
       unreachableApproved: {
         title: 'Impossible de joindre Enable Banking',
@@ -270,6 +282,8 @@ export const fr = {
         title: 'Identifiants Enable Banking manquants',
         sentence:
           'Enregistrez l’identifiant de l’application et la clé privée dans les paramètres. Aucune banque ne peut être synchronisée.',
+        noBank:
+          'Enregistrez l’identifiant de l’application et la clé privée dans les paramètres. Aucune banque ne peut être connectée.',
       },
       retryIn: 'Nouvel essai automatique {{when}}.',
       retrySoon: 'Nouvel essai automatique sous peu.',

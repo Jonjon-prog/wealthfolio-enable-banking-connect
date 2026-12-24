@@ -8,6 +8,7 @@ import {
   consentFailed,
   consentGauge,
   countryName,
+  emptyState,
   historyView,
   lastSuccess,
   refusedNote,
@@ -50,6 +51,80 @@ describe('bandState', () => {
     expect(formatEnglish(band.sentence)).toBe('Nothing to sync.');
   });
 
+  describe('with no bank', () => {
+    const blocked = { approved: false, readAt: NOW };
+
+    it('tells api.enablebanking.com is not approved, with the way to approve it, whatever else is missing', () => {
+      for (const context of [{}, { configured: false }, { aside: true }, { configured: false, aside: true }]) {
+        const band = bandState([], NOW, false, { ...context, apiHost: blocked });
+        expect(band).toMatchObject({
+          kind: 'fail',
+          failure: { cause: 'hostNotApproved', action: { kind: 'addons' }, details: [] },
+          canSync: false,
+        });
+        expect(band.title).toEqual(msg('overview.failure.hostNotApproved.title'));
+        expect(band.sentence).toEqual(msg('overview.failure.hostNotApproved.noBank'));
+      }
+    });
+
+    it('tells the credentials are missing, with the way to Settings', () => {
+      const band = bandState([], NOW, false, { configured: false });
+      expect(band).toMatchObject({ kind: 'fail', failure: { cause: 'noCredentials', action: { kind: 'settings' } } });
+      expect(band.sentence).toEqual(msg('overview.failure.noCredentials.noBank'));
+    });
+
+    it('only names the missing credentials beside the card that leads to them', () => {
+      const band = bandState([], NOW, false, { configured: false, aside: true });
+      expect(band).toMatchObject({ kind: 'none', blocked: true, canSync: false });
+      expect(band.failure).toBeUndefined();
+      expect(band.title).toEqual(msg('overview.band.noBank'));
+      expect(band.sentence).toEqual(msg('addBank.missingCredentials'));
+    });
+
+    it('says nothing of what is not known yet', () => {
+      expect(bandState([], NOW, false, { configured: undefined, aside: true })).toMatchObject({ kind: 'none' });
+      expect(bandState([], NOW, false, { configured: undefined }).blocked).toBeUndefined();
+    });
+  });
+
+  describe('with accounts linked that never synced', () => {
+    const linked = (...accounts: LinkedAccount[]) => [bank('a', 60 * DAY, accounts)];
+
+    it('says no sync took place, never that all is up to date', () => {
+      const band = bandState(linked(account('1'), account('2')), NOW, false);
+      expect(band).toMatchObject({ kind: 'unsynced', points: 0, canSync: true });
+      expect(formatEnglish(band.title)).toBe('No sync yet');
+      expect(formatEnglish(band.sentence)).toBe('The accounts are linked, nothing is imported yet.');
+      expect(formatEnglish(bandState(linked(account('1')), NOW, false).sentence)).toBe(
+        'The account is linked, nothing is imported yet.',
+      );
+    });
+
+    it('does not say nothing is imported beside transactions an earlier link imported', () => {
+      const band = bandState(linked(account('1')), NOW, false, { imported: true });
+      expect(band.kind).toBe('unsynced');
+      expect(band.sentence).toEqual(msg('guide.import.next', { count: 1 }));
+    });
+
+    it('leaves the place to a sync, a failure and what needs attention', () => {
+      expect(bandState(linked(account('1')), NOW, true).kind).toBe('busy');
+      expect(bandState(linked(account('1'), account('2', { accountId: undefined })), NOW, false).kind).toBe('warn');
+      expect(bandState(linked(account('1')), NOW, false, { configured: false }).kind).toBe('fail');
+    });
+
+    it('tells what a sign-in just brought in place of its sentence', () => {
+      const arrival = msg('overview.band.nothingToSync');
+      const band = bandState(linked(account('1')), NOW, false, { arrival });
+      expect(band).toMatchObject({ kind: 'unsynced', sentence: arrival });
+    });
+
+    it('is over once one linked account synced, and does not start without a linked one', () => {
+      expect(bandState(linked(account('1'), account('2', { lastSyncedAt: NOW - HOUR })), NOW, false).kind).toBe('ok');
+      const left = account('1', { accountId: undefined, ignored: true });
+      expect(bandState(linked(left), NOW, false).kind).toBe('ok');
+    });
+  });
+
   it('says all is up to date, and when the last sync was', () => {
     const band = bandState([bank('a', 60 * DAY, [account('1', { lastSyncedAt: NOW - HOUR })])], NOW, false);
     expect(band).toMatchObject({ kind: 'ok', points: 0, expired: false, canSync: true });
@@ -80,7 +155,8 @@ describe('bandState', () => {
       false,
     );
     expect(band).toMatchObject({ kind: 'warn', points: 1 });
-    expect(bandState([bank('a', 60 * DAY, [account('1'), left])], NOW, false)).toMatchObject({ kind: 'ok', points: 0 });
+    const synced = account('1', { lastSyncedAt: NOW - HOUR });
+    expect(bandState([bank('a', 60 * DAY, [synced, left])], NOW, false)).toMatchObject({ kind: 'ok', points: 0 });
   });
 
   it('counts each account of a list an older version wrote, without the field, as one to link', () => {
@@ -89,7 +165,11 @@ describe('bandState', () => {
   });
 
   it('does not count an account in pause, nor a consent ending in more than 14 days', () => {
-    const band = bandState([bank('a', 14 * DAY + HOUR, [account('1', { syncEnabled: false })])], NOW, false);
+    const band = bandState(
+      [bank('a', 14 * DAY + HOUR, [account('1', { syncEnabled: false, lastSyncedAt: 1 })])],
+      NOW,
+      false,
+    );
     expect(band).toMatchObject({ kind: 'ok', points: 0, canSync: false });
   });
 
@@ -140,7 +220,7 @@ describe('bandState', () => {
     const older = [account('1', { lastSyncedOn: '2099-06-01' })];
     expect(formatEnglish(at(older).sentence)).toBe('Synced on 2099-06-01');
     expect(formatEnglish(at(older, true).sentence)).toBe('Previous sync on 2099-06-01');
-    expect(formatEnglish(at([account('1')]).sentence)).toBe('Not synced yet');
+    expect(formatEnglish(at([account('1', { accountId: undefined })]).sentence)).toBe('Not synced yet');
     expect(formatEnglish(at([account('1')], true).sentence)).toBe('Not synced yet');
   });
 
@@ -150,7 +230,7 @@ describe('bandState', () => {
     const band = bandState(list, NOW, false, { arrival });
     expect(band).toMatchObject({ kind: 'warn', points: 1, sentence: arrival });
     expect(band.title).toEqual(msg('overview.band.points', { count: 1 }));
-    const ok = bandState([bank('a', 60 * DAY, [account('1')])], NOW, false, { arrival });
+    const ok = bandState([bank('a', 60 * DAY, [account('1', { lastSyncedAt: NOW - HOUR })])], NOW, false, { arrival });
     expect(ok).toMatchObject({ kind: 'ok', sentence: arrival });
   });
 
@@ -321,7 +401,7 @@ describe('bandState after a failed sync', () => {
     expect(
       bandState([bank('a', 60 * DAY, [late])], NOW, false, { credentialsCheckedAt: NOW - HOUR / 2 }),
     ).toMatchObject({
-      kind: 'ok',
+      kind: 'unsynced',
     });
   });
 
@@ -387,7 +467,6 @@ describe('bandState after a failed sync', () => {
     });
     expect(english(band).title).toBe('Wealthfolio blocks the requests to Enable Banking');
     expect(bandState(list, NOW, false, { apiHost: { approved: true, readAt: NOW } }).kind).toBe('ok');
-    expect(bandState([], NOW, false, { apiHost: blocked }).kind).toBe('none');
   });
 
   it('tells credentials missing before any account, once they are known to be', () => {
@@ -403,7 +482,6 @@ describe('bandState after a failed sync', () => {
     });
     expect(bandState(list, NOW, false, {}).kind).toBe('ok');
     expect(bandState(list, NOW, false, { configured: true }).kind).toBe('ok');
-    expect(bandState([], NOW, false, { configured: false }).kind).toBe('none');
   });
 
   it('tells the cause that stops the most, and counts the accounts another cause stopped', () => {
@@ -490,6 +568,33 @@ describe('bandState after a failed sync', () => {
       false,
     );
     expect(band).toMatchObject({ kind: 'fail', points: 2 });
+  });
+});
+
+describe('emptyState', () => {
+  const state = (over: Partial<Parameters<typeof emptyState>[0]> = {}) =>
+    emptyState({ told: false, aside: false, synced: false, addressMissing: false, credentialsUnread: false, ...over });
+  const FIRST = msg('overview.empty.first');
+  const ADDRESS = msg('addBank.missingReturnAddress');
+
+  it('asks for a first bank, or for a bank again once a sync took place', () => {
+    expect(state()).toEqual({ text: FIRST, action: 'add' });
+    expect(state({ synced: true })).toEqual({ text: msg('overview.empty.again'), action: 'add' });
+    expect(state({ aside: true })).toEqual({ text: FIRST, action: 'add' });
+  });
+
+  it('neither repeats nor fixes what the band tells', () => {
+    expect(state({ told: true })).toEqual({ text: FIRST });
+    expect(state({ told: true, addressMissing: true })).toEqual({ text: FIRST });
+  });
+
+  it('tells the missing address, and leaves the way to it to the card of the setup', () => {
+    expect(state({ addressMissing: true })).toEqual({ text: ADDRESS, action: 'settings' });
+    expect(state({ addressMissing: true, aside: true })).toEqual({ text: ADDRESS });
+  });
+
+  it('sends to Settings, which reads them again, when the credentials could not be read', () => {
+    expect(state({ credentialsUnread: true })).toEqual({ text: msg('settings.unread'), action: 'settings' });
   });
 });
 

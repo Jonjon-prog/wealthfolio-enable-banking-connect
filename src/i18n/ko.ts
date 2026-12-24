@@ -113,6 +113,8 @@ export const ko = {
       syncedJustNow: '방금 동기화됨',
       syncedOn: '{{date}}에 동기화됨',
       neverSynced: '아직 동기화되지 않음',
+      unsynced: '아직 동기화하지 않음',
+      nothingImported_other: '계좌가 연결되었지만 아직 가져온 내용이 없습니다.',
       previousAgo: '이전 동기화: {{when}}',
       previousJustNow: '이전 동기화: 방금',
       previousOn: '이전 동기화: {{date}}',
@@ -168,6 +170,11 @@ export const ko = {
       paused: '일시 중지됨',
     },
     addBank: '은행 추가',
+    setup: {
+      title: '시작하기 · 4단계 중 {{done}}단계 완료',
+      aside: '초기 설정을 잠시 미뤄 두었습니다. 중단한 곳부터 이어집니다.',
+      fullHistory: '많은 은행이 로그인 후 약 1시간 동안만 전체 거래 기록을 제공합니다.',
+    },
     empty: {
       title: '연결된 은행 없음',
       first: '첫 은행을 연결해 거래를 Wealthfolio로 가져오세요.',
@@ -212,6 +219,8 @@ export const ko = {
         title: 'Wealthfolio가 Enable Banking으로 가는 요청을 차단하고 있습니다',
         sentence:
           'api.enablebanking.com을 체크하세요. 애드온에서 Enable Banking Connect를 선택한 다음 권한 보기를 여세요. 어떤 은행도 동기화할 수 없습니다.',
+        noBank:
+          'api.enablebanking.com을 체크하세요. 애드온에서 Enable Banking Connect를 선택한 다음 권한 보기를 여세요. 어떤 은행도 연결할 수 없습니다.',
       },
       unreachableApproved: {
         title: 'Enable Banking에 연결할 수 없습니다',
@@ -225,6 +234,7 @@ export const ko = {
       noCredentials: {
         title: 'Enable Banking 인증 정보 없음',
         sentence: '설정에서 애플리케이션 ID와 개인 키를 저장하세요. 어떤 은행도 동기화할 수 없습니다.',
+        noBank: '설정에서 애플리케이션 ID와 개인 키를 저장하세요. 어떤 은행도 연결할 수 없습니다.',
       },
       retryIn: '{{when}} 자동으로 다시 시도합니다.',
       retrySoon: '곧 자동으로 다시 시도합니다.',
