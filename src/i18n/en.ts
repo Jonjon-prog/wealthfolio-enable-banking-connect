@@ -705,6 +705,14 @@ export const en = {
         stillLinked_other: 'Your accounts stay linked.',
       },
     },
+    end: {
+      title: "You're all set",
+      transactions_one: "You're all set · {{number}} transaction",
+      transactions_other: "You're all set · {{number}} transactions",
+      noneYet: '0 transactions for now',
+      none: "You're all set · 0 transactions for now",
+      known: "You're all set. Everything was already in Wealthfolio.",
+    },
   },
   settings: {
     title: 'Settings',

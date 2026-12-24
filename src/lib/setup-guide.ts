@@ -180,12 +180,14 @@ const TO_IMPORT: Partial<Record<Wire, Points>> = {
   fail: 'bounceend',
 };
 
+const allDone = (states: HeaderStates) => Object.values(states).every((s) => s === 'done');
+
 /** The wire's three stretches, and what travels on it before the bank (`first`) and after (`second`). */
 export function headerWires(states: HeaderStates) {
   const key = wire(states[1], states[2]);
   const bank = wire(states[2], states[3]);
   const last = wire(states[3], states[4]);
-  const over = Object.values(states).every((s) => s === 'done');
+  const over = allDone(states);
   return {
     key,
     bank,
@@ -200,12 +202,24 @@ export interface HeaderView {
   states: HeaderStates;
 }
 
+export interface HeaderMotion {
+  done: SetupStep[];
+  lit: SetupStep[];
+  run: Array<'key' | 'bank' | 'import'>;
+  over?: true;
+}
+
 /**
  * What the header plays as the user goes on to a later step: the steps just done, the one that lights up, the
- * stretches that fill. Nothing on the way back, nor for a change on the same step.
+ * stretches that fill. Nothing on the way back, nor for a change on the same step, except the last one: every account
+ * imported marks the whole header (`over`).
  */
-export function headerMotion(before: HeaderView, now: HeaderView) {
-  if (now.screen <= before.screen) return undefined;
+export function headerMotion(before: HeaderView, now: HeaderView): HeaderMotion | undefined {
+  if (now.screen === before.screen) {
+    const ends = now.screen === 4 && allDone(now.states) && !allDone(before.states);
+    return ends ? { done: [], lit: [], run: [], over: true } : undefined;
+  }
+  if (now.screen < before.screen) return undefined;
   const steps = [1, 2, 3, 4] as const;
   const was = headerWires(before.states);
   const is = headerWires(now.states);

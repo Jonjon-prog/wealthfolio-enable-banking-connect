@@ -724,6 +724,14 @@ export const de = {
         stillLinked_other: 'Ihre Konten bleiben verknüpft.',
       },
     },
+    end: {
+      title: 'Alles bereit',
+      transactions_one: 'Alles bereit · {{number}} Transaktion',
+      transactions_other: 'Alles bereit · {{number}} Transaktionen',
+      noneYet: '0 Transaktionen bisher',
+      none: 'Alles bereit · 0 Transaktionen bisher',
+      known: 'Alles bereit. Alles war bereits in Wealthfolio.',
+    },
   },
   settings: {
     title: 'Einstellungen',

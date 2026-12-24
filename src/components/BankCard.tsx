@@ -16,6 +16,8 @@ import {
   type BandCause,
 } from '../lib/overview';
 import { accountState, type Connection, type LinkedAccount } from '../lib/state';
+import { shownTotal } from '../lib/setup-end';
+import type { EndView } from './SetupEnd';
 import { BankMark, Details, Sentences } from './ui';
 
 /** What a sync just imported, by bank account, and the accounts whose total comes back after it. */
@@ -34,6 +36,7 @@ export function BankCard({
   connection,
   index,
   flash,
+  end,
   filledRenew,
   told,
 }: {
@@ -41,6 +44,7 @@ export function BankCard({
   connection: Connection;
   index: number;
   flash: Flash;
+  end?: EndView;
   /** Whether this bank's Renew is the page's one filled button. */
   filledRenew: boolean;
   /** The failure cause the band tells: a line shows its own details only for another one. */
@@ -89,6 +93,7 @@ export function BankCard({
             told={told}
             imported={flash.imported.get(account.uid)}
             back={flash.back.has(account.uid)}
+            end={end}
           />
         ))}
       </ul>
@@ -187,6 +192,7 @@ function AccountLine({
   told,
   imported,
   back,
+  end,
 }: {
   app: BankSync;
   connection: Connection;
@@ -195,6 +201,7 @@ function AccountLine({
   told: BandCause | undefined;
   imported: number | undefined;
   back: boolean;
+  end?: EndView;
 }) {
   const { t, text } = useI18n();
   const { formatDecimal } = useNumberFormatting();
@@ -232,7 +239,9 @@ function AccountLine({
   const title = text(accountTitle(account, connection.accounts, app.accountNames));
   const paused = account.syncEnabled === false;
   const untracked = !!app.warningFor(account.accountId);
-  const total = app.stats[account.uid]?.imported;
+  const stored = app.stats[account.uid]?.imported;
+  const total = stored === undefined ? undefined : shownTotal(stored, account.accountId, end?.left);
+  const lands = end?.landing?.delays.get(account.uid);
   const spinning = syncing(app.busy, connection, account) && !paused && !expired;
   // A line syncing again no longer says why it failed, nor how old its last sync is: the sync under way tells
   // what comes of it, and so does what it just imported.
@@ -241,7 +250,11 @@ function AccountLine({
   const last = spinning || imported !== undefined ? undefined : lastSuccess(connection, account, app.now);
 
   return (
-    <li className={`ebs-line ebs-acct${failure ? ' bad' : ''}${last ? ' has-last' : ''}`}>
+    <li
+      ref={(line) => end?.row(account.uid, line)}
+      className={`ebs-line ebs-acct${failure ? ' bad' : ''}${last ? ' has-last' : ''}${lands === undefined ? '' : ` land ${end?.landing?.color}`}`}
+      style={lands === undefined ? undefined : { animationDelay: `${lands}ms` }}
+    >
       <div className="ebs-line-l">
         {failure && <Icons.XCircle className="ebs-wi" />}
         {refused && <Icons.AlertTriangle className="ebs-wi" />}
@@ -258,7 +271,11 @@ function AccountLine({
         </span>
       ) : (
         total !== undefined && (
-          <span key="total" className={`ebs-cnt${back ? ' back' : ''}`}>
+          <span
+            key="total"
+            className={`ebs-cnt${back ? ' back' : ''}`}
+            style={end?.widths && { minWidth: end.widths.get(account.uid) }}
+          >
             {t('overview.account.transactions', {
               count: total,
               number: formatDecimal(total, { maximumFractionDigits: 0 }),

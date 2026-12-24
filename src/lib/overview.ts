@@ -55,6 +55,8 @@ export interface BandContext {
   apiHost?: HostStatus;
   /** What a sign-in just brought, told once in place of the last sync, but never over a sync or a failure. */
   arrival?: Message;
+  /** The same where something is left to see to, when `arrival` would contradict it. */
+  arrivalBesidePoints?: Message;
 }
 
 export interface Band {
@@ -376,7 +378,7 @@ export function bandState(connections: Connection[], now: number, busy: boolean,
       kind === 'fail'
         ? failed!.sentence
         : kind !== 'busy' && context.arrival
-          ? context.arrival
+          ? (points && context.arrivalBesidePoints) || context.arrival
           : lastSyncSentence(accounts, now, busy),
     ...(kind === 'fail' && { failure: failed!.failure }),
   };

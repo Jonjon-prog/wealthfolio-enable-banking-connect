@@ -1,6 +1,7 @@
-import { Icons } from '@wealthfolio/ui';
+import { Icons, useNumberFormatting } from '@wealthfolio/ui';
 import { useEffect, useRef, useState } from 'react';
 import { BankCard, type Flash } from '../components/BankCard';
+import type { EndView } from '../components/SetupEnd';
 import { PendingCard } from '../components/PendingCard';
 import { Details, Sentences, Switch } from '../components/ui';
 import type { BankSync } from '../hooks/useBankSync';
@@ -11,6 +12,7 @@ import { logWording, type LogEntry } from '../lib/log';
 import { msg } from '../lib/message';
 import { bandState, historyView, newImports, scheduleState, type Band, type Schedule } from '../lib/overview';
 import { arrivalNote } from '../lib/bank-flow';
+import { endCount } from '../lib/setup-end';
 import { MIN_INTERVAL_HOURS } from '../lib/settings';
 
 const INTERVALS = [MIN_INTERVAL_HOURS, 24];
@@ -21,9 +23,12 @@ const LEAVE_MS = 400;
 
 const NO_FLASH: Flash = { imported: new Map(), back: new Set() };
 
-export function OverviewView({ app }: { app: BankSync }) {
+/** `end`: what the end of the setup guide, still over the page, changes on it. */
+export function OverviewView({ app, end }: { app: BankSync; end?: EndView }) {
   const { t } = useI18n();
-  const { connections } = app;
+  const { formatDecimal } = useNumberFormatting();
+  const number = (n: number) => formatDecimal(n, { maximumFractionDigits: 0 });
+  const { connections, arrival } = app;
   const flash = useFlash(connections);
   const schedule = scheduleState(app.settings, app.lastAutoRun, app.now, connections, app.configured, app.apiHost);
   const band = bandState(connections, app.now, app.busy !== null, {
@@ -32,14 +37,17 @@ export function OverviewView({ app }: { app: BankSync }) {
     schedule,
     names: app.accountNames,
     credentialsCheckedAt: app.application?.checkedAt,
-    arrival: app.arrival && arrivalNote(app.arrival),
+    arrival: arrival && arrivalNote(arrival, number),
+    arrivalBesidePoints: arrival?.kind === 'ready' ? endCount(arrival.ending, number(arrival.ending.total)) : undefined,
   });
 
   return (
-    <div className="ebs-ov">
+    <div className={end?.calm ? 'ebs-ov calm' : 'ebs-ov'} inert={end?.covered}>
       <div className="ebs-ov-wrap">
         <header className="ebs-ov-head">
-          <h1>{t('overview.title')}</h1>
+          <h1 tabIndex={-1} className="ebs-focus">
+            {t('overview.title')}
+          </h1>
           <div className="ebs-ov-actions">
             <button className="ebs-btn ebs-ops" onClick={() => app.setView('entries')}>
               <Icons.List />
@@ -67,6 +75,7 @@ export function OverviewView({ app }: { app: BankSync }) {
                 connection={c}
                 index={i}
                 flash={flash}
+                end={end}
                 filledRenew={band.renew === c.sessionId}
                 told={band.failure?.cause}
               />

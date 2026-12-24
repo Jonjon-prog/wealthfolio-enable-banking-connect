@@ -43,6 +43,12 @@ describe('the demo host, on a credit card account', () => {
     expect(await syncCard(api)).toMatchObject({ imported: 0, refused: 2 });
     expect(await syncCard(api)).toMatchObject({ imported: 0, refused: 2 });
   });
+
+  it('imports the rest of the account whose transactions the guide has refused alone', async () => {
+    const result = await syncCard(await open('guide-import-part-refused'));
+    expect(result).toMatchObject({ refused: 2 });
+    expect((result as { imported: number }).imported).toBeGreaterThan(0);
+  });
 });
 
 describe('the demo host, on the texts of an import', () => {

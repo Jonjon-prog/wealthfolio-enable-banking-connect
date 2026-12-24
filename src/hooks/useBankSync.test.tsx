@@ -8200,6 +8200,28 @@ describe("useBankSync: the setup guide's import", () => {
     expect(result.current.arrival).toMatchObject({ bank: 'Demo Bank', linked: 2 });
   });
 
+  it('leaves the band to the last sync once the end screen said what came', async () => {
+    const { result, answer, start, ended } = await importing();
+    await start();
+    await answer('old-1', 1);
+    await answer('old-2', 1);
+    await ended();
+    act(() => result.current.finishImport('shown'));
+    expect(result.current).toMatchObject({ view: 'overview', firstImport: undefined, arrival: undefined });
+  });
+
+  it('tells what came in the band where nothing may move, until the next sync', async () => {
+    const { result, answer, start, ended } = await importing();
+    await start();
+    await answer('old-1', 2);
+    await answer('old-2', 1);
+    await ended();
+    act(() => result.current.finishImport('told'));
+    expect(result.current).toMatchObject({ view: 'overview', arrival: { kind: 'ready', ending: { total: 3 } } });
+    act(() => result.current.setView('settings'));
+    expect(result.current.arrival).toBeUndefined();
+  });
+
   it('leaves the guide for good on the transactions', async () => {
     const { result, answer, start, ended } = await importing();
     await start();

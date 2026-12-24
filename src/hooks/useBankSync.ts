@@ -19,6 +19,7 @@ import {
   type Arrival,
   type AuthStatus,
   type Flow,
+  type SignInArrival,
   type FlowBank,
   type Landing,
   type Screen,
@@ -103,6 +104,7 @@ import {
   loadSetupDone,
   type GuideScreen,
 } from '../lib/setup-guide';
+import { endingOf } from '../lib/setup-end';
 import { DEFAULT_SETTINGS, loadSettings, saveSettings, type Settings } from '../lib/settings';
 import { spendingWarning, type SpendingContextLike } from '../lib/spending-check';
 import {
@@ -477,7 +479,7 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
    * accounts show it.
    */
   const landArrival = useCallback(
-    (bank: FlowBank, arrived: Arrival) => {
+    (bank: FlowBank, arrived: SignInArrival) => {
       const renewed = arrived.kind === 'renewed';
       landedRef.current = true;
       endStarting(bank, renewed ? 'renew' : 'add');
@@ -2245,11 +2247,16 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
     if (!linkedBanks(connectionsRef.current).length) openGuide(3);
   };
 
-  /** The setup is over: the overview tells the bank connected. */
-  const finishImport = () => {
+  /**
+   * The user finishes the guide. The overview tells the bank connected after an import that left an account behind;
+   * once every one is imported, nothing when the end screen said what came (`shown`), else that itself (`told`).
+   */
+  const finishImport = (end?: 'shown' | 'told') => {
     const last = linkedBanks(connectionsRef.current).at(-1);
+    const ending = end === 'told' && firstImportRef.current && endingOf(firstImportRef.current.lines);
     setView('overview');
-    if (last) setArrival(linkedArrival(last));
+    if (ending) setArrival({ kind: 'ready', ending });
+    else if (!end && last) setArrival(linkedArrival(last));
   };
 
   /**

@@ -663,6 +663,13 @@ export const ja = {
         stillLinked_other: '口座の連携は維持されています。',
       },
     },
+    end: {
+      title: '準備が整いました',
+      transactions_other: '準備が整いました · {{number}} 件の取引',
+      noneYet: '取引は今のところ 0 件',
+      none: '準備が整いました · 取引は今のところ 0 件',
+      known: '準備が整いました。すべてすでに Wealthfolio にありました。',
+    },
   },
   settings: {
     title: '設定',

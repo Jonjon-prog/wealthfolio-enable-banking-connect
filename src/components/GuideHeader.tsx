@@ -7,6 +7,7 @@ import {
   headerMotion,
   headerWires,
   type AccountsChip,
+  type HeaderMotion,
   type HeaderView,
   type Points,
   type StepState,
@@ -62,11 +63,11 @@ export function GuideHeader({
   const { t } = useI18n();
   const view: HeaderView = { screen, states };
   const [seen, setSeen] = useState(view);
-  const [motion, setMotion] = useState<ReturnType<typeof headerMotion>>();
+  const [motion, setMotion] = useState<HeaderMotion>();
   if (!sameView(seen, view)) {
     setSeen(view);
-    // A change on the same step shows at once: what the last move still plays would delay it.
-    setMotion(seen.screen === screen ? undefined : headerMotion(seen, view));
+    // A change on the same step shows at once, but for the last one: what the last move still plays would delay it.
+    setMotion(headerMotion(seen, view));
   }
   const wires = headerWires(states);
 
@@ -125,7 +126,7 @@ export function GuideHeader({
   };
 
   return (
-    <nav className="ebs-gh" aria-label={t('guide.label')}>
+    <nav className={motion?.over ? 'ebs-gh over' : 'ebs-gh'} aria-label={t('guide.label')}>
       {step(1, <AppWindow aria-hidden="true" />)}
       <span className="ebs-gh-wire">
         <Segment wire={wires.key} run={!!motion?.run.includes('key')} />

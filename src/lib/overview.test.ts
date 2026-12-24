@@ -154,6 +154,15 @@ describe('bandState', () => {
     expect(ok).toMatchObject({ kind: 'ok', sentence: arrival });
   });
 
+  it('words the end of the setup guide otherwise beside something left to see to', () => {
+    const arrival = msg('guide.end.none');
+    const arrivalBesidePoints = msg('guide.end.noneYet');
+    const context = { arrival, arrivalBesidePoints };
+    expect(bandState([bank('a', 60 * DAY, [account('1')])], NOW, false, context).sentence).toEqual(arrival);
+    const toLink = [bank('a', 60 * DAY, [account('1', { accountId: undefined })])];
+    expect(bandState(toLink, NOW, false, context).sentence).toEqual(arrivalBesidePoints);
+  });
+
   it('keeps the last sync during a sync, and the failure after one, over what a sign-in brought', () => {
     const arrival = msg('arrival.renewed', { bank: 'Bank a' });
     const list = [bank('a', 60 * DAY, [account('1', { lastSyncedAt: NOW - HOUR })])];
