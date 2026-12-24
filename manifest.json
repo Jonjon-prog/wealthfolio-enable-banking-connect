@@ -5,7 +5,7 @@
   "description": "Sync bank transactions from any bank supported by Enable Banking into Wealthfolio cash accounts",
   "author": "Jonjon-prog",
   "main": "dist/addon.js",
-  "sdkVersion": "3.13.1",
+  "sdkVersion": "3.14.1",
   "minWealthfolioVersion": "3.14.0",
   "enabled": true,
   "contributes": {
@@ -28,7 +28,7 @@
   },
   "hostDependencies": {
     "@tanstack/react-query": "^5.90.0",
-    "@wealthfolio/addon-sdk": "^3.13.1",
+    "@wealthfolio/addon-sdk": "^3.14.0",
     "@wealthfolio/ui": "^3.13.1",
     "date-fns": "^4.1.0",
     "lucide-react": "^1.70.0",

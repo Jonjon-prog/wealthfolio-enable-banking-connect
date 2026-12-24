@@ -62,8 +62,8 @@ export function unapprovedMessage(error: unknown, target: Target): Message | und
 }
 
 /*
- * Approved hosts, from a method newer than the published @wealthfolio/addon-sdk (3.13.1). Mirrors `NetworkAPI` in
- * the SDK's host-api.ts; drop it once a published SDK declares it. An older host rejects the call ("Unknown addon
+ * Approved hosts, declared here from before @wealthfolio/addon-sdk had the method. The SDK declares it since 3.14.0
+ * (`NetworkAPI` in its host-api.ts): this mirror can go. An older host rejects the call ("Unknown addon
  * host API method"), and its sandbox proxy hides the method's absence from `typeof`: detect by calling.
  */
 export interface HostNetwork {
