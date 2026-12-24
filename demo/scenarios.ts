@@ -726,6 +726,13 @@ function newUser(world: DemoWorld) {
   world.redirectUrl = null;
 }
 
+/** A sign-in to a new bank left waiting in a tab closed since, on a host that waits for nothing. */
+function leftWaiting(world: DemoWorld) {
+  world.host = 'open-external';
+  world.pending['demo-left-2'] = { name: 'Demo Credit Union', country: 'FR', maximum_consent_validity: 30 * DAY_S };
+  world.pendingAt = { 'demo-left-2': Date.now() - 6 * MINUTE };
+}
+
 /** The setup stopped after the bank: connected a while ago, its accounts as given, none ever synced. */
 function bankInSetup(world: DemoWorld, accounts: Connection['accounts']) {
   settingUp(world);
@@ -1073,6 +1080,26 @@ export const SCENARIOS: Scenario[] = [
         world.notImported[uid] = count;
       });
       world.delayMs = (request) => (isTransactions(request) ? 500 : slowCheck(request));
+    },
+  },
+  {
+    id: 'guide-pending',
+    title: 'Setup guide: a sign-in left waiting',
+    description:
+      'A sign-in to Demo Credit Union started six minutes ago in a tab closed since: step 3 tells it above the choice of the bank, with the field to paste, Reopen and Give up. Answer it with the fictional bank below and paste the address: its accounts show in the guide.',
+    apply(world) {
+      settingUp(world);
+      leftWaiting(world);
+    },
+  },
+  {
+    id: 'guide-import-pending',
+    title: 'Setup guide: the import, with a sign-in left waiting',
+    description:
+      'The three accounts of Example Bank are linked, and a sign-in to Demo Credit Union waits: step 4 says so, with a button to step 3, where its card is.',
+    apply(world) {
+      readyToImport(world);
+      leftWaiting(world);
     },
   },
   {

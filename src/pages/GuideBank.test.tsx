@@ -97,6 +97,9 @@ function fakeApp(overrides: Partial<BankSync> = {}): BankSync {
       { id: 'wf-2', name: 'Card', isActive: true, isArchived: false },
     ],
     accountNames: new Map(),
+    waiting: [],
+    busy: null,
+    askHostRedirectUri: vi.fn(async () => undefined),
     now: NOW,
     setView: vi.fn(),
     setFlow: vi.fn(),
@@ -393,6 +396,47 @@ describe('GuideView: step 3, the accounts found', () => {
     await userEvent.click(button('Skip for now'));
     expect(app.leaveFoundAccounts).toHaveBeenCalledWith('session-1');
     expect(app.linkAccounts).not.toHaveBeenCalled();
+  });
+});
+
+describe('GuideView: a sign-in left waiting', () => {
+  const waiting = [{ state: 's1', at: NOW - 60_000, bank: OTHER }];
+  const NOTE = "A sign-in to Example Savings is still waiting for the bank's answer.";
+  const ready: Partial<BankSync> = { view: 'guide', guide: 4, connections: [LINKED], waiting };
+
+  it('is told above the choice of a bank, with its own buttons outlined', () => {
+    show({ waiting });
+    expect(screen.getByText(NOTE)).toBeTruthy();
+    expect(button('Reopen Example Savings').className).toBe('ebs-btn');
+    expect(document.querySelectorAll('button.ebs-btn-primary')).toHaveLength(1);
+  });
+
+  it('shows on no other step or screen, but as a line before the import, which leads to its card', async () => {
+    const app = show(ready);
+    expect(screen.getByText(NOTE)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Reopen Example Savings' })).toBeNull();
+    expect(document.querySelectorAll('button.ebs-btn-primary')).toHaveLength(1);
+    await userEvent.click(button('Connect your bank'));
+    expect(app.setFlow).toHaveBeenCalledWith({ step: 'choose' });
+    expect(app.openGuide).toHaveBeenCalledWith(3);
+    cleanup();
+
+    for (const state of [
+      { ...WAITING, waiting },
+      { ...ready, firstImport: IMPORTS[0] },
+      { ...ready, firstImport: IMPORTS[1] },
+      { view: 'guide', guide: 1, waiting } as const,
+      { view: 'guide', guide: 2, waiting } as const,
+    ]) {
+      show(state);
+      expect(screen.queryByText(NOTE)).toBeNull();
+      cleanup();
+    }
+  });
+
+  it('never leads away from a sign-in under way, which holds step 3', () => {
+    show({ ...WAITING, ...ready });
+    expect(screen.queryByText(NOTE)).toBeNull();
   });
 });
 

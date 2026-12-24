@@ -4,6 +4,7 @@ import { useId, useState, type ReactNode } from 'react';
 import type { BankSync } from '../hooks/useBankSync';
 import { useI18n } from '../i18n';
 import { accountTitle } from '../lib/accounts';
+import { pendingNote } from '../lib/bank-flow';
 import {
   historyLimited,
   importedTotal,
@@ -23,7 +24,7 @@ import { linkedBanks } from '../lib/setup-guide';
 import { accountState } from '../lib/state';
 import { GuideActions } from './GuideActions';
 import { StepHead, StepTitle } from './StepHead';
-import { Details, Sentences, Switch } from './ui';
+import { Details, Note, Sentences, Switch } from './ui';
 
 const INTERVALS = [MIN_INTERVAL_HOURS, 24];
 
@@ -73,6 +74,8 @@ export function GuideImport({ app, onBack, onFinish }: { app: BankSync; onBack: 
 function Ready({ app, onBack }: { app: BankSync; onBack: () => void }) {
   const { t, text } = useI18n();
   const banks = linkedBanks(app.connections);
+  // Its screen is on step 3, where a sign-in under way keeps the place of the ones left waiting.
+  const waiting = app.waiting.length > 0 && app.flow.step !== 'signIn' && app.flow.step !== 'connecting';
   const spending = spendingRows(app.spending, app.connections, app.accountNames);
   return (
     <>
@@ -112,6 +115,22 @@ function Ready({ app, onBack }: { app: BankSync; onBack: () => void }) {
             </div>
           )}
         </section>
+      )}
+      {waiting && (
+        <Note tone="warn">
+          <span>
+            <Sentences wording={pendingNote(app.waiting)} />{' '}
+            <button
+              className="ebs-btn ebs-btn-sm"
+              onClick={() => {
+                app.setFlow({ step: 'choose' });
+                app.openGuide(3);
+              }}
+            >
+              {t('guide.titles.bank')}
+            </button>
+          </span>
+        </Note>
       )}
       <GuideActions onBack={onBack}>
         <button className="ebs-btn ebs-btn-primary" onClick={() => void app.startImport()}>
