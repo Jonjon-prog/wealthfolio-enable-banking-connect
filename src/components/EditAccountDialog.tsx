@@ -13,7 +13,7 @@ import {
 import { useEffect, useId, useRef, useState } from 'react';
 import type { BankSync } from '../hooks/useBankSync';
 import { useI18n } from '../i18n';
-import { accountCurrency, accountWithCurrency, defaultAccountName } from '../lib/accounts';
+import { accountCurrency, accountWithCurrency, defaultAccountName, offeredAccounts } from '../lib/accounts';
 import { calendarDate, isoDay } from '../lib/formatting';
 import type { ImportStart } from '../lib/import-start';
 import { msg } from '../lib/message';
@@ -41,9 +41,9 @@ export function EditAccountDialog({
   const account = connection?.accounts.find((a) => a.uid === uid);
   // An account to link starts on the prompt, which is no choice: the user picks an account or "Don't import".
   const initial = !account ? '' : (account.accountId ?? (accountState(account) === 'ignored' ? DONT_IMPORT : ''));
-  const [target, setTarget] = useState(initial);
+  const [picked, setTarget] = useState(initial);
   const [syncEnabled, setSyncEnabled] = useState(account?.syncEnabled !== false);
-  const [importFrom, setImportFrom] = useState(account?.importFrom ?? '');
+  const [start, setImportFrom] = useState(account?.importFrom ?? '');
   const [name, setName] = useState(() =>
     connection && account ? defaultAccountName(connection.aspsp.name, account) : '',
   );
@@ -76,6 +76,20 @@ export function EditAccountDialog({
   // Only while the hook still shows this editor; back to Manage bank when it was opened there.
   const close = () => app.closeDialog({ kind: 'account', sessionId, uid, ...(from && { from }) });
   const linked = accountState(account) === 'linked';
+  const options = [
+    ...offeredAccounts(app.accounts, account.accountId).map((a) => ({
+      value: a.id,
+      label: a.name || t('common.feedsUnnamed'),
+    })),
+    { value: NEW, label: t('editAccount.createCash') },
+    { value: DONT_IMPORT, label: t('common.dontImport') },
+  ];
+  // An account chosen here, then archived in Wealthfolio, is no choice any more: back to what is saved, without the
+  // start proposed for it.
+  const lost = picked !== initial && picked !== '' && !options.some((o) => o.value === picked);
+  const target = lost ? initial : picked;
+  const proposed = proposal !== undefined && start === proposal.suggested;
+  const importFrom = lost && proposed ? '' : start;
   const ignoring = target === DONT_IMPORT;
   const creating = target === NEW;
   // The Wealthfolio account chosen in the menu, whose Spending tracking the dialog tells.
@@ -85,15 +99,8 @@ export function EditAccountDialog({
     target !== initial ||
     (creating && name !== defaultAccountName(connection.aspsp.name, account)) ||
     (!ignoring && (syncEnabled !== (account.syncEnabled !== false) || importFrom !== (account.importFrom ?? '')));
-  const ready = target !== '' && !looking && (!creating || name.trim() !== '');
+  const ready = target !== '' && (lost || !looking) && (!creating || name.trim() !== '');
 
-  const proposed = proposal !== undefined && importFrom === proposal.suggested;
-
-  const options = [
-    ...app.accounts.filter((a) => a.isActive && !a.isArchived).map((a) => ({ value: a.id, label: a.name })),
-    { value: NEW, label: t('editAccount.createCash') },
-    { value: DONT_IMPORT, label: t('common.dontImport') },
-  ];
   // What the closed menu shows: "New account" once creating one, else the option chosen. The options keep their
   // own labels, which the bottom sheet lists on a screen of its own.
   const shownValue = (value: unknown) => {
@@ -192,7 +199,8 @@ export function EditAccountDialog({
           value={target === '' ? null : target}
           items={options}
           onValueChange={(value) => {
-            if (typeof value === 'string') void choose(value);
+            // The menu goes back by itself to what is saved once its option is gone: that is no choice of the user.
+            if (typeof value === 'string' && value !== target) void choose(value);
           }}
         >
           <SelectTrigger id={menuId} className="ebs-select" aria-describedby={ignoring ? hintId : undefined}>
@@ -271,7 +279,7 @@ export function EditAccountDialog({
               onChange={(date) => type(date ? isoDay(date) : '')}
             />
             <span className="ebs-small ebs-muted">{t('editAccount.importFromHint')}</span>
-            {proposed && (
+            {!lost && proposed && (
               <span className="ebs-small ebs-muted">
                 {text(
                   msg('editAccount.importFromSuggested', {

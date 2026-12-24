@@ -9,8 +9,30 @@ import {
   defaultAccountName,
   maskIban,
   numbersUnnamed,
+  offeredAccounts,
 } from './accounts';
 import { formatEnglish, msg } from './message';
+
+describe('offeredAccounts', () => {
+  const wf = (id: string, over = {}) => ({ id, name: `Name ${id}`, isActive: true, isArchived: false, ...over });
+
+  it('offers the active accounts only', () => {
+    const accounts = [wf('a'), wf('b', { isArchived: true }), wf('c', { isActive: false })];
+    expect(offeredAccounts(accounts, undefined)).toEqual([{ id: 'a', name: 'Name a' }]);
+    expect(offeredAccounts(accounts, 'a')).toEqual([{ id: 'a', name: 'Name a' }]);
+  });
+
+  it('keeps the account linked once archived, with its name while the host still gives it', () => {
+    expect(offeredAccounts([wf('a'), wf('b', { isActive: false })], 'b')).toEqual([
+      { id: 'a', name: 'Name a' },
+      { id: 'b', name: 'Name b' },
+    ]);
+    expect(offeredAccounts([wf('a')], 'gone')).toEqual([
+      { id: 'a', name: 'Name a' },
+      { id: 'gone', name: undefined },
+    ]);
+  });
+});
 
 describe('buildAccountPayload', () => {
   it('creates a cash account tracked by transactions, the type Spending can follow', () => {

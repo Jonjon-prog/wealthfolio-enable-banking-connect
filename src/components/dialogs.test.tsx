@@ -133,6 +133,52 @@ async function clickOutside(user: ReturnType<typeof userEvent.setup>) {
   await user.click(backdrop!);
 }
 
+describe('Edit account: a Wealthfolio account archived meanwhile', () => {
+  const without = (app: BankSync, id: string) =>
+    ({ ...app, accounts: app.accounts.filter((a) => a.id !== id) }) as BankSync;
+  const save = () => screen.getByRole('button', { name: 'Save' });
+
+  it('is asked for again when it was only chosen here', async () => {
+    const base = fakeApp();
+    const toLink = fakeApp({
+      connections: base.connections.map((c) => ({
+        ...c,
+        accounts: c.accounts.map(({ accountId: _link, ...a }) => a),
+      })),
+    });
+    const { user, app, rerender } = await open(ACCOUNT, toLink);
+    const link = () => screen.getByRole('button', { name: 'Link account' });
+    await pick(user, 'Savings');
+    expect(link()).toHaveProperty('disabled', false);
+    rerender(without(app, 'wf-2'));
+    expect(menuText()).not.toContain('Savings');
+    expect(link()).toHaveProperty('disabled', true);
+  });
+
+  it('goes back to the account saved, shown in the menu, without the start proposed for the other', async () => {
+    const suggestImportStart = vi.fn(async () => ({ suggested: '2026-12-02', last: '2026-12-01', count: 3 }));
+    const { user, app, rerender } = await open(ACCOUNT, fakeApp({ suggestImportStart }));
+    await pick(user, 'Savings');
+    await waitFor(() => expect(dateValue()).toBe('2026-12-02'));
+    rerender(without(app, 'wf-2'));
+    expect(menuText()).toContain('Checking');
+    await waitFor(() => expect(dateValue()).toBe(''));
+    await user.click(save());
+    expect(app.saveAccount).toHaveBeenCalledWith('session-1', 'uid-1', {
+      accountId: 'wf-1',
+      syncEnabled: true,
+      importFrom: undefined,
+    });
+  });
+
+  it('stays linked when it already was, and the menu says so', async () => {
+    const { app, rerender } = await open(ACCOUNT);
+    rerender({ ...without(app, 'wf-1'), wfAccountName: () => undefined } as BankSync);
+    expect(menuText()).toContain('feeds a Wealthfolio account');
+    expect(save()).toHaveProperty('disabled', false);
+  });
+});
+
 describe('Account dialog: the Spending tracker', () => {
   const untracked = (id?: string) => (id === 'wf-2' ? msg('spending.untracked') : null);
 

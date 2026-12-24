@@ -11,7 +11,7 @@ import {
 import { useEffect, useId, useRef, useState } from 'react';
 import type { BankSync } from '../hooks/useBankSync';
 import { useI18n } from '../i18n';
-import { accountWithCurrency, defaultAccountName, maskIban, numbersUnnamed } from '../lib/accounts';
+import { accountWithCurrency, defaultAccountName, maskIban, numbersUnnamed, offeredAccounts } from '../lib/accounts';
 import { bankInitials, connectionColor } from '../lib/bank';
 import { calendarDate, isoDay } from '../lib/formatting';
 import type { ImportStart } from '../lib/import-start';
@@ -84,8 +84,22 @@ export function FoundAccounts({
       shown.current = false;
     };
   }, []);
+  // An account chosen here, then archived in Wealthfolio, is no choice any more: back to what is saved.
+  const draftFrom = (from: Record<string, Draft>, bank: Connection, account: LinkedAccount) => {
+    const draft = from[account.uid];
+    const offered =
+      draft &&
+      (!links(draft) ||
+        draft.target === NEW ||
+        offeredAccounts(app.accounts, account.accountId).some((a) => a.id === draft.target));
+    const saved = initialDraft(bank, account);
+    if (!draft || offered) return draft ?? saved;
+    // What the user typed stays, as for any other choice.
+    const { name, typed, importFrom } = draft;
+    return { ...saved, name, ...(typed && { typed, kept: false, importFrom }) };
+  };
   const count = connection
-    ? connection.accounts.filter((a) => links(drafts[a.uid] ?? initialDraft(connection, a))).length
+    ? connection.accounts.filter((a) => links(draftFrom(drafts, connection, a))).length
     : undefined;
   useEffect(() => {
     onChosen?.(count);
@@ -93,11 +107,11 @@ export function FoundAccounts({
   }, [count, onChosen]);
   if (!connection || count === undefined) return null;
 
-  const draftOf = (account: LinkedAccount) => drafts[account.uid] ?? initialDraft(connection, account);
+  const draftOf = (account: LinkedAccount) => draftFrom(drafts, connection, account);
   const update = (uid: string, change: (draft: Draft) => Draft) =>
     setDrafts((now) => {
       const account = connection.accounts.find((a) => a.uid === uid)!;
-      return { ...now, [uid]: change(now[uid] ?? initialDraft(connection, account)) };
+      return { ...now, [uid]: change(draftFrom(now, connection, account)) };
     });
 
   const choose = async (account: LinkedAccount, target: string) => {
@@ -142,12 +156,15 @@ export function FoundAccounts({
 
   const accounts = connection.accounts;
   const named = (a: LinkedAccount) => text(accountWithCurrency(a, accounts));
-  const options = [
-    ...app.accounts.filter((a) => a.isActive && !a.isArchived).map((a) => ({ value: a.id, label: a.name })),
+  const optionsFor = (account: LinkedAccount) => [
+    ...offeredAccounts(app.accounts, account.accountId).map((a) => ({
+      value: a.id,
+      label: a.name || t('common.feedsUnnamed'),
+    })),
     { value: NEW, label: t('editAccount.createCash') },
     { value: DONT_IMPORT, label: t('common.dontImport') },
   ];
-  const label = (value: unknown) =>
+  const labelIn = (options: ReturnType<typeof optionsFor>) => (value: unknown) =>
     options.find((o) => o.value === value)?.label ?? <span className="ebs-muted">{t('editAccount.choose')}</span>;
   const ready =
     count > 0 &&
@@ -202,6 +219,7 @@ export function FoundAccounts({
         <ul className="ebs-found">
           {accounts.map((account) => {
             const d = draftOf(account);
+            const options = optionsFor(account);
             const existing = links(d) && d.target !== NEW ? d.target : undefined;
             const warning = app.warningFor(existing, { button: true });
             const iban = maskIban(account.iban);
@@ -235,7 +253,8 @@ export function FoundAccounts({
                     value={d.target === '' ? null : d.target}
                     items={options}
                     onValueChange={(value) => {
-                      if (typeof value === 'string') void choose(account, value);
+                      // As in the account dialog: the menu goes back by itself to what is saved.
+                      if (typeof value === 'string' && value !== d.target) void choose(account, value);
                     }}
                     disabled={linking}
                   >
@@ -245,7 +264,7 @@ export function FoundAccounts({
                       aria-label={t('addBank.found.menuFor', { account: named(account) })}
                       aria-describedby={iban ? ibanId : undefined}
                     >
-                      <SelectValue>{label}</SelectValue>
+                      <SelectValue>{labelIn(options)}</SelectValue>
                     </SelectTrigger>
                     <SelectContent className="ebs-menu" alignItemWithTrigger={false} align="start">
                       {options.map((o) => (
