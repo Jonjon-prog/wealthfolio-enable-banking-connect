@@ -54,7 +54,8 @@ function bankReason(connections: Connection[], linked: number): BankReason | und
 }
 
 const isLinked = (a: LinkedAccount) => accountState(a) === 'linked';
-const isSynced = (a: LinkedAccount) => a.lastSyncedAt !== undefined || a.lastSyncedOn !== undefined;
+/** Whether a sync of this account succeeded once. */
+export const isSynced = (a: LinkedAccount) => a.lastSyncedAt !== undefined || a.lastSyncedOn !== undefined;
 
 /** Whether a linked account synced at least once, a sync that imported nothing included: the setup is done. */
 export const hasSynced = (connections: readonly Connection[]): boolean =>

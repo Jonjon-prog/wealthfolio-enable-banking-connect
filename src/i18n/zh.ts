@@ -608,6 +608,7 @@ export const zh = {
       start: '开始首次同步',
       paused_other: '您关联的账户已暂停：无法导入任何内容。',
       resume: '恢复并导入',
+      fullHistory: '许多银行仅在登录后约一小时内提供全部历史记录，之后只提供最近 90 天的记录。',
       optional: '可选',
       spending: '在支出中跟踪',
       tracked: '已在支出中跟踪',

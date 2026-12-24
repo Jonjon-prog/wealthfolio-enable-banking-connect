@@ -622,6 +622,7 @@ export const ko = {
       start: '첫 동기화 시작',
       paused_other: '연결된 계좌가 일시 중지되어 아무것도 가져올 수 없습니다.',
       resume: '다시 시작하고 가져오기',
+      fullHistory: '많은 은행이 로그인 후 약 1시간 동안만 전체 거래 기록을 제공하고, 그 후에는 최근 90일만 제공합니다.',
       optional: '선택 사항',
       spending: '지출에서 추적',
       tracked: '지출에서 추적 중',

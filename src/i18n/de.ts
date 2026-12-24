@@ -684,6 +684,8 @@ export const de = {
       paused_one: 'Ihr verknüpftes Konto ist pausiert: Es kann nichts importiert werden.',
       paused_other: 'Ihre verknüpften Konten sind pausiert: Es kann nichts importiert werden.',
       resume: 'Fortsetzen und importieren',
+      fullHistory:
+        'Viele Banken geben ihren gesamten Verlauf nur etwa eine Stunde lang nach der Anmeldung heraus, danach nur noch die letzten 90 Tage.',
       optional: 'Optional',
       spending: 'Erfassung in Ausgaben',
       tracked: 'In Ausgaben erfasst',

@@ -722,6 +722,8 @@ export const it = {
       paused_many: 'I tuoi conti collegati sono in pausa: non è possibile importare nulla.',
       paused_other: 'I tuoi conti collegati sono in pausa: non è possibile importare nulla.',
       resume: 'Riattiva e importa',
+      fullHistory:
+        'Molte banche forniscono tutto lo storico solo per circa un’ora dopo l’accesso, poi soltanto gli ultimi 90 giorni.',
       optional: 'Facoltativo',
       spending: 'Monitoraggio in Spese',
       tracked: 'Monitorato in Spese',

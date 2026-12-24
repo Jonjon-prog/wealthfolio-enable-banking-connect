@@ -722,6 +722,8 @@ export const fr = {
       paused_many: 'Vos comptes liés sont en pause : rien ne peut être importé.',
       paused_other: 'Vos comptes liés sont en pause : rien ne peut être importé.',
       resume: 'Réactiver et importer',
+      fullHistory:
+        'Beaucoup de banques ne donnent tout leur historique que pendant environ une heure après la connexion, puis seulement les 90 derniers jours.',
       optional: 'Facultatif',
       spending: 'Suivi dans Dépenses',
       tracked: 'Suivi dans Dépenses',

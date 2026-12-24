@@ -665,6 +665,8 @@ export const en = {
       paused_one: 'Your linked account is paused: nothing can be imported.',
       paused_other: 'Your linked accounts are paused: nothing can be imported.',
       resume: 'Resume and import',
+      fullHistory:
+        'Many banks give their whole history only for about an hour after the sign-in, then only the last 90 days.',
       optional: 'Optional',
       spending: 'Tracking in Spending',
       tracked: 'Tracked by Spending',
