@@ -625,6 +625,8 @@ export const ja = {
     import: {
       ready_other: '準備が整いました。{{banks}} の {{count}} 口座を連携しました。',
       start: '初回の同期を開始',
+      paused_other: '連携済みの口座は一時停止中のため、何もインポートできません。',
+      resume: '再開してインポート',
       optional: '任意',
       spending: '支出での追跡',
       tracked: '支出で追跡中',

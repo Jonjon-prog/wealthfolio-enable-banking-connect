@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  allPaused,
+  resumeAll,
   credentialsAccepted,
   credentialsVerdictOf,
   bankInitials,
@@ -186,6 +188,32 @@ describe('removalSummary', () => {
 
   it('counts nothing for a bank without totals or links', () => {
     expect(removalSummary({ ...bank, accounts: [bank.accounts[2]] }, {})).toEqual({ kept: 0, syncing: 0 });
+  });
+});
+
+describe('resumeAll and allPaused', () => {
+  const list = (...accounts: Array<Partial<LinkedAccount>>): Connection[] => [
+    { ...conn('a'), accounts: accounts.map((a, i) => ({ uid: `u${i}`, name: 'A', currency: 'EUR', ...a })) },
+  ];
+  const paused = { accountId: 'wf-1', syncEnabled: false };
+
+  it('are about the linked accounts alone, once every one of them is paused', () => {
+    expect(allPaused(list(paused, {}, { ignored: true }))).toBe(true);
+    expect(allPaused(list(paused, { accountId: 'wf-2' }))).toBe(false);
+    expect(allPaused(list({}, { ignored: true }))).toBe(false);
+    expect(allPaused([])).toBe(false);
+  });
+
+  it('lift the pause of each linked account, and touch no other', () => {
+    const before = list(paused, { syncEnabled: false }, { ignored: true, syncEnabled: false }, paused);
+    const after = resumeAll(before);
+    expect(after[0].accounts.map((a) => a.syncEnabled)).toEqual([true, false, false, true]);
+    expect(before[0].accounts[0].syncEnabled).toBe(false);
+  });
+
+  it('leave a pause alone once another account syncs again, as from another tab', () => {
+    const mixed = list(paused, { accountId: 'wf-2', syncEnabled: true });
+    expect(resumeAll(mixed)).toBe(mixed);
   });
 });
 

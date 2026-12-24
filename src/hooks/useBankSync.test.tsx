@@ -223,6 +223,18 @@ const refuseWrites = (api: ReturnType<typeof makeCtx>['api'], refused: string) =
   });
 };
 
+/** Holds the writes of `held` until the function it returns is called. */
+const holdWrite = (api: ReturnType<typeof makeCtx>['api'], held: string) => {
+  const write = api.storage.set.getMockImplementation()!;
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => (release = resolve));
+  api.storage.set.mockImplementation(async (key: string, value: string) => {
+    if (key === held) await gate;
+    return write(key, value);
+  });
+  return release;
+};
+
 /** Sync deps whose bank answers wait until `release()`. */
 function heldSync() {
   const waiting: Array<() => void> = [];
@@ -8477,14 +8489,97 @@ describe("useBankSync: the setup guide's import", () => {
     expect(result.current).toMatchObject({ view: 'add', guideOpen: true });
   });
 
-  it('opens the overview when every linked account is paused, as nothing can be imported', async () => {
-    const { result, start, ended, getTransactions } = await importing([
-      { ...TWO, accounts: TWO.accounts.map((a) => ({ ...a, syncEnabled: false })) },
-    ]);
-    await start();
-    await ended();
-    expect(getTransactions).not.toHaveBeenCalled();
-    expect(result.current).toMatchObject({ view: 'overview', guideOpen: false });
+  describe('with every linked account paused', () => {
+    const PAUSED = { ...TWO, accounts: TWO.accounts.map((a) => ({ ...a, syncEnabled: false })) };
+    const pauses = (list: Connection[]) => list[0].accounts.map((a) => a.syncEnabled);
+
+    it('stays on its step, which says so, without asking the bank', async () => {
+      const { result, start, ended, getTransactions } = await importing([PAUSED]);
+      await start();
+      await ended();
+      expect(getTransactions).not.toHaveBeenCalled();
+      expect(result.current).toMatchObject({ view: 'guide', guide: 4, firstImport: undefined });
+      expect(pauses(result.current.connections)).toEqual([false, false]);
+    });
+
+    it('resumes them and imports, once for two clicks', async () => {
+      const { result, api, data, answer, ended, getTransactions } = await importing([PAUSED]);
+      const release = holdWrite(api, 'eb-connections');
+      let clicks!: Promise<unknown>;
+      act(() => {
+        clicks = Promise.all([result.current.resumeImport(), result.current.resumeImport()]);
+      });
+      try {
+        await waitFor(() => expect(result.current.resuming).toBe(true));
+        expect(result.current.firstImport).toBeUndefined();
+      } finally {
+        release();
+      }
+      await waitFor(() => expect(result.current.firstImport?.stage).toBe('running'));
+      expect(result.current.resuming).toBe(false);
+      expect(pauses(JSON.parse(data.get('eb-connections')!))).toEqual([true, true]);
+      await answer('old-1', 1);
+      await answer('old-2', 1);
+      await ended();
+      await act(async () => void (await clicks));
+      expect(result.current.firstImport?.stage).toBe('over');
+      expect(getTransactions).toHaveBeenCalledTimes(2);
+    });
+
+    it('stays there, still paused, with the error, when the list cannot be written', async () => {
+      const { result, api, getTransactions } = await importing([PAUSED]);
+      refuseWrites(api, 'eb-connections');
+      await act(() => result.current.resumeImport());
+      expect(api.toast.error).toHaveBeenCalledTimes(1);
+      expect(result.current).toMatchObject({ view: 'guide', guide: 4, firstImport: undefined, resuming: false });
+      expect(pauses(result.current.connections)).toEqual([false, false]);
+      expect(getTransactions).not.toHaveBeenCalled();
+    });
+
+    it('says so again when they were paused in another tab after a failure', async () => {
+      const { result, api, answer, start, ended, getTransactions } = await importing([
+        { ...TWO, accounts: [TWO.accounts[0]] },
+      ]);
+      await start();
+      await answer('old-1', down());
+      await ended();
+      expect(result.current.firstImport?.stage).toBe('over');
+      await act(async () => void (await updateConnections(api.storage, () => [PAUSED])));
+      await start();
+      await ended();
+      expect(result.current).toMatchObject({ view: 'guide', guide: 4, firstImport: { stage: 'ready' } });
+      expect(getTransactions).toHaveBeenCalledTimes(1);
+    });
+
+    it('imports nothing once the user left meanwhile', async () => {
+      const { result, api, getTransactions } = await importing([PAUSED]);
+      const release = holdWrite(api, 'eb-connections');
+      let resumed!: Promise<unknown>;
+      act(() => {
+        resumed = result.current.resumeImport();
+      });
+      act(() => result.current.setView('overview'));
+      release();
+      await act(async () => void (await resumed));
+      expect(result.current).toMatchObject({ view: 'overview', firstImport: undefined });
+      expect(getTransactions).not.toHaveBeenCalled();
+    });
+  });
+
+  it('never starts over a sync under way, which asks for the same accounts', async () => {
+    const { result, answer, asked, getTransactions } = await importing([{ ...TWO, accounts: [TWO.accounts[0]] }]);
+    act(() => result.current.setView('overview'));
+    let syncing!: Promise<unknown>;
+    act(() => {
+      syncing = result.current.sync({}, 'manual');
+    });
+    await asked('old-1');
+    act(() => result.current.openGuide(4));
+    await act(() => result.current.startImport());
+    expect(result.current.firstImport).toBeUndefined();
+    await answer('old-1', 1);
+    await act(async () => void (await syncing));
+    expect(getTransactions).toHaveBeenCalledTimes(1);
   });
 
   it('counts as the last pass of the auto sync turned on after it', async () => {

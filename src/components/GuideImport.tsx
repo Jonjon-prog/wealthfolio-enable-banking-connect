@@ -4,6 +4,7 @@ import { useId, useState, type ReactNode } from 'react';
 import type { BankSync } from '../hooks/useBankSync';
 import { useI18n } from '../i18n';
 import { accountTitle } from '../lib/accounts';
+import { allPaused } from '../lib/bank';
 import { pendingNote } from '../lib/bank-flow';
 import {
   historyLimited,
@@ -77,15 +78,19 @@ function Ready({ app, onBack }: { app: BankSync; onBack: () => void }) {
   // Its screen is on step 3, where a sign-in under way keeps the place of the ones left waiting.
   const waiting = app.waiting.length > 0 && app.flow.step !== 'signIn' && app.flow.step !== 'connecting';
   const spending = spendingRows(app.spending, app.connections, app.accountNames);
+  const count = banks.flatMap((c) => c.accounts).filter((a) => accountState(a) === 'linked').length;
+  // Still true while they are resumed, and what the import would then bring counts.
+  const paused = app.resuming || allPaused(app.connections);
   return (
     <>
       <StepHead
         app={app}
         title={t('guide.titles.import')}
-        intro={msg('guide.import.ready', {
-          count: banks.flatMap((c) => c.accounts).filter((a) => accountState(a) === 'linked').length,
-          banks: andList(banks.map((c) => c.aspsp.name)),
-        })}
+        intro={
+          paused
+            ? msg('guide.import.paused', { count })
+            : msg('guide.import.ready', { count, banks: andList(banks.map((c) => c.aspsp.name)) })
+        }
       />
       {spending && (
         <section className="ebs-panel ebs-lcard">
@@ -122,6 +127,7 @@ function Ready({ app, onBack }: { app: BankSync; onBack: () => void }) {
             <Sentences wording={pendingNote(app.waiting)} />{' '}
             <button
               className="ebs-btn ebs-btn-sm"
+              disabled={app.resuming}
               onClick={() => {
                 app.setFlow({ step: 'choose' });
                 app.openGuide(3);
@@ -132,10 +138,14 @@ function Ready({ app, onBack }: { app: BankSync; onBack: () => void }) {
           </span>
         </Note>
       )}
-      <GuideActions onBack={onBack}>
-        <button className="ebs-btn ebs-btn-primary" onClick={() => void app.startImport()}>
+      <GuideActions locked={app.resuming} onBack={onBack}>
+        <button
+          className="ebs-btn ebs-btn-primary"
+          disabled={app.resuming || app.busy !== null}
+          onClick={() => void (paused ? app.resumeImport() : app.startImport())}
+        >
           <Icons.Refresh aria-hidden="true" />
-          {t('guide.import.start')}
+          {paused ? t('guide.import.resume') : t('guide.import.start')}
         </button>
       </GuideActions>
     </>

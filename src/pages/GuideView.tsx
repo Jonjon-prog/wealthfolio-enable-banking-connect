@@ -49,7 +49,7 @@ export function GuideView({ app, covered, onFinish }: { app: BankSync; covered: 
   const importing = guide === 4 && app.firstImport?.stage === 'running';
   /** Every account is imported: the setup is over, with nothing to go back to. */
   const over = !!imported && importOver(imported);
-  const locked = saving || !!work || app.linking !== undefined || importing || over;
+  const locked = saving || !!work || app.linking !== undefined || app.resuming || importing || over;
   /** The accounts the found accounts on screen would link. */
   const [chosen, setChosen] = useState<number>();
   /** The bank whose accounts were on screen last. */
