@@ -4,9 +4,9 @@ import { unapprovedMessage } from './host-approval';
 import { msg, type Message } from './message';
 
 /*
- * Navigation methods newer than the published @wealthfolio/addon-sdk (3.13.1).
- * Mirrors `NavigationAPI` in the SDK's host-api.ts; drop it once a published
- * SDK declares them.
+ * Navigation methods our own declaration holds from before @wealthfolio/addon-sdk
+ * had them. The SDK declares them since 3.14.0 (`NavigationAPI` in its host-api.ts):
+ * this mirror can go.
  */
 
 export interface RedirectFlowResult {
