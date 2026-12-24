@@ -12,6 +12,8 @@ import {
   linkedBanks,
   loadSetupDone,
   pointsLeft,
+  setupAside,
+  type AsideInput,
   type HeaderStates,
   type SavedSetup,
 } from './setup-guide';
@@ -109,6 +111,57 @@ describe('guideScreen', () => {
   it('opens where the credentials are asked when they could not be read', () => {
     expect(guideScreen(saved({ configured: undefined, application: undefined }))).toBe(2);
     expect(guideScreen(saved({ configured: undefined, application: undefined, redirectUrl: '' }))).toBe(1);
+  });
+});
+
+describe('setupAside', () => {
+  const state = (over: Partial<AsideInput> = {}): AsideInput => ({
+    configured: true,
+    application: application(),
+    redirectUrl: URL_A,
+    connections: [],
+    setupUnfinished: true,
+    guideOpen: false,
+    savedUnread: false,
+    redirectUnread: false,
+    credentialsUnread: false,
+    ...over,
+  });
+
+  it('counts the steps done and leads to the first one that is not', () => {
+    expect(setupAside(state())).toEqual({ done: 2, next: 3 });
+    expect(setupAside(state({ connections: [bank({ accountId: 'w1' })] }))).toEqual({ done: 3, next: 4 });
+    expect(setupAside(state({ configured: false, application: undefined }))).toEqual({ done: 1, next: 2 });
+  });
+
+  it('leads to step 1, past the welcome, while nothing is done', () => {
+    const nothing = state({ configured: false, application: undefined, redirectUrl: '' });
+    expect(setupAside(nothing)).toEqual({ done: 0, next: 1 });
+  });
+
+  it('counts a later step done even where an earlier one is to do again', () => {
+    const connections = [bank({ accountId: 'w1' })];
+    expect(setupAside(state({ connections, apiHost: { approved: false, readAt: 1 } }))).toEqual({ done: 2, next: 2 });
+  });
+
+  it('is gone once a linked account synced', () => {
+    expect(setupAside(state({ connections: [SYNCED] }))).toBeUndefined();
+  });
+
+  it('never shows once the setup was over, nor before that is known', () => {
+    expect(setupAside(state({ setupUnfinished: false }))).toBeUndefined();
+  });
+
+  it('never shows over what is unread, or could not be read', () => {
+    for (const unread of ['savedUnread', 'redirectUnread', 'credentialsUnread'] as const) {
+      expect(setupAside(state({ [unread]: true })), unread).toBeUndefined();
+    }
+    expect(setupAside(state({ configured: undefined }))).toBeUndefined();
+  });
+
+  it('does not show while the guide is open, or not known to be closed', () => {
+    expect(setupAside(state({ guideOpen: true }))).toBeUndefined();
+    expect(setupAside(state({ guideOpen: undefined }))).toBeUndefined();
   });
 });
 

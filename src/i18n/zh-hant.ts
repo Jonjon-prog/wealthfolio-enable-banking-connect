@@ -113,6 +113,8 @@ export const zhHant = {
       syncedJustNow: '剛剛已同步',
       syncedOn: '{{date}} 已同步',
       neverSynced: '尚未同步',
+      unsynced: '尚未同步',
+      nothingImported_other: '帳戶已連結，但尚未匯入任何內容。',
       previousAgo: '上次同步：{{when}}',
       previousJustNow: '上次同步：剛剛',
       previousOn: '上次同步：{{date}}',
@@ -168,6 +170,11 @@ export const zhHant = {
       paused: '已暫停',
     },
     addBank: '新增銀行',
+    setup: {
+      title: '開始使用 · 已完成 {{done}}/4',
+      aside: '您已暫時擱置初始設定。可從上次停下的地方繼續。',
+      fullHistory: '許多銀行僅在登入後約一小時內提供完整的歷史記錄。',
+    },
     empty: {
       title: '未連線銀行',
       first: '連線第一家銀行，將其交易匯入 Wealthfolio。',
@@ -212,6 +219,8 @@ export const zhHant = {
         title: 'Wealthfolio 正在攔截傳送至 Enable Banking 的請求',
         sentence:
           '請勾選 api.enablebanking.com：在「擴充功能」中選擇 Enable Banking Connect，點選「查看權限」。所有銀行都無法同步。',
+        noBank:
+          '請勾選 api.enablebanking.com：在「擴充功能」中選擇 Enable Banking Connect，點選「查看權限」。無法連線任何銀行。',
       },
       unreachableApproved: {
         title: '無法連線至 Enable Banking',
@@ -225,6 +234,7 @@ export const zhHant = {
       noCredentials: {
         title: '缺少 Enable Banking 憑證',
         sentence: '請在設定中儲存應用程式 ID 和私密金鑰。所有銀行都無法同步。',
+        noBank: '請在設定中儲存應用程式 ID 和私密金鑰。無法連線任何銀行。',
       },
       retryIn: '將於{{when}}自動重試。',
       retrySoon: '即將自動重試。',

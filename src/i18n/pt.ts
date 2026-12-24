@@ -134,6 +134,10 @@ export const pt = {
       syncedJustNow: 'Sincronizado agora mesmo',
       syncedOn: 'Sincronizado em {{date}}',
       neverSynced: 'Ainda não sincronizado',
+      unsynced: 'Nenhuma sincronização ainda',
+      nothingImported_one: 'A conta está vinculada, mas nada foi importado ainda.',
+      nothingImported_many: 'As contas estão vinculadas, mas nada foi importado ainda.',
+      nothingImported_other: 'As contas estão vinculadas, mas nada foi importado ainda.',
       previousAgo: 'Sincronização anterior {{when}}',
       previousJustNow: 'Sincronização anterior agora mesmo',
       previousOn: 'Sincronização anterior em {{date}}',
@@ -205,6 +209,11 @@ export const pt = {
       paused: 'Pausada',
     },
     addBank: 'Adicionar um banco',
+    setup: {
+      title: 'Primeiros passos · {{done}} de 4',
+      aside: 'Você deixou a configuração de lado. Ela continua de onde você parou.',
+      fullHistory: 'Muitos bancos só fornecem todo o histórico por cerca de uma hora após o login.',
+    },
     empty: {
       title: 'Nenhum banco conectado',
       first: 'Conecte um primeiro banco para importar as transações dele no Wealthfolio.',
@@ -255,6 +264,8 @@ export const pt = {
         title: 'O Wealthfolio bloqueia as solicitações ao Enable Banking',
         sentence:
           'Marque api.enablebanking.com: em Extensões, escolha Enable Banking Connect, depois Ver permissões. Nenhum banco pode ser sincronizado.',
+        noBank:
+          'Marque api.enablebanking.com: em Extensões, escolha Enable Banking Connect, depois Ver permissões. Nenhum banco pode ser conectado.',
       },
       unreachableApproved: {
         title: 'Não foi possível acessar o Enable Banking',
@@ -268,6 +279,7 @@ export const pt = {
       noCredentials: {
         title: 'Credenciais do Enable Banking ausentes',
         sentence: 'Salve o ID do aplicativo e a chave privada nas configurações. Nenhum banco pode ser sincronizado.',
+        noBank: 'Salve o ID do aplicativo e a chave privada nas configurações. Nenhum banco pode ser conectado.',
       },
       retryIn: 'Nova tentativa automática {{when}}.',
       retrySoon: 'Nova tentativa automática em breve.',

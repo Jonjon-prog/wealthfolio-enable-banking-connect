@@ -33,10 +33,12 @@ export function GuideActions({
 /** On to the next step, with what is still to do before. */
 export function GuideContinue({
   hint,
+  small,
   disabled,
   onContinue,
 }: {
   hint?: { id: string; text: string };
+  small?: boolean;
   disabled: boolean;
   onContinue: () => void;
 }) {
@@ -48,7 +50,12 @@ export function GuideContinue({
           {hint.text}
         </span>
       )}
-      <button className="ebs-btn ebs-btn-primary" disabled={disabled} aria-describedby={hint?.id} onClick={onContinue}>
+      <button
+        className={`ebs-btn ebs-btn-primary${small ? ' ebs-btn-sm' : ''}`}
+        disabled={disabled}
+        aria-describedby={hint?.id}
+        onClick={onContinue}
+      >
         {t('guide.continue')}
         <Icons.ArrowRight className="ebs-flip" aria-hidden="true" />
       </button>

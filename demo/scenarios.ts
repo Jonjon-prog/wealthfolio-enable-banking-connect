@@ -189,6 +189,8 @@ export interface Scenario {
   description: string;
   /** The query the addon opens on, as when the bank returns to the addon route. */
   search?: string;
+  /** The harness clicks Skip for now as soon as the setup guide shows, so the scenario starts on the overview. */
+  aside?: true;
   apply?(world: DemoWorld): void;
 }
 
@@ -733,6 +735,13 @@ function leftWaiting(world: DemoWorld) {
   world.pendingAt = { 'demo-left-2': Date.now() - 6 * MINUTE };
 }
 
+/** The only bank removed an hour ago, after a few syncs. */
+function bankRemoved(world: DemoWorld) {
+  connected(world);
+  world.connections = [];
+  world.log = [logEntry(Date.now() - HOUR, 'bank', true, msg('log.bankRemoved'), EXAMPLE_BANK), ...world.log];
+}
+
 /** The setup stopped after the bank: connected a while ago, its accounts as given, none ever synced. */
 function bankInSetup(world: DemoWorld, accounts: Connection['accounts']) {
   settingUp(world);
@@ -1103,6 +1112,77 @@ export const SCENARIOS: Scenario[] = [
     },
   },
   {
+    id: 'aside-nothing',
+    title: 'Setup set aside: nothing done',
+    description:
+      'A new user who left the guide on step 1: the overview says 0 of 4, names the missing credentials once, in the band, and Continue leads to step 1, not to the welcome.',
+    aside: true,
+    apply: newUser,
+  },
+  {
+    id: 'aside-no-bank',
+    title: 'Setup set aside: no bank',
+    description:
+      'Return address and key checked, no bank: 2 of 4 above the band, Continue is the one filled button and leads to step 3. Add a bank, outlined, works too: once its accounts synced, the card is gone.',
+    aside: true,
+    apply: settingUp,
+  },
+  {
+    id: 'aside-never-synced',
+    title: 'Setup set aside: a bank that never synced',
+    description:
+      'Example Bank connected ten minutes ago, its three accounts linked, nothing imported: 3 of 4, with a word on the history many banks give for an hour only. The band says no sync took place, its Sync outlined. Continue leads to the import; Sync makes the card go.',
+    aside: true,
+    apply(world) {
+      readyToImport(world);
+      world.connections = world.connections.map((c) => ({
+        ...c,
+        consentStart: new Date(Date.now() - 10 * MINUTE).toISOString(),
+      }));
+    },
+  },
+  {
+    id: 'aside-paused',
+    title: 'Setup set aside: every account paused',
+    description:
+      'The same accounts, all paused by the user: Continue leads to the import, which says nothing can be imported, and Resume and import lifts the pauses, then imports.',
+    aside: true,
+    apply(world) {
+      readyToImport(world);
+      world.connections = world.connections.map((c) => ({
+        ...c,
+        accounts: c.accounts.map((a) => ({ ...a, syncEnabled: false })),
+      }));
+    },
+  },
+  {
+    id: 'aside-expired',
+    title: 'Setup set aside: a consent expired',
+    description:
+      'The same accounts, their consent ended yesterday without a sync: every Renew is outlined, as Continue is the one filled button.',
+    aside: true,
+    apply(world) {
+      readyToImport(world);
+      world.connections = world.connections.map((c) => ({
+        ...c,
+        consentStart: new Date(Date.now() - 91 * DAY).toISOString(),
+        validUntil: new Date(Date.now() - DAY).toISOString(),
+      }));
+    },
+  },
+  {
+    id: 'aside-host-unapproved',
+    title: 'Setup set aside: API host not approved',
+    description:
+      'No bank and api.enablebanking.com not approved: the band says so with Open Add-ons, outlined, and neither card repeats it. Continue leads to step 2, which asks for it too.',
+    aside: true,
+    apply(world) {
+      settingUp(world);
+      world.apiUnapproved = 'coded';
+      world.approvedHosts = ['enablebanking.com'];
+    },
+  },
+  {
     id: 'guide-return-on-load',
     title: 'Setup guide: answer read on load',
     description:
@@ -1391,11 +1471,27 @@ export const SCENARIOS: Scenario[] = [
     title: 'No bank any more',
     description:
       'Credentials and return address saved, the only bank removed after a few syncs: the overview says the imported transactions stay and asks for a bank again. Auto sync stays on, paused.',
+    apply: bankRemoved,
+  },
+  {
+    id: 'no-bank-host-unapproved',
+    title: 'No bank any more, API host not approved',
+    description:
+      'The same overview with api.enablebanking.com not approved: the band says no bank can be connected, with a filled Open Add-ons, and the card below keeps its text alone.',
     apply(world) {
-      connected(world);
-      const now = Date.now();
-      world.connections = [];
-      world.log = [logEntry(now - HOUR, 'bank', true, msg('log.bankRemoved'), EXAMPLE_BANK), ...world.log];
+      bankRemoved(world);
+      world.apiUnapproved = 'coded';
+      world.approvedHosts = ['enablebanking.com'];
+    },
+  },
+  {
+    id: 'no-bank-no-credentials',
+    title: 'No bank any more, credentials missing',
+    description:
+      'The same overview without credentials: the band says no bank can be connected, with a filled Open settings, and the card below keeps its text alone.',
+    apply(world) {
+      bankRemoved(world);
+      world.credentials = false;
     },
   },
   {

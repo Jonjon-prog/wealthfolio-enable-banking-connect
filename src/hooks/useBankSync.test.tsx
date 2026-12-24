@@ -12,6 +12,7 @@ import { bandState, consentGauge } from '../lib/overview';
 import { banksIn } from '../lib/countries';
 import { cancelPending, listPending, saveConnected, savePending, saveRefused, SIGN_IN_STOPPED } from '../lib/pending';
 import { DEFAULT_SETTINGS } from '../lib/settings';
+import { setupAside } from '../lib/setup-guide';
 import { MissingCredentialsError } from '../lib/token';
 import { updateAccount } from '../lib/bank';
 import { updateConnections, type Connection } from '../lib/state';
@@ -7760,6 +7761,145 @@ describe('useBankSync: the bank and the import in the setup guide', () => {
   const guideOn = (result: { current: BankSync }) => waitFor(() => expect(result.current.guideOpen).toBe(true));
   const refusedWith = (status: number) =>
     new ApiError({ status, method: 'POST', path: '/sessions', apiMessage: 'Refused' });
+
+  describe('set aside', () => {
+    const SYNCED_BANK: Connection = { ...LINKED, accounts: [{ ...LINKED.accounts[0], lastSyncedAt: SYNCED_AT }] };
+    async function setAside(connections: Connection[] = [], more: Parameters<typeof makeCtx>[0] = {}) {
+      const made = setup(connections, more);
+      const { result } = open(made.ctx);
+      await guideOn(result);
+      await waitFor(() => expect(result.current.savedUnread).toBe(false));
+      expect(setupAside(result.current)).toBeUndefined();
+      act(() => result.current.setView('overview'));
+      return { ...made, result };
+    }
+
+    it('offers to resume on the overview, from whatever page closed the guide, at the first step to do', async () => {
+      const { result, data } = await setAside();
+      expect(setupAside(result.current)).toEqual({ done: 2, next: 3 });
+      act(() => result.current.openGuide(3));
+      expect(result.current).toMatchObject({ view: 'add', guideOpen: true });
+      expect(setupAside(result.current)).toBeUndefined();
+      act(() => result.current.setView('settings'));
+      act(() => result.current.setView('overview'));
+      expect(setupAside(result.current)).toEqual({ done: 2, next: 3 });
+      expect(data.has('eb-setup-done')).toBe(false);
+    });
+
+    it('stops as soon as a linked account syncs, even with its bank removed right after', async () => {
+      const { result, api } = await setAside([LINKED]);
+      expect(setupAside(result.current)).toEqual({ done: 3, next: 4 });
+      await act(async () => void (await updateConnections(api.storage, () => [SYNCED_BANK])));
+      expect(setupAside(result.current)).toBeUndefined();
+      await act(async () => void (await updateConnections(api.storage, () => [])));
+      await act(() => result.current.reload());
+      expect(setupAside(result.current)).toBeUndefined();
+    });
+
+    it('stops with an auto sync that ends while it shows', async () => {
+      const { result, api, data } = await setAside([LINKED]);
+      data.set('eb-settings', JSON.stringify({ ...DEFAULT_SETTINGS, autoSync: true }));
+      await act(() =>
+        autoSyncIfDue({
+          storage: api.storage,
+          createSyncDeps: async () => quietSync() as never,
+          now: Date.now,
+          log: vi.fn(),
+        }),
+      );
+      expect(result.current.connections[0].accounts[0].lastSyncedAt).toBeDefined();
+      expect(setupAside(result.current)).toBeUndefined();
+    });
+
+    it('never comes back when the first sync ends while the end of the setup is read', async () => {
+      const made = setup([LINKED]);
+      const get = made.api.storage.get.getMockImplementation()!;
+      let release!: () => void;
+      const gate = new Promise<void>((resolve) => (release = resolve));
+      made.api.storage.get.mockImplementation(async (k: string) => {
+        if (k !== 'eb-setup-done') return get(k);
+        await gate;
+        return null;
+      });
+      const { result } = open(made.ctx);
+      try {
+        await waitFor(() => expect(made.api.storage.get).toHaveBeenCalledWith('eb-setup-done'));
+        await act(async () => void (await updateConnections(made.api.storage, () => [SYNCED_BANK])));
+      } finally {
+        release();
+      }
+      await waitFor(() => expect(result.current.savedUnread).toBe(false));
+      await act(async () => void (await updateConnections(made.api.storage, () => [])));
+      act(() => result.current.setView('overview'));
+      expect(setupAside(result.current)).toBeUndefined();
+    });
+
+    it.each(['focus', 'visit'])(
+      'stops on %s once another tab ended the setup, its bank removed since',
+      async (back) => {
+        const made = setup();
+        const { result, rerender } = renderHook(({ visit }) => useBankSync(made.ctx, '', visit), {
+          initialProps: { visit: {} as object },
+        });
+        await guideOn(result);
+        await waitFor(() => expect(result.current.savedUnread).toBe(false));
+        act(() => result.current.setView('overview'));
+        expect(setupAside(result.current)).toBeDefined();
+        made.data.set('eb-setup-done', '1');
+        if (back === 'visit') rerender({ visit: {} });
+        else act(() => void window.dispatchEvent(new Event('focus')));
+        await waitFor(() => expect(setupAside(result.current)).toBeUndefined());
+      },
+    );
+
+    it('keeps the offer when that cannot be read on return', async () => {
+      const { result, api } = await setAside();
+      const get = api.storage.get.getMockImplementation()!;
+      api.storage.get.mockImplementation(async (k: string) => {
+        if (k === 'eb-setup-done') throw new Error('Storage unavailable');
+        return get(k);
+      });
+      act(() => void window.dispatchEvent(new Event('focus')));
+      await tick();
+      expect(setupAside(result.current)).toEqual({ done: 2, next: 3 });
+      expect(api.toast.error).not.toHaveBeenCalled();
+    });
+
+    it('goes back to the bank once the account linked is gone from the list, as after a removal elsewhere', async () => {
+      const { result, api } = await setAside([LINKED]);
+      await act(async () => void (await updateConnections(api.storage, () => [])));
+      expect(setupAside(result.current)).toEqual({ done: 2, next: 3 });
+    });
+
+    it.each(['eb-connections', 'eb-setup-done'])('never offers it when %s could not be read', async (key) => {
+      const made = setup();
+      const get = made.api.storage.get.getMockImplementation()!;
+      made.api.storage.get.mockImplementation(async (k: string) => {
+        if (k === key) throw new Error('Storage unavailable');
+        return get(k);
+      });
+      const { result } = open(made.ctx);
+      await waitFor(() => expect(result.current.view).toBe('overview'));
+      await waitFor(() => expect(result.current.savedUnread).toBe(false));
+      expect(setupAside(result.current)).toBeUndefined();
+    });
+
+    it('offers it once the address that could not be read is', async () => {
+      const made = setup();
+      const get = made.api.storage.get.getMockImplementation()!;
+      made.api.storage.get.mockImplementation(async (k: string) => {
+        if (k === 'eb-redirect-url') throw new Error('Storage unavailable');
+        return get(k);
+      });
+      const { result } = open(made.ctx);
+      await waitFor(() => expect(result.current).toMatchObject({ view: 'guide', guide: 1, redirectUnread: true }));
+      act(() => result.current.setView('overview'));
+      expect(setupAside(result.current)).toBeUndefined();
+      made.api.storage.get.mockImplementation(get);
+      await act(() => result.current.rereadRedirectUrl());
+      expect(setupAside(result.current)).toEqual({ done: 2, next: 3 });
+    });
+  });
 
   describe('with a sign-in left waiting before a reload', () => {
     async function left(connections: Connection[] = []) {

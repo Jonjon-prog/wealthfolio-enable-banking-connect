@@ -86,6 +86,11 @@ export const STYLES = `
 .ebs-ov-head h1{font-size:1.25rem;line-height:1.75rem;font-weight:600;letter-spacing:normal}
 .ebs-ov-actions{display:flex;flex:none;align-items:center;gap:.5rem}
 .ebs-ops{gap:.375rem}
+.ebs-aside{display:flex;align-items:center;justify-content:space-between;gap:.75rem 1rem;padding-block:.75rem;padding-inline:1rem .75rem}
+.ebs-aside-m{min-width:0}
+.ebs-aside-m h2{font-size:inherit;line-height:inherit;font-weight:600;letter-spacing:normal}
+.ebs-aside-m p{color:var(--muted-foreground)}
+.ebs-aside .ebs-btn{flex:none}
 .ebs-band{display:flex;flex-wrap:wrap;align-items:center;gap:.25rem .75rem;min-height:3rem;padding-block:.375rem;padding-inline:1rem .5rem}
 .ebs-band-ic{position:relative;flex:none;width:1.25rem;height:1.25rem}
 .ebs-band-ic svg{position:absolute;inset:0;width:100%;height:100%;opacity:0;transition:opacity .3s ease}
@@ -230,6 +235,7 @@ export const STYLES = `
 @container ebs-page (min-width:160rem){.ebs-ov-banks:not(.ebs-n1){grid-template-columns:repeat(4,minmax(0,1fr))}}
 @container ebs-page (max-width:34rem){
 .ebs-ov-wrap{padding:1rem 1rem 2rem}
+.ebs-aside{flex-direction:column;align-items:flex-start}
 .ebs-ov .ebs-ops{width:2.5rem;padding-inline:0}
 .ebs-lbl{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .ebs-band{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:start;gap:.375rem .625rem;padding:.75rem}

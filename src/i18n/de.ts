@@ -128,6 +128,9 @@ export const de = {
       syncedJustNow: 'Gerade eben synchronisiert',
       syncedOn: 'Synchronisiert am {{date}}',
       neverSynced: 'Noch nicht synchronisiert',
+      unsynced: 'Noch keine Synchronisierung',
+      nothingImported_one: 'Das Konto ist verknüpft, aber noch nichts ist importiert.',
+      nothingImported_other: 'Die Konten sind verknüpft, aber noch nichts ist importiert.',
       previousAgo: 'Letzte Synchronisierung {{when}}',
       previousJustNow: 'Letzte Synchronisierung gerade eben',
       previousOn: 'Letzte Synchronisierung am {{date}}',
@@ -191,6 +194,11 @@ export const de = {
       paused: 'Pausiert',
     },
     addBank: 'Bank hinzufügen',
+    setup: {
+      title: 'Erste Schritte · {{done}} von 4',
+      aside: 'Sie haben die Einrichtung unterbrochen. Sie geht dort weiter, wo Sie aufgehört haben.',
+      fullHistory: 'Viele Banken geben ihren gesamten Verlauf nur etwa eine Stunde lang nach der Anmeldung heraus.',
+    },
     empty: {
       title: 'Keine Bank verbunden',
       first: 'Verbinden Sie eine erste Bank, um ihre Transaktionen in Wealthfolio zu importieren.',
@@ -240,6 +248,8 @@ export const de = {
         title: 'Wealthfolio blockiert die Anfragen an Enable Banking',
         sentence:
           'Setzen Sie das Häkchen bei api.enablebanking.com: Öffnen Sie Erweiterungen, wählen Sie Enable Banking Connect, dann Berechtigungen anzeigen. Keine Bank kann synchronisiert werden.',
+        noBank:
+          'Setzen Sie das Häkchen bei api.enablebanking.com: Öffnen Sie Erweiterungen, wählen Sie Enable Banking Connect, dann Berechtigungen anzeigen. Keine Bank kann verbunden werden.',
       },
       unreachableApproved: {
         title: 'Enable Banking ist nicht erreichbar',
@@ -254,6 +264,8 @@ export const de = {
         title: 'Enable-Banking-Zugangsdaten fehlen',
         sentence:
           'Speichern Sie die Anwendungs-ID und den privaten Schlüssel in den Einstellungen. Keine Bank kann synchronisiert werden.',
+        noBank:
+          'Speichern Sie die Anwendungs-ID und den privaten Schlüssel in den Einstellungen. Keine Bank kann verbunden werden.',
       },
       retryIn: 'Automatischer neuer Versuch {{when}}.',
       retrySoon: 'Automatischer neuer Versuch in Kürze.',

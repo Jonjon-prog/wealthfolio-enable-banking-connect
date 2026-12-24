@@ -6,6 +6,7 @@ import type { HostStatus } from './host-approval';
 import { MAX_ENTRIES, minutesUntilNextSync, type LogEntry } from './log';
 import { andList, msg, type Message, type Wording } from './message';
 import type { Settings } from './settings';
+import { hasSynced } from './setup';
 import { accountState, type Connection, type LinkedAccount, type StoredFailure } from './state';
 
 /*
@@ -53,6 +54,10 @@ export interface BandContext {
    * it is told before any sync; approved, a refusal of the host recorded before is over.
    */
   apiHost?: HostStatus;
+  /** The card that resumes the setup shows above the band: it leads to what is missing, which the band only names. */
+  aside?: boolean;
+  /** Wealthfolio already holds transactions the addon imported in a linked account, such as one linked again. */
+  imported?: boolean;
   /** What a sign-in just brought, told once in place of the last sync, but never over a sync or a failure. */
   arrival?: Message;
   /** The same where something is left to see to, when `arrival` would contradict it. */
@@ -60,7 +65,7 @@ export interface BandContext {
 }
 
 export interface Band {
-  kind: 'none' | 'busy' | 'ok' | 'warn' | 'fail';
+  kind: 'none' | 'busy' | 'ok' | 'unsynced' | 'warn' | 'fail';
   /**
    * What the user has to see to: each consent expired or ending within 14 days, each bank account not linked, each one
    * of whose transactions Wealthfolio refused some at the last sync.
@@ -74,6 +79,8 @@ export interface Band {
   canSync: boolean;
   title: Wording;
   sentence: Wording;
+  /** No bank can be connected, which the band says without a button, as what fixes it is just above. */
+  blocked?: true;
   /** The failure the band tells, only while it tells it: during a sync, a line not syncing keeps its own Details. */
   failure?: BandFailure;
 }
@@ -341,24 +348,68 @@ export function lastSuccess(connection: Connection, account: LinkedAccount, now:
 export const consentFailed = (connection: Connection, now: number) =>
   connection.accounts.some((a) => lastFailure(connection, a, now)?.failure.cause === 'consent');
 
-export function bandState(connections: Connection[], now: number, busy: boolean, context: BandContext = {}): Band {
-  if (!connections.length) {
-    return {
-      kind: 'none',
-      points: 0,
-      expired: false,
-      canSync: false,
-      title: msg('overview.band.noBank'),
-      sentence: msg('overview.band.nothingToSync'),
-    };
+/** The band with no bank connected: what keeps the user from connecting one, else that there is nothing to sync. */
+function noBankBand({ configured, apiHost, aside }: BandContext): Band {
+  const band = { points: 0, expired: false, canSync: false };
+  // The host first, as with a bank: without it, the credentials cannot even be checked.
+  const cause = apiHost?.approved === false ? 'hostNotApproved' : configured === false ? 'noCredentials' : undefined;
+  if (cause === 'hostNotApproved' || (cause && !aside)) {
+    const { action, title } = EVERY_BANK[cause];
+    const sentence =
+      cause === 'hostNotApproved'
+        ? msg('overview.failure.hostNotApproved.noBank')
+        : msg('overview.failure.noCredentials.noBank');
+    return { ...band, kind: 'fail', title, sentence, failure: { cause, action, details: [] } };
   }
+  return {
+    ...band,
+    kind: 'none',
+    title: msg('overview.band.noBank'),
+    ...(cause
+      ? { sentence: msg('addBank.missingCredentials'), blocked: true }
+      : { sentence: msg('overview.band.nothingToSync') }),
+  };
+}
+
+export interface EmptyState {
+  text: Message;
+  /** None where the band, or the card that resumes the setup, has the way on. */
+  action?: 'add' | 'settings';
+}
+
+/** The card in the place of the banks. What the band already `told` is neither repeated there nor fixed from there. */
+export function emptyState({
+  told,
+  aside,
+  synced,
+  addressMissing,
+  credentialsUnread,
+}: {
+  told: boolean;
+  aside: boolean;
+  /** A sync took place, so a bank was connected before. */
+  synced: boolean;
+  addressMissing: boolean;
+  credentialsUnread: boolean;
+}): EmptyState {
+  const text = synced ? msg('overview.empty.again') : msg('overview.empty.first');
+  if (told) return { text };
+  if (credentialsUnread) return { text: msg('settings.unread'), action: 'settings' };
+  if (!addressMissing) return { text, action: 'add' };
+  return { text: msg('addBank.missingReturnAddress'), ...(!aside && { action: 'settings' }) };
+}
+
+export function bandState(connections: Connection[], now: number, busy: boolean, context: BandContext = {}): Band {
+  if (!connections.length) return noBankBand(context);
   const accounts = connections.flatMap((c) => c.accounts);
   const points =
     connections.filter((c) => consentTone(daysLeft(c.validUntil, now)) !== 'ok').length +
     accounts.filter((a) => accountState(a) === 'toLink').length +
     connections.reduce((n, c) => n + c.accounts.filter((a) => refusedNote(c, a, now)).length, 0);
   const failed = bandFailure(connections, now, context);
-  const kind = busy ? 'busy' : failed ? 'fail' : points ? 'warn' : 'ok';
+  const linked = accounts.filter((a) => accountState(a) === 'linked').length;
+  const unsynced = linked > 0 && !hasSynced(connections);
+  const kind = busy ? 'busy' : failed ? 'fail' : points ? 'warn' : unsynced ? 'unsynced' : 'ok';
   const renew = connections.find((c) => consentEnded(c, now))?.sessionId;
   return {
     kind,
@@ -373,13 +424,19 @@ export function bandState(connections: Connection[], now: number, busy: boolean,
           ? failed!.title
           : points
             ? msg('overview.band.points', { count: points })
-            : msg('overview.band.upToDate'),
+            : kind === 'unsynced'
+              ? msg('overview.band.unsynced')
+              : msg('overview.band.upToDate'),
     sentence:
       kind === 'fail'
         ? failed!.sentence
         : kind !== 'busy' && context.arrival
           ? (points && context.arrivalBesidePoints) || context.arrival
-          : lastSyncSentence(accounts, now, busy),
+          : kind === 'unsynced'
+            ? context.imported
+              ? msg('guide.import.next', { count: linked })
+              : msg('overview.band.nothingImported', { count: linked })
+            : lastSyncSentence(accounts, now, busy),
     ...(kind === 'fail' && { failure: failed!.failure }),
   };
 }

@@ -58,6 +58,12 @@ function appWith(over: Partial<BankSync> = {}): BankSync {
     spending: null,
     configured: true,
     redirectUrl: 'https://example.test/return',
+    guideOpen: false,
+    setupUnfinished: false,
+    savedUnread: false,
+    redirectUnread: false,
+    credentialsUnread: false,
+    openGuide: vi.fn(),
     warningFor: () => null,
     wfAccountName: (id?: string) => (id === 'wf1' ? 'Current account' : undefined),
     accountNames: new Map([['wf1', 'Current account']]),
@@ -653,10 +659,38 @@ describe('OverviewView: with no bank', () => {
     const app = appWith({ connections: [], configured: false });
     render(<OverviewView app={app} />);
 
-    expect(screen.getByText('Enable Banking credentials are missing.')).toBeTruthy();
+    expect(screen.getByRole('alert').textContent).toContain('Enable Banking credentials missing');
+    expect(screen.getByRole('alert').textContent).toContain('No bank can be connected.');
+    expect(screen.getAllByText(/credentials/)).toHaveLength(1);
     fireEvent.click(screen.getByRole('button', { name: 'Open settings' }));
 
     expect(app.setView).toHaveBeenCalledWith('settings');
+    expect(filled()).toEqual(['Open settings']);
+  });
+
+  it('tells a host not approved once, in the band, with the way to approve it', () => {
+    const app = appWith({ connections: [], apiHost: { approved: false, readAt: 1 } });
+    render(<OverviewView app={app} />);
+
+    expect(screen.getByRole('alert').textContent).toContain('Wealthfolio blocks the requests to Enable Banking');
+    expect(filled()).toEqual(['Open Add-ons']);
+    expect(document.querySelector('.ebs-empty button')).toBeNull();
+    expect(document.querySelector('.ebs-empty')!.textContent).toContain('Connect a first bank');
+  });
+
+  it('says nothing is missing while the credentials and the address are read', () => {
+    render(
+      <OverviewView app={appWith({ connections: [], configured: undefined, redirectUrl: '', savedUnread: true })} />,
+    );
+
+    expect(screen.queryByText(/missing/)).toBeNull();
+    expect(filled()).toEqual(['Add a bank']);
+  });
+
+  it('sends to Settings when the credentials could not be read', () => {
+    render(<OverviewView app={appWith({ connections: [], configured: undefined, credentialsUnread: true })} />);
+
+    expect(screen.getByText('The saved credentials could not be read.')).toBeTruthy();
     expect(filled()).toEqual(['Open settings']);
   });
 
@@ -687,6 +721,126 @@ describe('OverviewView: with no bank', () => {
       'Transactions already imported stay in Wealthfolio.',
       'Connect a bank to resume importing.',
     ]);
+  });
+});
+
+describe('OverviewView: the setup set aside', () => {
+  const CHECKED = {
+    kid: 'app-1',
+    name: 'Demo',
+    environment: 'PRODUCTION' as const,
+    active: true,
+    redirectUrls: ['https://example.test/return'],
+    checkedOn: '2026-12-14',
+  };
+  const setAside = (over: Partial<BankSync> = {}) =>
+    appWith({ setupUnfinished: true, application: CHECKED, connections: [], ...over });
+  const card = () => document.querySelector('.ebs-aside');
+
+  it('tells how far it went above the band, and Continue leads to the first step to do', () => {
+    const app = setAside();
+    render(<OverviewView app={app} />);
+
+    expect(card()!.nextElementSibling!.className).toContain('ebs-band');
+    expect(card()!.textContent).toContain('Getting started · 2 of 4');
+    expect(card()!.textContent).toContain('You set the setup aside. It picks up where you left off.');
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    expect(app.openGuide).toHaveBeenLastCalledWith(3);
+  });
+
+  it('waits for a sync under way, whose accounts the import would ask for again', () => {
+    const connections = [bank()];
+    const { rerender } = render(<OverviewView app={setAside({ connections, busy: 'all' })} />);
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Continue' }).disabled).toBe(true);
+
+    rerender(<OverviewView app={setAside({ connections })} />);
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Continue' }).disabled).toBe(false);
+  });
+
+  it('is not there once the setup is over', () => {
+    render(<OverviewView app={setAside({ setupUnfinished: false })} />);
+
+    expect(card()).toBeNull();
+  });
+
+  it('warns that the whole history is only given for a while, for the first hour alone', () => {
+    const at = (ago: number) => setAside({ connections: [bank({ consentStart: iso(NOW - ago) })] });
+    const { rerender } = render(<OverviewView app={at(20 * 60_000)} />);
+    expect(card()!.textContent).toContain('Many banks give their whole history only for about an hour');
+
+    rerender(<OverviewView app={at(61 * 60_000)} />);
+    expect(card()!.textContent).not.toContain('Many banks');
+  });
+
+  it.each<[string, Partial<BankSync>]>([
+    ['no bank', {}],
+    ['nothing saved', { configured: false, application: undefined, redirectUrl: '' }],
+    ['no credentials', { configured: false, application: undefined }],
+    ['no return address', { redirectUrl: '' }],
+    ['a host not approved', { apiHost: { approved: false, readAt: 1 } }],
+    ['accounts never synced', { connections: [bank()] }],
+    ['a sync under way', { connections: [bank()], busy: 'all' }],
+    ['a consent expired', { connections: [bank({ validUntil: iso(NOW - DAY) })] }],
+    [
+      'a sync that failed',
+      {
+        connections: [
+          bank({
+            accounts: [
+              account({ lastResult: { at: NOW - 60_000, accountId: 'wf1', failure: { cause: 'bank', status: 400 } } }),
+            ],
+          }),
+        ],
+      },
+    ],
+    [
+      'a consent the bank revoked',
+      {
+        connections: [
+          bank({ accounts: [account({ lastResult: { at: NOW, accountId: 'wf1', failure: { cause: 'consent' } } })] }),
+        ],
+      },
+    ],
+    ['a sign-in left waiting', { waiting: [{ state: 's1', at: NOW, bank: { name: 'Demo Bank', country: 'FR' } }] }],
+  ])('has the one filled button of the page with %s', (_, over) => {
+    render(<OverviewView app={setAside(over)} />);
+
+    expect(filled()).toEqual(['Continue']);
+  });
+
+  it('tells what blocks once: the host in the band, missing credentials there too, without a button', () => {
+    const { rerender } = render(<OverviewView app={setAside({ apiHost: { approved: false, readAt: 1 } })} />);
+    expect(bandButton()!.textContent).toBe('Open Add-ons');
+    expect(document.querySelector('.ebs-empty button')).toBeNull();
+
+    rerender(<OverviewView app={setAside({ configured: false, application: undefined })} />);
+    expect(screen.getAllByText('Enable Banking credentials are missing.')).toHaveLength(1);
+    expect(document.querySelector('.ebs-band')!.textContent).toContain('Enable Banking credentials are missing.');
+    expect(bandButton()).toBeNull();
+    expect(document.querySelector('.ebs-empty button')).toBeNull();
+
+    rerender(<OverviewView app={setAside({ redirectUrl: '' })} />);
+    expect(screen.getAllByText('Enable Banking return address is missing.')).toHaveLength(1);
+    expect(document.querySelector('.ebs-empty button')).toBeNull();
+  });
+});
+
+describe('OverviewView: accounts linked that never synced', () => {
+  it('says no sync took place, with the schedule and a filled Sync once the setup is over', () => {
+    render(<OverviewView app={appWith()} />);
+
+    const band = document.querySelector('.ebs-band')!;
+    expect(band.textContent).toContain('No sync yet');
+    expect(band.textContent).toContain('The account is linked, nothing is imported yet.');
+    expect(band.querySelector('.ebs-auto')).not.toBeNull();
+    expect(filled()).toEqual(['Sync']);
+  });
+
+  it('does not say nothing is imported beside the total of an account linked again', () => {
+    render(<OverviewView app={appWith({ stats: { u1: { imported: 79, recent: 0 } } })} />);
+
+    expect(document.body.textContent).not.toContain('nothing is imported yet');
   });
 });
 
@@ -731,7 +885,9 @@ describe('OverviewView: the consent line', () => {
   });
 
   it('says only the date of a consent that runs, with Renew as a small link', () => {
-    render(<OverviewView app={appWith()} />);
+    render(
+      <OverviewView app={appWith({ connections: [bank({ accounts: [account({ lastSyncedAt: NOW - DAY })] })] })} />,
+    );
 
     expect(screen.queryByText(/nothing is imported/)).toBeNull();
     expect(screen.getByRole('button', { name: 'Renew' }).className).toBe('ebs-link ebs-renew');

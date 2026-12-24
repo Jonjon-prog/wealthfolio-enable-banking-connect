@@ -116,6 +116,8 @@ export const ja = {
       syncedJustNow: 'たった今同期',
       syncedOn: '{{date}} に同期',
       neverSynced: 'まだ同期していません',
+      unsynced: 'まだ同期していません',
+      nothingImported_other: '口座は連携済みですが、まだ何もインポートされていません。',
       previousAgo: '前回の同期: {{when}}',
       previousJustNow: '前回の同期: たった今',
       previousOn: '前回の同期: {{date}}',
@@ -171,6 +173,11 @@ export const ja = {
       paused: '一時停止中',
     },
     addBank: '銀行を追加',
+    setup: {
+      title: 'はじめに · {{done}}/4',
+      aside: 'セットアップは中断されています。中断したところから再開できます。',
+      fullHistory: '多くの銀行では、すべての履歴を取得できるのはサインイン後の約 1 時間だけです。',
+    },
     empty: {
       title: '接続されている銀行はありません',
       first: '最初の銀行を接続して、その取引を Wealthfolio にインポートしましょう。',
@@ -215,6 +222,8 @@ export const ja = {
         title: 'Wealthfolio が Enable Banking へのリクエストをブロックしています',
         sentence:
           'api.enablebanking.com にチェックを入れてください。アドオンで Enable Banking Connect を選び、「権限を表示」を開きます。どの銀行も同期できません。',
+        noBank:
+          'api.enablebanking.com にチェックを入れてください。アドオンで Enable Banking Connect を選び、「権限を表示」を開きます。どの銀行も接続できません。',
       },
       unreachableApproved: {
         title: 'Enable Banking に接続できませんでした',
@@ -228,6 +237,7 @@ export const ja = {
       noCredentials: {
         title: 'Enable Banking の認証情報がありません',
         sentence: '設定でアプリケーション ID と秘密鍵を保存してください。どの銀行も同期できません。',
+        noBank: '設定でアプリケーション ID と秘密鍵を保存してください。どの銀行も接続できません。',
       },
       retryIn: '{{when}}に自動で再試行します。',
       retrySoon: 'まもなく自動で再試行します。',
