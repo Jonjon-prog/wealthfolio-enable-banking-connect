@@ -768,6 +768,15 @@ export const it = {
         stillLinked_other: 'I tuoi conti restano collegati.',
       },
     },
+    end: {
+      title: 'Tutto pronto',
+      transactions_one: 'Tutto pronto · {{number}} transazione',
+      transactions_many: 'Tutto pronto · {{number}} di transazioni',
+      transactions_other: 'Tutto pronto · {{number}} transazioni',
+      noneYet: '0 transazioni per ora',
+      none: 'Tutto pronto · 0 transazioni per ora',
+      known: 'Tutto pronto. Era già tutto in Wealthfolio.',
+    },
   },
   settings: {
     title: 'Impostazioni',

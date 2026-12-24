@@ -972,7 +972,7 @@ export const SCENARIOS: Scenario[] = [
     id: 'guide-import',
     title: 'Setup guide: the import',
     description:
-      'Three accounts linked, never synced, one tracked by Spending: the guide opens on step 4. Start the first sync imports them one after the other on the page, then tells what each brought and offers the auto sync. Finish opens the overview.',
+      'Three accounts linked, never synced, one tracked by Spending: the guide opens on step 4. Start the first sync imports them one after the other on the page, then tells what each brought and offers the auto sync. Finish says what came, then opens the overview, where a pill carries to each account what it received.',
     apply: readyToImport,
   },
   {
@@ -1028,6 +1028,16 @@ export const SCENARIOS: Scenario[] = [
     apply(world) {
       readyToImport(world);
       world.fail = (request) => (isTransactions(request) ? apiError(401, 'Unauthorized') : undefined);
+    },
+  },
+  {
+    id: 'guide-import-part-refused',
+    title: 'Setup guide: transactions refused one by one',
+    description:
+      'Wealthfolio refuses two transactions of Card account alone: every account is imported, and step 4 counts the refusals. Finish plays the end, whose pills count only what was imported, then the overview says one item needs attention.',
+    apply(world) {
+      readyToImport(world);
+      world.refusesAlone = world.transactions['uid-card'].slice(0, 2).map((x) => x.entry_reference!);
     },
   },
   {

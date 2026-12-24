@@ -35,9 +35,10 @@ function useCount() {
 
 /**
  * Step 4 of the setup guide: what Spending tracks, then the import account by account, then what it brought or why it
- * failed. `onBack`: to the accounts linked, before it starts.
+ * failed. `onBack`: to the accounts linked, before it starts. `onFinish`: to the overview, once every account is
+ * imported.
  */
-export function GuideImport({ app, onBack }: { app: BankSync; onBack: () => void }) {
+export function GuideImport({ app, onBack, onFinish }: { app: BankSync; onBack: () => void; onFinish: () => void }) {
   const { t } = useI18n();
   const { firstImport } = app;
 
@@ -62,7 +63,11 @@ export function GuideImport({ app, onBack }: { app: BankSync; onBack: () => void
     app.apiHost,
     app.connections.map((c) => c.sessionId),
   );
-  return failure ? <Failed app={app} lines={lines} failure={failure} /> : <Imported app={app} lines={lines} />;
+  return failure ? (
+    <Failed app={app} lines={lines} failure={failure} />
+  ) : (
+    <Imported app={app} lines={lines} onFinish={onFinish} />
+  );
 }
 
 function Ready({ app, onBack }: { app: BankSync; onBack: () => void }) {
@@ -159,7 +164,7 @@ function RunningLine({ line }: { line: ImportLine }) {
 }
 
 /** Every account is imported, with or without a transaction. */
-function Imported({ app, lines }: { app: BankSync; lines: ImportLine[] }) {
+function Imported({ app, lines, onFinish }: { app: BankSync; lines: ImportLine[]; onFinish: () => void }) {
   const { t, text } = useI18n();
   const number = useCount();
   const total = importedTotal(lines);
@@ -183,7 +188,7 @@ function Imported({ app, lines }: { app: BankSync; lines: ImportLine[] }) {
       {total > 0 && <PerAccount app={app} lines={lines} />}
       <AutoSync app={app} />
       <GuideActions>
-        <button className="ebs-btn ebs-btn-primary" onClick={app.finishImport}>
+        <button className="ebs-btn ebs-btn-primary" onClick={onFinish}>
           {t('guide.import.finish')}
           <Icons.ArrowRight className="ebs-flip" aria-hidden="true" />
         </button>
@@ -309,7 +314,7 @@ function Failed({ app, lines, failure }: { app: BankSync; lines: ImportLine[]; f
       </ul>
       <GuideActions onBack={app.leaveImport}>
         {lines.some((l) => l.progress.state === 'done') && (
-          <button className="ebs-btn" onClick={app.finishImport}>
+          <button className="ebs-btn" onClick={() => app.finishImport()}>
             {t('guide.import.finish')}
           </button>
         )}

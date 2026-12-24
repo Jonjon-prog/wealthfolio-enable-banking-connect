@@ -337,6 +337,17 @@ describe('headerMotion', () => {
     expect(headerMotion(two, { screen: 2, states: states('done', 'fail', 'todo', 'todo') })).toBeUndefined();
   });
 
+  it('marks the end once, as the import brings every account in on its own step', () => {
+    const running = { screen: 4 as const, states: states('done', 'done', 'done', 'wait') };
+    const over = { screen: 4 as const, states: states('done', 'done', 'done', 'done') };
+    expect(headerMotion(running, over)).toEqual({ done: [], lit: [], run: [], over: true });
+    expect(headerMotion({ ...over, states: states('done', 'done', 'done', 'fail') }, over)).toMatchObject({
+      over: true,
+    });
+    expect(headerMotion(over, over)).toBeUndefined();
+    expect(headerMotion(running, { ...over, states: states('done', 'done', 'done', 'fail') })).toBeUndefined();
+  });
+
   it('does not light again a step already done', () => {
     const back = { screen: 1 as const, states: states('current', 'done', 'todo', 'todo') };
     expect(headerMotion(back, two)).toEqual({ done: [1], lit: [], run: [] });

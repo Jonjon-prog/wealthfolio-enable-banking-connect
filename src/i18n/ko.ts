@@ -656,6 +656,13 @@ export const ko = {
         stillLinked_other: '계좌 연결은 유지됩니다.',
       },
     },
+    end: {
+      title: '모든 준비가 끝났습니다',
+      transactions_other: '모든 준비가 끝났습니다 · 거래 {{number}}건',
+      noneYet: '아직 거래 0건',
+      none: '모든 준비가 끝났습니다 · 아직 거래 0건',
+      known: '모든 준비가 끝났습니다. 모두 이미 Wealthfolio에 있었습니다.',
+    },
   },
   settings: {
     title: '설정',

@@ -7,7 +7,12 @@ import type { BankSync } from '../hooks/useBankSync';
 import { importLines, type FirstImport, type ImportProgress } from '../lib/first-import';
 import type { Connection, LinkedAccount } from '../lib/state';
 import { installTestI18n } from '../test-utils/i18n';
-import { GuideView } from './GuideView';
+import { GuideView as View } from './GuideView';
+
+/** The guide as the page shows it, without the end screen that Finish opens. */
+const GuideView = ({ app }: { app: BankSync }) => (
+  <View app={app} covered={false} onFinish={() => app.finishImport()} />
+);
 
 beforeAll(() => installTestI18n());
 
@@ -343,5 +348,20 @@ describe('GuideView: the import that failed', () => {
     show({ firstImport: imports('over', unreached, unreached) });
     expect(filled()).toEqual(['Retry']);
     expect(button('Open Add-ons')).toBeDefined();
+  });
+
+  it('marks the header once as every account is imported, never as the step opens on it nor after a failure', () => {
+    const header = () => document.querySelector('.ebs-gh')!.classList;
+    const { rerender, unmount } = show({ firstImport: imports('running', done(79), { state: 'running' }) });
+    expect(header()).not.toContain('over');
+    rerender(page(fakeApp({ firstImport: imports('over', done(79), done(0)) })));
+    expect(header()).toContain('over');
+    unmount();
+    const opened = show({ firstImport: imports('over', done(79), done(0)) });
+    expect(header()).not.toContain('over');
+    opened.unmount();
+    const failed = show({ firstImport: imports('running', done(79), { state: 'running' }) });
+    failed.rerender(page(fakeApp({ firstImport: imports('over', done(79), DOWN) })));
+    expect(header()).not.toContain('over');
   });
 });

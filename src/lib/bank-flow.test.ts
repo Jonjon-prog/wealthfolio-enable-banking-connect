@@ -137,6 +137,16 @@ describe('linkedArrival', () => {
     expect(formatEnglish(arrivalNote(linkedArrival(two)))).toBe('Sample Online Bank connected. 2 accounts linked.');
   });
 
+  it('tells the end of the setup guide, with its number in the format of the user, while a bank is listed', () => {
+    const ending = { total: 1240, known: false, accounts: [] };
+    const ready = { kind: 'ready' as const, ending };
+    expect(formatEnglish(arrivalNote(ready, (n) => n.toLocaleString('en-US')))).toBe(
+      "You're all set · 1,240 transactions",
+    );
+    expect(arrivalNow(ready, [{ sessionId: 'any' } as Connection])).toBe(ready);
+    expect(arrivalNow(ready, [])).toBeUndefined();
+  });
+
   it('tells first what is still to link', () => {
     const some = bank('s', [account('1', { accountId: 'wf-1' }), account('2')], 'Sample Online Bank');
     expect(formatEnglish(arrivalNote(linkedArrival(some)))).toBe('Sample Online Bank connected. 1 account to link.');

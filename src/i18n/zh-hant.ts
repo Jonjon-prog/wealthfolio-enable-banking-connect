@@ -643,6 +643,13 @@ export const zhHant = {
         stillLinked_other: '您的帳戶仍保持連結。',
       },
     },
+    end: {
+      title: '全部就緒',
+      transactions_other: '全部就緒 · {{number}} 筆交易',
+      noneYet: '目前 0 筆交易',
+      none: '全部就緒 · 目前 0 筆交易',
+      known: '全部就緒。所有交易都已在 Wealthfolio 中。',
+    },
   },
   settings: {
     title: '設定',

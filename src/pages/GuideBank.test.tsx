@@ -10,7 +10,12 @@ import { msg } from '../lib/message';
 import type { GuideScreen } from '../lib/setup-guide';
 import type { Connection, LinkedAccount } from '../lib/state';
 import { installTestI18n } from '../test-utils/i18n';
-import { GuideView } from './GuideView';
+import { GuideView as View } from './GuideView';
+
+/** The guide as the page shows it, without the end screen that Finish opens. */
+const GuideView = ({ app }: { app: BankSync }) => (
+  <View app={app} covered={false} onFinish={() => app.finishImport()} />
+);
 
 beforeAll(() => installTestI18n());
 

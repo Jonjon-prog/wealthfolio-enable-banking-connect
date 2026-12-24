@@ -5,6 +5,7 @@ import { andList, msg, type Message } from './message';
 import { consentFailed, sentences } from './overview';
 import { pasteAllowed, type ReturnMode } from './navigation';
 import { RECENT_MS, type PendingAspsp, type PendingSignIn } from './pending';
+import { endSentence, type Ending } from './setup-end';
 import type { GuideScreen } from './setup-guide';
 import { accountState, type Connection, type LinkedAccount } from './state';
 
@@ -190,15 +191,18 @@ export function pendingNote(waiting: readonly PendingSignIn[]): Message {
  * What a sign-in that just ended brought, as the overview tells it once: a new bank and its accounts, or a renewal,
  * with the accounts it brings to link and the linked ones the bank no longer provides.
  */
-export type Arrival =
+export type SignInArrival =
   | { kind: 'connected'; sessionId: string; bank: string; linked: number; toLink: number }
   | { kind: 'renewed'; sessionId: string; bank: string; linked: number; toLink: number; lost: LinkedAccount[] };
+
+/** What the band tells once in place of the last sync: a sign-in, or the end of the setup guide where nothing moves. */
+export type Arrival = SignInArrival | { kind: 'ready'; ending: Ending };
 
 const count = (connection: Connection, state: 'linked' | 'toLink') =>
   connection.accounts.filter((a) => accountState(a) === state).length;
 
 /** A new bank as the list holds it now: once its found accounts are saved, what was linked and what is left. */
-export const linkedArrival = (connection: Connection): Arrival => ({
+export const linkedArrival = (connection: Connection): SignInArrival => ({
   kind: 'connected',
   sessionId: connection.sessionId,
   bank: connection.aspsp.name,
@@ -216,7 +220,7 @@ export function arrivalOf(
   list: Connection[],
   sessionId: string,
   renewal = false,
-): Arrival | undefined {
+): SignInArrival | undefined {
   const fresh = list.find((c) => c.sessionId === sessionId);
   if (!fresh) return undefined;
   const before = previous.find((c) => c.sessionId !== sessionId && sameBank(c.aspsp, fresh.aspsp));
@@ -236,7 +240,10 @@ export function arrivalOf(
  * bank or another tab, change what is left to link. The same arrival while nothing changed; none once its session
  * left the list.
  */
+export function arrivalNow(arrival: SignInArrival, list: Connection[]): SignInArrival | undefined;
+export function arrivalNow(arrival: Arrival, list: Connection[]): Arrival | undefined;
 export function arrivalNow(arrival: Arrival, list: Connection[]): Arrival | undefined {
+  if (arrival.kind === 'ready') return list.length ? arrival : undefined;
   const fresh = list.find((c) => c.sessionId === arrival.sessionId);
   if (!fresh) return undefined;
   const linked = count(fresh, 'linked');
@@ -245,8 +252,12 @@ export function arrivalNow(arrival: Arrival, list: Connection[]): Arrival | unde
   return { ...arrival, linked, toLink };
 }
 
-/** The band's sentence once a sign-in ends: what is still to link comes first, as it is what to do next. */
-export function arrivalNote(arrival: Arrival): Message {
+/**
+ * The band's sentence once a sign-in, or the setup guide, ends: what is still to link comes first, as it is what to do
+ * next. `format`: a whole number in the user's format.
+ */
+export function arrivalNote(arrival: Arrival, format: (n: number) => string = String): Message {
+  if (arrival.kind === 'ready') return endSentence(arrival.ending, format(arrival.ending.total));
   const { bank } = arrival;
   if (arrival.kind === 'connected') {
     return arrival.toLink

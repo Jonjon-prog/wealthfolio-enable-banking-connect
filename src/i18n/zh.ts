@@ -642,6 +642,13 @@ export const zh = {
         stillLinked_other: '您的账户仍保持关联。',
       },
     },
+    end: {
+      title: '全部就绪',
+      transactions_other: '全部就绪 · {{number}} 笔交易',
+      noneYet: '暂时 0 笔交易',
+      none: '全部就绪 · 暂时 0 笔交易',
+      known: '全部就绪。所有交易都已在 Wealthfolio 中。',
+    },
   },
   settings: {
     title: '设置',

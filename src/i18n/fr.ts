@@ -767,6 +767,15 @@ export const fr = {
         stillLinked_other: 'Vos comptes restent liés.',
       },
     },
+    end: {
+      title: 'Vous êtes prêt',
+      transactions_one: 'Vous êtes prêt · {{number}} transaction',
+      transactions_many: 'Vous êtes prêt · {{number}} de transactions',
+      transactions_other: 'Vous êtes prêt · {{number}} transactions',
+      noneYet: '0 transaction pour l’instant',
+      none: 'Vous êtes prêt · 0 transaction pour l’instant',
+      known: 'Vous êtes prêt. Tout était déjà dans Wealthfolio.',
+    },
   },
   settings: {
     title: 'Paramètres',

@@ -888,6 +888,18 @@ export const ar = {
         stillLinked_other: 'تبقى حساباتك مربوطة.',
       },
     },
+    end: {
+      title: 'كل شيء جاهز',
+      transactions_zero: 'كل شيء جاهز · لا معاملات',
+      transactions_one: 'كل شيء جاهز · معاملة واحدة',
+      transactions_two: 'كل شيء جاهز · معاملتان',
+      transactions_few: 'كل شيء جاهز · {{number}} معاملات',
+      transactions_many: 'كل شيء جاهز · {{number}} معاملة',
+      transactions_other: 'كل شيء جاهز · {{number}} معاملة',
+      noneYet: '0 معاملة حتى الآن',
+      none: 'كل شيء جاهز · 0 معاملة حتى الآن',
+      known: 'كل شيء جاهز. كان كل شيء موجودًا في Wealthfolio من قبل.',
+    },
   },
   settings: {
     title: 'الإعدادات',

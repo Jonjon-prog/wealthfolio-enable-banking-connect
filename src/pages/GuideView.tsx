@@ -25,9 +25,10 @@ import { accountsChip, headerStates, linkedBanks, pointsLeft, type GuideScreen }
 /**
  * The setup guide, one step at a time under its header: a welcome while nothing is saved, the application to create,
  * the key, the bank, whose steps are those of Add a bank, then the import. What the user gave for the first two and did
- * not save yet stays from a step to the other, as long as the page lives.
+ * not save yet stays from a step to the other, as long as the page lives. `onFinish`: every account is imported, and
+ * the user ends the guide, which the end screen then covers.
  */
-export function GuideView({ app }: { app: BankSync }) {
+export function GuideView({ app, covered, onFinish }: { app: BankSync; covered: boolean; onFinish: () => void }) {
   const { t, text } = useI18n();
   const id = useId();
   const { flow, redirectUrl, hostRedirectUri: host } = app;
@@ -257,12 +258,13 @@ export function GuideView({ app }: { app: BankSync }) {
   } else if (guide === 3) {
     body = <BankSteps app={app} onChosen={setChosen} />;
   } else {
-    body = <GuideImport app={app} onBack={reviewAccounts} />;
+    body = <GuideImport app={app} onBack={reviewAccounts} onFinish={onFinish} />;
   }
 
   return (
     <div
       className="ebs-af ebs-set ebs-guide"
+      inert={covered}
       data-busy={work ? '' : undefined}
       data-answered={answered ? '' : undefined}
     >

@@ -760,6 +760,15 @@ export const pt = {
         stillLinked_other: 'Suas contas continuam vinculadas.',
       },
     },
+    end: {
+      title: 'Tudo pronto',
+      transactions_one: 'Tudo pronto · {{number}} transação',
+      transactions_many: 'Tudo pronto · {{number}} de transações',
+      transactions_other: 'Tudo pronto · {{number}} transações',
+      noneYet: '0 transações por enquanto',
+      none: 'Tudo pronto · 0 transações por enquanto',
+      known: 'Tudo pronto. Tudo já estava no Wealthfolio.',
+    },
   },
   settings: {
     title: 'Configurações',
