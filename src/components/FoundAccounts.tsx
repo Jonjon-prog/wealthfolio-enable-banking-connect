@@ -153,22 +153,25 @@ export function FoundAccounts({
     // Read or not, a saved start is dropped only once known to come from the former account, with one to replace it.
     const unread = found === 'unread' || before === 'unread';
     const users = kept && (unread || before?.suggested !== account.importFrom);
-    update(account.uid, (d) =>
-      // Archived in Wealthfolio meanwhile, it is no choice any more.
-      d.target !== target
-        ? d
-        : {
-            ...d,
-            looking: false,
-            ...(!users && { kept: false, importFrom: '' }),
-            ...(!users &&
-              found &&
-              found !== 'unread' && {
-                importFrom: found.suggested,
-                proposal: { ...found, account: app.wfAccountName(target) ?? '' },
-              }),
-          },
-    );
+    setDrafts((now) => {
+      const draft = now[account.uid];
+      // Archived in Wealthfolio meanwhile, it is no choice any more: nothing is written over what is saved now.
+      if (draft?.target !== target) return now;
+      return {
+        ...now,
+        [account.uid]: {
+          ...draft,
+          looking: false,
+          ...(!users && { kept: false, importFrom: '' }),
+          ...(!users &&
+            found &&
+            found !== 'unread' && {
+              importFrom: found.suggested,
+              proposal: { ...found, account: app.wfAccountName(target) ?? '' },
+            }),
+        },
+      };
+    });
   };
 
   const accounts = connection.accounts;

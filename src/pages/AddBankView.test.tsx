@@ -797,6 +797,44 @@ describe('Add a bank: the accounts found', () => {
     expect(menuOf('JANE DOE').textContent).toContain('Joint');
   });
 
+  it('keeps the link and the start saved in another tab when the start of the archived account is read late', async () => {
+    const user = userEvent.setup();
+    const wf = (id: string, name: string) => ({ id, name, isActive: true, isArchived: false });
+    const linkAccounts = vi.fn(async () => {});
+    const answers: Array<(start: unknown) => void> = [];
+    const [first, ...others] = FOUND.accounts;
+    const linkedTo = (accountId: string, importFrom: string) => [
+      { ...FOUND, accounts: [{ ...first, accountId, importFrom }, ...others] },
+    ];
+    const app = found({
+      linkAccounts: linkAccounts as unknown as BankSync['linkAccounts'],
+      suggestImportStart: vi.fn(
+        () => new Promise((resolve) => answers.push(resolve)),
+      ) as unknown as BankSync['suggestImportStart'],
+      connections: linkedTo('wf-1', '2026-05-01'),
+      accounts: [wf('wf-1', 'Checking'), wf('wf-2', 'Savings'), wf('wf-3', 'Joint')] as BankSync['accounts'],
+    });
+    const { rerender } = renderIn(<AddBankView app={app} />);
+    const show = (more: Partial<BankSync>) =>
+      rerender(
+        <FormattingProvider locale="en-US" uiLocale="en">
+          <AddBankView app={{ ...app, accounts: [app.accounts[0], app.accounts[2]], ...more }} />
+        </FormattingProvider>,
+      );
+    await pick(user, 'JANE DOE', 'Savings');
+    show({});
+    show({ connections: linkedTo('wf-3', '2026-06-01') });
+    expect(answers).toHaveLength(2);
+    await act(async () =>
+      answers.forEach((answer) => answer({ suggested: '2026-12-02', last: '2026-12-01', count: 3 })),
+    );
+    expect(menuOf('JANE DOE').textContent).toContain('Joint');
+    await user.click(linkButton());
+    expect(linkAccounts).toHaveBeenCalledWith('session-1', [
+      expect.objectContaining({ patch: { accountId: 'wf-3', importFrom: '2026-06-01' } }),
+    ]);
+  });
+
   it('names in its menu an account linked already that Wealthfolio archived', () => {
     const [first, ...others] = FOUND.accounts;
     renderIn(
