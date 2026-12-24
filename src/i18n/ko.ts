@@ -620,6 +620,8 @@ export const ko = {
     import: {
       ready_other: '모두 준비되었습니다. {{banks}}의 계좌 {{count}}개가 연결되었습니다.',
       start: '첫 동기화 시작',
+      paused_other: '연결된 계좌가 일시 중지되어 아무것도 가져올 수 없습니다.',
+      resume: '다시 시작하고 가져오기',
       optional: '선택 사항',
       spending: '지출에서 추적',
       tracked: '지출에서 추적 중',

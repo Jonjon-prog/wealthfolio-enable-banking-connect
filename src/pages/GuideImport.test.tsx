@@ -72,6 +72,9 @@ function fakeApp(overrides: Partial<BankSync> = {}): BankSync {
     openSpending: vi.fn(async () => {}),
     openAddons: vi.fn(async () => {}),
     startImport: vi.fn(async () => {}),
+    resumeImport: vi.fn(async () => {}),
+    resuming: false,
+    busy: null,
     leaveImport: vi.fn(),
     finishImport: vi.fn(),
     turnAutoSync: vi.fn(async () => {}),
@@ -118,6 +121,44 @@ describe('GuideView: the import, before it starts', () => {
     await userEvent.click(button('Open Spending tracker'));
     expect(app.openSpending).toHaveBeenCalledTimes(1);
     expect(filled()).toEqual(['Start the first sync']);
+  });
+
+  it('says when every linked account is paused, and resumes them only by a button that tells it', async () => {
+    const paused = (accounts: LinkedAccount[]) => ({
+      connections: [bankWith(accounts.map((a) => ({ ...a, syncEnabled: false })))],
+    });
+    const { app } = show(paused([JANE, CARD]));
+    expect(screen.getByText('Your linked accounts are paused: nothing can be imported.')).toBeDefined();
+    expect(screen.queryByText(/^Everything is in place/)).toBeNull();
+    expect(filled()).toEqual(['Resume and import']);
+    await userEvent.click(button('Resume and import'));
+    expect(app.resumeImport).toHaveBeenCalledTimes(1);
+    expect(app.startImport).not.toHaveBeenCalled();
+    cleanup();
+
+    show(paused([JANE]));
+    expect(screen.getByText('Your linked account is paused: nothing can be imported.')).toBeDefined();
+  });
+
+  it('keeps the usual import while one account is not paused', () => {
+    show({ connections: [bankWith([{ ...JANE, syncEnabled: false }, CARD])] });
+    expect(filled()).toEqual(['Start the first sync']);
+  });
+
+  it('has no way out while the pauses are lifted', () => {
+    show({ connections: [bankWith([{ ...CARD, syncEnabled: false }])], resuming: true });
+    for (const name of ['Resume and import', 'Back', 'Skip for now']) expect(button(name).disabled).toBe(true);
+  });
+
+  it('keeps the line of a sign-in left waiting from leading away meanwhile', () => {
+    const waiting = [{ state: 's1', at: 0, bank: { name: 'Example Savings', country: 'FR' } }];
+    show({ connections: [bankWith([{ ...CARD, syncEnabled: false }])], resuming: true, waiting });
+    expect(button('Connect your bank').disabled).toBe(true);
+  });
+
+  it('starts nothing over a sync under way', () => {
+    show({ busy: 'all' });
+    expect(button('Start the first sync').disabled).toBe(true);
   });
 
   it('has nothing to open once every account is tracked, and no card while Spending is unknown', () => {

@@ -606,6 +606,8 @@ export const zh = {
     import: {
       ready_other: '一切就绪：已关联 {{banks}} 的 {{count}} 个账户。',
       start: '开始首次同步',
+      paused_other: '您关联的账户已暂停：无法导入任何内容。',
+      resume: '恢复并导入',
       optional: '可选',
       spending: '在支出中跟踪',
       tracked: '已在支出中跟踪',

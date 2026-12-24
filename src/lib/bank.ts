@@ -151,6 +151,24 @@ export function updateAccount(
   });
 }
 
+const linkedAccounts = (connections: readonly Connection[]) =>
+  connections.flatMap((c) => c.accounts).filter((a) => accountState(a) === 'linked');
+
+/** Whether accounts are linked and the user paused every one of them: no sync has anything to do. */
+export function allPaused(connections: readonly Connection[]): boolean {
+  const linked = linkedAccounts(connections);
+  return linked.length > 0 && linked.every((a) => a.syncEnabled === false);
+}
+
+/** Lifts the pause of every linked account, only while all are paused: another tab may have resumed the one to sync. */
+export function resumeAll(connections: Connection[]): Connection[] {
+  if (!allPaused(connections)) return connections;
+  return connections.map((c) => ({
+    ...c,
+    accounts: c.accounts.map((a) => (accountState(a) === 'linked' ? { ...a, syncEnabled: true } : a)),
+  }));
+}
+
 /**
  * Leaves an account out of imports: it forgets the link, the sync settings and the last results, so an older
  * version sees an account to link and imports nothing. The start date stays, so a new link does not import what

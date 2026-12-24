@@ -607,6 +607,8 @@ export const zhHant = {
     import: {
       ready_other: '一切就緒：已連結 {{banks}} 的 {{count}} 個帳戶。',
       start: '開始首次同步',
+      paused_other: '您連結的帳戶已暫停：無法匯入任何內容。',
+      resume: '恢復並匯入',
       optional: '選用',
       spending: '在支出中追蹤',
       tracked: '已在支出中追蹤',

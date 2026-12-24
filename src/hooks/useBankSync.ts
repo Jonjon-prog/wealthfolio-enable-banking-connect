@@ -36,6 +36,7 @@ import {
   setBankColor,
   successor,
   updateAccount,
+  resumeAll,
 } from '../lib/bank';
 import { closedAll, closedTo, dialogOn, sameDialog, type Dialog } from '../lib/dialog';
 import { ApiError, type Aspsp, type Session } from '../lib/client';
@@ -275,6 +276,9 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
   const guideRef = useRef<GuideScreen>(guide);
   /** The bank whose found accounts are being saved: leaving Add a bank waits until they are. */
   const [linking, setLinking] = useState<string>();
+  /** The pauses of the linked accounts are being lifted, for the guide's import: leaving waits until they are. */
+  const [resuming, setResuming] = useState(false);
+  const resumingRef = useRef(false);
   const [dialog, showDialog] = useState<Dialog>(null);
   // Read by the bank list's watcher, which runs outside React's renders.
   const dialogRef = useRef<Dialog>(null);
@@ -2222,12 +2226,13 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
    */
   const startImport = async () => {
     const held = firstImportRef.current;
-    if (held?.stage === 'running') return;
+    // A sync under way asks the bank for the same accounts.
+    if (held?.stage === 'running' || busy !== null) return;
     const list = connectionsRef.current;
     if (!linkedBanks(list).length) return openGuide(3);
     const lines = importLines(list, held?.lines);
-    // Every linked account is paused: the overview says so.
-    if (!lines.length) return setView('overview');
+    // Every linked account is paused: the step says so, in place of a failure, and offers to resume them.
+    if (!lines.length) return settleImport();
     setFirstImport({ stage: 'running', lines });
     const mark = (uids: readonly string[], progress: ImportProgress) => {
       const shown = firstImportRef.current;
@@ -2239,6 +2244,23 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
     if (jobs.length) await sync({}, 'manual', { first: true, steps: { jobs, mark } });
     const shown = firstImportRef.current;
     if (shown) setFirstImport(ended(shown));
+  };
+
+  /** Lifts the pause of the linked accounts, all paused, then imports them, unless the user left the step meanwhile. */
+  const resumeImport = async () => {
+    if (resumingRef.current) return;
+    resumingRef.current = true;
+    setResuming(true);
+    try {
+      await updateConnections(api.storage, resumeAll);
+    } catch (e) {
+      fail(e);
+      return;
+    } finally {
+      resumingRef.current = false;
+      setResuming(false);
+    }
+    if (viewRef.current === 'guide' && guideRef.current === 4) await startImport();
   };
 
   /** Back to the import's way in, after a failure; to the bank once nothing is linked any more. */
@@ -2646,6 +2668,8 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
     continueGuide,
     firstImport,
     startImport,
+    resumeImport,
+    resuming,
     leaveImport,
     finishImport,
     turnAutoSync,
