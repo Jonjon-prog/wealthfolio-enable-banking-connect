@@ -64,6 +64,7 @@ function fakeApp(overrides: Partial<BankSync> = {}): BankSync {
     spending: { enabled: true, accountIds: ['wf-1'] },
     settings: { autoSync: false, intervalHours: 6, rewrites: [] },
     settingsLoaded: true,
+    waiting: [],
     now: Date.parse('2026-12-23T10:00:00Z'),
     setView: vi.fn(),
     setFlow: vi.fn(),

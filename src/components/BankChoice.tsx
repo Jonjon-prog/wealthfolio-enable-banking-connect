@@ -21,6 +21,7 @@ import { API_HOST } from '../lib/host-approval';
 import { msg, type Message, type Wording } from '../lib/message';
 import { countryName, sentences } from '../lib/overview';
 import { GuideActions } from './GuideActions';
+import { PendingCard } from './PendingCard';
 import { StepHead } from './StepHead';
 import { BankLabel, BankMark, Sentences } from './ui';
 
@@ -240,6 +241,7 @@ export function BankChoice({ app }: { app: BankSync }) {
         title={app.guideOpen ? t('guide.titles.bank') : t('addBank.choice.title')}
         intro={msg('addBank.choice.hint')}
       />
+      {app.guideOpen && <PendingCard app={app} />}
       <section className="ebs-card ebs-af-card">
         <div className="ebs-af-fields">
           <div className="ebs-col">

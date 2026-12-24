@@ -7749,6 +7749,58 @@ describe('useBankSync: the bank and the import in the setup guide', () => {
   const refusedWith = (status: number) =>
     new ApiError({ status, method: 'POST', path: '/sessions', apiMessage: 'Refused' });
 
+  describe('with a sign-in left waiting before a reload', () => {
+    async function left(connections: Connection[] = []) {
+      const made = setup(connections, { navigation: { startRedirectFlow: vi.fn(() => new Promise(() => {})) } });
+      startAuth.mockImplementation(async ({ state }: { state: string }) => ({
+        url: `https://tilisy.enablebanking.com/ais/start?state=${state}`,
+      }));
+      await savePending(made.api.storage, 'left', DEMO, Date.now() - 60_000);
+      const { result } = open(made.ctx);
+      await guideOn(result);
+      await waitFor(() => expect(result.current.waiting.map((p) => p.state)).toEqual(['left']));
+      act(() => result.current.openGuide(3));
+      return { ...made, result };
+    }
+
+    it('opens the found accounts in the guide from the address pasted on step 3', async () => {
+      const { result } = await left();
+      await act(async () => void (await result.current.submitReturnUrl(`${RETURN}?code=c&state=left`)));
+      expect(result.current).toMatchObject({
+        view: 'add',
+        guideOpen: true,
+        flow: { step: 'accounts', sessionId: 'sess-1' },
+        waiting: [],
+      });
+    });
+
+    it('goes on to the import when that address renews a bank whose account is linked', async () => {
+      const { result, api } = await left([LINKED]);
+      await act(async () => void (await result.current.submitReturnUrl(`${RETURN}?code=c&state=left`)));
+      expect(result.current).toMatchObject({ view: 'guide', guide: 4, guideOpen: true, waiting: [] });
+      expect(api.toast.success).toHaveBeenCalledTimes(1);
+    });
+
+    it('stays on step 3, the sign-in still told, when that address opens nothing', async () => {
+      const { result } = await left();
+      createSession.mockRejectedValueOnce(new Error('No answer'));
+      await act(async () => void (await result.current.submitReturnUrl(`${RETURN}?code=c&state=left`)));
+      expect(result.current).toMatchObject({ view: 'add', guideOpen: true, flow: { step: 'choose' } });
+      await waitFor(() => expect(result.current.waiting.map((p) => p.state)).toEqual(['left']));
+    });
+
+    it('opens the bank again in the guide, and gives it up there', async () => {
+      const { result, data } = await left();
+      await act(async () => void result.current.reopenPending(DEMO));
+      expect(result.current).toMatchObject({ view: 'add', guideOpen: true, flow: { step: 'signIn' } });
+      await waitFor(() => expect(JSON.parse(data.get('eb-canceled') ?? '[]')).toEqual(['left']));
+
+      const again = await left();
+      await act(() => again.result.current.abandonPending());
+      expect(again.result.current).toMatchObject({ view: 'add', guideOpen: true, waiting: [] });
+    });
+  });
+
   it('shows the found accounts of an answer read on load under its header', async () => {
     const { ctx, api } = setup();
     await savePending(api.storage, 's', DEMO);
