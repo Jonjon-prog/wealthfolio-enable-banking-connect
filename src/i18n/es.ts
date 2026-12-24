@@ -716,6 +716,8 @@ export const es = {
       paused_many: 'Tus cuentas vinculadas están en pausa: no se puede importar nada.',
       paused_other: 'Tus cuentas vinculadas están en pausa: no se puede importar nada.',
       resume: 'Reanudar e importar',
+      fullHistory:
+        'Muchos bancos solo dan todo su historial durante aproximadamente una hora tras el inicio de sesión, y después únicamente los últimos 90 días.',
       optional: 'Opcional',
       spending: 'Seguimiento en Gastos',
       tracked: 'Seguida en Gastos',

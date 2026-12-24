@@ -715,6 +715,8 @@ export const pt = {
       paused_many: 'Suas contas vinculadas estão em pausa: nada pode ser importado.',
       paused_other: 'Suas contas vinculadas estão em pausa: nada pode ser importado.',
       resume: 'Retomar e importar',
+      fullHistory:
+        'Muitos bancos só fornecem todo o histórico por cerca de uma hora após o login, depois apenas os últimos 90 dias.',
       optional: 'Opcional',
       spending: 'Acompanhamento em Gastos',
       tracked: 'Acompanhada em Gastos',

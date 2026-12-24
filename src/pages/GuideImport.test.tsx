@@ -123,6 +123,16 @@ describe('GuideView: the import, before it starts', () => {
     expect(filled()).toEqual(['Start the first sync']);
   });
 
+  it('warns that the whole history is only given for a while, unless each start leaves it out', () => {
+    const warning =
+      'Many banks give their whole history only for about an hour after the sign-in, then only the last 90 days.';
+    show();
+    expect(screen.getByText(warning)).toBeDefined();
+    cleanup();
+    show({ connections: [bankWith([JANE])] });
+    expect(screen.queryByText(warning)).toBeNull();
+  });
+
   it('says when every linked account is paused, and resumes them only by a button that tells it', async () => {
     const paused = (accounts: LinkedAccount[]) => ({
       connections: [bankWith(accounts.map((a) => ({ ...a, syncEnabled: false })))],
@@ -130,6 +140,8 @@ describe('GuideView: the import, before it starts', () => {
     const { app } = show(paused([JANE, CARD]));
     expect(screen.getByText('Your linked accounts are paused: nothing can be imported.')).toBeDefined();
     expect(screen.queryByText(/^Everything is in place/)).toBeNull();
+    // The bank still gives the whole history for a while: resuming is what brings it.
+    expect(screen.getByText(/^Many banks give/)).toBeDefined();
     expect(filled()).toEqual(['Resume and import']);
     await userEvent.click(button('Resume and import'));
     expect(app.resumeImport).toHaveBeenCalledTimes(1);

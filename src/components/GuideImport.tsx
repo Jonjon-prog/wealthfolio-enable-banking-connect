@@ -4,7 +4,7 @@ import { useId, useState, type ReactNode } from 'react';
 import type { BankSync } from '../hooks/useBankSync';
 import { useI18n } from '../i18n';
 import { accountTitle } from '../lib/accounts';
-import { allPaused } from '../lib/bank';
+import { allPaused, resumeAll } from '../lib/bank';
 import { pendingNote } from '../lib/bank-flow';
 import {
   historyLimited,
@@ -21,6 +21,7 @@ import { calendarDate } from '../lib/formatting';
 import { andList, msg } from '../lib/message';
 import { sentences } from '../lib/overview';
 import { MIN_INTERVAL_HOURS } from '../lib/settings';
+import { historyAtStake } from '../lib/history-window';
 import { linkedBanks } from '../lib/setup-guide';
 import { accountState } from '../lib/state';
 import { GuideActions } from './GuideActions';
@@ -120,6 +121,11 @@ function Ready({ app, onBack }: { app: BankSync; onBack: () => void }) {
             </div>
           )}
         </section>
+      )}
+      {historyAtStake(resumeAll(app.connections), app.now) && (
+        <p className="ebs-muted ebs-af-note">
+          <Sentences wording={msg('guide.import.fullHistory')} />
+        </p>
       )}
       {waiting && (
         <Note tone="warn">

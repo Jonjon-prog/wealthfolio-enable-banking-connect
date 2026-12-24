@@ -609,6 +609,7 @@ export const zhHant = {
       start: '開始首次同步',
       paused_other: '您連結的帳戶已暫停：無法匯入任何內容。',
       resume: '恢復並匯入',
+      fullHistory: '許多銀行僅在登入後約一小時內提供完整的歷史記錄，之後只提供最近 90 天的記錄。',
       optional: '選用',
       spending: '在支出中追蹤',
       tracked: '已在支出中追蹤',
