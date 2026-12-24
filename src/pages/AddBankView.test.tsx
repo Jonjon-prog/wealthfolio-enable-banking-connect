@@ -742,6 +742,61 @@ describe('Add a bank: the accounts found', () => {
     ]);
   });
 
+  it('keeps the account saved once the one archived is restored, with no start read for that one', async () => {
+    const user = userEvent.setup();
+    let answer = (_start: unknown) => {};
+    const wf = (id: string, name: string) => ({ id, name, isActive: true, isArchived: false });
+    const linkAccounts = vi.fn(async () => {});
+    const [first, ...others] = FOUND.accounts;
+    const app = found({
+      linkAccounts: linkAccounts as unknown as BankSync['linkAccounts'],
+      suggestImportStart: vi.fn(
+        () => new Promise((resolve) => (answer = resolve)),
+      ) as unknown as BankSync['suggestImportStart'],
+      connections: [{ ...FOUND, accounts: [{ ...first, accountId: 'wf-1' }, ...others] }],
+      accounts: [wf('wf-1', 'Checking'), wf('wf-2', 'Savings')] as BankSync['accounts'],
+    });
+    const { rerender } = renderIn(<AddBankView app={app} />);
+    const show = (accounts: BankSync['accounts']) =>
+      rerender(
+        <FormattingProvider locale="en-US" uiLocale="en">
+          <AddBankView app={{ ...app, accounts }} />
+        </FormattingProvider>,
+      );
+    await pick(user, 'JANE DOE', 'Savings');
+    show([app.accounts[0]]);
+    await act(async () => answer({ suggested: '2026-12-02', last: '2026-12-01', count: 3 }));
+    show(app.accounts);
+    expect(menuOf('JANE DOE').textContent).toContain('Checking');
+    await user.click(linkButton());
+    expect(linkAccounts).toHaveBeenCalledWith('session-1', [
+      expect.objectContaining({ patch: { accountId: 'wf-1', importFrom: undefined } }),
+    ]);
+  });
+
+  it('follows what is saved after the account chosen is archived, such as a link made in another tab', async () => {
+    const user = userEvent.setup();
+    const wf = (id: string, name: string) => ({ id, name, isActive: true, isArchived: false });
+    const [first, ...others] = FOUND.accounts;
+    const linkedTo = (accountId: string) => [{ ...FOUND, accounts: [{ ...first, accountId }, ...others] }];
+    const app = found({
+      connections: linkedTo('wf-1'),
+      accounts: [wf('wf-1', 'Checking'), wf('wf-2', 'Savings'), wf('wf-3', 'Joint')] as BankSync['accounts'],
+    });
+    const { rerender } = renderIn(<AddBankView app={app} />);
+    const show = (more: Partial<BankSync>) =>
+      rerender(
+        <FormattingProvider locale="en-US" uiLocale="en">
+          <AddBankView app={{ ...app, accounts: [app.accounts[0], app.accounts[2]], ...more }} />
+        </FormattingProvider>,
+      );
+    await pick(user, 'JANE DOE', 'Savings');
+    show({});
+    expect(menuOf('JANE DOE').textContent).toContain('Checking');
+    show({ connections: linkedTo('wf-3') });
+    expect(menuOf('JANE DOE').textContent).toContain('Joint');
+  });
+
   it('names in its menu an account linked already that Wealthfolio archived', () => {
     const [first, ...others] = FOUND.accounts;
     renderIn(

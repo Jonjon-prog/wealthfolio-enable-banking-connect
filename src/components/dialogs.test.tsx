@@ -171,6 +171,36 @@ describe('Edit account: a Wealthfolio account archived meanwhile', () => {
     });
   });
 
+  it('does not come back by itself once restored, and the date typed meanwhile stays', async () => {
+    const { user, app, rerender } = await open(ACCOUNT);
+    await pick(user, 'Savings');
+    rerender(without(app, 'wf-2'));
+    await typeDate(user, '2026-06-01');
+    rerender(app);
+    expect(menuText()).toContain('Checking');
+    await user.click(save());
+    expect(app.saveAccount).toHaveBeenCalledWith('session-1', 'uid-1', {
+      accountId: 'wf-1',
+      syncEnabled: true,
+      importFrom: '2026-06-01',
+    });
+  });
+
+  it('gets no start from a proposal still being read when it goes', async () => {
+    let answer = (_start: unknown) => {};
+    const suggestImportStart = vi.fn(() => new Promise((resolve) => (answer = resolve)));
+    const { user, app, rerender } = await open(
+      ACCOUNT,
+      fakeApp({ suggestImportStart: suggestImportStart as unknown as BankSync['suggestImportStart'] }),
+    );
+    await pick(user, 'Savings');
+    rerender(without(app, 'wf-2'));
+    await act(async () => answer({ suggested: '2026-12-02', last: '2026-12-01', count: 3 }));
+    expect(menuText()).toContain('Checking');
+    expect(dateValue()).toBe('');
+    expect(save()).toHaveProperty('disabled', false);
+  });
+
   it('stays linked when it already was, and the menu says so', async () => {
     const { app, rerender } = await open(ACCOUNT);
     rerender({ ...without(app, 'wf-1'), wfAccountName: () => undefined } as BankSync);

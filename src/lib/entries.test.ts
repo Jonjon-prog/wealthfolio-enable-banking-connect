@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { activityTypeLabel, importedRefs, legacyRefs, summarizeEntries, toEntryRows } from './entries';
+import { activityTypeLabel, importedRefs, legacyRefs, summarizeEntries, toEntryRows, wouldBeLabel } from './entries';
 import { formatEnglish } from './message';
 import type { BankTransaction } from './mapping';
 
@@ -9,6 +9,23 @@ const tx = (ref: string | undefined, amount: string, indicator: 'DBIT' | 'CRDT' 
   credit_debit_indicator: indicator,
   booking_date: '2026-11-26',
   remittance_information: ['CARD PAYMENT 1234 COFFEE SHOP'],
+});
+
+describe('wouldBeLabel', () => {
+  const label = (activityType: 'DEPOSIT' | 'WITHDRAWAL', linked: boolean, accountType?: string) => {
+    const wording = wouldBeLabel({ activityType, linked, accountType });
+    return wording && formatEnglish(wording);
+  };
+
+  it('says nothing of a credit whose linked account may be a card, its type unknown', () => {
+    expect(label('DEPOSIT', true)).toBeUndefined();
+  });
+
+  it('says it for a debit, a known account and an account not linked', () => {
+    expect(label('WITHDRAWAL', true)).toBe('Withdrawal');
+    expect(label('DEPOSIT', true, 'CASH')).toBe('Deposit');
+    expect(label('DEPOSIT', false)).toBe('Deposit');
+  });
 });
 
 describe('importedRefs', () => {

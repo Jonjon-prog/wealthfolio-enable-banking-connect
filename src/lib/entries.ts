@@ -18,6 +18,19 @@ export function activityTypeLabel(type: string, accountType?: string): Wording {
   return type;
 }
 
+/**
+ * What an import would make of an entry, in words; undefined for a credit of an account linked whose type could not
+ * be read: a card would take it as a payment, which only Wealthfolio's check tells at the import.
+ */
+export function wouldBeLabel(entry: {
+  activityType: ImportedType;
+  linked?: boolean;
+  accountType?: string;
+}): Wording | undefined {
+  if (entry.activityType === 'DEPOSIT' && entry.linked && entry.accountType === undefined) return undefined;
+  return activityTypeLabel(entry.activityType, entry.accountType);
+}
+
 export type EntryStatus = 'imported' | 'not-imported';
 
 export interface EntryRow {

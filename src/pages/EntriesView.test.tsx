@@ -274,6 +274,11 @@ describe('EntriesView: the type of a transaction', () => {
     expect(screen.getByText('Would be').nextSibling?.textContent).toBe('Deposit');
   });
 
+  it('does not say what a credit would be while the type of the account linked is unknown', async () => {
+    await open({ activityType: 'DEPOSIT', accountType: undefined, linked: true });
+    expect(screen.getByText('Would be').nextSibling?.textContent).toBe('—');
+  });
+
   it('names the type a card transaction has in Wealthfolio, as corrected there', async () => {
     const activity = { id: 'a', activityType: 'CREDIT', amount: '50', currency: 'EUR', date: '2026-12-10T12:00:00Z' };
     await open({ status: 'imported', activity: { ...activity, accountName: 'Card' } });

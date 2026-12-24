@@ -41,6 +41,9 @@ interface Draft {
   looking?: boolean;
 }
 
+/** By bank account. A field left out follows what is saved. */
+type Drafts = Record<string, Partial<Draft>>;
+
 const initialDraft = (connection: Connection, account: LinkedAccount): Draft => ({
   target: account.accountId ?? (accountState(account) === 'ignored' ? DONT_IMPORT : ''),
   name: defaultAccountName(connection.aspsp.name, account),
@@ -69,7 +72,7 @@ export function FoundAccounts({
   const { t, text } = useI18n();
   const id = useId();
   const connection = app.connections.find((c) => c.sessionId === sessionId);
-  const [drafts, setDrafts] = useState<Record<string, Draft>>({});
+  const [drafts, setDrafts] = useState<Drafts>({});
   // A save under way: a second click would save again. The ref holds it at once, before React renders the button off.
   const [saving, setLinking] = useState(false);
   // The hook's too: another tab may renew the bank meanwhile, which starts this screen afresh on its new session.
@@ -84,22 +87,31 @@ export function FoundAccounts({
       shown.current = false;
     };
   }, []);
-  // An account chosen here, then archived in Wealthfolio, is no choice any more: back to what is saved.
-  const draftFrom = (from: Record<string, Draft>, bank: Connection, account: LinkedAccount) => {
-    const draft = from[account.uid];
-    const offered =
-      draft &&
-      (!links(draft) ||
-        draft.target === NEW ||
-        offeredAccounts(app.accounts, account.accountId).some((a) => a.id === draft.target));
-    const saved = initialDraft(bank, account);
-    if (!draft || offered) return draft ?? saved;
-    // What the user typed stays, as for any other choice.
-    const { name, typed, importFrom } = draft;
-    return { ...saved, name, ...(typed && { typed, kept: false, importFrom }) };
-  };
+  // What is saved, under what the user chose or typed.
+  const draftIn = (from: Drafts, bank: Connection, account: LinkedAccount): Draft => ({
+    ...initialDraft(bank, account),
+    ...from[account.uid],
+  });
+  // An account chosen here, then archived in Wealthfolio, is no choice any more: back to what is saved, for good, as
+  // restored meanwhile it would be chosen again unseen. What the user typed stays, as for any other choice.
+  const lost = (connection?.accounts ?? []).filter((a) => {
+    const target = drafts[a.uid]?.target;
+    return (
+      target &&
+      target !== NEW &&
+      target !== DONT_IMPORT &&
+      !offeredAccounts(app.accounts, a.accountId).some((o) => o.id === target)
+    );
+  });
+  if (lost.length > 0) {
+    const typedIn = lost.map((a): [string, Partial<Draft>] => {
+      const { name, typed, importFrom } = drafts[a.uid];
+      return [a.uid, { name, ...(typed && { typed, kept: false, importFrom }) }];
+    });
+    setDrafts({ ...drafts, ...Object.fromEntries(typedIn) });
+  }
   const count = connection
-    ? connection.accounts.filter((a) => links(draftFrom(drafts, connection, a))).length
+    ? connection.accounts.filter((a) => links(draftIn(drafts, connection, a))).length
     : undefined;
   useEffect(() => {
     onChosen?.(count);
@@ -107,11 +119,11 @@ export function FoundAccounts({
   }, [count, onChosen]);
   if (!connection || count === undefined) return null;
 
-  const draftOf = (account: LinkedAccount) => draftFrom(drafts, connection, account);
+  const draftOf = (account: LinkedAccount) => draftIn(drafts, connection, account);
   const update = (uid: string, change: (draft: Draft) => Draft) =>
     setDrafts((now) => {
       const account = connection.accounts.find((a) => a.uid === uid)!;
-      return { ...now, [uid]: change(draftFrom(now, connection, account)) };
+      return { ...now, [uid]: change(draftIn(now, connection, account)) };
     });
 
   const choose = async (account: LinkedAccount, target: string) => {
@@ -141,17 +153,22 @@ export function FoundAccounts({
     // Read or not, a saved start is dropped only once known to come from the former account, with one to replace it.
     const unread = found === 'unread' || before === 'unread';
     const users = kept && (unread || before?.suggested !== account.importFrom);
-    update(account.uid, (d) => ({
-      ...d,
-      looking: false,
-      ...(!users && { kept: false, importFrom: '' }),
-      ...(!users &&
-        found &&
-        found !== 'unread' && {
-          importFrom: found.suggested,
-          proposal: { ...found, account: app.wfAccountName(target) ?? '' },
-        }),
-    }));
+    update(account.uid, (d) =>
+      // Archived in Wealthfolio meanwhile, it is no choice any more.
+      d.target !== target
+        ? d
+        : {
+            ...d,
+            looking: false,
+            ...(!users && { kept: false, importFrom: '' }),
+            ...(!users &&
+              found &&
+              found !== 'unread' && {
+                importFrom: found.suggested,
+                proposal: { ...found, account: app.wfAccountName(target) ?? '' },
+              }),
+          },
+    );
   };
 
   const accounts = connection.accounts;
