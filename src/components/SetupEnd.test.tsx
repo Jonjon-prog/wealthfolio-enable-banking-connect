@@ -5,6 +5,7 @@ import { useSyncExternalStore } from 'react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BankSync } from '../hooks/useBankSync';
 import { importLines, type FirstImport, type ImportProgress } from '../lib/first-import';
+import { msg } from '../lib/message';
 import type { Connection } from '../lib/state';
 import { BankSyncApp } from '../pages/BankSyncApp';
 import { installTestI18n } from '../test-utils/i18n';
@@ -316,6 +317,25 @@ describe('the end of the setup guide', () => {
       const { stats } = store.app as BankSync;
       act(() => update({ stats: { ...stats, 'uid-1': { imported: 80, recent: 0 } } }));
       expectOverview(['80 transactions', '0 transactions', '49 transactions']);
+    });
+
+    // Read again when the user comes back: a longer name or a tag can move the lines.
+    it.each<[string, Partial<BankSync>]>([
+      ['an account renamed in Wealthfolio', { accountNames: new Map([['wf-1', 'A much longer name']]) }],
+      [
+        'an account Spending no longer tracks',
+        { warningFor: (id) => (id === 'wf-3' ? msg('spending.untracked') : null) },
+      ],
+    ])('by %s', async (_by, change) => {
+      await start();
+      act(() => update(change));
+      expectOverview();
+    });
+
+    it('not by a read that changes nothing on the overview', async () => {
+      await start();
+      act(() => update({ accountNames: new Map([['wf-elsewhere', 'Savings']]), warningFor: () => null }));
+      expect(cover()).not.toBeNull();
     });
 
     it('by the page shown again by Wealthfolio', async () => {

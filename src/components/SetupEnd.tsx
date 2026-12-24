@@ -123,9 +123,13 @@ function primaryOf(root: HTMLElement) {
 }
 
 /** What the pills aim at: once it changes, the overview is shown as it is. */
-const aimedAt = ({ connections, stats, busy, waiting }: BankSync) =>
+const aimedAt = ({ connections, stats, busy, waiting, accountNames, warningFor }: BankSync) =>
   JSON.stringify([
     connections.map(({ sessionId, validUntil, accounts }) => [sessionId, validUntil, accounts]),
+    // Read again on return: a longer name or the tag of Spending can move the lines.
+    connections.flatMap(({ accounts }) =>
+      accounts.map(({ accountId }) => accountId && [accountNames.get(accountId), !!warningFor(accountId)]),
+    ),
     stats,
     busy,
     waiting,
