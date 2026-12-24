@@ -1,10 +1,9 @@
 import { Icons, useNumberFormatting } from '@wealthfolio/ui';
 import { useEffect, useId, useRef, useState } from 'react';
 import { useI18n } from '../i18n';
-import type { BankText } from '../lib/mapping';
+import { importedTexts, type BankText } from '../lib/mapping';
 import { msg } from '../lib/message';
 import { isValidPattern, type Rewrite } from '../lib/rewrite';
-import { rewriteBankText } from '../lib/rewrite-preview';
 import { Note, Sentences } from './ui';
 
 // Sample bank texts for the preview: data, like what a bank sends, so they are not translated.
@@ -214,11 +213,12 @@ export function RewriteRulesCard({
               {texts && (
                 <ul>
                   {previewed.map((text) => {
-                    const before = rewriteBankText(text, []);
-                    const after = rewriteBankText(text, current);
+                    const { payee, description: before } = importedTexts(text, []);
+                    const { description: after } = importedTexts(text, current);
                     const same = after === before;
                     return (
                       <li key={before} className={same ? 'same' : undefined}>
+                        {payee && <span className="ebs-small ebs-muted">{t('rewrite.payee', { name: payee })}</span>}
                         <span className="ebs-mono ebs-muted">
                           <bdi>{before}</bdi>
                         </span>

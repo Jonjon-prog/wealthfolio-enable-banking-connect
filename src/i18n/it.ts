@@ -544,7 +544,7 @@ export const it = {
     summary_other: '{{count}} regole, applicate prima di ogni importazione',
     unsaved: 'Modifiche non salvate',
     intro:
-      'Trova e sostituisci nel testo di ogni transazione prima dell’importazione. Le regole si applicano dall’alto verso il basso.',
+      'Trova e sostituisci nella descrizione di ogni transazione prima dell’importazione. Il beneficiario non viene mai modificato. Le regole si applicano dall’alto verso il basso.',
     find: 'Trova',
     replaceWith: 'Sostituisci con',
     patternLabel: 'Regola {{n}}: trova',
@@ -559,6 +559,7 @@ export const it = {
       'Espressioni regolari, senza distinzione tra maiuscole e minuscole. Usa $1 per mantenere una parte catturata.',
     preview: 'Anteprima sulle tue ultime transazioni',
     previewExamples: 'Anteprima su esempi',
+    payee: 'Beneficiario: {{name}}',
     unchanged: 'invariato',
     emptied: '(vuoto)',
     scope:

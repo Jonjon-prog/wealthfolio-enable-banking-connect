@@ -460,7 +460,8 @@ export const ko = {
     advanced: '고급 설정',
     summary_other: '규칙 {{count}}개, 가져오기 전마다 적용',
     unsaved: '저장하지 않은 변경 사항',
-    intro: '가져오기 전에 각 거래 텍스트에서 찾아 바꿉니다. 규칙은 위에서 아래로 적용됩니다.',
+    intro:
+      '가져오기 전에 각 거래의 설명에서 찾아 바꿉니다. 수취인은 변경되지 않습니다. 규칙은 위에서 아래로 적용됩니다.',
     find: '찾기',
     replaceWith: '바꿀 내용',
     patternLabel: '규칙 {{n}}: 찾기',
@@ -474,6 +475,7 @@ export const ko = {
     syntax: '정규식, 대소문자 구분 없음. $1로 캡처한 부분을 남길 수 있습니다.',
     preview: '최근 거래로 미리보기',
     previewExamples: '예시로 미리보기',
+    payee: '수취인: {{name}}',
     unchanged: '변경 없음',
     emptied: '(비어 있음)',
     scope:

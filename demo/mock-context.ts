@@ -29,6 +29,9 @@ const hostMetadata = (metadata: Record<string, unknown> | undefined): Record<str
 /** The types Wealthfolio accepts on a credit card account (`crates/core/src/activities/activities_service.rs`). */
 const CARD_TYPES = ['WITHDRAWAL', 'TRANSFER_IN', 'TRANSFER_OUT', 'CREDIT', 'FEE', 'INTEREST'];
 
+/** The longest payee Wealthfolio takes (`crates/core/src/activities/activities_model.rs`). */
+const MAX_PAYEE = 200;
+
 /** One `POST /auth` the addon made, so the fictional bank can answer it. */
 export interface DemoSignIn {
   n: number;
@@ -211,6 +214,8 @@ export async function createDemoContext(scenario: Scenario): Promise<AddonContex
     return fixtures.map((tx) => ({ ...tx, entry_reference: `${tag}-${tx.entry_reference}` }));
   };
 
+  /** What an import writes of the bank's words, absent from the activities a scenario starts with. */
+  type Texts = Pick<ActivityImport, 'description' | 'payee' | 'comment'>;
   const activities = world.connections.flatMap((c) =>
     c.accounts.flatMap((a) =>
       a.accountId
@@ -227,6 +232,7 @@ export async function createDemoContext(scenario: Scenario): Promise<AddonContex
               sourceRecordId: `${SOURCE_PREFIX}${tx.entry_reference}`,
               metadata: hostMetadata({ raw: tx }),
               importRunId: IMPORT_RUN_ID,
+              ...({} as Texts),
             }))
         : [],
     ),
@@ -242,12 +248,17 @@ export async function createDemoContext(scenario: Scenario): Promise<AddonContex
   const refusesType = (row: ActivityImport) =>
     accountType(row.accountId!) === CREDIT_CARD && !CARD_TYPES.includes(row.activityType);
 
+  /** Past 200 characters, Wealthfolio refuses the row, and every other row of the import with it. */
+  const payeeTooLong = (row: ActivityImport) => Array.from(row.payee?.trim() ?? '').length > MAX_PAYEE;
+
   // Wealthfolio skips a row whose source id it already holds and counts it as a duplicate.
   const importActivities = async (rows: ActivityImport[]) => {
     // Wealthfolio imports nothing once a row is invalid, and says it of an empty list too, without an error.
     if (rows.every((row) => row.accountId === world.refusesImport)) {
       return { summary: { imported: 0, duplicates: 0, skipped: rows.length, success: false } };
     }
+    const tooLong = rows.filter(payeeTooLong).length;
+    if (tooLong) return { summary: { imported: 0, duplicates: 0, skipped: tooLong, success: false } };
     let imported = 0;
     let duplicates = 0;
     let refused = 0;
@@ -271,6 +282,9 @@ export async function createDemoContext(scenario: Scenario): Promise<AddonContex
         currency: row.currency ?? 'EUR',
         date: new Date(String(row.date)),
         sourceRecordId,
+        description: row.description,
+        payee: row.payee,
+        comment: row.comment,
         metadata: hostMetadata(row.metadata),
         importRunId: IMPORT_RUN_ID,
       });
@@ -446,7 +460,9 @@ export async function createDemoContext(scenario: Scenario): Promise<AddonContex
                 isValid: false,
                 errors: { activityType: [`${row.activityType} activities are not supported for credit card accounts`] },
               }
-            : row,
+            : payeeTooLong(row)
+              ? { ...row, isValid: false, errors: { payee: [`Payee must be ${MAX_PAYEE} characters or fewer`] } }
+              : row,
         ),
       import: importActivities,
     },

@@ -496,7 +496,8 @@ export const en = {
     summary_one: '{{count}} rule, applied before each import',
     summary_other: '{{count}} rules, applied before each import',
     unsaved: 'Unsaved changes',
-    intro: 'Find and replace in the text of each transaction before it is imported. The rules run from top to bottom.',
+    intro:
+      'Find and replace in the description of each transaction before it is imported. The payee is never changed. The rules run from top to bottom.',
     find: 'Find',
     replaceWith: 'Replace with',
     patternLabel: 'Rule {{n}}: find',
@@ -510,6 +511,7 @@ export const en = {
     syntax: 'Regular expressions, case-insensitive. Use $1 to keep a captured part.',
     preview: 'Preview on your latest transactions',
     previewExamples: 'Preview on examples',
+    payee: 'Payee: {{name}}',
     unchanged: 'unchanged',
     emptied: '(empty)',
     scope:

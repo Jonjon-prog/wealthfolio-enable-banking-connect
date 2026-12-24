@@ -1,6 +1,6 @@
 import { ADDON_ID } from './addon-id';
 import { importedRef } from './entries';
-import { bankText, importedText, type BankText, type BankTransaction } from './mapping';
+import { bankText, type BankText, type BankTransaction } from './mapping';
 
 /** What the preview needs of an activity of the host, whose date is a Date on an older one. */
 interface ImportedActivity {
@@ -42,14 +42,14 @@ function rawTransaction(activity: ImportedActivity): BankTransaction | undefined
   if (!isRecord(raw)) return undefined;
   const lines: unknown = raw.remittance_information ?? [];
   if (!Array.isArray(lines) || !lines.every((line) => typeof line === 'string')) return undefined;
-  // The rules run on the counterparty's name too: anything but a text would break them.
+  // The preview shows the counterparty's name too: anything but a text would break it.
   if (!nameIsText(raw.creditor) || !nameIsText(raw.debtor)) return undefined;
   return raw as unknown as BankTransaction;
 }
 
 /**
  * The bank's texts of the last transactions this addon imported, as the bank sent them, for the rules to be tried on:
- * each once, read from Wealthfolio without asking the bank.
+ * each once, read from Wealthfolio without asking the bank. One with a name alone has nothing for the rules to read.
  */
 export function recentBankTexts(activities: readonly ImportedActivity[]): BankText[] {
   const seen = new Map<string, BankText>();
@@ -60,12 +60,9 @@ export function recentBankTexts(activities: readonly ImportedActivity[]): BankTe
     const raw = rawTransaction(activity);
     if (!raw) continue;
     const text = bankText(raw);
-    const whole = rewriteBankText(text, []).trim();
-    if (whole && !seen.has(whole)) seen.set(whole, text);
+    const read = text.remittance.trim();
+    if (read && !seen.has(read)) seen.set(read, text);
     if (seen.size === PREVIEWED) break;
   }
   return [...seen.values()];
 }
-
-/** The text an import would write with these rules. */
-export const rewriteBankText = importedText;

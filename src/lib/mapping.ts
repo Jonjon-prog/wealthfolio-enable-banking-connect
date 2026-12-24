@@ -36,12 +36,23 @@ export function bankText(tx: BankTransaction): BankText {
   return { counterparty, remittance: (tx.remittance_information ?? []).join(' ') };
 }
 
-/** The text an import writes: each part rewritten on its own, then joined. */
-export const importedText = ({ counterparty, remittance }: BankText, rewrites: Rewrite[]) =>
-  [counterparty, remittance]
-    .map((part) => applyRewrites(part, rewrites))
-    .filter(Boolean)
-    .join(' — ');
+/** The longest payee Wealthfolio takes, in characters: one longer refuses every row of the import. */
+const MAX_PAYEE = 200;
+
+/**
+ * What an import writes of the bank's words; a field with nothing to say is left out. The rules never touch the payee:
+ * Wealthfolio finds a payee again by this name, so a rule changed later would make a second one. A transaction left
+ * without a text is described by the name, as Wealthfolio shows no payee outside Spending.
+ */
+export function importedTexts(
+  { counterparty, remittance }: BankText,
+  rewrites: Rewrite[],
+): Pick<ActivityImport, 'payee' | 'description'> {
+  const name = counterparty.trim();
+  const payee = Array.from(name).slice(0, MAX_PAYEE).join('').trimEnd();
+  const description = applyRewrites(remittance, rewrites).trim() || name;
+  return { ...(payee && { payee }), ...(description && { description }) };
+}
 
 /** Shared by the importer and the entries view so both derive the same record id. */
 export function resolveEntry(tx: BankTransaction, seen: Map<string, number>): ResolvedEntry | null {
@@ -74,7 +85,7 @@ export function mapTransactions(
       symbol: '',
       amount: Math.abs(Number(tx.transaction_amount.amount)),
       currency: tx.transaction_amount.currency,
-      comment: importedText(entry, rewrites),
+      ...importedTexts(entry, rewrites),
       sourceRecordId: entry.id,
       metadata: {
         source: 'enable-banking',

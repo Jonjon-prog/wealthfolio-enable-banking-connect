@@ -271,8 +271,8 @@ describe('syncConnection', () => {
     expect(d.getTransactions).toHaveBeenNthCalledWith(2, 'u1', { strategy: 'longest' });
   });
 
-  it('rewrites the comment of imported rows with the rules of the deps', async () => {
-    const withText = { ...tx('a'), remittance_information: ['PAIEMENT X1234'] };
+  it('sends the payee apart from the description, rewritten with the rules of the deps, to the check and to the import', async () => {
+    const withText = { ...tx('a'), creditor: { name: 'Shop X1' }, remittance_information: ['PAIEMENT X1234'] };
     const checkImport = vi.fn(async (rows: ActivityImport[]) => rows);
     const d = {
       ...deps({ checkImport, getTransactions: vi.fn(async () => [withText, { ...withText, entry_reference: 'b' }]) }),
@@ -280,7 +280,10 @@ describe('syncConnection', () => {
     };
     await syncConnection(connection, d);
 
-    expect(checkImport.mock.calls[0][0].map((r) => r.comment)).toEqual(['renamed', 'renamed']);
+    const texts = (rows: ActivityImport[]) => rows.map((r) => [r.payee, r.description, r.comment]);
+    const sent = ['Shop X1', 'renamed', undefined];
+    expect(texts(checkImport.mock.calls[0][0])).toEqual([sent, sent]);
+    expect(texts(vi.mocked(d.importActivities).mock.calls[0][0])).toEqual([sent, sent]);
   });
 
   it('keeps when the request of each account went out, before its import', async () => {

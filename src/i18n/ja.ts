@@ -466,7 +466,7 @@ export const ja = {
     advanced: '詳細設定',
     summary_other: '{{count}} 件のルールを、インポートのたびに事前に適用',
     unsaved: '未保存の変更',
-    intro: 'インポート前に、各取引のテキストを検索して置換します。ルールは上から順に適用されます。',
+    intro: 'インポート前に、各取引の説明を検索して置換します。支払先は変更されません。ルールは上から順に適用されます。',
     find: '検索',
     replaceWith: '置換後',
     patternLabel: 'ルール {{n}}：検索',
@@ -480,6 +480,7 @@ export const ja = {
     syntax: '正規表現（大文字と小文字を区別しない）。$1 でキャプチャした部分を残せます。',
     preview: '最近の取引でのプレビュー',
     previewExamples: '例でのプレビュー',
+    payee: '支払先：{{name}}',
     unchanged: '変更なし',
     emptied: '（空）',
     scope:
