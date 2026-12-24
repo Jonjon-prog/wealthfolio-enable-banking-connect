@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { FormattingProvider } from '@wealthfolio/ui';
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -673,6 +673,83 @@ describe('Add a bank: the accounts found', () => {
       'JANE DOE · EURFR76 •••• •••• 0189',
       'JANE DOE · EURFR76 •••• •••• 0422',
     ]);
+  });
+
+  it('asks again for an account chosen that Wealthfolio no longer offers', async () => {
+    const user = userEvent.setup();
+    const app = found();
+    const { rerender } = renderIn(<AddBankView app={app} />);
+    await pick(user, 'JANE DOE', 'Checking');
+    expect(linkButton()).toHaveProperty('disabled', false);
+    rerender(
+      <FormattingProvider locale="en-US" uiLocale="en">
+        <AddBankView app={{ ...app, accounts: [{ ...app.accounts[0], isArchived: true }] }} />
+      </FormattingProvider>,
+    );
+    expect(menuOf('JANE DOE').textContent).not.toContain('Checking');
+    expect(linkButton()).toHaveProperty('disabled', true);
+  });
+
+  it('shows the account saved again when the one chosen instead is archived, and links that one', async () => {
+    const user = userEvent.setup();
+    const linkAccounts = vi.fn(async () => {});
+    const wf = (id: string, name: string) => ({ id, name, isActive: true, isArchived: false });
+    const [first, ...others] = FOUND.accounts;
+    const app = found({
+      suggestImportStart: vi.fn(async () => ({ suggested: '2026-12-02', last: '2026-12-01', count: 3 })),
+      linkAccounts: linkAccounts as unknown as BankSync['linkAccounts'],
+      connections: [{ ...FOUND, accounts: [{ ...first, accountId: 'wf-1' }, ...others] }],
+      accounts: [wf('wf-1', 'Checking'), wf('wf-2', 'Savings')] as BankSync['accounts'],
+    });
+    const { rerender } = renderIn(<AddBankView app={app} />);
+    await pick(user, 'JANE DOE', 'Savings');
+    rerender(
+      <FormattingProvider locale="en-US" uiLocale="en">
+        <AddBankView app={{ ...app, accounts: [app.accounts[0]] }} />
+      </FormattingProvider>,
+    );
+    expect(menuOf('JANE DOE').textContent).toContain('Checking');
+    await act(async () => await new Promise((resolve) => setTimeout(resolve, 20)));
+    await user.click(linkButton());
+    expect(linkAccounts).toHaveBeenCalledWith('session-1', [
+      expect.objectContaining({ uid: first.uid, patch: { accountId: 'wf-1', importFrom: undefined } }),
+    ]);
+  });
+
+  it('keeps the start typed when the account chosen is archived and another is chosen', async () => {
+    const user = userEvent.setup();
+    const linkAccounts = vi.fn(async () => {});
+    const wf = (id: string, name: string) => ({ id, name, isActive: true, isArchived: false });
+    const app = found({
+      suggestImportStart: vi.fn(async () => ({ suggested: '2026-12-02', last: '2026-12-01', count: 3 })),
+      linkAccounts: linkAccounts as unknown as BankSync['linkAccounts'],
+      accounts: [wf('wf-1', 'Checking'), wf('wf-2', 'Savings')] as BankSync['accounts'],
+    });
+    const { rerender } = renderIn(<AddBankView app={app} />, 'en-US');
+    await pick(user, 'JANE DOE', 'Savings');
+    const date = await screen.findByRole('group', { name: 'Import transactions booked from' });
+    await user.click(within(date).getAllByRole('spinbutton')[0]);
+    await user.keyboard('06012026');
+    rerender(
+      <FormattingProvider locale="en-US" uiLocale="en">
+        <AddBankView app={{ ...app, accounts: [app.accounts[0]] }} />
+      </FormattingProvider>,
+    );
+    await pick(user, 'JANE DOE', 'Checking');
+    await user.click(linkButton());
+    expect(linkAccounts).toHaveBeenCalledWith('session-1', [
+      expect.objectContaining({ patch: { accountId: 'wf-1', importFrom: '2026-06-01' } }),
+    ]);
+  });
+
+  it('names in its menu an account linked already that Wealthfolio archived', () => {
+    const [first, ...others] = FOUND.accounts;
+    renderIn(
+      <AddBankView
+        app={found({ connections: [{ ...FOUND, accounts: [{ ...first, accountId: 'wf-old' }, ...others] }] })}
+      />,
+    );
+    expect(menuOf('JANE DOE').textContent).toContain('Closed');
   });
 
   it('keeps Link off until an account is linked, and says why', async () => {

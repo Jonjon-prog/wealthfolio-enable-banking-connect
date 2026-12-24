@@ -183,6 +183,20 @@ interface StartedSignIn {
 const startingOn = (page: View, started: Map<string, StartedSignIn>, latest: number) =>
   [...started.values()].some((s) => s.startingOn === page && (s.attempt === undefined || s.attempt === latest));
 
+/** Focus and visibility come together on a return: the second finds the read of the first under way. */
+const once = (read: () => Promise<void>) => {
+  let reading = false;
+  return async () => {
+    if (reading) return;
+    reading = true;
+    try {
+      await read();
+    } finally {
+      reading = false;
+    }
+  };
+};
+
 const ended = (held: FirstImport): FirstImport => ({ ...held, stage: 'over', endedAt: Date.now() });
 
 /**
@@ -535,6 +549,22 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
     if (writes === logWrites.current) setLog(stored);
   }, [api]);
 
+  // A read shows unless a later one already did, so a later read that fails leaves the list read after a creation.
+  const accountsRead = useRef(0);
+  const accountsShown = useRef(0);
+  const readAccounts = useCallback(async () => {
+    const read = ++accountsRead.current;
+    const list = await api.accounts.getAll();
+    if (read < accountsShown.current) return;
+    accountsShown.current = read;
+    setAccounts(list);
+  }, [api]);
+  /** On a return, where a read that fails keeps what is shown. */
+  const readAccountsBack = useCallback(
+    () => readAccounts().catch(() => api.logger.warn('The Wealthfolio accounts could not be read again')),
+    [api, readAccounts],
+  );
+
   // Each read outdates the ones before it: only the last to start may show, whichever ends first.
   const spendingReads = useRef(0);
   const readSpending = useCallback(
@@ -730,7 +760,7 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
       guideStartRef.current = start;
       resumeGuide();
     }
-    await attempt(async () => setAccounts(await api.accounts.getAll()));
+    await attempt(readAccounts);
     await attempt(readSettings);
     await attempt(readLog);
     await attempt(async () => {
@@ -751,6 +781,7 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
     hostRedirectUriOnce,
     loadStats,
     readLog,
+    readAccounts,
     readSpending,
     readPending,
     readCredentials,
@@ -1931,29 +1962,14 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
         return outcome;
       });
     // The Spending tracker is set in Wealthfolio's settings: the user may have changed it while away.
-    let readingSpending = false;
-    const readSpendingBack = async () => {
-      if (readingSpending) return;
-      readingSpending = true;
-      try {
-        await readSpending(true);
-      } finally {
-        readingSpending = false;
-      }
-    };
+    const readSpendingBack = once(() => readSpending(true));
+    // So are the accounts, which the user may have added, renamed or archived there.
+    const readAccountsOnce = once(readAccountsBack);
     // Another tab may have started, finished or given up a sign-in meanwhile.
-    let readingPending = false;
-    const readPendingBack = async () => {
-      if (readingPending) return;
-      readingPending = true;
-      try {
-        await readPending();
-      } finally {
-        readingPending = false;
-      }
-    };
+    const readPendingBack = once(readPending);
     const check = () => {
       if (document.visibilityState !== 'visible') return;
+      void readAccountsOnce();
       void readSpendingBack();
       void readPendingBack();
       clearTimeout(timer);
@@ -1969,7 +1985,7 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
       document.removeEventListener('visibilitychange', check);
       window.removeEventListener('focus', check);
     };
-  }, [api, closeIfFinishedElsewhere, fail, readSpending, readPending]);
+  }, [api, closeIfFinishedElsewhere, fail, readAccountsBack, readSpending, readPending]);
 
   // Wealthfolio shows the page again with a new `visit`, the iframe having stayed mounted meanwhile.
   const visited = useRef(visit);
@@ -1977,9 +1993,10 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
     if (visited.current === visit) return;
     visited.current = visit;
     setArrival(undefined);
+    void readAccountsBack();
     void readSpending(true);
     void readPending();
-  }, [visit, readSpending, readPending, setArrival]);
+  }, [visit, readAccountsBack, readSpending, readPending, setArrival]);
 
   /** A new sign-in, with a new state, since the provider ties each link to one state. */
   const reopenAuth = () => (authAspspRef.current ? connect(authAspspRef.current) : Promise.resolve());
@@ -2091,7 +2108,7 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
           };
           const account = createdRef.current.get(key) ?? (await (creatingRef.current.get(key) ?? create()));
           createdRef.current.set(key, account);
-          setAccounts(await api.accounts.getAll());
+          await readAccounts();
           accountId = account.id;
           created = account.name;
         }

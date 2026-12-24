@@ -4922,6 +4922,64 @@ describe('useBankSync: the Spending tracker', () => {
   });
 });
 
+describe('useBankSync: the Wealthfolio accounts', () => {
+  const MAIN = { id: 'wf-1', name: 'Main' };
+  const CARD = { id: 'wf-2', name: 'Card' };
+  const comeBack = (...events: string[]) =>
+    act(async () => {
+      for (const event of events) (event === 'focus' ? window : document).dispatchEvent(new Event(event));
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+  async function showing() {
+    const made = makeCtx();
+    made.api.accounts.getAll.mockResolvedValue([MAIN]);
+    const hook = renderHook(({ visit }) => useBankSync(made.ctx, '', visit), { initialProps: { visit: {} } });
+    const ids = () => hook.result.current.accounts.map((a) => a.id);
+    await waitFor(() => expect(ids()).toEqual(['wf-1']));
+    // The load ends with the pending sign-ins.
+    await act(async () => await new Promise((resolve) => setTimeout(resolve, 20)));
+    return { ...made, ...hook, ids };
+  }
+
+  it('shows one added meanwhile when Wealthfolio shows the page again', async () => {
+    const { api, rerender, ids } = await showing();
+    api.accounts.getAll.mockResolvedValue([MAIN, CARD]);
+    rerender({ visit: {} });
+    await waitFor(() => expect(ids()).toEqual(['wf-1', 'wf-2']));
+  });
+
+  it('shows one added meanwhile when the user comes back to the tab, read once for both events', async () => {
+    const { api, ids } = await showing();
+    const before = api.accounts.getAll.mock.calls.length;
+    api.accounts.getAll.mockResolvedValue([MAIN, CARD]);
+    await comeBack('focus', 'visibilitychange');
+    expect(ids()).toEqual(['wf-1', 'wf-2']);
+    expect(api.accounts.getAll).toHaveBeenCalledTimes(before + 1);
+  });
+
+  it('keeps the ones it showed when a read on return fails, and says nothing', async () => {
+    const { api, ids } = await showing();
+    api.accounts.getAll.mockRejectedValueOnce(new Error('Wealthfolio is busy'));
+    await comeBack('focus');
+    expect(ids()).toEqual(['wf-1']);
+    expect(api.toast.error).not.toHaveBeenCalled();
+  });
+
+  it('never lets a read that ends late put back an older list', async () => {
+    const { api, rerender, ids } = await showing();
+    let older = () => {};
+    const reads = api.accounts.getAll.mock.calls.length;
+    api.accounts.getAll.mockImplementationOnce(() => new Promise((resolve) => (older = () => resolve([MAIN]))));
+    rerender({ visit: {} });
+    await waitFor(() => expect(api.accounts.getAll).toHaveBeenCalledTimes(reads + 1));
+    api.accounts.getAll.mockResolvedValue([MAIN, CARD]);
+    await comeBack('focus');
+    expect(ids()).toEqual(['wf-1', 'wf-2']);
+    await act(async () => older());
+    expect(ids()).toEqual(['wf-1', 'wf-2']);
+  });
+});
+
 describe('useBankSync: an account left out of imports', () => {
   /** Bank A with a third account, left out of imports by the user. */
   const LEFT: Connection = {

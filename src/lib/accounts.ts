@@ -63,6 +63,19 @@ export const accountWithCurrency = (
 export const defaultAccountName = (bankName: string, source: Named) =>
   isUnnamed(source) ? bankName : `${bankName} ${source.name}`;
 
+/**
+ * The Wealthfolio accounts a menu offers a bank account: the active ones, then the one it is linked to once that one
+ * is archived, so the menu shows the link a save would keep. Its name may be gone, as the host leaves it out.
+ */
+export function offeredAccounts(
+  accounts: ReadonlyArray<{ id: string; name: string; isActive: boolean; isArchived: boolean }>,
+  linked: string | undefined,
+): Array<{ id: string; name?: string }> {
+  const active = accounts.filter((a) => a.isActive && !a.isArchived).map(({ id, name }) => ({ id, name }));
+  if (!linked || active.some((a) => a.id === linked)) return active;
+  return [...active, { id: linked, name: accounts.find((a) => a.id === linked)?.name }];
+}
+
 /** An IBAN as the screen may show it: its first and last four characters. Nothing for one too short to hide. */
 export function maskIban(iban: string | undefined): string | undefined {
   const compact = (iban ?? '').replace(/\s+/g, '');
