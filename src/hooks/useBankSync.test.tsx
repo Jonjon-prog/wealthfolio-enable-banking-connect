@@ -9031,21 +9031,26 @@ describe('useBankSync: the setup guide reopened from Settings', () => {
   });
 
   it('has nothing left to import once an auto sync brought the account meanwhile', async () => {
-    const { result, api, data, deps } = await onImport([NEVER]);
-    data.set('eb-settings', JSON.stringify({ ...DEFAULT_SETTINGS, autoSync: true }));
-    await act(async () => {
-      await autoSyncIfDue({
-        storage: api.storage,
-        createSyncDeps: async () => deps as never,
-        now: () => Date.now(),
-        log: () => {},
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2026-12-13T10:00:00Z') });
+    try {
+      const { result, api, data, deps } = await onImport([NEVER]);
+      data.set('eb-settings', JSON.stringify({ ...DEFAULT_SETTINGS, autoSync: true }));
+      await act(async () => {
+        await autoSyncIfDue({
+          storage: api.storage,
+          createSyncDeps: async () => deps as never,
+          now: () => Date.now(),
+          log: () => {},
+        });
       });
-    });
-    expect(result.current).toMatchObject({ view: 'guide', guide: 4, reopened: true });
-    deps.getTransactions.mockClear();
-    await act(() => result.current.startImport());
-    expect(deps.getTransactions).not.toHaveBeenCalled();
-    expect(result.current.firstImport).toBeUndefined();
+      expect(result.current).toMatchObject({ view: 'guide', guide: 4, reopened: true });
+      deps.getTransactions.mockClear();
+      await act(() => result.current.startImport());
+      expect(deps.getTransactions).not.toHaveBeenCalled();
+      expect(result.current.firstImport).toBeUndefined();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('goes back to the bank once the last one is removed in another tab, and stays reopened', async () => {
