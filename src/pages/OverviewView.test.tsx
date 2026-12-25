@@ -773,6 +773,12 @@ describe('OverviewView: the setup set aside', () => {
     expect(card()!.textContent).not.toContain('Many banks');
   });
 
+  it('warns of it with every account paused too, as Continue leads to resuming them', () => {
+    const paused = bank({ consentStart: iso(NOW - 20 * 60_000), accounts: [account({ syncEnabled: false })] });
+    render(<OverviewView app={setAside({ connections: [paused] })} />);
+    expect(card()!.textContent).toContain('Many banks give their whole history only for about an hour');
+  });
+
   it.each<[string, Partial<BankSync>]>([
     ['no bank', {}],
     ['nothing saved', { configured: false, application: undefined, redirectUrl: '' }],

@@ -1,5 +1,6 @@
 import type { BankSync } from '../hooks/useBankSync';
 import { useI18n } from '../i18n';
+import { resumeAll } from '../lib/bank';
 import { fullHistoryOpen } from '../lib/history-window';
 import { msg } from '../lib/message';
 import { sentences } from '../lib/overview';
@@ -18,7 +19,7 @@ export function SetupCard({ app, aside }: { app: BankSync; aside: SetupAside }) 
           <Sentences
             wording={sentences(
               msg('overview.setup.aside'),
-              fullHistoryOpen(app.connections, app.now) ? msg('overview.setup.fullHistory') : undefined,
+              fullHistoryOpen(resumeAll(app.connections), app.now) ? msg('overview.setup.fullHistory') : undefined,
             )}
           />
         </p>
