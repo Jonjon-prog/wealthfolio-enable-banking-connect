@@ -673,6 +673,16 @@ export const zh = {
     title: '设置',
     unread: '无法读取已保存的凭据。',
     retry: '重试',
+    guide: {
+      open: '重新查看设置向导',
+      text: '向导会从第一步打开。不会删除任何内容：您的凭据、银行和交易都会保留。',
+      unsaved: {
+        title: '不保存就打开向导？',
+        text: '您在设置中输入的内容尚未保存，将会丢失。',
+        stay: '留在设置',
+        open: '打开向导',
+      },
+    },
     credentials: 'Enable Banking 凭据',
     savedApplication: '已保存的应用',
     appId: '应用 ID',

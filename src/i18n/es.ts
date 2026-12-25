@@ -806,6 +806,16 @@ export const es = {
     title: 'Ajustes',
     unread: 'No se han podido leer las credenciales guardadas.',
     retry: 'Reintentar',
+    guide: {
+      open: 'Volver a ver la guía de configuración',
+      text: 'Se abre en el primer paso. No se borra nada: tus credenciales, tus bancos y tus transacciones siguen en su sitio.',
+      unsaved: {
+        title: '¿Abrir la guía sin guardar?',
+        text: 'Lo que has introducido en los ajustes no está guardado y se perderá.',
+        stay: 'Quedarse en los ajustes',
+        open: 'Abrir la guía',
+      },
+    },
     credentials: 'Credenciales de Enable Banking',
     savedApplication: 'Aplicación guardada',
     appId: 'ID de la aplicación',

@@ -764,6 +764,16 @@ export const de = {
     title: 'Einstellungen',
     unread: 'Die gespeicherten Zugangsdaten konnten nicht gelesen werden.',
     retry: 'Erneut versuchen',
+    guide: {
+      open: 'Einrichtungsanleitung erneut ansehen',
+      text: 'Sie öffnet sich beim ersten Schritt. Es wird nichts gelöscht: Ihre Zugangsdaten, Ihre Banken und Ihre Transaktionen bleiben erhalten.',
+      unsaved: {
+        title: 'Anleitung öffnen, ohne zu speichern?',
+        text: 'Ihre Eingaben in den Einstellungen sind nicht gespeichert und gehen verloren.',
+        stay: 'In den Einstellungen bleiben',
+        open: 'Anleitung öffnen',
+      },
+    },
     credentials: 'Enable-Banking-Zugangsdaten',
     savedApplication: 'Gespeicherte Anwendung',
     appId: 'Anwendungs-ID',

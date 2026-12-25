@@ -191,6 +191,8 @@ export interface Scenario {
   search?: string;
   /** The harness clicks Skip for now as soon as the setup guide shows, so the scenario starts on the overview. */
   aside?: true;
+  /** The harness opens the guide again, by its link in Settings. */
+  reopened?: true;
   apply?(world: DemoWorld): void;
 }
 
@@ -767,6 +769,19 @@ function readyToImport(world: DemoWorld) {
   world.delayMs = (request) => (isTransactions(request) ? 1_500 : slowCheck(request));
 }
 
+/**
+ * The setup over for long, its first two accounts up to date, and the card one linked since, never synced: the bank
+ * takes a moment to give its transactions.
+ */
+function cardNeverSynced(world: DemoWorld) {
+  threeAccounts(world);
+  const card = world.connections[0].accounts[2];
+  delete card.lastSyncedOn;
+  delete card.lastSyncedAt;
+  world.notImported = { ...world.notImported, 'uid-card': world.transactions['uid-card'].length };
+  world.delayMs = (request) => (isTransactions(request) ? 1_500 : slowCheck(request));
+}
+
 export const DEFAULT_SCENARIO = 'connected';
 
 /** Every host of the manifest, as a user who ticked them all. */
@@ -1180,6 +1195,33 @@ export const SCENARIOS: Scenario[] = [
       settingUp(world);
       world.apiUnapproved = 'coded';
       world.approvedHosts = ['enablebanking.com'];
+    },
+  },
+  {
+    id: 'guide-reopened',
+    title: 'Setup guide reopened: all imported',
+    description:
+      'The harness opens the guide again by its link in Settings, on step 1. Continue leads through each step: step 3 chooses no bank, and step 4 says everything is already imported. Leave the guide goes back to Settings. There, type an address or a rule before the link: it asks first.',
+    reopened: true,
+    apply: connected,
+  },
+  {
+    id: 'guide-reopened-left',
+    title: 'Setup guide reopened: an account never synced',
+    description:
+      'The same, with a third account linked but never synced: step 4 imports that one alone, then Finish opens the overview, whose band says what came.',
+    reopened: true,
+    apply: cardNeverSynced,
+  },
+  {
+    id: 'guide-reopened-paused',
+    title: 'Setup guide reopened: that account paused',
+    description:
+      'The same account, paused: step 4 says there is nothing to import for now. Finish leaves it so, Resume and import lifts its pause alone.',
+    reopened: true,
+    apply(world) {
+      cardNeverSynced(world);
+      world.connections[0].accounts[2].syncEnabled = false;
     },
   },
   {

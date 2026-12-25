@@ -1,9 +1,10 @@
-import { useEffect, useId, useRef } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import type { BankSync } from '../hooks/useBankSync';
 import { useI18n } from '../i18n';
 import { msg, type Wording } from '../lib/message';
 import { credentialsState } from '../lib/settings-page';
 import { AlertBox } from './AlertBox';
+import { useCardEntry, type CardEntry } from './card-entry';
 import { CheckButton, CheckFailed, type CredentialsWork } from './CheckButton';
 import { ControlPanelButton, ControlPanelFallback, useControlPanel } from './ControlPanel';
 import { ApplicationRow, Mark, OtherApplicationAlert, SavedKeyRows, useKeyReplacement } from './credentials-parts';
@@ -20,6 +21,7 @@ export function CredentialsCard({
   problem,
   onCheck,
   onSave,
+  onEntry,
 }: {
   app: BankSync;
   work: CredentialsWork | undefined;
@@ -27,11 +29,15 @@ export function CredentialsCard({
   problem: Wording | undefined;
   onCheck: () => void;
   onSave: BankSync['saveCredentials'];
+  onEntry?: (entry: CardEntry) => void;
 }) {
   const { t } = useI18n();
   const id = useId();
   const key = useKeyReplacement(onSave);
   const { closed } = key;
+  const [given, setGiven] = useState(false);
+  // The key of another application waits for an answer, its form gone.
+  useCardEntry(onEntry, { unsaved: given || !!key.asked, saving: work === 'save' });
   const replaceButton = useRef<HTMLButtonElement>(null);
   const panel = useControlPanel(app);
   const state = credentialsState(app);
@@ -77,6 +83,7 @@ export function CredentialsCard({
         autoFocus={key.replacing}
         onSave={(candidate) => key.save(candidate)}
         onCancel={state === 'empty' ? undefined : key.close}
+        onGiven={setGiven}
       />
     );
   } else {

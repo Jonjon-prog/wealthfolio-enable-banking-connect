@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, render, screen, within } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { BankSync, OtherApplication, SaveOutcome } from '../hooks/useBankSync';
@@ -653,5 +653,155 @@ describe('SettingsView: a host left unapproved', () => {
     cleanup();
     render(<SettingsView app={fakeApp()} />);
     expect(screen.queryByText(API)).toBeNull();
+  });
+});
+
+describe('SettingsView: the setup guide again', () => {
+  const LINK = 'Go through the setup guide again';
+  const link = () => screen.getByRole<HTMLButtonElement>('button', { name: LINK });
+  const asked = () => screen.queryByRole('dialog', { name: 'Open the guide without saving?' });
+  const show = (overrides: Partial<BankSync> = {}) => {
+    const app = fakeApp({ reopenGuide: vi.fn(), ...overrides });
+    const view = render(<SettingsView app={app} />);
+    return { app, ...view };
+  };
+  const replaceKey = () => userEvent.click(press(credentials(), 'Replace'));
+  const rulesCard = () => within(screen.getByText('Description rewrite').closest('section') as HTMLElement);
+
+  it('opens at once, saying that nothing is erased, while nothing typed would be lost', async () => {
+    const { app } = show();
+    expect(screen.getByText(/^It opens at the first step\./)).toBeTruthy();
+    expect(screen.getByText(/^Nothing is erased: /)).toBeTruthy();
+    expect(link().className).not.toContain('ebs-btn-primary');
+    await userEvent.click(link());
+    expect(asked()).toBeNull();
+    expect(app.reopenGuide).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks nothing of a form only opened, nor of an address typed back as it was', async () => {
+    const { app } = show();
+    await replaceKey();
+    const field = address().getByRole<HTMLInputElement>('textbox');
+    await userEvent.type(field, 'x{Backspace}');
+    await userEvent.click(link());
+    expect(asked()).toBeNull();
+    expect(app.reopenGuide).toHaveBeenCalledTimes(1);
+  });
+
+  const entries: Array<[string, () => Promise<unknown>, () => unknown]> = [
+    [
+      'a key file',
+      async () => {
+        await replaceKey();
+        await userEvent.upload(chooser(), new File([PEM], `${FILE_ID}.pem`));
+        await screen.findByText(`${FILE_ID}.pem`);
+      },
+      () => screen.getByText(`${FILE_ID}.pem`),
+    ],
+    [
+      'an id',
+      async () => {
+        await replaceKey();
+        await userEvent.type(idField()!, FILE_ID);
+      },
+      () => expect(idField()!.value).toBe(FILE_ID),
+    ],
+    [
+      'an address',
+      () => userEvent.type(address().getByRole('textbox'), '/new'),
+      () => expect(address().getByRole<HTMLInputElement>('textbox').value).toBe(`${RELAY}/new`),
+    ],
+    [
+      'a rule',
+      async () => {
+        await userEvent.click(rulesCard().getByRole('button', { name: 'Add a rule' }));
+        await userEvent.type(rulesCard().getAllByRole('textbox')[0], 'CARTE');
+      },
+      () => expect(rulesCard().getAllByRole<HTMLInputElement>('textbox')[0].value).toBe('CARTE'),
+    ],
+  ];
+
+  it.each(entries)('asks before %s not saved is lost, and keeps it unless the user goes on', async (_, give, kept) => {
+    const { app } = show();
+    await give();
+    for (const refuse of [
+      () => userEvent.click(screen.getByRole('button', { name: 'Stay in Settings' })),
+      () => userEvent.keyboard('{Escape}'),
+    ]) {
+      await userEvent.click(link());
+      const dialog = within(asked()!);
+      expect(dialog.getByText('What you entered in Settings is not saved and will be lost.')).toBeTruthy();
+      expect(filled(dialog).map((b) => b.textContent)).toEqual(['Open the guide']);
+      await refuse();
+      await waitFor(() => expect(asked()).toBeNull());
+      kept();
+      expect(app.reopenGuide).not.toHaveBeenCalled();
+    }
+    await userEvent.click(link());
+    await userEvent.click(screen.getByRole('button', { name: 'Open the guide' }));
+    expect(app.reopenGuide).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks before the answer about another application is lost', async () => {
+    const other = { application: { ...CHECKED, kid: FILE_ID }, replaces: { kid: SAVED_ID, name: 'My app' } };
+    show({ saveCredentials: vi.fn(async () => ({ other }) as unknown as SaveOutcome) });
+    await replaceKey();
+    await userEvent.upload(chooser(), new File([PEM], `${FILE_ID}.pem`));
+    await screen.findByText(`${FILE_ID}.pem`);
+    await userEvent.click(press(credentials(), 'Check and save'));
+    await screen.findByText('This ID belongs to another application');
+    await userEvent.click(link());
+    expect(asked()).not.toBeNull();
+  });
+
+  it('asks nothing more once the entry is saved or dropped', async () => {
+    const { app } = show();
+    await replaceKey();
+    await userEvent.type(idField()!, FILE_ID);
+    await userEvent.click(press(credentials(), 'Cancel'));
+    await userEvent.click(link());
+    expect(asked()).toBeNull();
+    expect(app.reopenGuide).toHaveBeenCalledTimes(1);
+  });
+
+  it('waits for a check and for each save, and until what is saved is read', async () => {
+    let end = () => {};
+    const held = <T,>(value: T) =>
+      vi.fn(
+        () =>
+          new Promise<T>((resolve) => {
+            end = () => resolve(value);
+          }),
+      );
+    const ended = () => act(async () => end());
+    try {
+      show({ checkSavedCredentials: held<Outcome>('ok') });
+      await userEvent.click(press(credentials(), 'Check again'));
+      expect(link().disabled).toBe(true);
+      await ended();
+      expect(link().disabled).toBe(false);
+      cleanup();
+
+      show({ saveRedirectUrl: held(true) });
+      await userEvent.type(address().getByRole('textbox'), '/new');
+      await userEvent.click(press(address(), 'Save address'));
+      expect(link().disabled).toBe(true);
+      await ended();
+      expect(link().disabled).toBe(false);
+      cleanup();
+
+      show({ updateSettings: held(true) });
+      await userEvent.click(rulesCard().getByRole('button', { name: 'Add a rule' }));
+      await userEvent.type(rulesCard().getAllByRole('textbox')[0], 'CARTE');
+      await userEvent.click(rulesCard().getByRole('button', { name: /^Save/ }));
+      expect(link().disabled).toBe(true);
+      await ended();
+      expect(link().disabled).toBe(false);
+      cleanup();
+    } finally {
+      end();
+    }
+    show({ savedUnread: true });
+    expect(link().disabled).toBe(true);
   });
 });

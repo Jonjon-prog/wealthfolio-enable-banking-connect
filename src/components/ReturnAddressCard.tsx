@@ -7,6 +7,7 @@ import { sentences } from '../lib/overview';
 import { checkReturnAddress } from '../lib/return-address';
 import { credentialsState, returnAddressState } from '../lib/settings-page';
 import { AlertBox } from './AlertBox';
+import { useCardEntry, type CardEntry } from './card-entry';
 import { CheckButton, CheckFailed, type CredentialsWork } from './CheckButton';
 import { ControlPanelButton, ControlPanelFallback, useControlPanel } from './ControlPanel';
 import { CopyButton, CopyField } from './CopyField';
@@ -70,12 +71,14 @@ export function ReturnAddressCard({
   work,
   problem,
   onCheck,
+  onEntry,
 }: {
   app: BankSync;
   work: CredentialsWork | undefined;
   /** Why the check asked from this card got no verdict. */
   problem: Wording | undefined;
   onCheck: () => void;
+  onEntry?: (entry: CardEntry) => void;
 }) {
   const { t, text } = useI18n();
   const id = useId();
@@ -99,6 +102,7 @@ export function ReturnAddressCard({
   const fixed = web && !entering;
   const value = draft ?? (entering && saved !== 'other' ? '' : redirectUrl);
   const unchanged = value.trim() === redirectUrl;
+  useCardEntry(onEntry, { unsaved: !!draft?.trim() && !unchanged, saving });
   const other = fixed && saved === 'other';
   // The line under the field is about the saved address, not the one being typed.
   // Nothing is said of the check while the credentials are not known.

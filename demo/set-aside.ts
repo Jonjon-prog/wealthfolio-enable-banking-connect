@@ -8,3 +8,15 @@ export function setGuideAside(page: HTMLElement) {
   const observer = new MutationObserver(leave);
   observer.observe(page, { childList: true, subtree: true });
 }
+
+/** Opens the setup guide again by the link at the bottom of Settings, as a user does. */
+export function reopenGuide(page: HTMLElement) {
+  const go = () => {
+    const link = page.querySelector<HTMLButtonElement>('.ebs-set-foot>.ebs-link');
+    if (link?.disabled) return;
+    if (link) observer.disconnect();
+    (link ?? page.querySelector<HTMLButtonElement>('.ebs-ov-actions>.ebs-ib'))?.click();
+  };
+  const observer = new MutationObserver(go);
+  observer.observe(page, { childList: true, subtree: true, attributeFilter: ['disabled'] });
+}

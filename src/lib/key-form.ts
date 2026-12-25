@@ -31,6 +31,9 @@ export const withFile = (entry: KeyEntry, file: KeyFile): KeyEntry => ({
 /** The id in the file's name replaces the one typed. */
 export const takeFileId = (entry: KeyEntry): KeyEntry => ({ ...entry, typedId: undefined });
 
+/** Something given, in either way, that leaving the form would lose. */
+export const holdsEntry = ({ file, text, typedId }: KeyEntry): boolean => !!file || !!text.trim() || !!typedId?.trim();
+
 /** What the form shows of an entry, and what it would check. */
 export interface EntryReading {
   /** The id in the field: typed, else the one in the file's name. */

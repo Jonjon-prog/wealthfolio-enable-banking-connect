@@ -813,6 +813,16 @@ export const fr = {
     title: 'Paramètres',
     unread: 'Les identifiants enregistrés n’ont pas pu être lus.',
     retry: 'Réessayer',
+    guide: {
+      open: 'Revoir le guide de démarrage',
+      text: 'Il se rouvre à la première étape. Rien n’est effacé : vos identifiants, vos banques et vos transactions restent en place.',
+      unsaved: {
+        title: 'Ouvrir le guide sans enregistrer ?',
+        text: 'Ce que vous avez saisi dans Paramètres n’est pas enregistré et sera perdu.',
+        stay: 'Rester dans Paramètres',
+        open: 'Ouvrir le guide',
+      },
+    },
     credentials: 'Identifiants Enable Banking',
     savedApplication: 'Application enregistrée',
     appId: 'Identifiant de l’application',

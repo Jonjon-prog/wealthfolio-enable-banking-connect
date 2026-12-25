@@ -804,6 +804,16 @@ export const pt = {
     title: 'Configurações',
     unread: 'Não foi possível ler as credenciais salvas.',
     retry: 'Tentar novamente',
+    guide: {
+      open: 'Rever o guia de configuração',
+      text: 'Ele abre na primeira etapa. Nada é apagado: suas credenciais, seus bancos e suas transações continuam no lugar.',
+      unsaved: {
+        title: 'Abrir o guia sem salvar?',
+        text: 'O que você digitou nas configurações não foi salvo e será perdido.',
+        stay: 'Ficar nas configurações',
+        open: 'Abrir o guia',
+      },
+    },
     credentials: 'Credenciais do Enable Banking',
     savedApplication: 'Aplicativo salvo',
     appId: 'ID do aplicativo',
