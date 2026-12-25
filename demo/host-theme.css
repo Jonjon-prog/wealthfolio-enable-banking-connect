@@ -2,10 +2,11 @@
  * Wealthfolio's eight themes, in light and dark, limited to the variables the demo needs.
  *
  * Values: resolved in a running Wealthfolio in December 2026, then checked in Chromium against
- * the sources (apps/frontend/src/themes/generated/themes.css and globals.css), which are the
- * same in v3.13.1 and on main at 23104f0f2. Selectors follow those sources: the theme id in
- * data-theme, the mode as the `light` or `dark` class. Classic sits on :root and .dark, as
- * Wealthfolio shows it for an id it does not know.
+ * the sources (apps/frontend/src/themes/generated/themes.css and globals.css) at v3.14.1. The
+ * card values that release changed, on Signature and Cupertino, and --card-bg come from those
+ * sources alone. Selectors follow them: the theme id in data-theme, the mode as the `light` or
+ * `dark` class. Classic sits on :root and .dark, as Wealthfolio shows it for an id it does not
+ * know.
  *
  * Kept: every variable src/ reads, and every variable the @wealthfolio/ui classes of
  * host-components.css read, when Wealthfolio defines it rather than Tailwind; plus the three
@@ -50,10 +51,11 @@
   --button-shadow: inset 0 1px 0 #ffffff24, inset 0 -1px 0 #0003, 0 1px 2px #0000001f, 0 6px 18px -8px #0006;
   --button-weight: 600;
   --card: #fdfdfd;
-  --card-border: transparent;
+  --card-bg: color-mix(in srgb, var(--card) 66%, transparent);
+  --card-border: #ffffffbf;
   --card-foreground: #121212;
-  --card-radius: 1rem;
-  --card-shadow: 0 0 0 0.5px #1212120d, 0 1px 2px #12121208, 0 4px 12px #12121206, 0 16px 36px -12px #12121212;
+  --card-radius: 1.625rem;
+  --card-shadow: 0 1px 20px #0000000d;
   --card-title-case: none;
   --card-title-size: 1.25rem;
   --card-title-tracking: -0.02em;
@@ -146,6 +148,8 @@
   --button-secondary-shadow: inset 0 1px 0 #ffffff14, 0 2px 8px -2px #0000008c;
   --button-shadow: inset 0 1px 0 #ffffff8c, inset 0 -1px 0 #0000001f, 0 1px 2px #00000080, 0 6px 18px -8px #0009;
   --card: #1a1a1c;
+  --card-bg: color-mix(in srgb, var(--card) 90%, transparent);
+  --card-border: transparent;
   --card-foreground: #f4f4f5;
   --card-shadow:
     0 0 0 0.5px #ffffff0f, 0 -0.5px 0 #ffffff14, inset 0 18px 24px -18px #ffffff0b, 0 1px 2px #0000004d,
@@ -225,6 +229,7 @@
   --button-shadow: 0 0 #0000;
   --button-weight: 500;
   --card: hsl(51 59% 95%);
+  --card-bg: var(--card);
   --card-border: hsl(51 21% 88%);
   --card-foreground: hsl(0 3% 6%);
   --card-radius: 0.625rem;
@@ -545,10 +550,11 @@
   --button-shadow: inset 0 1px 0 #ffffff38, inset 0 -1px 0 #0000000f, 0 1px 2px #0000001a;
   --button-weight: 600;
   --card: #fff;
-  --card-border: transparent;
+  --card-bg: color-mix(in srgb, var(--card) 66%, transparent);
+  --card-border: #ffffffbf;
   --card-foreground: #000;
   --card-radius: 1.625rem;
-  --card-shadow: 0 0 0 0.5px #0000000a, 0 1px 2px #0000000a, 0 6px 20px -10px #0000001a;
+  --card-shadow: 0 1px 20px #0000000d;
   --card-title-case: none;
   --card-title-size: 1.25rem;
   --card-title-tracking: -0.025em;
@@ -632,7 +638,10 @@
   --button-secondary-bg: #2c2c2e;
   --button-secondary-hover-bg: color-mix(in oklab, #2c2c2e 80%, transparent);
   --card: #1c1c1e;
+  --card-bg: color-mix(in srgb, var(--card) 90%, transparent);
+  --card-border: #ffffff0f;
   --card-foreground: #fff;
+  --card-shadow: 0 1px 2px #0000004d, 0 6px 20px #00000066;
   --destructive: #ff453a;
   --destructive-foreground: #000;
   --destructive-subtle: #2c1210;
