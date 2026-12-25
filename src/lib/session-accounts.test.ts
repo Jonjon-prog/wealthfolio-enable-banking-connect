@@ -20,6 +20,17 @@ describe('sessionAccounts', () => {
     expect(unnamed.name).toBe('');
   });
 
+  it('keeps the hash Enable Banking identifies the account by, and nothing in place of a missing one', () => {
+    const hashes = sessionAccounts([
+      { uid: 'u1', identification_hash: 'h1' },
+      { uid: 'u2' },
+      { uid: 'u3', identification_hash: ' ' },
+      { uid: 'u4', identification_hash: 4 },
+    ]);
+    expect(hashes[0].identificationHash).toBe('h1');
+    for (const account of hashes.slice(1)) expect(account).not.toHaveProperty('identificationHash');
+  });
+
   it('keeps a missing currency as missing, not as the EUR assumed for display', () => {
     expect(sessionAccounts([{ uid: 'u1' }])[0].currency).toBe('');
   });

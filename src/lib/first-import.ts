@@ -128,10 +128,7 @@ export function importLines(
         return { line, sessionId: line.sessionId, uid: line.uid };
       }
       const { connection, account } = successor([...connections], line.connection, line.uid);
-      // Pockets of one IBAN keep their links over a renewal by their currency, which `successor` does not read.
-      const matches = renewalMatches(line.connection.accounts, connection?.accounts ?? []);
-      const heir = account ?? connection?.accounts.find((a) => matches.get(a)?.uid === line.uid);
-      return { line, sessionId: connection?.sessionId, uid: heir?.uid };
+      return { line, sessionId: connection?.sessionId, uid: account?.uid };
     });
   return connections.flatMap((c) =>
     syncable(c).flatMap((a) => {
