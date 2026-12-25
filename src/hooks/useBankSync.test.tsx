@@ -9075,6 +9075,34 @@ describe('useBankSync: the setup guide reopened from Settings', () => {
         accounts: [{ accountId: 'wf-1', lastSyncedAt: SYNCED_AT }],
       });
       expect(deps.getTransactions).not.toHaveBeenCalled();
+    it('shows the accounts of a new bank once its session opens, the guide left meanwhile', async () => {
+      const { result } = await onSettings();
+      act(() => result.current.reopenGuide());
+      act(() => result.current.openGuide(3));
+      const state = await signIn(result);
+      let open = () => {};
+      const session: unknown = await createSession();
+      createSession.mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            open = () => resolve(session);
+          }),
+      );
+      let pasted: Promise<unknown> = Promise.resolve();
+      try {
+        act(() => {
+          pasted = result.current.submitReturnUrl(`${RETURN}?code=c&state=${state}`);
+        });
+        await waitFor(() => expect(result.current.flow.step).toBe('connecting'));
+        act(() => result.current.setView('overview'));
+        expect(result.current).toMatchObject({ guideOpen: false, reopened: false });
+      } finally {
+        open();
+        await act(async () => void (await pasted));
+      }
+      expect(result.current).toMatchObject({ view: 'add', guideOpen: false, flow: { step: 'accounts' } });
+    });
+
     });
 
     it('shows on step 3 a sign-in left waiting when the user went to Settings', async () => {
