@@ -635,6 +635,17 @@ describe('GuideView: step 3 of a guide reopened from Settings', () => {
     expect(app.setView).toHaveBeenCalledExactlyOnceWith('settings');
   });
 
+  it('is left for the overview while the session of a new bank opens, where its accounts then show', async () => {
+    const app = show({ ...reopened, flow: { step: 'connecting' } });
+    await userEvent.click(button('Leave the guide'));
+    expect(app.setFlow).not.toHaveBeenCalled();
+    expect(app.setView).toHaveBeenCalledExactlyOnceWith('overview');
+    cleanup();
+    const renewal = show({ ...reopened, view: 'renew', flow: { step: 'connecting', bank: BANK } });
+    await userEvent.click(button('Leave the guide'));
+    expect(renewal.setView).toHaveBeenCalledExactlyOnceWith('settings');
+  });
+
   describe('the accounts of a bank', () => {
     const on = (connection: Connection): Partial<BankSync> => ({
       reopened: true,
