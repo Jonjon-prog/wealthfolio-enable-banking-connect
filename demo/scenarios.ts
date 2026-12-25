@@ -265,6 +265,12 @@ const CARD = {
   account_id: { iban: 'FR7630006000011234567890355' },
 };
 
+/** The account a session names `uid`: a new session gives each account a new id, `-s` and its number after the same one. */
+export const baseUid = (uid: string) => uid.replace(/-s\d+$/, '');
+
+/** The hash Enable Banking gives an account, the same one in every session. */
+export const demoHash = (uid: string) => `demo-hash-${baseUid(uid)}`;
+
 /** The accounts a new session with that bank returns. */
 export const sessionAccountsFor = (world: DemoWorld, bank: string) =>
   world.bankAccounts?.[bank] ?? world.sessionAccounts;
@@ -1436,6 +1442,37 @@ export const SCENARIOS: Scenario[] = [
     apply(world) {
       connected(world);
       world.bankAccounts = { [EXAMPLE_BANK]: [CHECKING, CARD] };
+    },
+  },
+  {
+    id: 'renew-by-hash',
+    title: 'Renewal: namesakes and accounts without a name',
+    description:
+      "The bank sends no IBAN: two accounts are JANE DOE, two have no name, and the consent ends in 9 days. Three are linked, the last one is left out of imports (Don't import). Only the hash Enable Banking gives each account tells them apart. Renew on the card: the bank lists them in another order, each keeps its Wealthfolio account, and the band says nothing is left to link.",
+    apply(world) {
+      connected(world);
+      const lastRun = world.lastAutoSync!;
+      const twins: SessionAccountFixture[] = [
+        { uid: 'uid-twin-a', name: 'JANE DOE', currency: 'EUR' },
+        { uid: 'uid-twin-b', name: 'JANE DOE', currency: 'EUR' },
+        { uid: 'uid-nameless-a', name: '', currency: 'EUR' },
+        { uid: 'uid-nameless-b', name: '', currency: 'EUR' },
+      ];
+      const linked = ['wf-checking', 'wf-joint', 'wf-savings'];
+      world.connections = [
+        {
+          ...exampleBank(Date.now() + 9 * DAY + HOUR, lastRun),
+          accounts: twins.map((a, i) => ({
+            ...pick(a),
+            ...(linked[i] ? { accountId: linked[i], ...synced(lastRun) } : { ignored: true }),
+          })),
+        },
+      ];
+      world.transactions['uid-twin-a'] = world.transactions['uid-checking'];
+      world.transactions['uid-twin-b'] = world.transactions['uid-joint'];
+      world.transactions['uid-nameless-a'] = fakeTransactions('9400', 6);
+      world.notImported = { 'uid-twin-a': 2, 'uid-twin-b': 1 };
+      world.sessionAccounts = [...twins].reverse();
     },
   },
   {

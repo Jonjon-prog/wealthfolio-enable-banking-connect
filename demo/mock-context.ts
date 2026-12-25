@@ -10,6 +10,8 @@ import {
   EXAMPLE_BANK,
   OLD_ROUTE,
   RETURN_PAGE,
+  baseUid,
+  demoHash,
   sessionAccountsFor,
   HTTP_RETURN,
   WEB_RETURN,
@@ -207,7 +209,7 @@ export async function createDemoContext(scenario: Scenario): Promise<AddonContex
   // Every bank reads the same fixtures. Other banks tag the references with their name, so two banks never
   // share one, and a renewal (a new session, new uids) still returns the same references.
   const bankTransactions = (uid: string) => {
-    const fixtures = world.transactions[uid.replace(/-s\d+$/, '')] ?? [];
+    const fixtures = world.transactions[baseUid(uid)] ?? [];
     const bank = bankOfAccount.get(uid) ?? EXAMPLE_BANK;
     if (bank === EXAMPLE_BANK) return fixtures;
     const tag = bank.replace(/[^A-Za-z]/g, '').toUpperCase();
@@ -381,17 +383,18 @@ export async function createDemoContext(scenario: Scenario): Promise<AddonContex
         session_id: `demo-session-${signIn.n}`,
         aspsp: { name: signIn.bank, country: signIn.country ?? 'FR' },
         access: { valid_until: signIn.validUntil ?? new Date(Date.now() + 90 * DAY).toISOString() },
-        accounts,
+        accounts: accounts.map((a) => ({ ...a, identification_hash: demoHash(a.uid) })),
       });
     }
     if (method === 'DELETE' && path.startsWith('/sessions/')) return reply(200);
     if (method === 'GET' && path.startsWith('/sessions/')) {
-      // The scenarios store their banks without the start of the consent, as versions up to 2.0 did: the addon
-      // asks for it, and Enable Banking answers when the session was created and authorized.
+      // The scenarios store their banks without the start of the consent nor the hashes of the accounts, as versions
+      // up to 2.0 did: the addon asks for them, and Enable Banking answers.
       const sessionId = decodeURIComponent(path.slice('/sessions/'.length));
       const stored = JSON.parse(storage.get('eb-connections') ?? '[]') as Array<{
         sessionId: string;
         validUntil: string;
+        accounts: Array<{ uid: string }>;
       }>;
       const session = stored.find((c) => c.sessionId === sessionId);
       if (!session) return reply(404, { code: 404, message: 'Session not found' });
@@ -402,6 +405,8 @@ export async function createDemoContext(scenario: Scenario): Promise<AddonContex
         created: new Date(authorized - 90_000).toISOString(),
         authorized: new Date(authorized).toISOString(),
         access: { valid_until: session.validUntil },
+        accounts: session.accounts.map((a) => a.uid),
+        accounts_data: session.accounts.map((a) => ({ uid: a.uid, identification_hash: demoHash(a.uid) })),
       });
     }
 

@@ -17,6 +17,7 @@ import { MissingCredentialsError } from '../lib/token';
 import { leftToImport } from '../lib/first-import';
 import { updateAccount } from '../lib/bank';
 import { updateConnections, type Connection } from '../lib/state';
+import { leaveSteps } from '../components/BankSteps';
 import { installTestI18n } from '../test-utils/i18n';
 import { useBankSync, type BankSync, type Dialog, type EntryItem } from './useBankSync';
 
@@ -58,6 +59,19 @@ vi.mock('../lib/state', async (importOriginal) => {
         watching.delete(watcher);
         stop();
       };
+    },
+  };
+});
+
+// Enable Banking says nothing of a session unless a test answers: a renewal then goes on at once, rather than after the
+// ten seconds it gives the hashes of its accounts, but where a test is about them.
+let hashesWait: number | undefined = 0;
+vi.mock('../lib/session-accounts', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../lib/session-accounts')>();
+  return {
+    ...actual,
+    get HASHES_WAIT_MS() {
+      return hashesWait ?? actual.HASHES_WAIT_MS;
     },
   };
 });
@@ -4633,7 +4647,7 @@ describe('useBankSync: when each consent started', () => {
     createSession.mockResolvedValue({
       session_id: 'start-connect',
       access: { valid_until: '2027-03-01T00:00:00Z' },
-      accounts: [{ uid: 'uid-1', name: 'JANE DOE', currency: 'EUR' }],
+      accounts: [{ uid: 'uid-1', name: 'JANE DOE', currency: 'EUR', identification_hash: 'h1' }],
     });
     const before = new Date().toISOString();
 
@@ -4722,13 +4736,14 @@ describe('useBankSync: when each consent started', () => {
     expect(getSession).toHaveBeenCalledTimes(1);
   });
 
-  it('asks nothing for a consent that ended, or whose start is known', async () => {
+  it('asks nothing for a consent that ended, or whose start is known, once the hashes are', async () => {
     const { ctx, data } = makeCtx();
+    const accounts = BANK_A.accounts.map((a) => ({ ...a, identificationHash: `h-${a.uid}` }));
     data.set(
       'eb-connections',
       JSON.stringify([
-        unstarted('start-ended', { validUntil: '2026-01-01T00:00:00Z' }),
-        unstarted('start-known', { aspsp: DEMO, consentStart: '2026-12-01T10:00:00.000Z' }),
+        unstarted('start-ended', { accounts, validUntil: '2026-01-01T00:00:00Z' }),
+        unstarted('start-known', { accounts, aspsp: DEMO, consentStart: '2026-12-01T10:00:00.000Z' }),
       ]),
     );
 
@@ -4830,6 +4845,421 @@ describe('useBankSync: when each consent started', () => {
     expect(api.logger.warn.mock.calls[0][0]).not.toContain('start-no-date');
     expect(connectionWrites(api)).toBe(0);
     expect(stored(data)[0]).not.toHaveProperty('consentStart');
+  });
+});
+
+describe('useBankSync: the hash Enable Banking gives each account', () => {
+  // Each session is asked once while the module is loaded, but for a renewal: every test has its own session ids.
+  beforeEach(() => {
+    hashesWait = undefined;
+  });
+  afterEach(() => {
+    hashesWait = 0;
+  });
+  const START = '2026-12-01T10:02:00.000Z';
+  /** Two accounts without a name or an IBAN, connected before the hashes were kept: nothing else tells them apart. */
+  const old = (sessionId: string, more: Partial<Connection> = {}): Connection => ({
+    sessionId,
+    aspsp: DEMO,
+    validUntil: '2099-01-01T00:00:00Z',
+    consentStart: START,
+    accounts: [
+      { uid: 'o-1', name: '', currency: 'EUR', accountId: 'wf-1' },
+      { uid: 'o-2', name: '', currency: 'EUR', accountId: 'wf-2' },
+    ],
+    ...more,
+  });
+  const ANSWER = {
+    created: START,
+    authorized: START,
+    accounts_data: [
+      { uid: 'o-1', identification_hash: 'secret-hash-1' },
+      { uid: 'o-2', identification_hash: 'secret-hash-2' },
+    ],
+  };
+  const RENEWED = {
+    session_id: 'hash-new',
+    access: { valid_until: '2099-03-01T00:00:00Z' },
+    accounts: [
+      { uid: 'n-2', currency: 'EUR', identification_hash: 'secret-hash-2' },
+      { uid: 'n-1', currency: 'EUR', identification_hash: 'secret-hash-1' },
+    ],
+  };
+  const refused = () => new ApiError({ status: 404, method: 'GET', path: '/sessions/x', apiMessage: 'secret text' });
+  const hashes = (data: Map<string, string>) => stored(data)[0].accounts.map((a) => a.identificationHash);
+  const links = (data: Map<string, string>) => stored(data)[0].accounts.map((a) => [a.uid, a.accountId]);
+  const setup = async (connection: Connection) => {
+    const made = makeCtx();
+    made.data.set('eb-connections', JSON.stringify([connection]));
+    await savePending(made.api.storage, 's', DEMO);
+    createSession.mockResolvedValue(RENEWED);
+    deleteSession.mockResolvedValue(undefined);
+    return made;
+  };
+  /** Holds what Enable Banking answers about a session until `answer` is called. */
+  const holdSession = () => {
+    let answer = (_: unknown) => {};
+    getSession.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+    return (value: unknown) => act(async () => answer(value));
+  };
+
+  it('is kept when a bank is connected, and carries the links of its renewal', async () => {
+    const { ctx, api, data } = makeCtx();
+    await savePending(api.storage, 's', DEMO);
+    createSession.mockResolvedValue({ ...RENEWED, session_id: 'hash-first' });
+
+    const { result } = renderHook(() => useBankSync(ctx, '?code=c&state=s'));
+
+    await landed(result);
+    expect(hashes(data)).toEqual(['secret-hash-2', 'secret-hash-1']);
+    await updateConnections(api.storage, (list) => updateAccount(list, 'hash-first', 'n-1', { accountId: 'wf-1' }));
+
+    await savePending(api.storage, 't', DEMO);
+    const [two, one] = RENEWED.accounts;
+    createSession.mockResolvedValue({
+      ...RENEWED,
+      session_id: 'hash-second',
+      accounts: [
+        { ...one, uid: 'm-1' },
+        { ...two, uid: 'm-2' },
+      ],
+    });
+    await act(() => result.current.submitReturnUrl('?code=d&state=t'));
+    expect(links(data)).toEqual([
+      ['m-1', 'wf-1'],
+      ['m-2', undefined],
+    ]);
+    expect(getSession).not.toHaveBeenCalled();
+  });
+
+  it('is asked for together with the start of the consent, in one request and one write', async () => {
+    const { ctx, api, data } = makeCtx();
+    data.set('eb-connections', JSON.stringify([old('hash-both', { consentStart: undefined })]));
+    getSession.mockResolvedValue(ANSWER);
+
+    renderHook(() => useBankSync(ctx, ''));
+
+    await waitFor(() => expect(hashes(data)).toEqual(['secret-hash-1', 'secret-hash-2']));
+    expect(stored(data)[0].consentStart).toBe(START);
+    expect(getSession).toHaveBeenCalledTimes(1);
+    expect(api.storage.set.mock.calls.filter(([key]) => key === 'eb-connections')).toHaveLength(1);
+    expect(api.logger.warn).not.toHaveBeenCalled();
+  });
+
+  it('is asked for once a consent ended too, as it is the one to renew, without its start', async () => {
+    const { ctx, data } = makeCtx();
+    data.set(
+      'eb-connections',
+      JSON.stringify([old('hash-ended', { validUntil: '2026-01-01T00:00:00Z', consentStart: undefined })]),
+    );
+    getSession.mockResolvedValue(ANSWER);
+
+    renderHook(() => useBankSync(ctx, ''));
+
+    await waitFor(() => expect(hashes(data)).toEqual(['secret-hash-1', 'secret-hash-2']));
+    expect(stored(data)[0]).not.toHaveProperty('consentStart');
+  });
+
+  it('is written on the list as it is once it arrives: a link another tab changed stays', async () => {
+    const { ctx, data } = makeCtx();
+    data.set('eb-connections', JSON.stringify([old('hash-relinked')]));
+    const answer = holdSession();
+    renderHook(() => useBankSync(ctx, ''));
+    await waitFor(() => expect(getSession).toHaveBeenCalledTimes(1));
+
+    const [first, second] = old('').accounts;
+    data.set(
+      'eb-connections',
+      JSON.stringify([old('hash-relinked', { accounts: [{ ...first, accountId: 'wf-9' }, second] })]),
+    );
+    await answer(ANSWER);
+
+    await waitFor(() => expect(hashes(data)).toEqual(['secret-hash-1', 'secret-hash-2']));
+    expect(links(data)).toEqual([
+      ['o-1', 'wf-9'],
+      ['o-2', 'wf-2'],
+    ]);
+  });
+
+  it.each([
+    ['renewed', [old('hash-elsewhere', { accounts: [{ uid: 'o-1', name: '', currency: 'EUR' }] })]],
+    ['removed', []],
+  ])('is written nowhere once another tab %s the bank meanwhile', async (_, now) => {
+    const sessionId = `hash-lost-${now.length}`;
+    const { ctx, api, data } = makeCtx();
+    data.set('eb-connections', JSON.stringify([old(sessionId)]));
+    const answer = holdSession();
+    renderHook(() => useBankSync(ctx, ''));
+    await waitFor(() => expect(getSession).toHaveBeenCalledTimes(1));
+
+    data.set('eb-connections', JSON.stringify(now));
+    await answer(ANSWER);
+
+    await waitFor(() => expect(api.storage.set).toHaveBeenCalledWith('eb-connections', expect.anything()));
+    expect(stored(data)).toEqual(now);
+  });
+
+  it('stays when a sync under way as it arrived ends', async () => {
+    const { ctx, data } = makeCtx();
+    const sync = heldSync();
+    syncDeps = sync.deps;
+    data.set('eb-connections', JSON.stringify([old('hash-syncing')]));
+    const answer = holdSession();
+    const { result } = renderHook(() => useBankSync(ctx, ''));
+    await waitFor(() => expect(result.current.connections).toHaveLength(1));
+    let running = Promise.resolve() as Promise<unknown>;
+    try {
+      act(
+        () =>
+          void (running = Promise.resolve(result.current.sync({ sessionId: 'hash-syncing', uid: 'o-1' }, 'manual'))),
+      );
+      await waitFor(() => expect(sync.deps.getTransactions).toHaveBeenCalledTimes(1));
+      await answer(ANSWER);
+      await waitFor(() => expect(hashes(data)).toEqual(['secret-hash-1', 'secret-hash-2']));
+    } finally {
+      await act(async () => {
+        sync.release();
+        await running;
+      });
+    }
+    expect(stored(data)[0].accounts[0]).toMatchObject({ identificationHash: 'secret-hash-1', lastSyncedAt: SYNCED_AT });
+  });
+
+  it('is waited for by a renewal that finds it asked for, and links each account back', async () => {
+    const { ctx, data } = await setup(old('hash-waited'));
+    const answer = holdSession();
+
+    const { result } = renderHook(() => useBankSync(ctx, '?code=c&state=s'));
+
+    await waitFor(() => expect(getSession).toHaveBeenCalledTimes(1));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+    // Nothing is spent yet: closed now, the page finds the same answer again.
+    expect(createSession).not.toHaveBeenCalled();
+    expect(data.has('eb-pending:s')).toBe(true);
+    await answer(ANSWER);
+    await landed(result);
+    expect(links(data)).toEqual([
+      ['n-2', 'wf-2'],
+      ['n-1', 'wf-1'],
+    ]);
+    expect(getSession).toHaveBeenCalledTimes(1);
+    expect(result.current.arrival).toMatchObject({ kind: 'renewed', linked: 2, toLink: 0, lost: [] });
+  });
+
+  it('lets the same answer renew the bank once the page was closed during the wait', async () => {
+    const { ctx, data } = await setup(old('hash-closed'));
+    holdSession();
+    const first = renderHook(() => useBankSync(ctx, '?code=c&state=s'));
+    await waitFor(() => expect(getSession).toHaveBeenCalledTimes(1));
+    first.unmount();
+
+    // The addon loaded again asks again: the module of this test is the same, so the second request stands for it.
+    getSession.mockResolvedValue(ANSWER);
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true });
+    try {
+      data.set('eb-connections', JSON.stringify([old('hash-closed-again')]));
+      const { result } = renderHook(() => useBankSync(ctx, '?code=c&state=s'));
+      await landed(result);
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(links(data)).toEqual([
+      ['n-2', 'wf-2'],
+      ['n-1', 'wf-1'],
+    ]);
+  });
+
+  it('leaves the user on the overview they went to while a renewal read on load waited for it', async () => {
+    const { ctx } = await setup(old('hash-left'));
+    const answer = holdSession();
+    const { result } = renderHook(() => useBankSync(ctx, '?code=c&state=s'));
+    // Named after its bank as soon as its sign-in is read, not once the wait is over.
+    await waitFor(() => expect(result.current.flow).toMatchObject({ step: 'connecting', bank: DEMO }));
+    expect(result.current.view).toBe('renew');
+    expect(createSession).not.toHaveBeenCalled();
+    act(() => leaveSteps(result.current));
+    expect(result.current.view).toBe('overview');
+    let open = (_: unknown) => {};
+    createSession.mockImplementationOnce(() => new Promise((resolve) => (open = resolve)));
+
+    await answer(ANSWER);
+
+    await waitFor(() => expect(createSession).toHaveBeenCalledTimes(1));
+    expect(result.current.view).toBe('overview');
+    await act(async () => open(RENEWED));
+    await landed(result);
+  });
+
+  it('never tells a sign-in as waiting for its bank while its answer waits for it', async () => {
+    const { ctx, api } = await setup(old('hash-told'));
+    await savePending(api.storage, 'other', { name: 'Other Bank', country: 'FR' });
+    const answer = holdSession();
+    const { result } = renderHook(() => useBankSync(ctx, '?code=c&state=s'));
+    await waitFor(() => expect(getSession).toHaveBeenCalledTimes(1));
+    act(() => void window.dispatchEvent(new Event('focus')));
+
+    await waitFor(() => expect(result.current.waiting.map((w) => w.state)).toEqual(['other']));
+    await answer(ANSWER);
+    await landed(result);
+    expect(result.current.waiting.map((w) => w.state)).toEqual(['other']);
+  });
+
+  it('is asked for again by each try of a renewal, one after an outage included', async () => {
+    const { ctx, api, data } = await setup(old('hash-outage'));
+    const offline = () => new UnreachableError(msg('errors.unreachable'));
+    getSession.mockRejectedValue(offline());
+    createSession.mockRejectedValueOnce(offline());
+    const { result } = renderHook(() => useBankSync(ctx, ''));
+    await waitFor(() => expect(getSession).toHaveBeenCalledTimes(1));
+    await act(() => result.current.submitReturnUrl('?code=c&state=s'));
+    expect(api.toast.error).toHaveBeenCalledTimes(1);
+    expect(getSession).toHaveBeenCalledTimes(2);
+
+    getSession.mockResolvedValue(ANSWER);
+    await act(() => result.current.submitReturnUrl('?code=c&state=s'));
+
+    expect(getSession).toHaveBeenCalledTimes(3);
+    expect(links(data)).toEqual([
+      ['n-2', 'wf-2'],
+      ['n-1', 'wf-1'],
+    ]);
+  });
+
+  it('is asked for once more by a renewal when the first request failed, before the old consent closes', async () => {
+    const { ctx, data } = await setup(old('hash-again'));
+    getSession.mockRejectedValueOnce(refused()).mockResolvedValueOnce(ANSWER);
+
+    const { result } = renderHook(() => useBankSync(ctx, '?code=c&state=s'));
+
+    await landed(result);
+    expect(links(data)).toEqual([
+      ['n-2', 'wf-2'],
+      ['n-1', 'wf-1'],
+    ]);
+    expect(getSession.mock.calls).toEqual([['hash-again'], ['hash-again']]);
+    expect(deleteSession).toHaveBeenCalledWith('hash-again');
+    expect(getSession.mock.invocationCallOrder[1]).toBeLessThan(deleteSession.mock.invocationCallOrder[0]);
+  });
+
+  it('goes without it when Enable Banking refuses twice: the IBAN still tells, nothing guesses, nothing shows', async () => {
+    const [first, second] = old('').accounts;
+    const { ctx, api, data } = await setup(old('hash-never', { accounts: [{ ...first, iban: 'FR76A' }, second] }));
+    const [two, one] = RENEWED.accounts;
+    createSession.mockResolvedValue({ ...RENEWED, accounts: [two, { ...one, account_id: { iban: 'FR76A' } }] });
+    getSession.mockRejectedValue(refused());
+
+    const { result } = renderHook(() => useBankSync(ctx, '?code=c&state=s'));
+
+    await landed(result);
+    expect(links(data)).toEqual([
+      ['n-2', undefined],
+      ['n-1', 'wf-1'],
+    ]);
+    expect(getSession).toHaveBeenCalledTimes(2);
+    for (const toast of Object.values(api.toast)) expect(toast).not.toHaveBeenCalled();
+    await waitFor(() => expect(result.current.log).toHaveLength(1));
+    const told = `${api.logger.warn.mock.calls.flat().join()}${data.get('eb-sync-log')}`;
+    expect(told).toContain('404');
+    for (const secret of ['secret', 'hash-never', 'hash-new']) expect(told).not.toContain(secret);
+  });
+
+  it('holds a renewal back ten seconds at most, and changes nothing once it comes after', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true });
+    try {
+      const { ctx, data } = await setup(old('hash-slow'));
+      const answer = holdSession();
+      const { result } = renderHook(() => useBankSync(ctx, '?code=c&state=s'));
+      await waitFor(() => expect(getSession).toHaveBeenCalledTimes(1));
+      await act(() => vi.advanceTimersByTimeAsync(9_000));
+      expect(createSession).not.toHaveBeenCalled();
+      await act(() => vi.advanceTimersByTimeAsync(1_500));
+      await landed(result);
+      const renewed = stored(data);
+      expect(links(data)).toEqual([
+        ['n-2', undefined],
+        ['n-1', undefined],
+      ]);
+      await answer(ANSWER);
+      expect(stored(data)).toEqual(renewed);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('opens no session for a sign-in given up in another tab while a renewal waited for it', async () => {
+    const { ctx, api, data } = await setup(old('hash-given-up'));
+    const answer = holdSession();
+    const { result } = renderHook(() => useBankSync(ctx, '?code=c&state=s'));
+    await waitFor(() => expect(getSession).toHaveBeenCalledTimes(1));
+
+    await cancelPending(api.storage, 's');
+    await answer(ANSWER);
+
+    await waitFor(() => expect(result.current.flow).toEqual({ step: 'choose' }));
+    expect(createSession).not.toHaveBeenCalled();
+    expect(stored(data).map((c) => c.sessionId)).toEqual(['hash-given-up']);
+    expect(api.toast.error).not.toHaveBeenCalled();
+  });
+
+  it('opens no session for a bank removed here while its renewal waited for it, and tells nothing', async () => {
+    const { ctx, api, data } = await setup(old('hash-removed'));
+    const answer = holdSession();
+    const { result } = renderHook(() => useBankSync(ctx, ''));
+    await waitFor(() => expect(getSession).toHaveBeenCalledTimes(1));
+    let submitted: Promise<unknown> = Promise.resolve();
+    act(() => void (submitted = result.current.submitReturnUrl('?code=c&state=s')));
+    // Once its sign-in is read: the answer then waits for the hashes.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+
+    await act(() => result.current.removeBank('hash-removed'));
+    await answer(ANSWER);
+    await act(async () => void (await submitted));
+
+    expect(createSession).not.toHaveBeenCalled();
+    expect(stored(data)).toEqual([]);
+    expect(api.toast.error).not.toHaveBeenCalled();
+  });
+
+  it('matches a consent another tab renewed while this renewal waited for the former one', async () => {
+    const { ctx, data } = await setup(old('hash-raced'));
+    const answer = holdSession();
+    const { result } = renderHook(() => useBankSync(ctx, '?code=c&state=s'));
+    await waitFor(() => expect(getSession).toHaveBeenCalledTimes(1));
+
+    const theirs = old('hash-theirs', {
+      accounts: [
+        { uid: 't-1', name: '', currency: 'EUR', accountId: 'wf-8', identificationHash: 'secret-hash-1' },
+        { uid: 't-2', name: '', currency: 'EUR', accountId: 'wf-2', identificationHash: 'secret-hash-2' },
+      ],
+    });
+    data.set('eb-connections', JSON.stringify([theirs]));
+    await answer(ANSWER);
+
+    await landed(result);
+    expect(links(data)).toEqual([
+      ['n-2', 'wf-2'],
+      ['n-1', 'wf-8'],
+    ]);
+  });
+
+  it('keeps the dialog of an account without a name on that account once another tab renewed the bank', async () => {
+    const { ctx, data } = makeCtx();
+    data.set('eb-connections', JSON.stringify([old('hash-dialog')]));
+    getSession.mockResolvedValue(ANSWER);
+    const { result } = renderHook(() => useBankSync(ctx, ''));
+    await waitFor(() => expect(hashes(data)).toEqual(['secret-hash-1', 'secret-hash-2']));
+    act(() => result.current.setDialog({ kind: 'account', sessionId: 'hash-dialog', uid: 'o-2' }));
+
+    const accounts = [
+      { uid: 'n-2', name: '', currency: 'EUR', accountId: 'wf-2', identificationHash: 'secret-hash-2' },
+      { uid: 'n-1', name: '', currency: 'EUR', accountId: 'wf-1', identificationHash: 'secret-hash-1' },
+    ];
+    data.set('eb-connections', JSON.stringify([old('hash-dialog-next', { accounts })]));
+    act(() => void window.dispatchEvent(new Event('focus')));
+
+    await waitFor(() =>
+      expect(result.current.dialog).toEqual({ kind: 'account', sessionId: 'hash-dialog-next', uid: 'n-2' }),
+    );
   });
 });
 

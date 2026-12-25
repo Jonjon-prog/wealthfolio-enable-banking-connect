@@ -55,10 +55,14 @@ export interface Session {
   access: { valid_until: string };
 }
 
-/** `GET /sessions/{session_id}`: what the addon reads of it, when the session was created and authorized. */
+/**
+ * `GET /sessions/{session_id}`: what the addon reads of it, when the session was created and authorized, and the hash
+ * of each account (`accounts_data`), as sent.
+ */
 export interface SessionDetails {
   created: string;
   authorized?: string | null;
+  accounts_data?: unknown;
 }
 
 export interface TransactionsOptions {
