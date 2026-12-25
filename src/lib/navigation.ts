@@ -1,26 +1,10 @@
+import type { HostAPI, RedirectFlowResult } from '@wealthfolio/addon-sdk';
 import type { Callback } from './auth-callback';
 import type { AuthNote } from './auth-refusal';
 import { unapprovedMessage } from './host-approval';
 import { msg, type Message } from './message';
 
-/*
- * Navigation methods our own declaration holds from before @wealthfolio/addon-sdk
- * had them. The SDK declares them since 3.14.0 (`NavigationAPI` in its host-api.ts):
- * this mirror can go.
- */
-
-export interface RedirectFlowResult {
-  code?: string;
-  state: string;
-  error?: string;
-  errorDescription?: string;
-}
-
-export interface HostNavigation {
-  openExternal(url: string): Promise<void>;
-  getRedirectUri(): Promise<string>;
-  startRedirectFlow(options: { url: string; state: string }): Promise<RedirectFlowResult>;
-}
+export type HostNavigation = Pick<HostAPI['navigation'], 'openExternal' | 'getRedirectUri' | 'startRedirectFlow'>;
 
 /** Every newer method is optional: an older host lacks it, and its sandbox proxy hides that from `typeof`. */
 export function hostNavigation(navigation: object): Partial<HostNavigation> {
