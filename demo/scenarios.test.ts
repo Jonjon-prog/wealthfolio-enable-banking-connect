@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { leftToImport } from '../src/lib/first-import';
 import { SCENARIOS, baseWorld, sessionAccountsFor } from './scenarios';
 
 const world = (id: string) => {
@@ -59,5 +60,21 @@ describe('sessionAccountsFor', () => {
   it('falls back on the accounts every new session returns', () => {
     const w = baseWorld();
     expect(sessionAccountsFor(w, 'Unknown Bank')).toBe(w.sessionAccounts);
+  });
+});
+
+describe('the scenarios of a guide reopened', () => {
+  it('are a setup over, with nothing left to import, one account or one paused', () => {
+    const left = ['guide-reopened', 'guide-reopened-left', 'guide-reopened-paused'].map((id) => {
+      const w = world(id);
+      expect(w.setupDone).toBe(true);
+      const { ready, paused } = leftToImport(w.connections);
+      return [ready, paused];
+    });
+    expect(left).toEqual([
+      [0, 0],
+      [1, 0],
+      [0, 1],
+    ]);
   });
 });

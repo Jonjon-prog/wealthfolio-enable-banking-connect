@@ -695,6 +695,16 @@ export const ja = {
     title: '設定',
     unread: '保存された認証情報を読み込めませんでした。',
     retry: '再試行',
+    guide: {
+      open: '設定ガイドをもう一度見る',
+      text: '最初のステップから開きます。何も削除されません。認証情報、銀行、取引はそのまま残ります。',
+      unsaved: {
+        title: '保存せずにガイドを開きますか？',
+        text: '設定に入力した内容は保存されておらず、失われます。',
+        stay: '設定に残る',
+        open: 'ガイドを開く',
+      },
+    },
     credentials: 'Enable Banking の認証情報',
     savedApplication: '保存済みのアプリケーション',
     appId: 'アプリケーション ID',

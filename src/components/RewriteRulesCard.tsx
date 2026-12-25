@@ -4,6 +4,7 @@ import { useI18n } from '../i18n';
 import { importedTexts, type BankText } from '../lib/mapping';
 import { msg } from '../lib/message';
 import { isValidPattern, type Rewrite } from '../lib/rewrite';
+import { useCardEntry, type CardEntry } from './card-entry';
 import { Note, Sentences } from './ui';
 
 // Sample bank texts for the preview: data, like what a bank sends, so they are not translated.
@@ -23,6 +24,7 @@ export function RewriteRulesCard({
   onRetry,
   onSave,
   readTexts,
+  onEntry,
 }: {
   rules: Rewrite[] | undefined;
   /** The saved rules could not be read: said in place of loading, with Retry. */
@@ -32,6 +34,7 @@ export function RewriteRulesCard({
   onSave: (rules: Rewrite[]) => Promise<boolean>;
   /** The bank's texts of the latest transactions, to try the rules on. */
   readTexts: () => Promise<BankText[]>;
+  onEntry?: (entry: CardEntry) => void;
 }) {
   const { t } = useI18n();
   const { formatDecimal } = useNumberFormatting();
@@ -48,6 +51,7 @@ export function RewriteRulesCard({
   const current = draft ?? saved;
   const dirty = draft !== undefined && JSON.stringify(draft) !== JSON.stringify(saved);
   const empty = !current.length && !dirty;
+  useCardEntry(onEntry, { unsaved: dirty, saving });
   const shown = open && !empty;
 
   useEffect(() => {

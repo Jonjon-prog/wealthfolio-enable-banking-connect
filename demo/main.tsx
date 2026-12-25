@@ -8,7 +8,7 @@ import { installHostUiI18n } from './host-ui-i18n';
 import { direction, installDemoI18n, languageTag } from './i18n';
 import { createDemoContext } from './mock-context';
 import { SCENARIOS, scenarioIdFrom } from './scenarios';
-import { setGuideAside } from './set-aside';
+import { reopenGuide, setGuideAside } from './set-aside';
 import { applyTheme, themeFrom } from './theme';
 import { Toasts } from './toasts';
 import './host-components.css';
@@ -33,6 +33,7 @@ if (!scenario) {
 } else {
   void createDemoContext(scenario).then((ctx) => {
     if (scenario.aside) setGuideAside(page);
+    if (scenario.reopened) reopenGuide(page);
     root.render(
       <>
         <DirectionProvider direction={direction(language)}>

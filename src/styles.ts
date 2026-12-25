@@ -490,6 +490,8 @@ button.ebs-adv-toggle{cursor:pointer}
 .ebs-set .ebs-af-wrap{max-width:none;padding-inline:2.5rem}
 .ebs-set .ebs-af-wrap>:not(.ebs-af-head){width:100%;max-width:72rem}
 }
+.ebs-set-foot{display:flex;flex-wrap:wrap;align-items:baseline;gap:.25rem .75rem;padding:.5rem .25rem 0;color:var(--muted-foreground);font-size:.8125rem}
+.ebs-set-foot>p{flex:1 1 16rem;min-width:0}
 .ebs-opening{display:flex;justify-content:center;min-height:2rem;padding:4rem 1rem}
 .ebs-opening svg{width:1.5rem;height:1.5rem;color:var(--muted-foreground)}
 .ebs-flip:dir(rtl){transform:scaleX(-1)}

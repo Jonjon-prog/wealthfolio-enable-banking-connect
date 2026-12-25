@@ -674,6 +674,16 @@ export const zhHant = {
     title: '設定',
     unread: '無法讀取已儲存的憑證。',
     retry: '重試',
+    guide: {
+      open: '重新檢視設定指南',
+      text: '指南會從第一步開啟。不會刪除任何內容：您的憑證、銀行和交易都會保留。',
+      unsaved: {
+        title: '不儲存就開啟指南？',
+        text: '您在設定中輸入的內容尚未儲存，將會遺失。',
+        stay: '留在設定',
+        open: '開啟指南',
+      },
+    },
     credentials: 'Enable Banking 憑證',
     savedApplication: '已儲存的應用程式',
     appId: '應用程式 ID',

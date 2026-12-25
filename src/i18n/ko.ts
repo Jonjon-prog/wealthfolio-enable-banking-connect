@@ -687,6 +687,16 @@ export const ko = {
     title: '설정',
     unread: '저장된 인증 정보를 읽을 수 없습니다.',
     retry: '다시 시도',
+    guide: {
+      open: '설정 가이드 다시 보기',
+      text: '첫 단계부터 열립니다. 아무것도 삭제되지 않습니다. 인증 정보, 은행, 거래는 그대로 유지됩니다.',
+      unsaved: {
+        title: '저장하지 않고 가이드를 열까요?',
+        text: '설정에 입력한 내용은 저장되지 않았으며 사라집니다.',
+        stay: '설정에 머무르기',
+        open: '가이드 열기',
+      },
+    },
     credentials: 'Enable Banking 인증 정보',
     savedApplication: '저장된 애플리케이션',
     appId: '애플리케이션 ID',

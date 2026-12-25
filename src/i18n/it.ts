@@ -814,6 +814,16 @@ export const it = {
     title: 'Impostazioni',
     unread: 'Non è stato possibile leggere le credenziali salvate.',
     retry: 'Riprova',
+    guide: {
+      open: 'Rivedi la guida alla configurazione',
+      text: 'Si riapre dal primo passaggio. Non viene cancellato nulla: le tue credenziali, le tue banche e le tue transazioni restano al loro posto.',
+      unsaved: {
+        title: 'Aprire la guida senza salvare?',
+        text: 'Ciò che hai inserito nelle impostazioni non è salvato e andrà perso.',
+        stay: 'Resta nelle impostazioni',
+        open: 'Apri la guida',
+      },
+    },
     credentials: 'Credenziali Enable Banking',
     savedApplication: 'Applicazione salvata',
     appId: 'ID applicazione',

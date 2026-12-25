@@ -4,6 +4,7 @@ import { useI18n } from '../i18n';
 import type { NewCredentials } from '../lib/credentials';
 import {
   EMPTY_ENTRY,
+  holdsEntry,
   readEntry,
   takeFileId,
   withFile,
@@ -84,6 +85,8 @@ export function useKeyForm({
     /** The id and the key do not go together, or Enable Banking refused them. */
     failed: !!read.mismatch || problem !== undefined,
     ready: !!read.candidate && !busy && !reading,
+    /** Something was given, a file still being read included. */
+    given: reading || holdsEntry(entry),
   };
 }
 export type KeyFormState = ReturnType<typeof useKeyForm>;
@@ -314,14 +317,22 @@ export function KeyForm({
   autoFocus,
   onSave,
   onCancel,
+  onGiven,
 }: {
   busy: boolean;
   autoFocus?: boolean;
   onSave: (candidate: NewCredentials) => Promise<Wording | undefined>;
   onCancel?: () => void;
+  /** Told whether the form holds something not saved, and no once it is gone. */
+  onGiven?: (given: boolean) => void;
 }) {
   const { t } = useI18n();
   const form = useKeyForm({ busy, onSave });
+  const { given } = form;
+  useEffect(() => {
+    onGiven?.(given);
+    return () => onGiven?.(false);
+  }, [onGiven, given]);
   return (
     <>
       <KeyFields

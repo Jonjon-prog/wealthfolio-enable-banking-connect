@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { EMPTY_ENTRY, readEntry, takeFileId, withFile, withId, withText, withWay } from './key-form';
+import { EMPTY_ENTRY, holdsEntry, readEntry, takeFileId, withFile, withId, withText, withWay } from './key-form';
 import { msg } from './message';
 
 const PEM = '-----BEGIN PRIVATE KEY-----\nMIIB\n-----END PRIVATE KEY-----';
@@ -95,5 +95,19 @@ describe('the key form: the text', () => {
     const pasting = withWay(named, 'paste');
     expect(readEntry(pasting)).toMatchObject({ appId: '', missing: msg('settings.form.needText') });
     expect(readEntry(withWay(withText(pasting, PEM), 'file'))).toMatchObject({ appId: FILE_ID, fileId: FILE_ID });
+  });
+});
+
+describe('the key form: what leaving it would lose', () => {
+  it('is a file, a text or an id typed, not an empty form nor the way chosen', () => {
+    expect(holdsEntry(EMPTY_ENTRY)).toBe(false);
+    expect(holdsEntry(withWay(EMPTY_ENTRY, 'paste'))).toBe(false);
+    expect(holdsEntry(withId(withText(EMPTY_ENTRY, ' \n'), ' '))).toBe(false);
+    expect(holdsEntry(named)).toBe(true);
+    expect(holdsEntry(withFile(EMPTY_ENTRY, file('key.pem', null)))).toBe(true);
+    expect(holdsEntry(withText(EMPTY_ENTRY, 'MIIB'))).toBe(true);
+    expect(holdsEntry(withId(EMPTY_ENTRY, TYPED_ID))).toBe(true);
+    // Kept while the other way shows.
+    expect(holdsEntry(withWay(named, 'paste'))).toBe(true);
   });
 });
