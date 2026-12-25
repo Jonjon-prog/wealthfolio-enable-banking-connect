@@ -177,7 +177,7 @@ export function GuideView({ app, covered, onFinish }: { app: BankSync; covered: 
     app.setFlow({ step: 'choose' });
     app.openGuide(3);
   };
-  const toImport = leftToImport(app.connections);
+  const toImport = leftToImport(app.connections, app.starts);
 
   if (guide === 1) {
     head = { title: t('guide.titles.application'), intro: msg('guide.application.intro') };

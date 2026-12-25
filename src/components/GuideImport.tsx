@@ -16,6 +16,7 @@ import {
   reopenedImport,
   resumeLeft,
   spendingRows,
+  startsEarlier,
   type ImportFailureView,
   type ImportLine,
 } from '../lib/first-import';
@@ -80,7 +81,7 @@ export function GuideImport({ app, onBack, onFinish }: { app: BankSync; onBack: 
  * synced count, and there may be none.
  */
 function readyView(app: BankSync, connections: Connection[]): ReturnType<typeof reopenedImport> {
-  if (app.reopened) return reopenedImport(connections);
+  if (app.reopened) return reopenedImport(connections, app.starts);
   const banks = linkedBanks(connections);
   const count = banks.flatMap((c) => c.accounts).filter((a) => accountState(a) === 'linked').length;
   // Still true while they are resumed, and what the import would then bring counts.
@@ -103,7 +104,7 @@ function Ready({ app, onBack, onFinish }: { app: BankSync; onBack: () => void; o
   const [before, setBefore] = useState(app.connections);
   if (!app.resuming && before !== app.connections) setBefore(app.connections);
   const { kind, title, intro } = readyView(app, app.resuming ? before : app.connections);
-  const resumed = app.reopened ? resumeLeft(app.connections) : resumeAll(app.connections);
+  const resumed = app.reopened ? resumeLeft(app.connections, app.starts) : resumeAll(app.connections);
   return (
     <>
       <StepHead app={app} title={text(title)} intro={intro} />
@@ -136,7 +137,7 @@ function Ready({ app, onBack, onFinish }: { app: BankSync; onBack: () => void; o
           )}
         </section>
       )}
-      {historyAtStake(resumed, app.now) && (
+      {historyAtStake(resumed, app.now, (c, a) => app.reopened && startsEarlier(app.starts, c, a)) && (
         <p className="ebs-muted ebs-af-note">
           <Sentences wording={msg('guide.import.fullHistory')} />
         </p>

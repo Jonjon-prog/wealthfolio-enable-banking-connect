@@ -14,6 +14,7 @@ import { cancelPending, listPending, saveConnected, savePending, saveRefused, SI
 import { DEFAULT_SETTINGS } from '../lib/settings';
 import { setupAside } from '../lib/setup-guide';
 import { MissingCredentialsError } from '../lib/token';
+import { leftToImport } from '../lib/first-import';
 import { updateAccount } from '../lib/bank';
 import { updateConnections, type Connection } from '../lib/state';
 import { installTestI18n } from '../test-utils/i18n';
@@ -8944,6 +8945,44 @@ describe('useBankSync: the setup guide reopened from Settings', () => {
     expect(deps.getTransactions.mock.calls.map(([uid]) => uid)).toEqual(['a-1']);
   });
 
+  describe('with a start moved back', () => {
+    const FROM = { ...SYNCED, accounts: [{ ...SYNCED.accounts[0], importFrom: '2026-06-01' }] };
+    const moveBack = (result: { current: BankSync }) =>
+      act(async () => {
+        await result.current.linkAccounts('sess-a', [
+          { uid: 'a-1', patch: { accountId: 'wf-1', importFrom: '2025-01-01' } },
+        ]);
+      });
+    const left = ({ connections, starts }: BankSync) => leftToImport(connections, starts).ready;
+
+    it('imports the synced account again, once', async () => {
+      const { result, deps } = await reopened([FROM]);
+      expect(left(result.current)).toBe(0);
+      await moveBack(result);
+      expect(left(result.current)).toBe(1);
+      await act(() => result.current.startImport());
+      expect(deps.getTransactions.mock.calls.map(([uid]) => uid)).toEqual(['a-1']);
+      expect(left(result.current)).toBe(0);
+    });
+
+    it('still has it to import after a failure', async () => {
+      const { result, deps } = await reopened([FROM]);
+      await moveBack(result);
+      deps.getTransactions.mockRejectedValueOnce(new UnreachableError(msg('errors.unreachable')));
+      await act(() => result.current.startImport());
+      expect(result.current.firstImport?.lines[0].progress.state).toBe('failed');
+      expect(left(result.current)).toBe(1);
+    });
+
+    it('forgets it once the guide closes', async () => {
+      const { result } = await reopened([FROM]);
+      await moveBack(result);
+      act(() => result.current.setView('settings'));
+      act(() => result.current.reopenGuide());
+      expect(left(result.current)).toBe(0);
+    });
+  });
+
   it('links a new account without syncing, then goes on to the import', async () => {
     const { result, deps } = await reopened([withNever({ accountId: undefined })]);
     act(() => result.current.openGuide(3));
@@ -9045,6 +9084,34 @@ describe('useBankSync: the setup guide reopened from Settings', () => {
       });
     });
 
+    it('shows the accounts of a new bank once its session opens, the guide left meanwhile', async () => {
+      const { result } = await onSettings();
+      act(() => result.current.reopenGuide());
+      act(() => result.current.openGuide(3));
+      const state = await signIn(result);
+      let open = () => {};
+      const session: unknown = await createSession();
+      createSession.mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            open = () => resolve(session);
+          }),
+      );
+      let pasted: Promise<unknown> = Promise.resolve();
+      try {
+        act(() => {
+          pasted = result.current.submitReturnUrl(`${RETURN}?code=c&state=${state}`);
+        });
+        await waitFor(() => expect(result.current.flow.step).toBe('connecting'));
+        act(() => result.current.setView('overview'));
+        expect(result.current).toMatchObject({ guideOpen: false, reopened: false });
+      } finally {
+        open();
+        await act(async () => void (await pasted));
+      }
+      expect(result.current).toMatchObject({ view: 'add', guideOpen: false, flow: { step: 'accounts' } });
+    });
+
     it('never leaves another step, where a toast tells it', async () => {
       for (const step of [1, 2, 4] as const) {
         const { result, api } = await reopened();
@@ -9075,34 +9142,6 @@ describe('useBankSync: the setup guide reopened from Settings', () => {
         accounts: [{ accountId: 'wf-1', lastSyncedAt: SYNCED_AT }],
       });
       expect(deps.getTransactions).not.toHaveBeenCalled();
-    it('shows the accounts of a new bank once its session opens, the guide left meanwhile', async () => {
-      const { result } = await onSettings();
-      act(() => result.current.reopenGuide());
-      act(() => result.current.openGuide(3));
-      const state = await signIn(result);
-      let open = () => {};
-      const session: unknown = await createSession();
-      createSession.mockImplementationOnce(
-        () =>
-          new Promise((resolve) => {
-            open = () => resolve(session);
-          }),
-      );
-      let pasted: Promise<unknown> = Promise.resolve();
-      try {
-        act(() => {
-          pasted = result.current.submitReturnUrl(`${RETURN}?code=c&state=${state}`);
-        });
-        await waitFor(() => expect(result.current.flow.step).toBe('connecting'));
-        act(() => result.current.setView('overview'));
-        expect(result.current).toMatchObject({ guideOpen: false, reopened: false });
-      } finally {
-        open();
-        await act(async () => void (await pasted));
-      }
-      expect(result.current).toMatchObject({ view: 'add', guideOpen: false, flow: { step: 'accounts' } });
-    });
-
     });
 
     it('shows on step 3 a sign-in left waiting when the user went to Settings', async () => {
