@@ -41,6 +41,8 @@ export interface SessionAccount {
   /** Missing when Enable Banking knows it cannot read the account, such as one blocked or closed at the bank. */
   uid?: string | null;
   account_id?: { iban?: string };
+  /** Identifies the account across sessions, as sent: read it before trusting it. */
+  identification_hash?: unknown;
   name?: string;
   details?: string;
   currency?: string;

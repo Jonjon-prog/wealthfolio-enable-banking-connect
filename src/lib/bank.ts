@@ -253,53 +253,94 @@ const CARRIED = [
 export const sameBank = (a: Connection['aspsp'], b: Connection['aspsp']) =>
   a.name === b.name && a.country === b.country;
 
+type Same = (a: LinkedAccount, b: LinkedAccount) => boolean;
+
+const sameHash: Same = (a, b) => !!a.identificationHash && a.identificationHash === b.identificationHash;
+const sameIban: Same = (a, b) => !!a.iban && a.iban === b.iban;
+const hashesDiffer: Same = (a, b) => !!a.identificationHash && !!b.identificationHash && !sameHash(a, b);
+const ibansDiffer: Same = (a, b) => !!a.iban && !!b.iban && !sameIban(a, b);
+/** The same currency as sent: one assumed for display (none, XXX) says nothing. */
+const sameCurrency: Same = (a, b) => !accountCurrency(a.currency).assumed && a.currency === b.currency;
+
 /**
- * Whether two accounts stand for one across a renewal: the same IBAN when both have one, else the same name. An
+ * Whether two accounts read the same without their hash: the same IBAN when both have one, else the same name. An
  * account without a name is never matched by it: two such accounts, even alone on each side, may be two different
  * ones, and a link must never go to the wrong one.
  */
-const sameAccount = (a: LinkedAccount, b: LinkedAccount) =>
-  a.iban && b.iban ? a.iban === b.iban : !isUnnamed(a) && !isUnnamed(b) && a.name === b.name;
+const lookAlike: Same = (a, b) =>
+  a.iban && b.iban ? sameIban(a, b) : !isUnnamed(a) && !isUnnamed(b) && a.name === b.name;
 
-/** Whether `a` may be `b`, though nothing says so: without both IBANs, an account without a name may be any. */
-const maybeSame = (a: LinkedAccount, b: LinkedAccount) =>
-  sameAccount(a, b) || (!(a.iban && b.iban) && (isUnnamed(a) || isUnnamed(b)));
+/**
+ * Whether `a` may be `b`, though nothing says so: without their hash or their IBAN on both sides, an account without a
+ * name may be any.
+ */
+const maybeSame: Same = (a, b) =>
+  sameHash(a, b) ||
+  sameIban(a, b) ||
+  (!hashesDiffer(a, b) && !ibansDiffer(a, b) && (lookAlike(a, b) || isUnnamed(a) || isUnnamed(b)));
+
+/** The pairs `same` makes unique on both sides, by itself, else together with the currency. */
+function uniquePairs(olds: readonly LinkedAccount[], news: readonly LinkedAccount[], same: Same) {
+  const unique = (a: LinkedAccount, test: Same) => {
+    const candidates = olds.filter((o) => test(o, a));
+    return candidates.length === 1 && news.filter((n) => test(candidates[0], n)).length === 1
+      ? candidates[0]
+      : undefined;
+  };
+  return news.flatMap((a) => {
+    const old = unique(a, same) ?? unique(a, (x, y) => same(x, y) && sameCurrency(x, y));
+    return old ? [[a, old] as const] : [];
+  });
+}
 
 /**
  * The old account each renewed one takes over from: only a match that is unique on both sides, as a wrong one
- * would import a bank account into another's Wealthfolio account. IBANs pair first, so an account without one
- * does not make its namesake that has one ambiguous. An IBAN found on both sides never falls back to the name.
- * Only when the IBAN or the name is ambiguous does the currency tell accounts apart, such as the pockets a bank
- * shows for each currency of one multi-currency account; the same currency, or none (XXX included), stays
- * ambiguous.
+ * would import a bank account into another's Wealthfolio account. The hash Enable Banking identifies an account by
+ * pairs first, then the IBAN, then the name, for the accounts whose hash or IBAN is not on the other side: one found
+ * there never falls back to a weaker one. The IBAN comes before the name so that an account without one does not make
+ * its namesake that has one ambiguous.
+ * Only when one of them is ambiguous does the currency tell accounts apart, such as the pockets a bank shows for each
+ * currency of one multi-currency account, which share their number and so their hash; the same currency, or none (XXX
+ * included), stays ambiguous.
+ * Accounts found by their hash still count among those that look alike: what is left after them may be a new account.
+ * Of accounts that share a hash, an IBAN alone on both sides tells its own, and the others are left to the user.
+ * A hash and an IBAN that contradict each other link nothing, but for one IBAN, alone on both sides, in the same known
+ * currency: Enable Banking may one day compute its hashes from something else.
  */
 export function renewalMatches(
   before: readonly LinkedAccount[],
   after: readonly LinkedAccount[],
 ): Map<LinkedAccount, LinkedAccount> {
-  const matches = new Map<LinkedAccount, LinkedAccount>();
-  const sameIban = (a: LinkedAccount, b: LinkedAccount) => !!a.iban && a.iban === b.iban;
-  const pair = (olds: readonly LinkedAccount[], news: readonly LinkedAccount[], same: typeof sameAccount) => {
-    const unique = (a: LinkedAccount, test: typeof sameAccount) => {
-      const candidates = olds.filter((o) => test(o, a));
-      return candidates.length === 1 && news.filter((n) => test(candidates[0], n)).length === 1
-        ? candidates[0]
-        : undefined;
-    };
-    const sameCurrency = (a: LinkedAccount, b: LinkedAccount) =>
-      same(a, b) && !accountCurrency(a.currency).assumed && a.currency === b.currency;
-    news.forEach((a) => {
-      const old = unique(a, same) ?? unique(a, sameCurrency);
-      if (old) matches.set(a, old);
-    });
-  };
-  pair(before, after, sameIban);
-  pair(
-    before.filter((o) => !after.some((a) => sameIban(o, a))),
-    after.filter((a) => !before.some((o) => sameIban(o, a))),
-    sameAccount,
+  const hashFound = (account: LinkedAccount, others: readonly LinkedAccount[]) =>
+    others.some((o) => sameHash(o, account));
+  const ibanFound = (account: LinkedAccount, others: readonly LinkedAccount[]) =>
+    others.some((o) => sameIban(o, account));
+  const alone = (account: LinkedAccount, side: readonly LinkedAccount[]) =>
+    side.filter((o) => sameIban(o, account)).length === 1;
+
+  const byBoth = after.flatMap((a) =>
+    before
+      .filter((o) => sameHash(o, a) && sameIban(o, a) && alone(a, before) && alone(a, after))
+      .map((o) => [a, o] as const),
   );
-  return matches;
+  const settled = new Set(byBoth.flat());
+  const byHash = uniquePairs(before, after, (o, a) => sameHash(o, a) && !ibansDiffer(o, a)).filter(
+    (pair) => !pair.some((account) => settled.has(account)),
+  );
+  const weaker = [
+    ...uniquePairs(before, after, sameIban),
+    ...uniquePairs(
+      before.filter((o) => !ibanFound(o, after)),
+      after.filter((a) => !ibanFound(a, before)),
+      lookAlike,
+    ),
+  ].filter(
+    ([a, old]) =>
+      !hashFound(a, before) &&
+      !hashFound(old, after) &&
+      (!hashesDiffer(a, old) || (sameIban(a, old) && sameCurrency(a, old) && alone(a, before) && alone(a, after))),
+  );
+  return new Map([...byBoth, ...byHash, ...weaker]);
 }
 
 /**
@@ -331,14 +372,20 @@ export function renewConnection(connections: Connection[], fresh: Connection): C
   return connections.map((c) => (c === old ? merged : c));
 }
 
+/** The accounts of `before` that no account of `after` is, nor may be: one found to be another of them is not them. */
+function goneAccounts(before: Connection, after: Connection): LinkedAccount[] {
+  const matches = renewalMatches(before.accounts, after.accounts);
+  return before.accounts.filter(
+    (old) => !after.accounts.some((fresh) => (matches.get(fresh) ?? old) === old && maybeSame(fresh, old)),
+  );
+}
+
 /**
- * The linked accounts of `before` that the renewed consent no longer provides: no account of `after` is them, nor
- * may be them. One that an account to link may be is not gone: it waits for the user.
+ * The linked accounts of `before` that the renewed consent no longer provides. One that an account to link may be is
+ * not gone: it waits for the user.
  */
 export const lostAtRenewal = (before: Connection, after: Connection): LinkedAccount[] =>
-  before.accounts.filter(
-    (old) => accountState(old) === 'linked' && !after.accounts.some((fresh) => maybeSame(fresh, old)),
-  );
+  goneAccounts(before, after).filter((old) => accountState(old) === 'linked');
 
 /**
  * The account's last result, if it holds for the Wealthfolio account linked now: a result kept for an earlier
@@ -399,21 +446,26 @@ export interface Successor {
 }
 
 /**
- * What took over from `gone`, a bank whose session left the list, and from its account `uid`: the same bank
- * renewed, and the one account that is the same bank account. The IBAN says so when both have one, whatever
- * link another tab set; without one, the name and the link must both match, as a link can change and be
- * shared, and an account without a name is never found by it. No connection once the bank was removed, no
- * account when none or several match.
+ * What took over from `gone`, a bank whose session left the list, and from its account `uid`: the same bank renewed,
+ * and the one account that is the same bank account, as `renewalMatches` tells. The hash or the IBAN says so whatever
+ * link another tab set; without one, the name and the link must both match, as a link can change and be shared, and an
+ * account without a name is never found by it. No connection once the bank was removed, no account when none or
+ * several match.
  */
 export function successor(connections: Connection[], gone: Connection, uid?: string): Successor {
   const connection = connections.find((c) => sameBank(c.aspsp, gone.aspsp));
   const account = gone.accounts.find((a) => a.uid === uid);
   if (!connection || !account) return { connection, account: undefined };
-  const byIban = connection.accounts.filter((a) => account.iban && a.iban === account.iban);
-  const heirs = byIban.length
-    ? byIban
-    : connection.accounts.filter((a) => sameAccount(a, account) && a.accountId === account.accountId);
-  return { connection, account: heirs.length === 1 ? heirs[0] : undefined };
+  const matches = renewalMatches(gone.accounts, connection.accounts);
+  const surely = (a: LinkedAccount) => sameHash(a, account) || sameIban(a, account);
+  const sameLink = (a: LinkedAccount) => a.accountId === account.accountId;
+  const heir = connection.accounts.find((a) => matches.get(a) === account);
+  if (heir && (surely(heir) || sameLink(heir))) return { connection, account: heir };
+  if (connection.accounts.some(surely)) return { connection, account: undefined };
+  const namesakes = connection.accounts.filter(
+    (a) => lookAlike(a, account) && !hashesDiffer(a, account) && sameLink(a),
+  );
+  return { connection, account: namesakes.length === 1 ? namesakes[0] : undefined };
 }
 
 /**
@@ -431,7 +483,7 @@ export function goneNotice(
   const account = gone.accounts.find((a) => a.uid === uid);
   // `successor` finds none when several could be it, its link changed or it has no name: it is gone only if
   // nothing there may be it.
-  if (account && !next.account && !next.connection.accounts.some((a) => maybeSame(a, account)))
+  if (account && !next.account && goneAccounts(gone, next.connection).includes(account))
     return msg('changedElsewhere.accountGone', { account: accountLabel(account, gone.accounts), bank });
   return msg('changedElsewhere.renewed', { bank });
 }

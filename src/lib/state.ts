@@ -37,6 +37,11 @@ export interface LinkedAccount {
   name: string;
   currency: string;
   iban?: string;
+  /**
+   * What Enable Banking identifies the account by across consents (`identification_hash`), kept as sent. As sensitive as
+   * an account id: never shown nor logged. Absent on an account linked before it was kept, until it is asked for.
+   */
+  identificationHash?: string;
   accountId?: string;
   lastSyncedOn?: string;
   lastSyncedAt?: number;

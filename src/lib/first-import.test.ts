@@ -136,6 +136,27 @@ describe('importLines, once a consent is renewed', () => {
     ]);
   });
 
+  it.each([false, true])('finds accounts without a name again by their hash (guide reopened: %s)', (reopened) => {
+    const unnamed = (uid: string, accountId: string, identificationHash: string) => ({
+      ...JANE,
+      uid,
+      name: '',
+      accountId,
+      identificationHash,
+    });
+    const old = bank([unnamed('a1', 'wf-1', 'h1'), unnamed('b1', 'wf-2', 'h2')]);
+    const tried = with_([old], done(79), failed({ cause: 'consent' }));
+    const next = bank([unnamed('b2', 'wf-2', 'h2'), { ...unnamed('a2', 'wf-1', 'h1'), lastSyncedAt: 9 }], {
+      sessionId: 's9',
+    });
+    expect(importLines([next], tried, { reopened }).map((l) => [l.uid, l.progress])).toEqual([
+      ['b2', { state: 'waiting' }],
+      ['a2', done(79)],
+    ]);
+    const starts = importedStarts(new Map([['s1:a1', '2026-12-01']]), [old], [next]);
+    expect(starts.get('s9:a2')).toBe('2026-12-01');
+  });
+
   it('tells two accounts of one name and currency apart by their link, once linked again', () => {
     const twin = (uid: string, accountId: string) => ({ ...JANE, uid, accountId });
     const tried = with_([bank([twin('a1', 'wf-1'), twin('b1', 'wf-2')])], done(79), failed({ cause: 'consent' }));

@@ -828,6 +828,190 @@ describe('renewConnection with one account per currency', () => {
   });
 });
 
+describe('renewConnection with the hash Enable Banking gives each account', () => {
+  const hash = (identificationHash: string, more: Partial<LinkedAccount> = {}) => ({ identificationHash, ...more });
+
+  it('tells apart accounts without a name or an IBAN, and namesakes, by their hash', () => {
+    const before = [
+      linked('o1', 'wf-1', hash('h1', { name: '' })),
+      linked('o2', 'wf-2', hash('h2', { name: '' })),
+      linked('o3', 'wf-3', hash('h3')),
+      linked('o4', 'wf-4', hash('h4')),
+    ];
+    const after = [
+      arriving('n4', hash('h4')),
+      arriving('n2', hash('h2', { name: '' })),
+      arriving('n3', hash('h3')),
+      arriving('n1', hash('h1', { name: '' })),
+    ];
+    expect(renew(before, after)).toEqual([
+      keeps(after[0], before[3]),
+      keeps(after[1], before[1]),
+      keeps(after[2], before[2]),
+      keeps(after[3], before[0]),
+    ]);
+  });
+
+  it('follows the hash of an account the bank renamed, before the name another one took', () => {
+    const before = [linked('o1', 'wf-1', hash('h1', { name: 'A' })), linked('o2', 'wf-2', hash('h2', { name: 'B' }))];
+    const after = [arriving('n1', hash('h1', { name: 'B' })), arriving('n2', hash('h2', { name: 'A' }))];
+    expect(renew(before, after).map((a) => a.accountId)).toEqual(['wf-1', 'wf-2']);
+  });
+
+  it('keeps an account out of imports by its hash', () => {
+    const [renewed] = renew(
+      [arriving('o1', hash('h1', { name: '', ignored: true }))],
+      [arriving('n1', hash('h1', { name: '' }))],
+    );
+    expect(renewed.ignored).toBe(true);
+  });
+
+  it('stores the hash of the new consent, never one carried over', () => {
+    const iban = 'FR76A';
+    const old = [linked('o1', 'wf-1', hash('h1', { iban }))];
+    expect(renew(old, [arriving('n1', { iban })])[0]).not.toHaveProperty('identificationHash');
+    expect(renew(old, [arriving('n1', hash('h1', { iban }))])[0].identificationHash).toBe('h1');
+  });
+
+  it.each([
+    ['before', {}, hash('h1')],
+    ['after', hash('h1'), {}],
+  ])('falls back to the IBAN, then to the name, when the hash is missing %s', (_, old, fresh) => {
+    const iban = 'FR76A';
+    expect(renew([linked('o1', 'wf-1', { iban, ...old })], [arriving('n1', { iban, ...fresh })])[0].accountId).toBe(
+      'wf-1',
+    );
+    expect(renew([linked('o1', 'wf-1', old)], [arriving('n1', fresh)])[0].accountId).toBe('wf-1');
+  });
+
+  it('never pairs namesakes whose hashes differ, even when each side has only that one', () => {
+    const after = [arriving('n1', hash('h2'))];
+    expect(renew([linked('o1', 'wf-1', hash('h1'))], after)).toEqual(after);
+  });
+
+  it('never pairs a namesake left alone because the other one was found by its hash', () => {
+    const before = [linked('o1', 'wf-1', hash('h1')), linked('o2', 'wf-2')];
+    const after = [arriving('n1', hash('h1')), arriving('n2', hash('h2'))];
+    expect(renew(before, after)).toEqual([{ ...keeps(after[0], before[0]) }, after[1]]);
+  });
+
+  it('never pairs an account of one IBAN left alone because the other one was found by its hash', () => {
+    const iban = 'FR76A';
+    const before = [linked('o1', 'wf-1', hash('h1', { iban })), linked('o2', 'wf-2', { iban })];
+    const after = [arriving('n1', hash('h1', { iban })), arriving('n2', hash('h2', { iban }))];
+    expect(renew(before, after)).toEqual([keeps(after[0], before[0]), after[1]]);
+  });
+
+  describe('when several accounts share it', () => {
+    it('links none of two in the same currency, whatever their names', () => {
+      const before = [linked('o1', 'wf-1', hash('h', { name: 'A' })), linked('o2', 'wf-2', hash('h', { name: 'B' }))];
+      const after = [arriving('n1', hash('h', { name: 'A' })), arriving('n2', hash('h', { name: 'B' }))];
+      expect(renew(before, after)).toEqual(after);
+    });
+
+    it('links neither of two new accounts to the one old account, nor one new account to either of two', () => {
+      const two = [arriving('n1', hash('h', { name: 'A' })), arriving('n2', hash('h', { name: 'B' }))];
+      expect(renew([linked('o1', 'wf-1', hash('h', { name: 'A' }))], two)).toEqual(two);
+      const one = [arriving('n1', hash('h', { name: 'A' }))];
+      expect(
+        renew([linked('o1', 'wf-1', hash('h', { name: 'A' })), linked('o2', 'wf-2', hash('h', { name: 'B' }))], one),
+      ).toEqual(one);
+    });
+
+    it('tells the pockets of one account apart by their currency, one missing telling nothing', () => {
+      const before = [
+        linked('o1', 'wf-1', hash('h')),
+        linked('o2', 'wf-2', hash('h', { currency: 'USD' })),
+        linked('o3', 'wf-3', hash('h', { currency: 'XXX' })),
+      ];
+      const after = [
+        arriving('n3', hash('h', { currency: 'XXX' })),
+        arriving('n2', hash('h', { currency: 'USD' })),
+        arriving('n1', hash('h')),
+      ];
+      expect(renew(before, after)).toEqual([after[0], keeps(after[1], before[1]), keeps(after[2], before[0])]);
+    });
+
+    it('tells them apart by IBANs that differ', () => {
+      const before = [linked('o1', 'wf-1', hash('h', { iban: 'A' })), linked('o2', 'wf-2', hash('h', { iban: 'B' }))];
+      const after = [arriving('n2', hash('h', { iban: 'B' })), arriving('n1', hash('h', { iban: 'A' }))];
+      expect(renew(before, after)).toEqual([keeps(after[0], before[1]), keeps(after[1], before[0])]);
+    });
+
+    it('goes by an IBAN alone on both sides, and leaves to link the ones without it, whatever their currency', () => {
+      const old = linked('o1', 'wf-1', hash('h', { iban: 'A' }));
+      const same = arriving('n1', hash('h', { iban: 'A' }));
+      const without = arriving('n2', hash('h'));
+      expect(renew([old], [same, without])).toEqual([keeps(same, old), without]);
+      expect(renew([old, linked('o2', 'wf-2', hash('h'))], [without, same])).toEqual([without, keeps(same, old)]);
+      // The currency alone would say the other one: the link must go to one account only.
+      const usd = arriving('n1', hash('h', { iban: 'A', currency: 'USD' }));
+      expect(renew([old], [usd, without])).toEqual([{ ...keeps(usd, old), currency: 'USD' }, without]);
+    });
+
+    it('links nothing by an IBAN two of them share on one side, in the same currency', () => {
+      const after = ['n1', 'n2'].map((uid) => arriving(uid, hash('h', { iban: 'A' })));
+      expect(renew([linked('o1', 'wf-1', hash('h', { iban: 'A' }))], after)).toEqual(after);
+    });
+  });
+
+  describe('when it and the IBAN contradict each other', () => {
+    const iban = 'FR76A';
+
+    it('links nothing for one hash under two IBANs, not even by the name or to the one with the IBAN', () => {
+      const before = [linked('o1', 'wf-1', hash('h1', { iban }))];
+      const after = [arriving('n1', hash('h1', { iban: 'FR76B' })), arriving('n2', hash('h2', { iban }))];
+      expect(renew(before, after)).toEqual(after);
+      expect(renew(before, [after[0]])).toEqual([after[0]]);
+    });
+
+    it('keeps the link of one IBAN under two hashes only in the same known currency', () => {
+      const before = (currency: string) => [linked('o1', 'wf-1', hash('h1', { iban, currency }))];
+      const after = (currency: string) => [arriving('n1', hash('h2', { iban, currency }))];
+      expect(renew(before('EUR'), after('EUR'))[0]).toMatchObject({ accountId: 'wf-1', identificationHash: 'h2' });
+      expect(renew(before('EUR'), after('USD'))).toEqual(after('USD'));
+      expect(renew(before(''), after(''))).toEqual(after(''));
+      expect(renew(before('XXX'), after('XXX'))).toEqual(after('XXX'));
+    });
+
+    it('links none of them once that IBAN is shared on either side, even by an account in another currency', () => {
+      const eur = linked('o1', 'wf-1', hash('h1', { iban }));
+      const usd = linked('o2', 'wf-2', hash('h2', { iban, currency: 'USD' }));
+      const after = [arriving('n1', hash('h3', { iban })), arriving('n2', hash('h4', { iban, currency: 'USD' }))];
+      expect(renew([eur, usd], after)).toEqual(after);
+      expect(renew([eur], after)).toEqual(after);
+      expect(renew([eur, usd], [after[0]])).toEqual([after[0]]);
+    });
+  });
+});
+
+describe('lostAtRenewal with the hash of the accounts', () => {
+  const lost = (before: LinkedAccount[], after: LinkedAccount[]) =>
+    lostAtRenewal({ ...conn('old'), accounts: before }, { ...conn('new'), accounts: after }).map((a) => a.uid);
+
+  it('tells an account gone though a namesake, or an account without a name, is there under another hash', () => {
+    const old = linked('o1', 'wf-1', { identificationHash: 'h1' });
+    expect(lost([old], [arriving('n1', { identificationHash: 'h2' })])).toEqual(['o1']);
+    expect(lost([old], [arriving('n1', { identificationHash: 'h2', name: '' })])).toEqual(['o1']);
+    expect(lost([old], [arriving('n1', { name: '' })])).toEqual([]);
+  });
+
+  it('tells a pocket gone though another one of its number is there, in the currency of another link', () => {
+    for (const key of [{ identificationHash: 'h' }, { iban: 'A' }]) {
+      const before = [linked('o1', 'wf-1', key), linked('o2', 'wf-2', { ...key, currency: 'USD' })];
+      expect(lost(before, [arriving('n1', key)])).toEqual(['o2']);
+      // Without a currency to tell which one is there, neither is said to be gone.
+      expect(lost(before, [arriving('n1', { ...key, currency: '' })])).toEqual([]);
+    }
+  });
+
+  it('tells no account gone while its hash or its IBAN is there, linked or not', () => {
+    const old = linked('o1', 'wf-1', { identificationHash: 'h1', iban: 'A' });
+    expect(lost([old], [arriving('n1', { identificationHash: 'h1', iban: 'B', name: 'New' })])).toEqual([]);
+    expect(lost([old], [arriving('n1', { identificationHash: 'h2', iban: 'A', name: 'New' })])).toEqual([]);
+  });
+});
+
 describe('credentialsAccepted', () => {
   it('counts an import Wealthfolio refused, as the bank had already given its transactions', () => {
     expect(credentialsAccepted({ at: 1, accountId: 'wf-1', failure: { cause: 'rejected' } })).toBe(true);
@@ -1130,6 +1314,41 @@ describe('successor', () => {
     expect(successor(list, legacy, 'o1').account).toBeUndefined();
   });
 
+  it('follows an account without a name by its hash, whatever link another tab set', () => {
+    const accounts = [
+      { uid: 'o1', name: '', currency: 'EUR', identificationHash: 'h1', accountId: 'wf-1' },
+      { uid: 'o2', name: '', currency: 'EUR', identificationHash: 'h2', accountId: 'wf-1' },
+    ];
+    const shown: Connection = { ...gone, accounts };
+    const next: Connection = {
+      ...renewed,
+      accounts: [
+        { ...accounts[1], uid: 'n2', accountId: 'wf-9' },
+        { ...accounts[0], uid: 'n1' },
+      ],
+    };
+    expect(successor([next], shown, 'o1').account?.uid).toBe('n1');
+    expect(successor([next], shown, 'o2').account?.uid).toBe('n2');
+  });
+
+  it('tells the pockets of one hash or one IBAN apart by their currency', () => {
+    for (const key of [{ identificationHash: 'h' }, { iban: 'FR76A' }]) {
+      const pocket = (uid: string, currency: string) => ({ uid, name: 'A', currency, ...key });
+      const shown: Connection = { ...gone, accounts: [pocket('o1', 'EUR'), pocket('o2', 'USD')] };
+      const next: Connection = { ...renewed, accounts: [pocket('n2', 'USD'), pocket('n1', 'EUR')] };
+      expect(successor([next], shown, 'o1').account?.uid).toBe('n1');
+      expect(successor([next], shown, 'o2').account?.uid).toBe('n2');
+    }
+  });
+
+  it('finds no account by its name and link once the hash says it is another, or that it may be one of two', () => {
+    const one = { uid: 'o1', name: 'A', currency: 'EUR', accountId: 'wf-1', identificationHash: 'h1' };
+    const shown: Connection = { ...gone, accounts: [one] };
+    const heir = (...accounts: LinkedAccount[]) => successor([{ ...renewed, accounts }], shown, 'o1').account;
+    expect(heir({ ...one, uid: 'n1', identificationHash: 'h2' })).toBeUndefined();
+    expect(heir({ ...one, uid: 'n1' }, { ...one, uid: 'n2', accountId: undefined })).toBeUndefined();
+  });
+
   it('finds nothing once the bank was removed, even when a bank of the same name is in another country', () => {
     expect(successor([elsewhere], gone, 'o1')).toEqual({ connection: undefined, account: undefined });
   });
@@ -1168,6 +1387,27 @@ describe('goneNotice', () => {
     const twins = { ...renewed, accounts: [renewed.accounts[0], { ...renewed.accounts[0], uid: 'n2' }] };
     expect(formatEnglish(goneNotice(gone, successor([twins], gone, 'o1'), { uid: 'o1' }))).toContain(
       'renewed in another tab',
+    );
+  });
+
+  it('says the account is not part of the renewed consent when its namesake there has another hash', () => {
+    const hashed = (c: Connection, identificationHash: string): Connection => ({
+      ...c,
+      accounts: [{ ...c.accounts[0], identificationHash }],
+    });
+    const before = hashed(gone, 'h1');
+    const notice = (after: Connection) =>
+      formatEnglish(goneNotice(before, successor([after], before, 'o1'), { uid: 'o1' }));
+    expect(notice(hashed(renewed, 'h2'))).toContain('is not part of the renewed consent');
+    expect(notice(hashed(renewed, 'h1'))).toContain('renewed in another tab');
+  });
+
+  it('says a pocket is not part of the renewed consent when only another one of its number is', () => {
+    const pocket = (uid: string, currency: string) => ({ uid, name: 'A', currency, identificationHash: 'h' });
+    const before = { ...gone, accounts: [pocket('o1', 'EUR'), pocket('o2', 'USD')] };
+    const after = { ...renewed, accounts: [pocket('n1', 'EUR')] };
+    expect(formatEnglish(goneNotice(before, successor([after], before, 'o2'), { uid: 'o2' }))).toContain(
+      'is not part of the renewed consent',
     );
   });
 
