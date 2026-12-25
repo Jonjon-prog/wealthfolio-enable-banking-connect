@@ -419,3 +419,62 @@ describe('GuideView: the import that failed', () => {
     expect(header()).not.toContain('over');
   });
 });
+
+describe('GuideView: the import of a guide reopened from Settings', () => {
+  const synced = (a: LinkedAccount): LinkedAccount => ({ ...a, lastSyncedAt: 1, lastSyncedOn: '2026-12-20' });
+  const again = (accounts: LinkedAccount[], more: Partial<BankSync> = {}) =>
+    show({ reopened: true, connections: [bankWith(accounts)], ...more });
+
+  it('says that everything is already imported, and only leads out', async () => {
+    const { app } = again([synced(JANE), synced(CARD)]);
+    expect(title().textContent).toBe('Everything is already imported');
+    expect(
+      screen.getByText('Your 2 linked accounts have already synced: the guide has nothing to import.'),
+    ).toBeDefined();
+    expect([1, 2, 3, 4].map(stateOf)).toEqual(['Done', 'Done', 'Done', 'Done']);
+    expect(screen.queryByText(/^Many banks give/)).toBeNull();
+    expect(filled()).toEqual(['Finish']);
+    noButton('Start the first sync');
+    noButton('Skip for now');
+    await userEvent.click(button('Finish'));
+    expect(app.finishImport).toHaveBeenCalledTimes(1);
+    await userEvent.click(button('Leave the guide'));
+    expect(app.setView).toHaveBeenCalledExactlyOnceWith('settings');
+    expect(app.startImport).not.toHaveBeenCalled();
+  });
+
+  it('offers to import only what never synced', async () => {
+    const { app } = again([synced(JANE), CARD]);
+    expect(title().textContent).toBe('Import');
+    expect(screen.getByText('1 linked account left to import at Demo Bank.')).toBeDefined();
+    expect(screen.getByText(/^Many banks give/)).toBeDefined();
+    expect(stateOf(4)).toBe('In progress');
+    expect(filled()).toEqual(['Start the first sync']);
+    await userEvent.click(button('Start the first sync'));
+    expect(app.startImport).toHaveBeenCalledTimes(1);
+  });
+
+  it('tells a paused one apart, resumed only by a button in outline', async () => {
+    const { app } = again([synced(JANE), { ...CARD, syncEnabled: false }]);
+    expect(title().textContent).toBe('Nothing to import for now');
+    expect(screen.getByText('1 linked account has never synced, as it is paused.')).toBeDefined();
+    expect(filled()).toEqual(['Finish']);
+    await userEvent.click(button('Resume and import'));
+    expect(app.resumeImport).toHaveBeenCalledTimes(1);
+    expect(app.startImport).not.toHaveBeenCalled();
+  });
+
+  it('keeps that screen while the pause is lifted, with no way out', () => {
+    const { app, rerender } = again([synced(JANE), { ...CARD, syncEnabled: false }]);
+    rerender(page({ ...app, resuming: true, connections: [bankWith([synced(JANE), CARD])] }));
+    expect(title().textContent).toBe('Nothing to import for now');
+    for (const name of ['Resume and import', 'Finish', 'Back', 'Leave the guide'])
+      expect(button(name).disabled).toBe(true);
+  });
+
+  it('has nothing more to leave once an account is imported', () => {
+    again([synced(JANE), synced(CARD)], { firstImport: imports('over', done(3), DOWN) });
+    noButton('Leave the guide');
+    expect(button('Finish')).toBeDefined();
+  });
+});

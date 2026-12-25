@@ -624,6 +624,7 @@ export const de = {
     back: 'Zurück',
     continue: 'Weiter',
     skip: 'Vorerst überspringen',
+    leave: 'Anleitung verlassen',
     welcome: {
       readOnly: 'Nur Lesezugriff',
       title: 'Importieren Sie Ihre Banktransaktionen in Wealthfolio',
@@ -696,6 +697,15 @@ export const de = {
       paused_one: 'Ihr verknüpftes Konto ist pausiert: Es kann nichts importiert werden.',
       paused_other: 'Ihre verknüpften Konten sind pausiert: Es kann nichts importiert werden.',
       resume: 'Fortsetzen und importieren',
+      left_one: '{{count}} verknüpftes Konto bei {{banks}} ist noch zu importieren.',
+      left_other: '{{count}} verknüpfte Konten bei {{banks}} sind noch zu importieren.',
+      nothingNow: 'Zurzeit nichts zu importieren',
+      neverSynced_one: '{{count}} verknüpftes Konto wurde noch nie synchronisiert, da es pausiert ist.',
+      neverSynced_other: '{{count}} verknüpfte Konten wurden noch nie synchronisiert, da sie pausiert sind.',
+      allDone: 'Alles ist bereits importiert',
+      allSynced_one: 'Ihr verknüpftes Konto wurde bereits synchronisiert: Die Anleitung hat nichts zu importieren.',
+      allSynced_other:
+        'Ihre {{count}} verknüpften Konten wurden bereits synchronisiert: Die Anleitung hat nichts zu importieren.',
       fullHistory:
         'Viele Banken geben ihren gesamten Verlauf nur etwa eine Stunde lang nach der Anmeldung heraus, danach nur noch die letzten 90 Tage.',
       optional: 'Optional',

@@ -5,7 +5,7 @@ import { andList, msg, type Message } from './message';
 import { consentFailed, sentences } from './overview';
 import { pasteAllowed, type ReturnMode } from './navigation';
 import { RECENT_MS, type PendingAspsp, type PendingSignIn } from './pending';
-import { endSentence, type Ending } from './setup-end';
+import { endCount, endSentence, type Ending } from './setup-end';
 import type { GuideScreen } from './setup-guide';
 import { accountState, type Connection, type LinkedAccount } from './state';
 
@@ -195,8 +195,11 @@ export type SignInArrival =
   | { kind: 'connected'; sessionId: string; bank: string; linked: number; toLink: number }
   | { kind: 'renewed'; sessionId: string; bank: string; linked: number; toLink: number; lost: LinkedAccount[] };
 
-/** What the band tells once in place of the last sync: a sign-in, or the end of the setup guide where nothing moves. */
-export type Arrival = SignInArrival | { kind: 'ready'; ending: Ending };
+/**
+ * What the band tells once in place of the last sync: a sign-in, the end of the setup guide where nothing moves, or
+ * what a guide reopened imported.
+ */
+export type Arrival = SignInArrival | { kind: 'ready'; ending: Ending } | { kind: 'imported'; ending: Ending };
 
 const count = (connection: Connection, state: 'linked' | 'toLink') =>
   connection.accounts.filter((a) => accountState(a) === state).length;
@@ -243,7 +246,7 @@ export function arrivalOf(
 export function arrivalNow(arrival: SignInArrival, list: Connection[]): SignInArrival | undefined;
 export function arrivalNow(arrival: Arrival, list: Connection[]): Arrival | undefined;
 export function arrivalNow(arrival: Arrival, list: Connection[]): Arrival | undefined {
-  if (arrival.kind === 'ready') return list.length ? arrival : undefined;
+  if (arrival.kind === 'ready' || arrival.kind === 'imported') return list.length ? arrival : undefined;
   const fresh = list.find((c) => c.sessionId === arrival.sessionId);
   if (!fresh) return undefined;
   const linked = count(fresh, 'linked');
@@ -258,6 +261,7 @@ export function arrivalNow(arrival: Arrival, list: Connection[]): Arrival | unde
  */
 export function arrivalNote(arrival: Arrival, format: (n: number) => string = String): Message {
   if (arrival.kind === 'ready') return endSentence(arrival.ending, format(arrival.ending.total));
+  if (arrival.kind === 'imported') return endCount(arrival.ending, format(arrival.ending.total));
   const { bank } = arrival;
   if (arrival.kind === 'connected') {
     return arrival.toLink

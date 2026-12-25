@@ -1,12 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import {
+  coversEvery,
   historyLimited,
   importedTotal,
   importFailure,
   importLines,
   importOver,
+  leftToImport,
   lineReason,
   nothingImported,
+  reopenedImport,
+  resumeLeft,
   spendingRows,
   type ImportLine,
   type ImportProgress,
@@ -92,6 +96,117 @@ describe('importLines, once a consent is renewed', () => {
     expect(renewed([{ ...NEXT, iban: 'FR7630006000019876543210123', name: 'OTHER' }])).toEqual(waiting);
     expect(renewed([NEXT, { ...NEXT, uid: 'n3', currency: 'USD' }])).toEqual([...waiting, ...waiting]);
     expect(renewed([NEXT], { aspsp: OTHER })).toEqual(waiting);
+  });
+});
+
+const SYNCED: LinkedAccount = {
+  ...JANE,
+  lastSyncedAt: 9,
+  lastResult: { at: 9, accountId: 'wf-1', imported: 4 },
+};
+const NEVER: LinkedAccount = { ...CARD, uid: 'u4', accountId: 'wf-4' };
+const PAUSED: LinkedAccount = { ...CARD, uid: 'u5', accountId: 'wf-5', syncEnabled: false };
+const TO_LINK: LinkedAccount = { uid: 'u6', name: 'NEW', currency: 'EUR' };
+const LEFT_OUT: LinkedAccount = { uid: 'u7', name: 'LEFT', currency: 'EUR', ignored: true };
+
+describe('importLines, once the guide is reopened', () => {
+  const uids = (connections: Connection[], before?: ImportLine[]) =>
+    importLines(connections, before, { reopened: true }).map((l) => [l.uid, l.progress.state]);
+
+  it('asks only for the linked accounts never synced', () => {
+    expect(uids([bank([SYNCED, NEVER, PAUSED, TO_LINK, LEFT_OUT])])).toEqual([['u4', 'waiting']]);
+    expect(uids([bank([SYNCED])])).toEqual([]);
+  });
+
+  it('asks for an account linked to another Wealthfolio account since it synced', () => {
+    expect(uids([bank([{ ...SYNCED, accountId: 'wf-9' }])])).toEqual([['u1', 'waiting']]);
+  });
+
+  it('keeps what this visit imported, so the total adds up after a new try', () => {
+    const before = with_([bank([NEVER, CARD])], done(12), failed({ cause: 'bank' }));
+    const now = [bank([SYNCED, { ...NEVER, lastSyncedAt: 10 }, CARD])];
+    expect(uids(now, before)).toEqual([
+      ['u4', 'done'],
+      ['u2', 'waiting'],
+    ]);
+    expect(importedTotal(importLines(now, before, { reopened: true }))).toBe(12);
+  });
+
+  it('no longer asks for an account that failed, once an auto sync brought it', () => {
+    const before = with_([bank([NEVER])], failed({ cause: 'bank' }));
+    expect(uids([bank([{ ...NEVER, lastSyncedAt: 10 }])], before)).toEqual([]);
+  });
+});
+
+describe('what a reopened guide has left to import', () => {
+  it('counts the linked accounts never synced, the paused ones apart', () => {
+    expect(leftToImport([bank([SYNCED, NEVER, PAUSED, TO_LINK, LEFT_OUT])])).toEqual({
+      ready: 1,
+      paused: 1,
+      banks: ['Demo Bank'],
+    });
+    expect(leftToImport([bank([SYNCED, { ...SYNCED, uid: 'u8', syncEnabled: false }])])).toEqual({
+      ready: 0,
+      paused: 0,
+      banks: [],
+    });
+  });
+
+  it('names only the banks the import asks', () => {
+    const paused = bank([PAUSED], { sessionId: 's2', aspsp: OTHER });
+    expect(leftToImport([bank([NEVER]), paused])).toEqual({ ready: 1, paused: 1, banks: ['Demo Bank'] });
+  });
+
+  const said = (accounts: LinkedAccount[]) => {
+    const { kind, title, intro } = reopenedImport([bank(accounts)]);
+    return [kind, formatEnglish(title), formatEnglish(intro)];
+  };
+
+  it('says that everything is imported, with nothing to ask of the bank', () => {
+    expect(said([SYNCED, { ...SYNCED, uid: 'u8' }, TO_LINK])).toEqual([
+      'none',
+      'Everything is already imported',
+      'Your 2 linked accounts have already synced: the guide has nothing to import.',
+    ]);
+    expect(said([SYNCED])[2]).toBe('Your linked account has already synced: the guide has nothing to import.');
+  });
+
+  it('never says so beside a paused account that never synced', () => {
+    expect(said([SYNCED, PAUSED])).toEqual([
+      'paused',
+      'Nothing to import for now',
+      '1 linked account has never synced, as it is paused.',
+    ]);
+  });
+
+  it('tells what the import will bring, and what stays paused', () => {
+    expect(said([SYNCED, NEVER])).toEqual(['ready', 'Import', '1 linked account left to import at Demo Bank.']);
+    expect(said([NEVER, { ...NEVER, uid: 'u9' }, PAUSED])[2]).toBe(
+      '2 linked accounts left to import at Demo Bank. 1 linked account has never synced, as it is paused.',
+    );
+  });
+});
+
+describe('resumeLeft', () => {
+  it('lifts the pause of the accounts never synced, and of no other', () => {
+    const [{ accounts }] = resumeLeft([bank([{ ...SYNCED, syncEnabled: false }, PAUSED, TO_LINK])]);
+    expect(accounts.map((a) => a.syncEnabled)).toEqual([false, true, undefined]);
+  });
+
+  it('changes nothing while one is ready to import, as another tab may have resumed the one to import', () => {
+    const list = [bank([NEVER, PAUSED])];
+    expect(resumeLeft(list)).toBe(list);
+    const synced = [bank([{ ...SYNCED, syncEnabled: false }])];
+    expect(resumeLeft(synced)).toBe(synced);
+  });
+});
+
+describe('coversEvery', () => {
+  it('holds once the import asked for every account a sync would', () => {
+    const list = [bank([JANE, CARD, PAUSED, TO_LINK, LEFT_OUT])];
+    expect(coversEvery(importLines(list), list)).toBe(true);
+    const reopened = [bank([SYNCED, NEVER])];
+    expect(coversEvery(importLines(reopened, [], { reopened: true }), reopened)).toBe(false);
   });
 });
 

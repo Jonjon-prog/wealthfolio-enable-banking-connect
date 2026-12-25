@@ -14,7 +14,7 @@ import { StepHead } from '../components/StepHead';
 import type { BankSync } from '../hooks/useBankSync';
 import { useI18n } from '../i18n';
 import { waitOf } from '../lib/bank-flow';
-import { importOver } from '../lib/first-import';
+import { importOver, leftToImport } from '../lib/first-import';
 import { msg, type Message } from '../lib/message';
 import { sentences } from '../lib/overview';
 import { checkReturnAddress } from '../lib/return-address';
@@ -171,6 +171,13 @@ export function GuideView({ app, covered, onFinish }: { app: BankSync; covered: 
     if (bank) app.setFlow({ step: 'accounts', sessionId: bank.sessionId });
     app.openGuide(3);
   };
+  /** Back from the import. Once the guide is reopened, to the banks, unless the user came by the accounts of one. */
+  const backFromImport = () => {
+    if (!app.reopened || signingIn || linked.some((c) => c.sessionId === reviewed)) return reviewAccounts();
+    app.setFlow({ step: 'choose' });
+    app.openGuide(3);
+  };
+  const toImport = leftToImport(app.connections);
 
   if (guide === 1) {
     head = { title: t('guide.titles.application'), intro: msg('guide.application.intro') };
@@ -191,7 +198,7 @@ export function GuideView({ app, covered, onFinish }: { app: BankSync; covered: 
       />
     );
     const missing = !web && !app.redirectUnread && !value.trim();
-    const nothingSaved = !redirectUrl && !app.redirectUnread && app.configured === false;
+    const nothingSaved = !app.reopened && !redirectUrl && !app.redirectUnread && app.configured === false;
     actions = (
       <GuideActions locked={locked} onBack={nothingSaved ? () => app.openGuide('welcome') : undefined}>
         <GuideContinue
@@ -258,7 +265,7 @@ export function GuideView({ app, covered, onFinish }: { app: BankSync; covered: 
   } else if (guide === 3) {
     body = <BankSteps app={app} onChosen={setChosen} />;
   } else {
-    body = <GuideImport app={app} onBack={reviewAccounts} onFinish={onFinish} />;
+    body = <GuideImport app={app} onBack={backFromImport} onFinish={onFinish} />;
   }
 
   return (
@@ -279,6 +286,7 @@ export function GuideView({ app, covered, onFinish }: { app: BankSync; covered: 
             over,
             importing: app.firstImport !== undefined,
             unread: app.savedUnread,
+            left: app.reopened ? toImport.ready + toImport.paused > 0 : undefined,
           })}
           accounts={accountsChip({ screen: guide, linked: progress.linkedAccounts, chosen, held: signingIn })}
           locked={locked}
@@ -291,7 +299,7 @@ export function GuideView({ app, covered, onFinish }: { app: BankSync; covered: 
           {actions}
           {skippable && (
             <button className="ebs-link ebs-g-skip" disabled={locked} onClick={() => leaveSteps(app)}>
-              {t('guide.skip')}
+              {app.reopened ? t('guide.leave') : t('guide.skip')}
             </button>
           )}
         </div>

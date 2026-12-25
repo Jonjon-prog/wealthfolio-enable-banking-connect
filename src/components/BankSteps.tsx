@@ -1,5 +1,6 @@
 import type { BankSync } from '../hooks/useBankSync';
 import { useI18n } from '../i18n';
+import { accountState } from '../lib/state';
 import { BankChoice } from './BankChoice';
 import { BankWait, useHandoffEntry, WaitCard } from './BankWait';
 import { NoAccounts, NotSaved, Refused, Spent } from './FlowStops';
@@ -8,16 +9,19 @@ import { StepTitle } from './StepHead';
 import { HostWarnings, Note } from './ui';
 
 /**
- * Leaves a bank sign-in for the overview. Nothing is connected by leaving: a sign-in under way ends, and a bank
+ * Leaves a bank sign-in for the overview, or for Settings from the guide reopened there. Nothing is connected by leaving: a sign-in under way ends, and a bank
  * already saved keeps its accounts to link. A renewal lands on the overview once its session opens: its page has
- * nothing left to show meanwhile.
+ * nothing left to show meanwhile. A guide reopened still leads to the overview from accounts to link: that is where
+ * they are told, by the band and their lines, with no word of a bank that may be connected for long.
  */
 export function leaveSteps(app: BankSync) {
   const { flow } = app;
-  if (flow.step === 'accounts') return app.leaveFoundAccounts(flow.sessionId);
+  if (flow.step === 'accounts' && !app.reopened) return app.leaveFoundAccounts(flow.sessionId);
   if (flow.step === 'signIn') void app.cancelSignIn();
   else if (flow.step !== 'connecting' || app.view === 'renew') app.setFlow({ step: 'choose' });
-  app.setView('overview');
+  const found = flow.step === 'accounts' && app.connections.find((c) => c.sessionId === flow.sessionId);
+  const toLink = found && found.accounts.some((a) => accountState(a) === 'toLink');
+  app.setView(app.reopened && !toLink ? 'settings' : 'overview');
 }
 
 /**

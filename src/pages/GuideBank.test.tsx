@@ -106,6 +106,7 @@ function fakeApp(overrides: Partial<BankSync> = {}): BankSync {
     setDialog: vi.fn(),
     openGuide: vi.fn(),
     continueGuide: vi.fn(),
+    continueFromBank: vi.fn(),
     startImport: vi.fn(async () => {}),
     connect: vi.fn(async () => {}),
     renew: vi.fn(async () => {}),
@@ -577,5 +578,135 @@ describe('GuideView: steps 3 and 4 as a page', () => {
       view.rerender(page(fakeApp(state)));
       await waitFor(() => expect(document.activeElement?.textContent).toBe(name));
     }
+  });
+});
+
+describe('GuideView: step 3 of a guide reopened from Settings', () => {
+  const reopened: Partial<BankSync> = { reopened: true, connections: [LINKED] };
+  const outlined = (name: string) => {
+    expect(button(name).className).not.toContain('ebs-btn-primary');
+    return button(name);
+  };
+
+  it('chooses no bank for the user, and goes on as things are', async () => {
+    const app = show(reopened);
+    const radios = await screen.findAllByRole<HTMLInputElement>('radio');
+    expect(radios.map((r) => r.checked)).toEqual([false, false]);
+    expect(screen.getByText('Already connected')).toBeTruthy();
+    expect(filled().map((b) => b.textContent)).toEqual(['Continue']);
+    await userEvent.click(button('Continue'));
+    expect(app.continueFromBank).toHaveBeenCalledTimes(1);
+    expect(app.connect).not.toHaveBeenCalled();
+  });
+
+  it('puts what the bank chosen allows first, Continue still there in outline', async () => {
+    const app = show(reopened);
+    await userEvent.click(await screen.findByRole('radio', { name: /Demo Bank/ }));
+    expect(filled().map((b) => b.textContent)).toEqual(['View its accounts']);
+    await userEvent.click(outlined('Continue'));
+    expect(app.continueFromBank).toHaveBeenCalledTimes(1);
+    await userEvent.click(button('View its accounts'));
+    expect(app.setFlow).toHaveBeenCalledWith({ step: 'accounts', sessionId: 'session-1' });
+
+    await userEvent.click(screen.getByRole('radio', { name: /Example Savings/ }));
+    expect(filled().map((b) => b.textContent)).toEqual(['Open Example Savings']);
+    outlined('Continue');
+    cleanup();
+
+    show({ ...reopened, connections: [{ ...LINKED, validUntil: '2026-12-01T00:00:00Z' }] });
+    await userEvent.click(await screen.findByRole('radio', { name: /Demo Bank/ }));
+    expect(filled().map((b) => b.textContent)).toEqual(['Renew']);
+    outlined('Continue');
+  });
+
+  it('goes no further while no account is linked', async () => {
+    show({ ...reopened, connections: [TO_LINK] });
+    await screen.findAllByRole('radio');
+    expect(screen.queryByRole('button', { name: 'Continue' })).toBeNull();
+    expect(filled()).toHaveLength(1);
+    expect(button('Open the bank').disabled).toBe(true);
+  });
+
+  it('is left for Settings, a sign-in under way ended', async () => {
+    const app = show({ ...reopened, ...WAITING });
+    expect(screen.queryByRole('button', { name: 'Skip for now' })).toBeNull();
+    await userEvent.click(button('Leave the guide'));
+    expect(app.cancelSignIn).toHaveBeenCalled();
+    expect(app.setView).toHaveBeenCalledExactlyOnceWith('settings');
+  });
+
+  describe('the accounts of a bank', () => {
+    const on = (connection: Connection): Partial<BankSync> => ({
+      reopened: true,
+      flow: { step: 'accounts', sessionId: 'session-1' },
+      connections: [connection],
+    });
+
+    it('go on without a write while nothing changes', async () => {
+      const app = show(on(LINKED));
+      expect(filled().map((b) => b.textContent)).toEqual(['Continue']);
+      await userEvent.click(button('Continue'));
+      expect(app.continueFromBank).toHaveBeenCalledTimes(1);
+      expect(app.linkAccounts).not.toHaveBeenCalled();
+    });
+
+    it('are saved once one changes, and go on without a write once it is back as it was', async () => {
+      const app = show(on(LINKED));
+      await pick('JANE DOE CARD', "Don't import");
+      expect(screen.queryByRole('button', { name: 'Continue' })).toBeNull();
+      await userEvent.click(button('Link 1 account and continue'));
+      expect(app.linkAccounts).toHaveBeenCalledTimes(1);
+      await pick('JANE DOE CARD', 'Card');
+      await waitFor(() => expect(button('Continue').disabled).toBe(false));
+    });
+
+    it('are to link first while one of them is', () => {
+      show(on(bankWith([{ ...FIRST, accountId: 'wf-1' }, SECOND])));
+      expect(filled().map((b) => b.textContent)).toEqual(['Link 1 account and continue']);
+    });
+
+    it('go on with every one left out, only with another bank linked', () => {
+      const out = bankWith([{ ...FIRST, ignored: true }]);
+      show(on(out));
+      expect(button('Link 0 accounts and continue').disabled).toBe(true);
+      cleanup();
+      show({ ...on(out), connections: [out, { ...LINKED, sessionId: 's9', aspsp: OTHER }] });
+      expect(button('Continue').disabled).toBe(false);
+      expect(screen.queryByText(/at least one/i)).toBeNull();
+    });
+
+    it('are left for Settings, or for the overview, which tells them, while one is to link', async () => {
+      const app = show(on(LINKED));
+      await userEvent.click(button('Leave the guide'));
+      expect(app.setFlow).toHaveBeenCalledWith({ step: 'choose' });
+      expect(app.setView).toHaveBeenCalledExactlyOnceWith('settings');
+      cleanup();
+      const toLink = show(on(TO_LINK));
+      await userEvent.click(button('Leave the guide'));
+      expect(toLink.setFlow).toHaveBeenCalledWith({ step: 'choose' });
+      expect(toLink.setView).toHaveBeenCalledExactlyOnceWith('overview');
+      expect(toLink.leaveFoundAccounts).not.toHaveBeenCalled();
+    });
+  });
+
+  it('comes back from step 4 to the banks, or to the accounts seen on the way', async () => {
+    const importStep: Partial<BankSync> = { ...reopened, view: 'guide', guide: 4 };
+    const app = show(importStep);
+    await userEvent.click(button('Back'));
+    expect(app.setFlow).toHaveBeenCalledExactlyOnceWith({ step: 'choose' });
+    expect(app.openGuide).toHaveBeenCalledExactlyOnceWith(3);
+    cleanup();
+
+    const setFlow = vi.fn();
+    const view = render(page(fakeApp({ ...reopened, flow: { step: 'accounts', sessionId: 'session-1' } })));
+    view.rerender(page(fakeApp({ ...importStep, setFlow })));
+    await userEvent.click(button('Back'));
+    expect(setFlow).toHaveBeenCalledExactlyOnceWith({ step: 'accounts', sessionId: 'session-1' });
+    cleanup();
+
+    const waiting = show({ ...importStep, ...WAITING, authBank: OTHER, view: 'guide', guide: 4 });
+    await userEvent.click(button('Back'));
+    expect(waiting.setFlow).not.toHaveBeenCalled();
+    expect(waiting.openGuide).toHaveBeenCalledExactlyOnceWith(3);
   });
 });

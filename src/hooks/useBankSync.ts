@@ -94,7 +94,14 @@ import {
   type PendingAspsp,
   type PendingSignIn,
 } from '../lib/pending';
-import { importLines, type FirstImport, type ImportFailure, type ImportProgress } from '../lib/first-import';
+import {
+  coversEvery,
+  importLines,
+  resumeLeft,
+  type FirstImport,
+  type ImportFailure,
+  type ImportProgress,
+} from '../lib/first-import';
 import { hasSynced } from '../lib/setup';
 import {
   guideNext,
@@ -239,10 +246,24 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
    */
   const [guideOpen, showGuideOpen] = useState<boolean>();
   const guideOpenRef = useRef<boolean>(undefined);
-  const setGuideOpen = useCallback((next: boolean) => {
-    guideOpenRef.current = next;
-    showGuideOpen(next);
+  /**
+   * The guide is gone through again, from Settings, once the setup is over: what synced then neither closes it nor is
+   * asked for again. In memory alone, and only until the guide closes.
+   */
+  const [reopened, showReopened] = useState(false);
+  const reopenedRef = useRef(false);
+  const setReopened = useCallback((next: boolean) => {
+    reopenedRef.current = next;
+    showReopened(next);
   }, []);
+  const setGuideOpen = useCallback(
+    (next: boolean) => {
+      guideOpenRef.current = next;
+      showGuideOpen(next);
+      if (!next) setReopened(false);
+    },
+    [setReopened],
+  );
   /**
    * Whether the setup was read and is not over: the overview then offers to resume it. Never true again once it was
    * over, as the bank that synced may be removed since.
@@ -397,9 +418,18 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
     },
     [setGuideOpen, setView, settleImport],
   );
+  /** From Settings: the guide again from its first step, or the setup itself while it is not over. */
+  const reopenGuide = () => {
+    if (!setupUnfinished) setReopened(true);
+    openGuide(1);
+  };
   /** Where the guide goes on from `from`: back to its own import, even once an account of it synced. */
   const nextInGuide = useCallback(
-    (from: GuideScreen) => guideNext(from, connectionsRef.current, firstImportRef.current !== undefined),
+    (from: GuideScreen) =>
+      guideNext(from, connectionsRef.current, {
+        importing: firstImportRef.current !== undefined,
+        reopened: reopenedRef.current,
+      }),
     [],
   );
   /** Renew has nothing left to show: back to the overview, or to the choice of a bank in the setup guide. */
@@ -1661,6 +1691,14 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
     else openGuide(next);
   };
 
+  /** On from the bank of a guide reopened, as it is: nothing is saved. */
+  const continueFromBank = () => {
+    const next = nextInGuide(3);
+    setFlow({ step: 'choose' });
+    if (next === 'overview') setView(next);
+    else openGuide(next);
+  };
+
   /**
    * Says whether the settings were written; if not, the screen goes back to what is stored. `before`: what must be
    * stored first, done in the same turn, so a setting changed meanwhile adds to this one; it never rejects.
@@ -2251,8 +2289,8 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
     if (held?.stage === 'running' || busy !== null) return;
     const list = connectionsRef.current;
     if (!linkedBanks(list).length) return openGuide(3);
-    const lines = importLines(list, held?.lines);
-    // Every linked account is paused: the step says so, in place of a failure, and offers to resume them.
+    const lines = importLines(list, held?.lines, { reopened: reopenedRef.current });
+    // Every linked account is paused, or synced already in a guide reopened: the step says so, in place of a failure.
     if (!lines.length) return settleImport();
     setFirstImport({ stage: 'running', lines });
     const mark = (uids: readonly string[], progress: ImportProgress) => {
@@ -2267,13 +2305,16 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
     if (shown) setFirstImport(ended(shown));
   };
 
-  /** Lifts the pause of the linked accounts, all paused, then imports them, unless the user left the step meanwhile. */
+  /**
+   * Lifts the pause of the linked accounts, all paused, then imports them, unless the user left the step meanwhile.
+   * In a guide reopened, only of those that never synced.
+   */
   const resumeImport = async () => {
     if (resumingRef.current) return;
     resumingRef.current = true;
     setResuming(true);
     try {
-      await updateConnections(api.storage, resumeAll);
+      await updateConnections(api.storage, reopenedRef.current ? resumeLeft : resumeAll);
     } catch (e) {
       fail(e);
       return;
@@ -2293,8 +2334,15 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
   /**
    * The user finishes the guide. The overview tells the bank connected after an import that left an account behind;
    * once every one is imported, nothing when the end screen said what came (`shown`), else that itself (`told`).
+   * After a guide reopened, whose banks may be connected for long, it tells what came, if anything was imported.
    */
   const finishImport = (end?: 'shown' | 'told') => {
+    if (reopenedRef.current) {
+      const lines = firstImportRef.current?.lines ?? [];
+      setView('overview');
+      if (lines.some((l) => l.progress.state === 'done')) setArrival({ kind: 'imported', ending: endingOf(lines) });
+      return;
+    }
     const last = linkedBanks(connectionsRef.current).at(-1);
     const ending = end === 'told' && firstImportRef.current && endingOf(firstImportRef.current.lines);
     setView('overview');
@@ -2304,10 +2352,13 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
 
   /**
    * The import's switch of the auto sync. Turned on, the import counts as its last pass: the first one would
-   * otherwise ask every bank again within minutes, and banks allow few a day.
+   * otherwise ask every bank again within minutes, and banks allow few a day. Not the import of a guide reopened that
+   * left accounts out, synced before: that pass is the one to bring them up to date.
    */
   const turnAutoSync = async (on: boolean) => {
-    const endedAt = firstImportRef.current?.endedAt;
+    const held = firstImportRef.current;
+    const counts = held && (!reopenedRef.current || coversEvery(held.lines, connectionsRef.current));
+    const endedAt = counts ? held.endedAt : undefined;
     // Stored first: a pass that reads the auto sync on must find the import counted.
     const count = async (at: number) => {
       await countAsAutoRun(api.storage, at).then(setLastAutoRun, () =>
@@ -2684,10 +2735,13 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
     hostRedirectUri,
     askHostRedirectUri: hostRedirectUriOnce,
     guideOpen,
+    reopened,
+    reopenGuide,
     setupUnfinished,
     guide,
     openGuide,
     continueGuide,
+    continueFromBank,
     firstImport,
     startImport,
     resumeImport,

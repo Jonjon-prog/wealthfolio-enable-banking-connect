@@ -608,6 +608,7 @@ export const en = {
     back: 'Back',
     continue: 'Continue',
     skip: 'Skip for now',
+    leave: 'Leave the guide',
     welcome: {
       readOnly: 'Read only',
       title: 'Import your bank transactions into Wealthfolio',
@@ -676,6 +677,14 @@ export const en = {
       paused_one: 'Your linked account is paused: nothing can be imported.',
       paused_other: 'Your linked accounts are paused: nothing can be imported.',
       resume: 'Resume and import',
+      left_one: '{{count}} linked account left to import at {{banks}}.',
+      left_other: '{{count}} linked accounts left to import at {{banks}}.',
+      nothingNow: 'Nothing to import for now',
+      neverSynced_one: '{{count}} linked account has never synced, as it is paused.',
+      neverSynced_other: '{{count}} linked accounts have never synced, as they are paused.',
+      allDone: 'Everything is already imported',
+      allSynced_one: 'Your linked account has already synced: the guide has nothing to import.',
+      allSynced_other: 'Your {{count}} linked accounts have already synced: the guide has nothing to import.',
       fullHistory:
         'Many banks give their whole history only for about an hour after the sign-in, then only the last 90 days.',
       optional: 'Optional',

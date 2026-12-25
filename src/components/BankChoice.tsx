@@ -20,7 +20,8 @@ import { banksIn, countryOptions, initialCountry } from '../lib/countries';
 import { API_HOST } from '../lib/host-approval';
 import { msg, type Message, type Wording } from '../lib/message';
 import { countryName, sentences } from '../lib/overview';
-import { GuideActions } from './GuideActions';
+import { linkedBanks } from '../lib/setup-guide';
+import { GuideActions, GuideContinue } from './GuideActions';
 import { PendingCard } from './PendingCard';
 import { StepHead } from './StepHead';
 import { BankLabel, BankMark, Sentences } from './ui';
@@ -58,7 +59,8 @@ function useRead<T>(key: string | undefined, load: (key: string) => Promise<T>) 
  * box of fixed height that scrolls, so the way on stays in sight below it whatever the number of banks. Every state
  * of the list shows in that box: loading, its failure, a host not approved, missing credentials, no country, no
  * match. A bank already connected is labeled, and choosing it leads to its accounts or to its renewal, never to a
- * second connection. The setup guide starts from the bank connected already, its accounts one click away.
+ * second connection. The setup guide starts from the bank connected already, its accounts one click away; reopened, it
+ * chooses none and goes on as things are.
  */
 export function BankChoice({ app }: { app: BankSync }) {
   const { t, language } = useI18n();
@@ -71,7 +73,7 @@ export function BankChoice({ app }: { app: BankSync }) {
   const codes = countries.read.status === 'ready' ? countries.read.value : undefined;
   const options = useMemo(() => (codes ? countryOptions(codes, language) : []), [codes, language]);
   const [picked, setPicked] = useState<string>();
-  const left = app.guideOpen ? bankToResume(app.connections) : undefined;
+  const left = app.guideOpen && !app.reopened ? bankToResume(app.connections) : undefined;
   const country =
     picked ??
     (codes
@@ -214,6 +216,8 @@ export function BankChoice({ app }: { app: BankSync }) {
   }
   const listing = banks.read.status === 'ready' && listed.length > 0;
   const access = selected && bankAccess(app.connections, selected, app.now);
+  /** The guide reopened goes on without a choice, once an account is linked. */
+  const goesOn = app.reopened && linkedBanks(app.connections).length > 0;
   const ready = selected !== undefined && !!app.redirectUrl && canAsk;
 
   let note: Message;
@@ -303,7 +307,15 @@ export function BankChoice({ app }: { app: BankSync }) {
         locked={app.linking !== undefined}
         onBack={() => (app.guideOpen ? app.openGuide(2) : app.setView('overview'))}
       >
-        {access && !access.renew ? (
+        {goesOn && selected && (
+          <button className="ebs-btn" onClick={app.continueFromBank}>
+            {t('guide.continue')}
+            <Icons.ArrowRight className="ebs-flip" aria-hidden="true" />
+          </button>
+        )}
+        {goesOn && !selected ? (
+          <GuideContinue disabled={false} onContinue={app.continueFromBank} />
+        ) : access && !access.renew ? (
           <button className="ebs-btn ebs-btn-primary" onClick={() => viewAccounts(access.connection.sessionId)}>
             {t('addBank.choice.viewAccounts')}
           </button>

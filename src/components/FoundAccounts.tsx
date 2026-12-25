@@ -16,8 +16,9 @@ import { bankInitials, connectionColor } from '../lib/bank';
 import { calendarDate, isoDay } from '../lib/formatting';
 import type { ImportStart } from '../lib/import-start';
 import { msg } from '../lib/message';
+import { linkedBanks } from '../lib/setup-guide';
 import { accountState, type Connection, type LinkedAccount } from '../lib/state';
-import { GuideActions } from './GuideActions';
+import { GuideActions, GuideContinue } from './GuideActions';
 import { StepHead } from './StepHead';
 import { BankMark, DONT_IMPORT, Note } from './ui';
 
@@ -58,7 +59,7 @@ const links = (draft: Draft) => draft.target !== '' && draft.target !== DONT_IMP
 /**
  * The accounts a new bank sent, each with the Wealthfolio account it is to feed, a new one, or none. Nothing is
  * saved before the filled button: then each choice is saved in turn, and the bank syncs, but in the setup guide, whose
- * import comes next. Back keeps the bank, its accounts to link. `onChosen`: told how many accounts would be linked.
+ * import comes next. A guide reopened goes on without saving while every account is as it was. Back keeps the bank, its accounts to link. `onChosen`: told how many accounts would be linked.
  */
 export function FoundAccounts({
   app,
@@ -192,6 +193,15 @@ export function FoundAccounts({
     accounts.every((a) => {
       const d = draftOf(a);
       return !d.looking && (d.target !== NEW || d.name.trim());
+    });
+
+  /** The guide reopened over accounts all settled before, none changed: there is nothing to save. */
+  const settled =
+    app.reopened &&
+    linkedBanks(app.connections).length > 0 &&
+    accounts.every((a) => {
+      const [saved, d] = [initialDraft(connection, a), draftOf(a)];
+      return accountState(a) !== 'toLink' && d.target === saved.target && d.importFrom === saved.importFrom;
     });
 
   const link = async () => {
@@ -368,20 +378,27 @@ export function FoundAccounts({
         locked={linking}
         onBack={() => (app.guideOpen ? app.setFlow({ step: 'choose' }) : app.leaveFoundAccounts(sessionId))}
       >
-        {count === 0 && (
+        {count === 0 && !settled && (
           <span id={`${id}-none`} className="ebs-small ebs-muted">
             {t('addBank.found.atLeastOne')}
           </span>
         )}
-        <button
-          className="ebs-btn ebs-btn-primary"
-          disabled={!ready}
-          aria-describedby={count === 0 ? `${id}-none` : undefined}
-          onClick={() => void link()}
-        >
-          {app.guideOpen ? t('guide.bank.link', { count }) : t('addBank.found.link', { count })}
-          {app.guideOpen && <Icons.ArrowRight className="ebs-flip" aria-hidden="true" />}
-        </button>
+        {settled ? (
+          <GuideContinue
+            disabled={linking || accounts.some((a) => draftOf(a).looking)}
+            onContinue={app.continueFromBank}
+          />
+        ) : (
+          <button
+            className="ebs-btn ebs-btn-primary"
+            disabled={!ready}
+            aria-describedby={count === 0 ? `${id}-none` : undefined}
+            onClick={() => void link()}
+          >
+            {app.guideOpen ? t('guide.bank.link', { count }) : t('addBank.found.link', { count })}
+            {app.guideOpen && <Icons.ArrowRight className="ebs-flip" aria-hidden="true" />}
+          </button>
+        )}
       </GuideActions>
     </>
   );

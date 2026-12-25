@@ -147,6 +147,21 @@ describe('linkedArrival', () => {
     expect(arrivalNow(ready, [])).toBeUndefined();
   });
 
+  it('tells what a reopened guide imported, never that the setup is over', () => {
+    const imported = (total: number, known = false) => ({
+      kind: 'imported' as const,
+      ending: { total, known, accounts: [] },
+    });
+    const said = (arrival: ReturnType<typeof imported>) => formatEnglish(arrivalNote(arrival, (n) => `n${n}`));
+    expect(said(imported(312))).toBe('n312 transactions imported');
+    expect(said(imported(1))).toBe('n1 transaction imported');
+    expect(said(imported(0))).toBe('0 transactions for now');
+    expect(said(imported(0, true))).toBe('Everything was already in Wealthfolio.');
+    const arrival = imported(312);
+    expect(arrivalNow(arrival, [{ sessionId: 'any' } as Connection])).toBe(arrival);
+    expect(arrivalNow(arrival, [])).toBeUndefined();
+  });
+
   it('tells first what is still to link', () => {
     const some = bank('s', [account('1', { accountId: 'wf-1' }), account('2')], 'Sample Online Bank');
     expect(formatEnglish(arrivalNote(linkedArrival(some)))).toBe('Sample Online Bank connected. 1 account to link.');

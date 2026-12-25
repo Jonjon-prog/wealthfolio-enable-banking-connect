@@ -14,6 +14,7 @@ import {
   type EveryBankCause,
   type FailureAction,
 } from './overview';
+import { isSynced } from './setup';
 import { linkedBanks } from './setup-guide';
 import type { SpendingContextLike } from './spending-check';
 import { accountState, type Connection, type StoredFailure } from './state';
@@ -62,9 +63,13 @@ export interface FirstImport {
 /**
  * The accounts to import, bank by bank. One an earlier try imported (`before`) keeps its count and is not asked for
  * again, so the totals add up, even on the session of a renewal, unless it feeds another account or starts on another
- * day since.
+ * day since. `reopened`: the guide is gone through again, and what synced before is not asked for either.
  */
-export function importLines(connections: readonly Connection[], before: readonly ImportLine[] = []): ImportLine[] {
+export function importLines(
+  connections: readonly Connection[],
+  before: readonly ImportLine[] = [],
+  { reopened = false }: { reopened?: boolean } = {},
+): ImportLine[] {
   const imported = before
     .filter((l) => l.progress.state === 'done')
     .map((line) => {
@@ -75,14 +80,10 @@ export function importLines(connections: readonly Connection[], before: readonly
         : { line, sessionId: next?.connection?.sessionId, uid: next?.account?.uid };
     });
   return connections.flatMap((c) =>
-    syncable(c).map((a) => {
-      const kept = imported.find(
-        ({ line, sessionId, uid }) =>
-          sessionId === c.sessionId &&
-          uid === a.uid &&
-          line.accountId === a.accountId &&
-          line.importFrom === a.importFrom,
-      )?.line;
+    syncable(c).flatMap((a) => {
+      const line = imported.find(({ sessionId, uid }) => sessionId === c.sessionId && uid === a.uid)?.line;
+      if (reopened && !line && isSynced(a)) return [];
+      const kept = line?.accountId === a.accountId && line.importFrom === a.importFrom ? line : undefined;
       return {
         sessionId: c.sessionId,
         connection: c,
@@ -95,6 +96,59 @@ export function importLines(connections: readonly Connection[], before: readonly
       };
     }),
   );
+}
+
+/** Whether an import asked for every account a sync would. */
+export const coversEvery = (lines: readonly ImportLine[], connections: readonly Connection[]): boolean =>
+  connections.every((c) => syncable(c).every((a) => lines.some((l) => l.sessionId === c.sessionId && l.uid === a.uid)));
+
+/** The linked accounts that never synced: the ones an import would ask for, with their banks, and the paused ones. */
+export interface LeftToImport {
+  ready: number;
+  paused: number;
+  banks: string[];
+}
+
+const neverSynced = ({ accounts }: Connection) => accounts.filter((a) => accountState(a) === 'linked' && !isSynced(a));
+
+export function leftToImport(connections: readonly Connection[]): LeftToImport {
+  const ready = connections.map((c) => neverSynced(c).filter((a) => a.syncEnabled !== false).length);
+  const all = connections.flatMap(neverSynced).length;
+  const count = ready.reduce((sum, n) => sum + n, 0);
+  return { ready: count, paused: all - count, banks: connections.flatMap((c, i) => (ready[i] ? [c.aspsp.name] : [])) };
+}
+
+/**
+ * Step 4 of a guide reopened, before any import: the accounts to import (`ready`), only paused ones (`paused`), which
+ * the user may have wanted so, or none (`none`), with nothing to ask of a bank.
+ */
+export function reopenedImport(connections: readonly Connection[]): {
+  kind: 'ready' | 'paused' | 'none';
+  title: Message;
+  intro: Message;
+} {
+  const { ready, paused, banks } = leftToImport(connections);
+  const waiting = paused ? msg('guide.import.neverSynced', { count: paused }) : undefined;
+  if (ready) {
+    const intro = sentences(msg('guide.import.left', { count: ready, banks: andList(banks) }), waiting);
+    return { kind: 'ready', title: msg('guide.titles.import'), intro };
+  }
+  if (waiting) return { kind: 'paused', title: msg('guide.import.nothingNow'), intro: waiting };
+  const count = connections.flatMap((c) => c.accounts).filter((a) => accountState(a) === 'linked').length;
+  return { kind: 'none', title: msg('guide.import.allDone'), intro: msg('guide.import.allSynced', { count }) };
+}
+
+/**
+ * Lifts the pause of the linked accounts that never synced, only while none is ready to import: another tab may have
+ * resumed the one the user wants. An account that synced keeps its pause.
+ */
+export function resumeLeft(connections: Connection[]): Connection[] {
+  const { ready, paused } = leftToImport(connections);
+  if (ready || !paused) return connections;
+  return connections.map((c) => {
+    const left = neverSynced(c);
+    return { ...c, accounts: c.accounts.map((a) => (left.includes(a) ? { ...a, syncEnabled: true } : a)) };
+  });
 }
 
 export const importedTotal = (lines: readonly ImportLine[]): number =>
