@@ -11,7 +11,7 @@ const LITERAL = [
   /(?:[:=]\s*|['"`])(?:white|black|red|green|blue|gray|grey|orange|yellow|purple|pink|brown|silver|navy|maroon|olive|teal|lime|aqua|fuchsia)(?=\s*['"`;},!)])/i,
 ];
 
-// Names from apps/frontend/src/globals.css and the generated themes in Wealthfolio v3.13.1, all
+// Names from apps/frontend/src/globals.css and the generated themes in Wealthfolio v3.14.1, all
 // present since 3.13.0. Never --gain or --loss for a status: data-gain-colors="red-up" swaps them,
 // and an error would turn green.
 // A bank's tint is user data, computed in src/lib/bank.ts and set by BankMark and BankLabel.
