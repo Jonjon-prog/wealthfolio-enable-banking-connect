@@ -136,8 +136,8 @@ export function importLines(
   return connections.flatMap((c) =>
     syncable(c).flatMap((a) => {
       const line = imported.find(({ sessionId, uid }) => sessionId === c.sessionId && uid === a.uid)?.line;
-      if (reopened && !line && isSynced(a) && !startsEarlier(starts, c, a)) return [];
       const kept = line?.accountId === a.accountId && !isEarlier(a.importFrom, line.importFrom) ? line : undefined;
+      if (reopened && !kept && isSynced(a) && !startsEarlier(starts, c, a)) return [];
       const { importFrom } = kept ?? a;
       return {
         sessionId: c.sessionId,
