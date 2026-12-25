@@ -853,6 +853,10 @@ describe('useBankSync: every change applies to the stored bank list', () => {
 });
 
 describe('useBankSync: what an auto sync leaves on screen', () => {
+  // The consent of BANK_A ends on 2027-03-01, after which the auto sync would wait.
+  beforeEach(() => vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2026-12-13T10:00:00Z') }));
+  afterEach(() => vi.useRealTimers());
+
   it('shows its log entry, when it ran and the totals it imported, once it ends', async () => {
     const { ctx, api, data } = makeCtx();
     data.set('eb-connections', JSON.stringify([BANK_A]));
@@ -860,7 +864,7 @@ describe('useBankSync: what an auto sync leaves on screen', () => {
     const { result } = renderHook(() => useBankSync(ctx, ''));
     await waitFor(() => expect(result.current.connections).toHaveLength(1));
     await waitFor(() => expect(result.current.stats['a-1']).toEqual({ imported: 0, recent: 0 }));
-    const ranAt = Date.now();
+    const ranAt = Date.now() - 60_000;
     const deps = {
       ...heldSync().deps,
       getTransactions: vi.fn(async () => []),
@@ -919,7 +923,7 @@ describe('useBankSync: what an auto sync leaves on screen', () => {
     refuseWrites(api, 'eb-sync-log');
     const { result } = renderHook(() => useBankSync(ctx, ''));
     await waitFor(() => expect(result.current.stats['a-1']).toEqual({ imported: 0, recent: 0 }));
-    const ranAt = Date.now();
+    const ranAt = Date.now() - 60_000;
     api.activities.getAll.mockResolvedValue([
       { date: new Date(ranAt).toISOString(), sourceRecordId: 'addon:enable-banking-connect:r1' },
     ] as never);
@@ -1139,13 +1143,15 @@ describe('useBankSync: what an auto sync leaves on screen', () => {
 
     unmount();
     const reads = api.activities.getAll.mock.calls.length;
+    const deps = { ...heldSync().deps, getTransactions: vi.fn(async () => []) };
     await autoSyncIfDue({
       storage: api.storage,
-      createSyncDeps: async () => ({ ...heldSync().deps, getTransactions: vi.fn(async () => []) }) as never,
+      createSyncDeps: async () => deps as never,
       now: Date.now,
       log: vi.fn(),
     });
 
+    expect(deps.getTransactions).toHaveBeenCalled();
     expect(watchingLog.size).toBe(0);
     expect(api.activities.getAll.mock.calls.length).toBe(reads);
   });
@@ -5083,20 +5089,25 @@ describe('useBankSync: an account left out of imports', () => {
   });
 
   it('syncs nothing of it in an auto sync', async () => {
-    const { api, data } = makeCtx();
-    data.set('eb-connections', JSON.stringify([LEFT]));
-    data.set('eb-settings', JSON.stringify({ ...DEFAULT_SETTINGS, autoSync: true }));
-    const deps = { ...heldSync().deps, getTransactions: vi.fn(async () => []) };
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2026-12-13T10:00:00Z') });
+    try {
+      const { api, data } = makeCtx();
+      data.set('eb-connections', JSON.stringify([LEFT]));
+      data.set('eb-settings', JSON.stringify({ ...DEFAULT_SETTINGS, autoSync: true }));
+      const deps = { ...heldSync().deps, getTransactions: vi.fn(async () => []) };
 
-    await autoSyncIfDue({
-      storage: api.storage,
-      createSyncDeps: async () => deps as never,
-      now: Date.now,
-      log: vi.fn(),
-    });
+      await autoSyncIfDue({
+        storage: api.storage,
+        createSyncDeps: async () => deps as never,
+        now: Date.now,
+        log: vi.fn(),
+      });
 
-    expect(deps.getTransactions.mock.calls.map((c: unknown[]) => c[0])).toEqual(['a-1']);
-    expect(stored(data)[0].accounts[2]).toEqual(LEFT.accounts[2]);
+      expect(deps.getTransactions.mock.calls.map((c: unknown[]) => c[0])).toEqual(['a-1']);
+      expect(stored(data)[0].accounts[2]).toEqual(LEFT.accounts[2]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 
@@ -5586,18 +5597,23 @@ describe('useBankSync: the bank flow at its edges', () => {
   });
 
   it('forgets what a sign-in brought once an auto sync pass ran', async () => {
-    const { result, api } = await renewedOnLoad();
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2026-12-13T10:00:00Z') });
+    try {
+      const { result, api } = await renewedOnLoad();
 
-    await act(() =>
-      autoSyncIfDue({
-        storage: api.storage,
-        createSyncDeps: async () => quietSync() as never,
-        now: Date.now,
-        log: vi.fn(),
-      }),
-    );
+      await act(() =>
+        autoSyncIfDue({
+          storage: api.storage,
+          createSyncDeps: async () => quietSync() as never,
+          now: Date.now,
+          log: vi.fn(),
+        }),
+      );
 
-    await waitFor(() => expect(result.current.arrival).toBeUndefined());
+      await waitFor(() => expect(result.current.arrival).toBeUndefined());
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('counts again what is left to link once an account is linked from Manage bank', async () => {
@@ -7798,18 +7814,23 @@ describe('useBankSync: the bank and the import in the setup guide', () => {
     });
 
     it('stops with an auto sync that ends while it shows', async () => {
-      const { result, api, data } = await setAside([LINKED]);
-      data.set('eb-settings', JSON.stringify({ ...DEFAULT_SETTINGS, autoSync: true }));
-      await act(() =>
-        autoSyncIfDue({
-          storage: api.storage,
-          createSyncDeps: async () => quietSync() as never,
-          now: Date.now,
-          log: vi.fn(),
-        }),
-      );
-      expect(result.current.connections[0].accounts[0].lastSyncedAt).toBeDefined();
-      expect(setupAside(result.current)).toBeUndefined();
+      vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2026-12-13T10:00:00Z') });
+      try {
+        const { result, api, data } = await setAside([LINKED]);
+        data.set('eb-settings', JSON.stringify({ ...DEFAULT_SETTINGS, autoSync: true }));
+        await act(() =>
+          autoSyncIfDue({
+            storage: api.storage,
+            createSyncDeps: async () => quietSync() as never,
+            now: Date.now,
+            log: vi.fn(),
+          }),
+        );
+        expect(result.current.connections[0].accounts[0].lastSyncedAt).toBeDefined();
+        expect(setupAside(result.current)).toBeUndefined();
+      } finally {
+        vi.useRealTimers();
+      }
     });
 
     it.each([
