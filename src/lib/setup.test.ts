@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CheckedApplication } from './credentials';
-import { redirectUndeclared, setupProgress, type SetupInput } from './setup';
+import { isSynced, redirectUndeclared, setupProgress, type SetupInput } from './setup';
 import type { Connection, LinkedAccount } from './state';
 
 const URL_A = 'https://example.org/return';
@@ -236,5 +236,26 @@ describe('redirectUndeclared', () => {
   it('is true when the address is missing from the declared ones', () => {
     expect(redirectUndeclared(application({ redirectUrls: [] }), URL_A)).toBe(true);
     expect(redirectUndeclared(application(), URL_A)).toBe(false);
+  });
+});
+
+describe('isSynced', () => {
+  const synced = account({ accountId: 'w1', lastSyncedAt: 9 });
+
+  it('holds once a sync succeeded, by its moment or by the day older versions kept', () => {
+    expect(isSynced(synced)).toBe(true);
+    expect(isSynced(account({ accountId: 'w1', lastSyncedOn: '2026-11-20' }))).toBe(true);
+    expect(isSynced(account({ accountId: 'w1' }))).toBe(false);
+  });
+
+  it('does not hold for a sync that fed another Wealthfolio account, as an earlier version kept its date', () => {
+    expect(isSynced({ ...synced, lastResult: { at: 9, accountId: 'w0', imported: 4 } })).toBe(false);
+    expect(isSynced({ ...synced, lastResult: { at: 9, accountId: 'w1', imported: 4 } })).toBe(true);
+  });
+
+  it('reads a result of another shape as saying nothing', () => {
+    for (const lastResult of [null, 'x', {}]) {
+      expect(isSynced({ ...synced, lastResult } as unknown as LinkedAccount)).toBe(true);
+    }
   });
 });

@@ -137,6 +137,10 @@ export function setBankColor(connections: Connection[], sessionId: string, color
   return connections.map((c) => (c.sessionId === sessionId ? { ...c, color } : c));
 }
 
+/**
+ * Changes an account's settings. Once it feeds another Wealthfolio account, it is an account never synced: that one
+ * received nothing yet, and the last sync shown would be the former one's.
+ */
 export function updateAccount(
   connections: Connection[],
   sessionId: string,
@@ -147,6 +151,10 @@ export function updateAccount(
     const next = { ...a, ...patch };
     // A link brings an account left out of imports back in.
     if (patch.accountId) delete next.ignored;
+    if (patch.accountId && patch.accountId !== a.accountId) {
+      delete next.lastSyncedOn;
+      delete next.lastSyncedAt;
+    }
     return next;
   });
 }

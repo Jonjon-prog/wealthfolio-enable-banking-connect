@@ -54,8 +54,13 @@ function bankReason(connections: Connection[], linked: number): BankReason | und
 }
 
 const isLinked = (a: LinkedAccount) => accountState(a) === 'linked';
-/** Whether a sync of this account succeeded once. */
-export const isSynced = (a: LinkedAccount) => a.lastSyncedAt !== undefined || a.lastSyncedOn !== undefined;
+/**
+ * Whether a sync of this account succeeded once, into the Wealthfolio account linked now: an earlier version kept the
+ * date of the last sync when the link changed, and only the result tells which account it fed.
+ */
+export const isSynced = (a: LinkedAccount) =>
+  (a.lastSyncedAt !== undefined || a.lastSyncedOn !== undefined) &&
+  (a.lastResult?.accountId ?? a.accountId) === a.accountId;
 
 /** Whether a linked account synced at least once, a sync that imported nothing included: the setup is done. */
 export const hasSynced = (connections: readonly Connection[]): boolean =>

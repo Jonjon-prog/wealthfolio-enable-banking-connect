@@ -245,6 +245,44 @@ describe('updateAccount', () => {
   });
 });
 
+describe('updateAccount, once the account feeds another Wealthfolio account', () => {
+  const synced: LinkedAccount = {
+    uid: 'u1',
+    name: 'A',
+    currency: 'EUR',
+    accountId: 'wf-1',
+    importFrom: '2026-10-01',
+    lastSyncedOn: '2026-11-20',
+    lastSyncedAt: 9,
+    lastResult: { at: 9, accountId: 'wf-1', imported: 4 },
+    credentialsVerdict: { accepted: { sentAt: 8, at: 9 } },
+  };
+  const change = (patch: Parameters<typeof updateAccount>[3], account = synced) =>
+    updateAccount([{ ...conn('a'), accounts: [account] }], 'a', 'u1', patch)[0].accounts[0];
+
+  it('forgets when the former one synced, as the new one received nothing yet', () => {
+    const moved = change({ accountId: 'wf-9' });
+    expect(moved).not.toHaveProperty('lastSyncedOn');
+    expect(moved).not.toHaveProperty('lastSyncedAt');
+    expect(moved).toMatchObject({ accountId: 'wf-9', importFrom: '2026-10-01' });
+  });
+
+  it('keeps what the syncs learned of the credentials, which do not depend on the link', () => {
+    expect(change({ accountId: 'wf-9' }).credentialsVerdict).toEqual(synced.credentialsVerdict);
+  });
+
+  it('keeps the last sync when another setting is saved, with or without the same link', () => {
+    for (const patch of [{ syncEnabled: false }, { accountId: 'wf-1', importFrom: '2026-11-01' }]) {
+      expect(change(patch)).toMatchObject({ lastSyncedOn: '2026-11-20', lastSyncedAt: 9 });
+    }
+  });
+
+  it('forgets the last sync an older version left on an account it unlinked', () => {
+    const { accountId: _link, ...unlinked } = synced;
+    expect(change({ accountId: 'wf-1' }, unlinked)).not.toHaveProperty('lastSyncedAt');
+  });
+});
+
 describe('ignoreAccount', () => {
   const account: LinkedAccount = {
     uid: 'u1',
