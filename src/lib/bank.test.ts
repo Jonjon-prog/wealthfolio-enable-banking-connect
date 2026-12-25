@@ -18,6 +18,7 @@ import {
   ignoreAccount,
   lastResultOf,
   lighten,
+  lostAtRenewal,
   removalSummary,
   removeConnection,
   renewConnection,
@@ -729,6 +730,32 @@ describe('renewConnection with an account the bank gives no name', () => {
     const after = [arriving('n1', { name: '', iban: 'FR76A' })];
     const before = [linked('o1', 'wf-1', { name: '', iban: 'FR76A' })];
     expect(renew(before, after)).toEqual([keeps(after[0], before[0])]);
+  });
+});
+
+describe('renewConnection with an account the bank sends without an id', () => {
+  const blocked = (more: Partial<LinkedAccount> = {}) => arriving('', more);
+
+  it('leaves it out of a new bank and of a renewed one, as nothing could be read from it', () => {
+    const fresh = { ...conn('new'), accounts: [blocked({ iban: 'FR76A' }), arriving('n2', { iban: 'FR76B' })] };
+    expect(renewConnection([], fresh)[0].accounts).toEqual([fresh.accounts[1]]);
+    const kept = linked('o2', 'wf-2', { iban: 'FR76B' });
+    expect(renew([linked('o1', 'wf-1', { iban: 'FR76A' }), kept], fresh.accounts)).toEqual([
+      keeps(fresh.accounts[1], kept),
+    ]);
+  });
+
+  it('never gives its link to a namesake, which would stand alone without it', () => {
+    const after = [blocked(), arriving('n2')];
+    expect(renew([linked('o1', 'wf-1')], after)).toEqual([after[1]]);
+  });
+
+  it('tells a linked account blocked since as no longer provided, unless another may be it', () => {
+    const before = { ...conn('old'), accounts: [linked('o1', 'wf-1', { iban: 'FR76A' })] };
+    const lost = (after: LinkedAccount[]) =>
+      lostAtRenewal(before, renewConnection([before], { ...conn('new'), accounts: after })[0]).map((a) => a.uid);
+    expect(lost([blocked({ iban: 'FR76A' })])).toEqual(['o1']);
+    expect(lost([blocked({ iban: 'FR76A' }), arriving('n2')])).toEqual([]);
   });
 });
 

@@ -117,6 +117,7 @@ import {
   type GuideScreen,
 } from '../lib/setup-guide';
 import { endingOf } from '../lib/setup-end';
+import { isReadable, sessionAccounts } from '../lib/session-accounts';
 import { DEFAULT_SETTINGS, loadSettings, saveSettings, type Settings } from '../lib/settings';
 import { spendingWarning, type SpendingContextLike } from '../lib/spending-check';
 import {
@@ -1414,8 +1415,9 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
         leaveConnecting();
         return closeEnded(session.session_id);
       }
-      // A bank that sends no account is never listed: nothing could sync. A renewal keeps the consent it had.
-      if (!session.accounts.length) {
+      const accounts = sessionAccounts(session.accounts);
+      // A bank that sends no account to read is never listed: nothing could sync. A renewal keeps the consent it had.
+      if (!accounts.some(isReadable)) {
         await closeEnded(session.session_id);
         return await stop('noAccounts');
       }
@@ -1425,14 +1427,7 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
         aspsp: { name: pending.name, country: pending.country },
         validUntil: session.access.valid_until,
         consentStart,
-        accounts: session.accounts.map((a) => ({
-          uid: a.uid,
-          // Empty when the bank gives no name: `accountLabel` words it where shown, never the id.
-          name: a.name || a.details || a.account_id?.iban || '',
-          iban: a.account_id?.iban,
-          // Kept as sent: a currency assumed for display must not tell accounts apart at the next renewal.
-          currency: a.currency ?? '',
-        })),
+        accounts,
       };
       // Still listed while written: a removal here before the change applies ends it, and nothing is written.
       let applied = false;
