@@ -272,10 +272,13 @@ const maybeSame = (a: LinkedAccount, b: LinkedAccount) =>
  * shows for each currency of one multi-currency account; the same currency, or none (XXX included), stays
  * ambiguous.
  */
-function renewalMatches(before: LinkedAccount[], after: LinkedAccount[]): Map<LinkedAccount, LinkedAccount> {
+export function renewalMatches(
+  before: readonly LinkedAccount[],
+  after: readonly LinkedAccount[],
+): Map<LinkedAccount, LinkedAccount> {
   const matches = new Map<LinkedAccount, LinkedAccount>();
   const sameIban = (a: LinkedAccount, b: LinkedAccount) => !!a.iban && a.iban === b.iban;
-  const pair = (olds: LinkedAccount[], news: LinkedAccount[], same: typeof sameAccount) => {
+  const pair = (olds: readonly LinkedAccount[], news: readonly LinkedAccount[], same: typeof sameAccount) => {
     const unique = (a: LinkedAccount, test: typeof sameAccount) => {
       const candidates = olds.filter((o) => test(o, a));
       return candidates.length === 1 && news.filter((n) => test(candidates[0], n)).length === 1

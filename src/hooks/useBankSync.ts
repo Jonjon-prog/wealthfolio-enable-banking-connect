@@ -96,11 +96,15 @@ import {
 } from '../lib/pending';
 import {
   coversEvery,
+  importedStarts,
   importLines,
+  NO_STARTS,
   resumeLeft,
   type FirstImport,
   type ImportFailure,
   type ImportProgress,
+  startImported,
+  type ImportedStarts,
 } from '../lib/first-import';
 import { hasSynced } from '../lib/setup';
 import {
@@ -252,10 +256,21 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
    */
   const [reopened, showReopened] = useState(false);
   const reopenedRef = useRef(false);
-  const setReopened = useCallback((next: boolean) => {
-    reopenedRef.current = next;
-    showReopened(next);
+  /** The start each account was imported from: one moved back since is asked for again, although it synced. */
+  const [starts, showStarts] = useState(NO_STARTS);
+  const startsRef = useRef(NO_STARTS);
+  const setStarts = useCallback((next: ImportedStarts) => {
+    startsRef.current = next;
+    showStarts(next);
   }, []);
+  const setReopened = useCallback(
+    (next: boolean) => {
+      reopenedRef.current = next;
+      showReopened(next);
+      if (!next) setStarts(NO_STARTS);
+    },
+    [setStarts],
+  );
   const setGuideOpen = useCallback(
     (next: boolean) => {
       guideOpenRef.current = next;
@@ -420,7 +435,10 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
   );
   /** From Settings: the guide again from its first step, or the setup itself while it is not over. */
   const reopenGuide = () => {
-    if (!setupUnfinished) setReopened(true);
+    if (!setupUnfinished) {
+      setReopened(true);
+      setStarts(importedStarts(NO_STARTS, [], connectionsRef.current));
+    }
     openGuide(1);
   };
   /** Where the guide goes on from `from`: back to its own import, even once an account of it synced. */
@@ -986,13 +1004,14 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
         const shown = connectionsRef.current;
         connectionsRef.current = list;
         setConnections(list);
+        if (reopenedRef.current) setStarts(importedStarts(startsRef.current, shown, list));
         // The tick can be far behind, after a sleep for instance, and a new consent is measured against now.
         setNow(Date.now());
         follow(shown, list, stored);
         followFlow(shown, list, stored);
         askConsentStarts(list);
       }),
-    [follow, followFlow, askConsentStarts],
+    [follow, followFlow, askConsentStarts, setStarts],
   );
 
   // The guide never opens on its own again once a linked account synced, even with every bank removed since.
@@ -2289,7 +2308,10 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
     if (held?.stage === 'running' || busy !== null) return;
     const list = connectionsRef.current;
     if (!linkedBanks(list).length) return openGuide(3);
-    const lines = importLines(list, held?.lines, { reopened: reopenedRef.current });
+    const lines = importLines(list, held?.lines, {
+      reopened: reopenedRef.current,
+      starts: startsRef.current,
+    });
     // Every linked account is paused, or synced already in a guide reopened: the step says so, in place of a failure.
     if (!lines.length) return settleImport();
     setFirstImport({ stage: 'running', lines });
@@ -2297,6 +2319,8 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
       const shown = firstImportRef.current;
       if (!shown) return;
       setFirstImport({ ...shown, lines: shown.lines.map((l) => (uids.includes(l.uid) ? { ...l, progress } : l)) });
+      if (!reopenedRef.current || progress.state !== 'done') return;
+      for (const line of lines) if (uids.includes(line.uid)) setStarts(startImported(startsRef.current, line));
     };
     const left = lines.filter((l) => l.progress.state === 'waiting');
     const jobs = left.map((l) => ({ connection: list.find((c) => c.sessionId === l.sessionId)!, uid: l.uid }));
@@ -2314,7 +2338,9 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
     resumingRef.current = true;
     setResuming(true);
     try {
-      await updateConnections(api.storage, reopenedRef.current ? resumeLeft : resumeAll);
+      await updateConnections(api.storage, (list) =>
+        reopenedRef.current ? resumeLeft(list, startsRef.current) : resumeAll(list),
+      );
     } catch (e) {
       fail(e);
       return;
@@ -2736,6 +2762,7 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
     askHostRedirectUri: hostRedirectUriOnce,
     guideOpen,
     reopened,
+    starts,
     reopenGuide,
     setupUnfinished,
     guide,

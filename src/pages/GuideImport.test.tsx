@@ -4,7 +4,7 @@ import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { BankSync } from '../hooks/useBankSync';
-import { importLines, type FirstImport, type ImportProgress } from '../lib/first-import';
+import { importedStarts, importLines, NO_STARTS, type FirstImport, type ImportProgress } from '../lib/first-import';
 import type { Connection, LinkedAccount } from '../lib/state';
 import { installTestI18n } from '../test-utils/i18n';
 import { GuideView as View } from './GuideView';
@@ -56,6 +56,7 @@ function fakeApp(overrides: Partial<BankSync> = {}): BankSync {
     redirectUrl: RELAY,
     redirectUnread: false,
     connections: [BANK],
+    starts: NO_STARTS,
     accounts: [],
     accountNames: new Map([
       ['wf-1', 'Checking'],
@@ -452,6 +453,15 @@ describe('GuideView: the import of a guide reopened from Settings', () => {
     expect(filled()).toEqual(['Start the first sync']);
     await userEvent.click(button('Start the first sync'));
     expect(app.startImport).toHaveBeenCalledTimes(1);
+  });
+
+  it('offers a synced account again once its start moved back', () => {
+    const starts = importedStarts(NO_STARTS, [], [bankWith([synced(JANE)])]);
+    again([synced({ ...JANE, importFrom: '2025-01-01' })], { starts });
+    expect(screen.getByText('1 linked account left to import at Demo Bank.')).toBeDefined();
+    expect(screen.getByText(/^Many banks give/)).toBeDefined();
+    expect(stateOf(4)).toBe('In progress');
+    expect(filled()).toEqual(['Start the first sync']);
   });
 
   it('tells a paused one apart, resumed only by a button in outline', async () => {

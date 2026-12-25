@@ -12,9 +12,15 @@ import {
   reopenedImport,
   resumeLeft,
   spendingRows,
+  importedStarts,
+  NO_STARTS,
+  startImported,
+  startsEarlier,
+  type ImportedStarts,
   type ImportLine,
   type ImportProgress,
 } from './first-import';
+import { renewConnection } from './bank';
 import { formatEnglish } from './message';
 import type { Connection, LinkedAccount } from './state';
 
@@ -184,6 +190,92 @@ describe('what a reopened guide has left to import', () => {
     expect(said([NEVER, { ...NEVER, uid: 'u9' }, PAUSED])[2]).toBe(
       '2 linked accounts left to import at Demo Bank. 1 linked account has never synced, as it is paused.',
     );
+  });
+});
+
+describe('a start moved back in a reopened guide', () => {
+  const at = (importFrom?: string, more: Partial<LinkedAccount> = {}) => bank([{ ...SYNCED, importFrom, ...more }]);
+  /** What the guide holds, opened on the first list, then as each one replaces the one before. */
+  const through = (...lists: Connection[]) =>
+    lists.reduce((held, list, i) => importedStarts(held, lists.slice(i - 1, i), [list]), NO_STARTS);
+  const left = (list: Connection, starts: ImportedStarts) => [
+    leftToImport([list], starts).ready,
+    importLines([list], [], { reopened: true, starts }).length,
+  ];
+  const [JUNE, JANUARY] = ['2026-06-01', '2025-01-01'];
+
+  it('leaves the account synced to import, as does a start dropped', () => {
+    for (const start of [JANUARY, undefined]) {
+      expect(left(at(start), through(at(JUNE), at(start)))).toEqual([1, 1]);
+    }
+  });
+
+  it('leaves none for a later start, a first one, or one put back, whichever way it moved', () => {
+    for (const lists of [
+      [at(JUNE)],
+      [at(JUNE), at('2026-07-01')],
+      [at(), at('2026-07-01')],
+      [at(JUNE), at(JANUARY), at(JUNE)],
+      [at(JANUARY), at(JUNE), at(JANUARY)],
+      [at(), at(JUNE), at()],
+    ]) {
+      expect(left(lists.at(-1)!, through(...lists))).toEqual([0, 0]);
+    }
+  });
+
+  it('measures each move from the start last imported from', () => {
+    const lists = [at(JUNE), at(JANUARY), at('2025-03-01')];
+    expect(left(lists[2], through(...lists))).toEqual([1, 1]);
+  });
+
+  it('stays to import after a sync that may have started before the move', () => {
+    const synced = at(JANUARY, { lastSyncedAt: 99 });
+    expect(left(synced, through(at(JUNE), at(JANUARY), synced))).toEqual([1, 1]);
+  });
+
+  it('counts from the latest start an account had before it first synced, as that sync may have used it', () => {
+    const never = (start?: string) => at(start, { lastSyncedAt: undefined, lastSyncedOn: undefined });
+    for (const start of [JANUARY, undefined]) {
+      expect(left(at(start), through(never(start), never(JUNE), at(JUNE), at(start)))).toEqual([1, 1]);
+    }
+    expect(left(at(JUNE), through(never(JANUARY), never(JUNE), at(JUNE)))).toEqual([0, 0]);
+  });
+
+  it("is over once the guide's import used the new start", () => {
+    const list = at(JANUARY);
+    const starts = through(at(JUNE), list);
+    const [line] = importLines([list], [], { reopened: true, starts });
+    expect(left(list, startImported(starts, line))).toEqual([0, 0]);
+  });
+
+  it('starts afresh once the account feeds another one', () => {
+    const list = at(JANUARY, { accountId: 'wf-9' });
+    expect(startsEarlier(through(at(JUNE), list), list, list.accounts[0])).toBe(false);
+  });
+
+  it('follows the account on the session of a renewal, as its link does', () => {
+    const pockets = (start: string, uids: string[]) =>
+      ['EUR', 'USD'].map((currency, i) => ({
+        ...SYNCED,
+        uid: uids[i],
+        iban: 'FR7630006000011234567890189',
+        currency,
+        importFrom: i ? JUNE : start,
+      }));
+    const moved = bank(pockets(JANUARY, ['a', 'b']));
+    const fresh = bank(
+      pockets(JANUARY, ['c', 'd']).map(({ uid, name, iban, currency }) => ({ uid, name, iban, currency })),
+      { sessionId: 's9' },
+    );
+    const [renewed] = renewConnection([moved], fresh);
+    const starts = through(bank(pockets(JUNE, ['a', 'b'])), moved, renewed);
+    expect(importLines([renewed], [], { reopened: true, starts }).map((l) => l.uid)).toEqual(['c']);
+  });
+
+  it('leaves a paused account alone, and out of the ones never synced', () => {
+    const paused = { syncEnabled: false };
+    const list = at(JANUARY, paused);
+    expect(leftToImport([list], through(at(JUNE, paused), list))).toEqual({ ready: 0, paused: 0, banks: [] });
   });
 });
 

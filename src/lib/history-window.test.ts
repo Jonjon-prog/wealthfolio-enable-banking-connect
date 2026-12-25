@@ -43,6 +43,16 @@ describe('historyAtStake', () => {
   });
 });
 
+describe('historyAtStake, for a start moved back', () => {
+  it('counts the account synced that is to import again', () => {
+    const list = [bank([account({ lastSyncedAt: NOW - DAY, importFrom: day(200) })])];
+    expect(historyAtStake(list, NOW, () => true)).toBe(true);
+    expect(historyAtStake([bank([account({ lastSyncedAt: NOW - DAY, importFrom: day(30) })])], NOW, () => true)).toBe(
+      false,
+    );
+  });
+});
+
 describe('fullHistoryOpen', () => {
   it('lasts about an hour from the sign-in to the bank', () => {
     expect(fullHistoryOpen([bank([account()], 0)], NOW)).toBe(true);
