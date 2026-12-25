@@ -104,6 +104,34 @@ describe('importLines, once a consent is renewed', () => {
     expect(importLines([bank([{ ...JANE, uid: 'n1' }], { sessionId: 's9' })], lines)[0].progress).toEqual(done(79));
   });
 
+  it.each([false, true])('tells the pockets of one IBAN apart by their currency (guide reopened: %s)', (reopened) => {
+    const pocket = (uid: string, currency: string, accountId: string) => ({
+      ...JANE,
+      uid,
+      currency,
+      iban: IBAN,
+      accountId,
+    });
+    const tried = with_(
+      [bank([pocket('e1', 'EUR', 'wf-1'), pocket('d1', 'USD', 'wf-2')])],
+      done(79),
+      failed({ cause: 'consent' }),
+    );
+    const next = [{ ...pocket('e2', 'EUR', 'wf-1'), lastSyncedAt: 9 }, pocket('d2', 'USD', 'wf-2')];
+    const lines = importLines([bank(next, { sessionId: 's9' })], tried, { reopened });
+    expect(lines.map((l) => [l.uid, l.progress])).toEqual([
+      ['e2', done(79)],
+      ['d2', { state: 'waiting' }],
+    ]);
+  });
+
+  it('tells two accounts of one name and currency apart by their link, once linked again', () => {
+    const twin = (uid: string, accountId: string) => ({ ...JANE, uid, accountId });
+    const tried = with_([bank([twin('a1', 'wf-1'), twin('b1', 'wf-2')])], done(79), failed({ cause: 'consent' }));
+    const next = bank([twin('b2', 'wf-2'), twin('a2', 'wf-1')], { sessionId: 's9' });
+    expect(importLines([next], tried).map((l) => l.progress)).toEqual([{ state: 'waiting' }, done(79)]);
+  });
+
   it('asks again for an account that is not surely the same, feeds another one or starts earlier', () => {
     const waiting = [{ state: 'waiting' }];
     const since = with_([bank([{ ...JANE, iban: IBAN, importFrom: '2026-12-01' }])], done(79));
@@ -111,7 +139,7 @@ describe('importLines, once a consent is renewed', () => {
     expect(importLines(earlier, since).map((l) => l.progress)).toEqual(waiting);
     expect(renewed([{ ...NEXT, accountId: 'wf-9' }])).toEqual(waiting);
     expect(renewed([{ ...NEXT, iban: 'FR7630006000019876543210123', name: 'OTHER' }])).toEqual(waiting);
-    expect(renewed([NEXT, { ...NEXT, uid: 'n3', currency: 'USD' }])).toEqual([...waiting, ...waiting]);
+    expect(renewed([NEXT, { ...NEXT, uid: 'n3' }])).toEqual([...waiting, ...waiting]);
     expect(renewed([NEXT], { aspsp: OTHER })).toEqual(waiting);
   });
 });
