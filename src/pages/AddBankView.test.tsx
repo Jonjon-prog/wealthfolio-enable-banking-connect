@@ -627,6 +627,15 @@ describe('Add a bank: the accounts found', () => {
     await waitFor(() => expect(screen.queryByRole('listbox')).toBeNull());
   };
   const linkButton = () => screen.getByRole('button', { name: /^Link \d+ accounts? and sync$/ });
+  const historyOf = (account: string) =>
+    screen.queryByRole('combobox', { name: `What to import for ${account} · EUR` });
+  const pickHistory = async (user: User, account: string, option: 'Full history' | 'Starting from') => {
+    await user.click(historyOf(account)!);
+    await user.click(await screen.findByRole('option', { name: option }));
+    await waitFor(() => expect(screen.queryByRole('listbox')).toBeNull());
+  };
+  const dateGroup = () => screen.queryByRole('group', { name: 'Import transactions booked from' });
+  const HISTORY_HINT = '“Full history” is all your bank agrees to give, sometimes the last 90 days only.';
 
   it("offers the Wealthfolio accounts, then a new one, then Don't import, and shows the IBAN masked", async () => {
     const user = userEvent.setup();
@@ -907,20 +916,127 @@ describe('Add a bank: the accounts found', () => {
     await waitFor(() => expect(linkButton()).toHaveProperty('disabled', false));
   });
 
-  it('saves no start for a new account, whose date field does not show', async () => {
+  it('imports the full history of an account linked, new or not, unless told otherwise, and says what it is', async () => {
+    const user = userEvent.setup();
+    const app = found();
+    renderIn(<AddBankView app={app} />);
+    expect(historyOf('JANE DOE')).toBeNull();
+    expect(screen.queryByText(HISTORY_HINT)).toBeNull();
+
+    await pick(user, 'JANE DOE CARD', "Don't import");
+    expect(historyOf('JANE DOE CARD')).toBeNull();
+    for (const target of ['Create a Wealthfolio account', 'Checking']) {
+      await pick(user, 'JANE DOE', target);
+      expect(historyOf('JANE DOE')!.textContent).toContain('Full history');
+      expect(screen.getByText(HISTORY_HINT)).toBeTruthy();
+      expect(dateGroup()).toBeNull();
+    }
+    await user.click(linkButton());
+    expect(app.linkAccounts).toHaveBeenCalledWith('session-1', [
+      { uid: 'uid-1', patch: { accountId: 'wf-1', importFrom: undefined } },
+      { uid: 'uid-2', patch: { ignored: true } },
+    ]);
+  });
+
+  it.each([
+    ['Checking', { accountId: 'wf-1' }],
+    ['Create a Wealthfolio account', { accountId: 'new', name: 'Demo Bank JANE DOE' }],
+  ])('starts from the date asked for with %s, and keeps Link off until it is whole', async (target, patch) => {
+    const user = userEvent.setup();
+    const app = found();
+    renderIn(<AddBankView app={app} />, 'en-US');
+    await pick(user, 'JANE DOE', target);
+    await waitFor(() => expect(linkButton()).toHaveProperty('disabled', false));
+    await pickHistory(user, 'JANE DOE', 'Starting from');
+    expect(linkButton()).toHaveProperty('disabled', true);
+    expect(screen.queryByText(HISTORY_HINT)).toBeNull();
+    await user.click(within(dateGroup()!).getAllByRole('spinbutton')[0]);
+    await user.keyboard('0601');
+    expect(linkButton()).toHaveProperty('disabled', true);
+    await user.keyboard('2026');
+    await user.click(linkButton());
+    expect(app.linkAccounts).toHaveBeenCalledWith('session-1', [
+      { uid: 'uid-1', patch: { ...patch, importFrom: '2026-06-01' } },
+    ]);
+  });
+
+  it('goes back to the full history by the same menu, a start proposed included', async () => {
     const user = userEvent.setup();
     const suggestImportStart = vi.fn(async () => ({ suggested: '2026-12-01', last: '2026-11-30', count: 214 }));
     const app = found({ suggestImportStart });
     renderIn(<AddBankView app={app} />);
     await pick(user, 'JANE DOE', 'Checking');
-    const date = await screen.findByRole('group', { name: 'Import transactions booked from' });
-    await user.type(within(date).getAllByRole('spinbutton')[0], '01112026');
+    expect(await screen.findByText(/^Checking already holds 214 transactions/)).toBeTruthy();
+    expect(historyOf('JANE DOE')!.textContent).toContain('Starting from');
 
-    await pick(user, 'JANE DOE', 'Create a Wealthfolio account');
+    await pickHistory(user, 'JANE DOE', 'Full history');
+    expect(dateGroup()).toBeNull();
+    expect(screen.queryByText(/^Checking already holds 214 transactions/)).toBeNull();
     await user.click(linkButton());
-
     expect(app.linkAccounts).toHaveBeenCalledWith('session-1', [
-      { uid: 'uid-1', patch: { accountId: 'new', importFrom: undefined, name: 'Demo Bank JANE DOE' } },
+      { uid: 'uid-1', patch: { accountId: 'wf-1', importFrom: undefined } },
+    ]);
+  });
+
+  it('still proposes the start of another account chosen after the full history', async () => {
+    const user = userEvent.setup();
+    const suggestImportStart = vi.fn(async () => ({ suggested: '2026-12-01', last: '2026-11-30', count: 214 }));
+    const app = found({ suggestImportStart });
+    renderIn(<AddBankView app={app} />);
+    await pick(user, 'JANE DOE', 'Create a Wealthfolio account');
+    await pickHistory(user, 'JANE DOE', 'Starting from');
+    await pickHistory(user, 'JANE DOE', 'Full history');
+    await pick(user, 'JANE DOE', 'Checking');
+    expect(await screen.findByText(/^Checking already holds 214 transactions/)).toBeTruthy();
+    await user.click(linkButton());
+    expect(app.linkAccounts).toHaveBeenCalledWith('session-1', [
+      { uid: 'uid-1', patch: { accountId: 'wf-1', importFrom: '2026-12-01' } },
+    ]);
+  });
+
+  it('keeps the full history chosen while the start to propose is read', async () => {
+    const user = userEvent.setup();
+    let answer = (_found: unknown) => {};
+    const suggestImportStart = vi.fn(() => new Promise((resolve) => (answer = resolve)));
+    renderIn(<AddBankView app={found({ suggestImportStart } as Partial<BankSync>)} />);
+    await pick(user, 'JANE DOE', 'Checking');
+    await pickHistory(user, 'JANE DOE', 'Full history');
+    expect(linkButton()).toHaveProperty('disabled', false);
+    await act(async () => answer({ suggested: '2026-12-01', last: '2026-11-30', count: 214 }));
+    expect(historyOf('JANE DOE')!.textContent).toContain('Full history');
+    expect(dateGroup()).toBeNull();
+  });
+
+  it('keeps the field, and Link off, while the date is erased', async () => {
+    const user = userEvent.setup();
+    const [first, ...others] = FOUND.accounts;
+    const saved = { ...FOUND, accounts: [{ ...first, accountId: 'wf-1', importFrom: '2026-06-01' }, ...others] };
+    renderIn(<AddBankView app={found({ connections: [saved] })} />, 'en-US');
+    for (const part of within(dateGroup()!).getAllByRole('spinbutton')) {
+      await user.click(part);
+      await user.keyboard('{Backspace}{Backspace}{Backspace}{Backspace}');
+    }
+    expect(dateGroup()).toBeTruthy();
+    expect(linkButton()).toHaveProperty('disabled', true);
+  });
+
+  it.each([
+    ['drops the start proposed for the account linked before', '2026-12-01', undefined],
+    ['keeps the start of the user', '2026-06-01', '2026-06-01'],
+  ])('%s when a new account is created instead', async (_, importFrom, expected) => {
+    const user = userEvent.setup();
+    const [first, ...others] = FOUND.accounts;
+    const app = found({
+      connections: [{ ...FOUND, accounts: [{ ...first, accountId: 'wf-1', importFrom }, ...others] }],
+      suggestImportStart: vi.fn(async () => ({ suggested: '2026-12-01', last: '2026-11-30', count: 214 })),
+    });
+    renderIn(<AddBankView app={app} />);
+    await pick(user, 'JANE DOE', 'Create a Wealthfolio account');
+    await waitFor(() => expect(linkButton()).toHaveProperty('disabled', false));
+    expect(historyOf('JANE DOE')!.textContent).toContain(expected ? 'Starting from' : 'Full history');
+    await user.click(linkButton());
+    expect(app.linkAccounts).toHaveBeenCalledWith('session-1', [
+      { uid: 'uid-1', patch: { accountId: 'new', importFrom: expected, name: 'Demo Bank JANE DOE' } },
     ]);
   });
 

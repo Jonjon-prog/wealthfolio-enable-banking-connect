@@ -671,6 +671,20 @@ describe('GuideView: step 3 of a guide reopened from Settings', () => {
       await waitFor(() => expect(button('Continue').disabled).toBe(false));
     });
 
+    it('wait for the date of a start asked for, and go on once back to the full history', async () => {
+      const history = async (option: string) => {
+        await userEvent.click(screen.getByRole('combobox', { name: 'What to import for JANE DOE · EUR' }));
+        await userEvent.click(await screen.findByRole('option', { name: option }));
+        await waitFor(() => expect(screen.queryByRole('listbox')).toBeNull());
+      };
+      show(on(LINKED));
+      await history('Starting from');
+      expect(screen.queryByRole('button', { name: 'Continue' })).toBeNull();
+      expect(button('Link 2 accounts and continue').disabled).toBe(true);
+      await history('Full history');
+      expect(button('Continue').disabled).toBe(false);
+    });
+
     it('are to link first while one of them is', () => {
       show(on(bankWith([{ ...FIRST, accountId: 'wf-1' }, SECOND])));
       expect(filled().map((b) => b.textContent)).toEqual(['Link 1 account and continue']);

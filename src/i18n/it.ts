@@ -366,6 +366,12 @@ export const it = {
       hint: 'Indica dove va ogni conto. Potrai cambiarlo più tardi.',
       menu: 'Conto Wealthfolio',
       menuFor: 'Conto Wealthfolio per {{account}}',
+      history: 'Importa',
+      historyFor: 'Storico da importare per {{account}}',
+      fullHistory: 'Tutto lo storico',
+      startingFrom: 'A partire dal',
+      historyHint:
+        '«Tutto lo storico» è tutto ciò che la tua banca accetta di fornire, a volte solo gli ultimi 90 giorni.',
       link_one: 'Collega {{count}} conto e sincronizza',
       link_many: 'Collega {{count}} di conti e sincronizza',
       link_other: 'Collega {{count}} conti e sincronizza',
