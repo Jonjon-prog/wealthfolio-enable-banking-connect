@@ -101,17 +101,20 @@ export function importedStarts(
 export const startImported = (held: ImportedStarts, line: ImportLine): ImportedStarts =>
   new Map(held).set(startKey(line.sessionId, line.uid), line.importFrom);
 
+/** Whether an import from `now` brings days that one from `from` left out; no day is the whole history. */
+const isEarlier = (now: string | undefined, from: string | undefined): boolean =>
+  from !== undefined && (now === undefined || now < from);
+
 /** Whether an account that synced starts earlier now: what lies between was never imported. */
 export function startsEarlier(starts: ImportedStarts, c: Connection, a: LinkedAccount): boolean {
-  const from = starts.get(startKey(c.sessionId, a.uid));
-  return isSynced(a) && from !== undefined && (a.importFrom === undefined || a.importFrom < from);
+  return isSynced(a) && isEarlier(a.importFrom, starts.get(startKey(c.sessionId, a.uid)));
 }
 
 /**
- * The accounts to import, bank by bank. One an earlier try imported (`before`) keeps its count and is not asked for
- * again, so the totals add up, even on the session of a renewal, unless it feeds another account or starts on another
- * day since. `reopened`: the guide is gone through again, and what synced before is not asked for either,
- * unless its start moved back since (`starts`).
+ * The accounts to import, bank by bank. One an earlier try imported (`before`) keeps its count, with the start it was
+ * imported from, and is not asked for again, so the totals add up, even on the session of a renewal, unless it feeds
+ * another account or starts earlier since. `reopened`: the guide is gone through again, and what synced before is not
+ * asked for either, unless its start moved back since (`starts`).
  */
 export function importLines(
   connections: readonly Connection[],
@@ -131,7 +134,8 @@ export function importLines(
     syncable(c).flatMap((a) => {
       const line = imported.find(({ sessionId, uid }) => sessionId === c.sessionId && uid === a.uid)?.line;
       if (reopened && !line && isSynced(a) && !startsEarlier(starts, c, a)) return [];
-      const kept = line?.accountId === a.accountId && line.importFrom === a.importFrom ? line : undefined;
+      const kept = line?.accountId === a.accountId && !isEarlier(a.importFrom, line.importFrom) ? line : undefined;
+      const { importFrom } = kept ?? a;
       return {
         sessionId: c.sessionId,
         connection: c,
@@ -139,7 +143,7 @@ export function importLines(
         accountId: a.accountId,
         bank: c.aspsp.name,
         account: accountWithCurrency(a, c.accounts),
-        ...(a.importFrom !== undefined && { importFrom: a.importFrom }),
+        ...(importFrom !== undefined && { importFrom }),
         progress: kept?.progress ?? { state: 'waiting' },
       };
     }),
