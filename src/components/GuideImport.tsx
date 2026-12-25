@@ -13,6 +13,8 @@ import {
   lineReason,
   nothingImported,
   refusedNote,
+  reopenedImport,
+  resumeLeft,
   spendingRows,
   type ImportFailureView,
   type ImportLine,
@@ -23,7 +25,7 @@ import { sentences } from '../lib/overview';
 import { MIN_INTERVAL_HOURS } from '../lib/settings';
 import { historyAtStake } from '../lib/history-window';
 import { linkedBanks } from '../lib/setup-guide';
-import { accountState } from '../lib/state';
+import { accountState, type Connection } from '../lib/state';
 import { GuideActions } from './GuideActions';
 import { StepHead, StepTitle } from './StepHead';
 import { Details, Note, Sentences, Switch } from './ui';
@@ -38,14 +40,14 @@ function useCount() {
 
 /**
  * Step 4 of the setup guide: what Spending tracks, then the import account by account, then what it brought or why it
- * failed. `onBack`: to the accounts linked, before it starts. `onFinish`: to the overview, once every account is
- * imported.
+ * failed. `onBack`: to the step before, until it starts. `onFinish`: to the overview, once every account is imported,
+ * or when a guide reopened has nothing to import.
  */
 export function GuideImport({ app, onBack, onFinish }: { app: BankSync; onBack: () => void; onFinish: () => void }) {
   const { t } = useI18n();
   const { firstImport } = app;
 
-  if (!firstImport || firstImport.stage === 'ready') return <Ready app={app} onBack={onBack} />;
+  if (!firstImport || firstImport.stage === 'ready') return <Ready app={app} onBack={onBack} onFinish={onFinish} />;
   const { lines, stage } = firstImport;
   if (stage === 'running') {
     return (
@@ -73,26 +75,38 @@ export function GuideImport({ app, onBack, onFinish }: { app: BankSync; onBack: 
   );
 }
 
-function Ready({ app, onBack }: { app: BankSync; onBack: () => void }) {
+/**
+ * What there is to import, with every linked account paused or not. In a guide reopened, only the accounts that never
+ * synced count, and there may be none.
+ */
+function readyView(app: BankSync, connections: Connection[]): ReturnType<typeof reopenedImport> {
+  if (app.reopened) return reopenedImport(connections);
+  const banks = linkedBanks(connections);
+  const count = banks.flatMap((c) => c.accounts).filter((a) => accountState(a) === 'linked').length;
+  // Still true while they are resumed, and what the import would then bring counts.
+  const paused = app.resuming || allPaused(connections);
+  return {
+    kind: paused ? 'paused' : 'ready',
+    title: msg('guide.titles.import'),
+    intro: paused
+      ? msg('guide.import.paused', { count })
+      : msg('guide.import.ready', { count, banks: andList(banks.map((c) => c.aspsp.name)) }),
+  };
+}
+
+function Ready({ app, onBack, onFinish }: { app: BankSync; onBack: () => void; onFinish: () => void }) {
   const { t, text } = useI18n();
-  const banks = linkedBanks(app.connections);
   // Its screen is on step 3, where a sign-in under way keeps the place of the ones left waiting.
   const waiting = app.waiting.length > 0 && app.flow.step !== 'signIn' && app.flow.step !== 'connecting';
   const spending = spendingRows(app.spending, app.connections, app.accountNames);
-  const count = banks.flatMap((c) => c.accounts).filter((a) => accountState(a) === 'linked').length;
-  // Still true while they are resumed, and what the import would then bring counts.
-  const paused = app.resuming || allPaused(app.connections);
+  // Resumed, the accounts are no longer paused before their import starts: the screen the user clicked on stays.
+  const [before, setBefore] = useState(app.connections);
+  if (!app.resuming && before !== app.connections) setBefore(app.connections);
+  const { kind, title, intro } = readyView(app, app.resuming ? before : app.connections);
+  const resumed = app.reopened ? resumeLeft(app.connections) : resumeAll(app.connections);
   return (
     <>
-      <StepHead
-        app={app}
-        title={t('guide.titles.import')}
-        intro={
-          paused
-            ? msg('guide.import.paused', { count })
-            : msg('guide.import.ready', { count, banks: andList(banks.map((c) => c.aspsp.name)) })
-        }
-      />
+      <StepHead app={app} title={text(title)} intro={intro} />
       {spending && (
         <section className="ebs-panel ebs-lcard">
           <div className="ebs-lrow ebs-g-line">
@@ -122,7 +136,7 @@ function Ready({ app, onBack }: { app: BankSync; onBack: () => void }) {
           )}
         </section>
       )}
-      {historyAtStake(resumeAll(app.connections), app.now) && (
+      {historyAtStake(resumed, app.now) && (
         <p className="ebs-muted ebs-af-note">
           <Sentences wording={msg('guide.import.fullHistory')} />
         </p>
@@ -145,16 +159,29 @@ function Ready({ app, onBack }: { app: BankSync; onBack: () => void }) {
         </Note>
       )}
       <GuideActions locked={app.resuming} onBack={onBack}>
-        <button
-          className="ebs-btn ebs-btn-primary"
-          disabled={app.resuming || app.busy !== null}
-          onClick={() => void (paused ? app.resumeImport() : app.startImport())}
-        >
-          <Icons.Refresh aria-hidden="true" />
-          {paused ? t('guide.import.resume') : t('guide.import.start')}
-        </button>
+        {kind !== 'none' && (
+          <button
+            className={app.reopened && kind === 'paused' ? 'ebs-btn' : 'ebs-btn ebs-btn-primary'}
+            disabled={app.resuming || app.busy !== null}
+            onClick={() => void (kind === 'paused' ? app.resumeImport() : app.startImport())}
+          >
+            <Icons.Refresh aria-hidden="true" />
+            {kind === 'paused' ? t('guide.import.resume') : t('guide.import.start')}
+          </button>
+        )}
+        {app.reopened && kind !== 'ready' && <Finish disabled={app.resuming} onFinish={onFinish} />}
       </GuideActions>
     </>
+  );
+}
+
+function Finish({ disabled, onFinish }: { disabled?: boolean; onFinish: () => void }) {
+  const { t } = useI18n();
+  return (
+    <button className="ebs-btn ebs-btn-primary" disabled={disabled} onClick={onFinish}>
+      {t('guide.import.finish')}
+      <Icons.ArrowRight className="ebs-flip" aria-hidden="true" />
+    </button>
   );
 }
 
@@ -223,10 +250,7 @@ function Imported({ app, lines, onFinish }: { app: BankSync; lines: ImportLine[]
       {total > 0 && <PerAccount app={app} lines={lines} />}
       <AutoSync app={app} />
       <GuideActions>
-        <button className="ebs-btn ebs-btn-primary" onClick={onFinish}>
-          {t('guide.import.finish')}
-          <Icons.ArrowRight className="ebs-flip" aria-hidden="true" />
-        </button>
+        <Finish onFinish={onFinish} />
       </GuideActions>
     </>
   );

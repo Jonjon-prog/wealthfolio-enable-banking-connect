@@ -21,6 +21,7 @@ import {
   type EndAccount,
   type Ending,
 } from '../lib/setup-end';
+import { toTop } from './to-top';
 
 type Color = ReturnType<typeof endColor>;
 
@@ -74,11 +75,6 @@ const NOT_OVER = '.ebs-line-l strong,.ebs-line-l span,.ebs-tags,.ebs-act,.ebs-la
 const SCROLL_KEYS = [' ', 'ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End'];
 
 const middle = (box: DOMRect): Point => ({ x: box.left + box.width / 2, y: box.top + box.height / 2 });
-
-/** The guide may be scrolled down to Finish, and the overview takes its place at the same offset. */
-function toTop(page: Element | null) {
-  for (let e = page; e; e = e.parentElement) if (e.scrollTop) e.scrollTop = 0;
-}
 
 /** The middle of an element of the end screen where the layout sets it, whatever moves it meanwhile. */
 function restingAt(element: HTMLElement, within: HTMLElement): Point {

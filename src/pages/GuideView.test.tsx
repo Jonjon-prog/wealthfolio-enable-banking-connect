@@ -654,3 +654,35 @@ describe('GuideView: step 2', () => {
     expect(app.rereadCredentials).toHaveBeenCalled();
   });
 });
+
+describe('GuideView: reopened from Settings', () => {
+  const synced = {
+    sessionId: 'session-1',
+    aspsp: { name: 'Demo Bank', country: 'FR' },
+    validUntil: '2027-03-01T00:00:00Z',
+    accounts: [{ uid: 'uid-1', name: 'JANE DOE', currency: 'EUR', accountId: 'wf-1', lastSyncedAt: 1 }],
+  };
+  const stateOf = (n: number) =>
+    button(new RegExp(`^Step ${n} of 4: `))
+      .getAttribute('aria-label')!
+      .replace(/^.*, /, '');
+
+  it('is left for Settings, with no way back to the welcome', async () => {
+    const app = fakeApp({ reopened: true, connections: [synced], ...NOTHING });
+    render(<GuideView app={app} />);
+    expect(screen.queryByRole('button', { name: 'Back' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Skip for now' })).toBeNull();
+    await userEvent.click(button('Leave the guide'));
+    expect(app.setView).toHaveBeenCalledExactlyOnceWith('settings');
+  });
+
+  it('shows the import done, or to do while a linked account never synced', () => {
+    const states = () => [1, 2, 3, 4].map(stateOf);
+    render(<GuideView app={fakeApp({ reopened: true, connections: [synced] })} />);
+    expect(states()).toEqual(['In progress', 'Done', 'Done', 'Done']);
+    cleanup();
+    const accounts = [...synced.accounts, { uid: 'uid-2', name: 'CARD', currency: 'EUR', accountId: 'wf-2' }];
+    render(<GuideView app={fakeApp({ reopened: true, connections: [{ ...synced, accounts }] })} />);
+    expect(states()).toEqual(['In progress', 'Done', 'Done', 'To come']);
+  });
+});

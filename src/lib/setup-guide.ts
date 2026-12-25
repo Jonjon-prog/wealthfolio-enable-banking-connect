@@ -87,15 +87,18 @@ export const linkedBanks = (connections: readonly Connection[]) =>
 /**
  * Where the guide goes on, once the screen shown is done: the bank stays until an account is linked. An account that
  * synced meanwhile closes the guide, unless its own import did it (`importing`) and left another account to import.
+ * `reopened`: the user goes through it again, so what synced closes nothing, and the bank shows even with an account
+ * linked.
  */
 export function guideNext(
   screen: GuideScreen,
   connections: readonly Connection[],
-  importing = false,
+  { importing = false, reopened = false }: { importing?: boolean; reopened?: boolean } = {},
 ): GuideScreen | 'overview' {
-  if (!importing && hasSynced(connections)) return 'overview';
+  if (!importing && !reopened && hasSynced(connections)) return 'overview';
   if (screen === 'welcome') return 1;
   if (screen === 1) return 2;
+  if (screen === 2 && reopened) return 3;
   return linkedBanks(connections).length ? 4 : 3;
 }
 
@@ -121,6 +124,7 @@ export function headerStates({
   unread = false,
   over = false,
   importing = false,
+  left,
 }: {
   screen: SetupStep;
   progress: SetupProgress;
@@ -137,9 +141,15 @@ export function headerStates({
   over?: boolean;
   /** The guide's import left an account to import: the step is not done, even with another one synced. */
   importing?: boolean;
+  /** Once the guide is reopened, whether a linked account never synced: one that did says nothing of the others. */
+  left?: boolean;
 }): HeaderStates {
   const state = (n: SetupStep): StepState => {
     if (over) return 'done';
+    // On its own step, the import first tells how it goes.
+    if (n === 4 && left !== undefined && !(n === screen && (working || failed))) {
+      return left ? (n === screen ? 'current' : 'todo') : 'done';
+    }
     if (n === 4 && n !== screen && importing) return 'todo';
     if (n === screen) return working ? 'wait' : failed ? 'fail' : 'current';
     if (progress.steps[n].status === 'done' || (unread && n < 3)) return 'done';

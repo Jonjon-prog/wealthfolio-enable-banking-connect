@@ -658,6 +658,7 @@ export const it = {
     back: 'Indietro',
     continue: 'Continua',
     skip: 'Salta per ora',
+    leave: 'Esci dalla guida',
     welcome: {
       readOnly: 'Sola lettura',
       title: 'Importa le tue transazioni bancarie in Wealthfolio',
@@ -734,6 +735,19 @@ export const it = {
       paused_many: 'I tuoi conti collegati sono in pausa: non è possibile importare nulla.',
       paused_other: 'I tuoi conti collegati sono in pausa: non è possibile importare nulla.',
       resume: 'Riattiva e importa',
+      left_one: 'Resta {{count}} conto collegato da importare presso {{banks}}.',
+      left_many: 'Restano {{count}} di conti collegati da importare presso {{banks}}.',
+      left_other: 'Restano {{count}} conti collegati da importare presso {{banks}}.',
+      nothingNow: 'Niente da importare per ora',
+      neverSynced_one: '{{count}} conto collegato non è mai stato sincronizzato, perché è in pausa.',
+      neverSynced_many: '{{count}} di conti collegati non sono mai stati sincronizzati, perché sono in pausa.',
+      neverSynced_other: '{{count}} conti collegati non sono mai stati sincronizzati, perché sono in pausa.',
+      allDone: 'È già tutto importato',
+      allSynced_one: 'Il tuo conto collegato è già stato sincronizzato: la guida non ha nulla da importare.',
+      allSynced_many:
+        'I tuoi {{count}} di conti collegati sono già stati sincronizzati: la guida non ha nulla da importare.',
+      allSynced_other:
+        'I tuoi {{count}} conti collegati sono già stati sincronizzati: la guida non ha nulla da importare.',
       fullHistory:
         'Molte banche forniscono tutto lo storico solo per circa un’ora dopo l’accesso, poi soltanto gli ultimi 90 giorni.',
       optional: 'Facoltativo',

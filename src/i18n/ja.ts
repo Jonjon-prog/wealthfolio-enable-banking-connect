@@ -576,6 +576,7 @@ export const ja = {
     back: '戻る',
     continue: '続ける',
     skip: '今はスキップ',
+    leave: 'ガイドを終了',
     welcome: {
       readOnly: '読み取り専用',
       title: '銀行の取引を Wealthfolio にインポート',
@@ -637,6 +638,11 @@ export const ja = {
       start: '初回の同期を開始',
       paused_other: '連携済みの口座は一時停止中のため、何もインポートできません。',
       resume: '再開してインポート',
+      left_other: '{{banks}} の連携済みの口座のうち、{{count}} 口座のインポートが残っています。',
+      nothingNow: '今はインポートするものがありません',
+      neverSynced_other: '連携済みの {{count}} 口座は、一時停止中のため一度も同期していません。',
+      allDone: 'すべてインポート済みです',
+      allSynced_other: '連携済みの {{count}} 口座はすでに同期済みです。このガイドでインポートするものはありません。',
       fullHistory:
         '多くの銀行では、すべての履歴を取得できるのはサインイン後の約 1 時間だけで、その後は直近 90 日分のみになります。',
       optional: '任意',

@@ -187,9 +187,18 @@ describe('guideNext', () => {
   });
 
   it('goes back to the import while the guide runs it, as an account that failed is left to import', () => {
-    expect(guideNext(2, [SYNCED], true)).toBe(4);
-    expect(guideNext(3, [SYNCED], true)).toBe(4);
-    expect(guideNext(1, [SYNCED], true)).toBe(2);
+    expect(guideNext(2, [SYNCED], { importing: true })).toBe(4);
+    expect(guideNext(3, [SYNCED], { importing: true })).toBe(4);
+    expect(guideNext(1, [SYNCED], { importing: true })).toBe(2);
+  });
+
+  it('shows each step in turn once reopened, the bank included, whatever synced', () => {
+    const reopened = { reopened: true };
+    expect(guideNext(1, [SYNCED], reopened)).toBe(2);
+    expect(guideNext(2, [SYNCED], reopened)).toBe(3);
+    expect(guideNext(3, [SYNCED], reopened)).toBe(4);
+    expect(guideNext(3, [], reopened)).toBe(3);
+    expect(guideNext(3, [bank({}, { ignored: true })], reopened)).toBe(3);
   });
 });
 
@@ -289,6 +298,40 @@ describe('headerStates: the bank and the import', () => {
   it('keeps the import to come, seen from the step before, while an account that failed is left', () => {
     expect(at(3, [SYNCED])).toEqual(['done', 'done', 'current', 'done']);
     expect(at(3, [SYNCED], { importing: true })).toEqual(['done', 'done', 'current', 'todo']);
+  });
+});
+
+describe('headerStates, once the guide is reopened', () => {
+  const at = (screen: 1 | 2 | 3 | 4, left: boolean, more: { working?: boolean; failed?: boolean } = {}) =>
+    list(
+      headerStates({
+        screen,
+        progress: setupProgress({ ...saved({ connections: [SYNCED] }), redirectUrl: URL_A }),
+        left,
+        ...more,
+      }),
+    );
+
+  it('has the import done, on its own step too, with nothing left to import', () => {
+    expect(at(1, false)).toEqual(['current', 'done', 'done', 'done']);
+    expect(at(3, false)).toEqual(['done', 'done', 'current', 'done']);
+    expect(at(4, false)).toEqual(['done', 'done', 'done', 'done']);
+  });
+
+  it('has it to come, then current, while an account never synced is left', () => {
+    expect(at(1, true)).toEqual(['current', 'done', 'done', 'todo']);
+    expect(at(4, true)).toEqual(['done', 'done', 'done', 'current']);
+  });
+
+  it('keeps what its import shows, whatever an auto sync brought meanwhile', () => {
+    expect(at(4, false, { failed: true })).toEqual(['done', 'done', 'done', 'fail']);
+    expect(at(4, false, { working: true })).toEqual(['done', 'done', 'done', 'wait']);
+    expect(at(3, false, { failed: true })).toEqual(['done', 'done', 'fail', 'done']);
+  });
+
+  it('still shows a step to fix', () => {
+    const progress = setupProgress({ ...saved({ connections: [SYNCED], refusedAt: 5 }), redirectUrl: URL_A });
+    expect(list(headerStates({ screen: 4, progress, left: false }))).toEqual(['done', 'redo', 'done', 'done']);
   });
 });
 
