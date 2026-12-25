@@ -307,6 +307,11 @@ export const ko = {
       hint: '각 계좌를 어디로 보낼지 정하세요. 나중에 바꿀 수 있습니다.',
       menu: 'Wealthfolio 계좌',
       menuFor: '{{account}}의 Wealthfolio 계좌',
+      history: '가져오기',
+      historyFor: '{{account}}에서 가져올 거래 기록',
+      fullHistory: '전체 거래 기록',
+      startingFrom: '시작일 지정',
+      historyHint: '“전체 거래 기록”은 은행이 제공하는 모든 기록이며, 최근 90일만 제공되는 경우도 있습니다.',
       link_other: '계좌 {{count}}개 연결 후 동기화',
       atLeastOne: '계속하려면 계좌를 하나 이상 연결하세요.',
       unnamed:

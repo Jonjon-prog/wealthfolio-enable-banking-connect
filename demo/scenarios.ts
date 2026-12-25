@@ -1407,7 +1407,7 @@ export const SCENARIOS: Scenario[] = [
     id: 'add-found-accounts',
     title: 'Add a bank: accounts to link',
     description:
-      "The bank sends four accounts: two named JANE DOE that only their IBAN tells apart, a card and a savings account without an IBAN. Link one to Household budget: a CSV already fills it, so Import from proposes the day after its last transaction. Create a Wealthfolio account asks for its name, Don't import leaves one out, Link n accounts and sync ends on the overview. Add a bank, pick Example Bank, open it.",
+      "The bank sends four accounts: two named JANE DOE that only their IBAN tells apart, a card and a savings account without an IBAN. Link one to Household budget: a CSV already fills it, so Import says Starting from, with the day after its last transaction; the others import the full history unless told otherwise. Create a Wealthfolio account asks for its name, Don't import leaves one out, Link n accounts and sync ends on the overview. Add a bank, pick Example Bank, open it.",
     apply(world) {
       world.sessionAccounts = [
         CHECKING,

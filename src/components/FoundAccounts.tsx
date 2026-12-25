@@ -29,7 +29,7 @@ const NEW = 'new';
  * What the user chose for one bank account, not saved yet. `typed`: the date is the user's, which no later choice
  * replaces; `kept`: it is the one saved, the user's too unless it is the start proposed for the account linked, which
  * another account outdates; `proposal`: the start proposed for the Wealthfolio account chosen, which the date holds
- * until then.
+ * until then; `dated`: the user asked for a start, whose date may still be missing.
  */
 interface Draft {
   target: string;
@@ -37,6 +37,7 @@ interface Draft {
   importFrom: string;
   typed: boolean;
   kept: boolean;
+  dated?: boolean;
   proposal?: ImportStart & { account: string };
   /** The start proposed for the account chosen is being read: linking now would import from no start. */
   looking?: boolean;
@@ -55,6 +56,12 @@ const initialDraft = (connection: Connection, account: LinkedAccount): Draft => 
 
 /** A choice that links the account: an existing Wealthfolio account or a new one. */
 const links = (draft: Draft) => draft.target !== '' && draft.target !== DONT_IMPORT;
+
+/** Whether the account starts from a date, given or still to give, rather than from its full history. */
+const starts = (draft: Draft) => draft.dated === true || draft.importFrom !== '';
+
+/** A start asked for without its date: linking now would import the full history. */
+const undated = (draft: Draft) => links(draft) && starts(draft) && draft.importFrom === '';
 
 /**
  * The accounts a new bank sent, each with the Wealthfolio account it is to feed, a new one, or none. Nothing is
@@ -106,8 +113,8 @@ export function FoundAccounts({
   });
   if (lost.length > 0) {
     const typedIn = lost.map((a): [string, Partial<Draft>] => {
-      const { name, typed, importFrom } = drafts[a.uid];
-      return [a.uid, { name, ...(typed && { typed, kept: false, importFrom }) }];
+      const { name, typed, dated, importFrom } = drafts[a.uid];
+      return [a.uid, { name, dated, ...(typed && { typed, kept: false, importFrom }) }];
     });
     setDrafts({ ...drafts, ...Object.fromEntries(typedIn) });
   }
@@ -134,9 +141,8 @@ export function FoundAccounts({
     const former = kept ? account.accountId : undefined;
     const looking =
       !typed &&
-      (!kept || (former !== undefined && former !== target)) &&
+      (kept ? former !== undefined && former !== target : target !== NEW) &&
       target !== '' &&
-      target !== NEW &&
       target !== DONT_IMPORT;
     update(account.uid, (d) => ({
       ...d,
@@ -147,7 +153,8 @@ export function FoundAccounts({
     }));
     if (!looking) return;
     const [found, before] = await Promise.all([
-      app.suggestImportStart(target),
+      // A new account holds nothing yet.
+      target === NEW ? undefined : app.suggestImportStart(target),
       former === undefined ? undefined : app.suggestImportStart(former),
     ]);
     if (reads.current.get(account.uid) !== read || !shown.current) return;
@@ -175,6 +182,15 @@ export function FoundAccounts({
     });
   };
 
+  /**
+   * The user's own start, or none, over any proposal still being read. Only a date outlives the choice of another
+   * account: one that holds transactions still has its start proposed after the full history of this one.
+   */
+  const startFrom = (uid: string, importFrom: string, dated: boolean) => {
+    reads.current.set(uid, (reads.current.get(uid) ?? 0) + 1);
+    update(uid, (d) => ({ ...d, typed: importFrom !== '', kept: false, looking: false, importFrom, dated }));
+  };
+
   const accounts = connection.accounts;
   const named = (a: LinkedAccount) => text(accountWithCurrency(a, accounts));
   const optionsFor = (account: LinkedAccount) => [
@@ -192,7 +208,7 @@ export function FoundAccounts({
     !linking &&
     accounts.every((a) => {
       const d = draftOf(a);
-      return !d.looking && (d.target !== NEW || d.name.trim());
+      return !d.looking && !undated(d) && (d.target !== NEW || d.name.trim());
     });
 
   /** The guide reopened over accounts all settled before, none changed: there is nothing to save. */
@@ -201,7 +217,9 @@ export function FoundAccounts({
     linkedBanks(app.connections).length > 0 &&
     accounts.every((a) => {
       const [saved, d] = [initialDraft(connection, a), draftOf(a)];
-      return accountState(a) !== 'toLink' && d.target === saved.target && d.importFrom === saved.importFrom;
+      return (
+        accountState(a) !== 'toLink' && d.target === saved.target && d.importFrom === saved.importFrom && !undated(d)
+      );
     });
 
   const link = async () => {
@@ -220,9 +238,7 @@ export function FoundAccounts({
               uid: a.uid,
               patch: {
                 accountId: d.target,
-                // A new account holds nothing yet, and its date field does not show: a date typed for another
-                // account before would skip transactions unseen.
-                importFrom: d.target === NEW ? undefined : d.importFrom || undefined,
+                importFrom: d.importFrom || undefined,
                 ...(d.target === NEW && { name: d.name.trim() }),
               },
             },
@@ -234,6 +250,12 @@ export function FoundAccounts({
       if (shown.current) setLinking(false);
     }
   };
+
+  const histories = [
+    { value: 'full', label: t('addBank.found.fullHistory') },
+    { value: 'from', label: t('addBank.found.startingFrom') },
+  ];
+  const someFull = accounts.map(draftOf).some((d) => links(d) && !starts(d));
 
   return (
     <>
@@ -253,14 +275,15 @@ export function FoundAccounts({
             const existing = links(d) && d.target !== NEW ? d.target : undefined;
             const warning = app.warningFor(existing, { button: true });
             const iban = maskIban(account.iban);
-            const dated = existing !== undefined && (d.typed || d.kept || d.proposal !== undefined);
+            const linked = links(d);
+            const dated = linked && starts(d);
             const proposed = d.proposal !== undefined && d.importFrom === d.proposal.suggested;
             const menuId = `${id}-${account.uid}-menu`;
             // Two accounts may share a name: what tells them apart on screen tells them apart when read aloud.
             const whoId = `${id}-${account.uid}-who`;
             const ibanId = `${id}-${account.uid}-iban`;
             return (
-              <li key={account.uid} className={`ebs-found-row${dated ? ' dated' : ''}`}>
+              <li key={account.uid} className={`ebs-found-row${linked ? ' linked' : ''}`}>
                 <div className="ebs-found-who">
                   <BankMark
                     initials={bankInitials(connection.aspsp.name)}
@@ -305,28 +328,48 @@ export function FoundAccounts({
                     </SelectContent>
                   </Select>
                 </div>
-                {dated && (
+                {linked && (
                   <div className="ebs-col ebs-found-date">
                     <span className="ebs-label" aria-hidden="true">
-                      {t('editAccount.importFromShort')}
+                      {t('addBank.found.history')}
                     </span>
-                    <DatePickerInput
-                      aria-label={t('editAccount.importFrom')}
-                      aria-describedby={whoId}
-                      value={d.importFrom || undefined}
-                      name={`importFrom-${account.uid}`}
-                      disabled={linking}
-                      onChange={(date) => {
-                        reads.current.set(account.uid, (reads.current.get(account.uid) ?? 0) + 1);
-                        update(account.uid, (now) => ({
-                          ...now,
-                          typed: true,
-                          kept: false,
-                          looking: false,
-                          importFrom: date ? isoDay(date) : '',
-                        }));
+                    <Select
+                      value={dated ? 'from' : 'full'}
+                      items={histories}
+                      onValueChange={(value) => {
+                        if (value === 'full' && (dated || d.looking)) startFrom(account.uid, '', false);
+                        // The start being read for the account chosen may still fill the date.
+                        if (value === 'from' && !dated) update(account.uid, (now) => ({ ...now, dated: true }));
                       }}
-                    />
+                      disabled={linking}
+                    >
+                      <SelectTrigger
+                        className="ebs-select"
+                        aria-label={t('addBank.found.historyFor', { account: named(account) })}
+                        aria-describedby={
+                          [iban && ibanId, !dated && `${id}-history`].filter(Boolean).join(' ') || undefined
+                        }
+                      >
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent className="ebs-menu" alignItemWithTrigger={false} align="start">
+                        {histories.map((o) => (
+                          <SelectItem key={o.value} value={o.value}>
+                            {o.label}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    {dated && (
+                      <DatePickerInput
+                        aria-label={t('editAccount.importFrom')}
+                        aria-describedby={whoId}
+                        value={d.importFrom || undefined}
+                        name={`importFrom-${account.uid}`}
+                        disabled={linking}
+                        onChange={(date) => startFrom(account.uid, date ? isoDay(date) : '', true)}
+                      />
+                    )}
                   </div>
                 )}
                 {(d.target === NEW || proposed || warning) && (
@@ -373,6 +416,11 @@ export function FoundAccounts({
             );
           })}
         </ul>
+        {someFull && (
+          <p id={`${id}-history`} className="ebs-small ebs-muted ebs-found-hint">
+            {t('addBank.found.historyHint')}
+          </p>
+        )}
       </section>
       <GuideActions
         locked={linking}

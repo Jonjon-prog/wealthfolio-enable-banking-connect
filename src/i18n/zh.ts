@@ -306,6 +306,11 @@ export const zh = {
       hint: '请指定每个账户的去向。之后可以更改。',
       menu: 'Wealthfolio 账户',
       menuFor: '{{account}} 的 Wealthfolio 账户',
+      history: '导入',
+      historyFor: '{{account}} 的导入范围',
+      fullHistory: '全部历史记录',
+      startingFrom: '指定起始日期',
+      historyHint: '“全部历史记录”指银行愿意提供的全部记录，有时仅限最近 90 天。',
       link_other: '关联 {{count}} 个账户并同步',
       atLeastOne: '请至少关联一个账户以继续。',
       unnamed:

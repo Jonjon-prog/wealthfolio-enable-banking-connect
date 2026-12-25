@@ -307,6 +307,11 @@ export const zhHant = {
       hint: '請指定每個帳戶的去向。之後可以變更。',
       menu: 'Wealthfolio 帳戶',
       menuFor: '{{account}} 的 Wealthfolio 帳戶',
+      history: '匯入',
+      historyFor: '{{account}} 的匯入範圍',
+      fullHistory: '完整歷史記錄',
+      startingFrom: '指定起始日期',
+      historyHint: '「完整歷史記錄」指銀行願意提供的全部記錄，有時僅限最近 90 天。',
       link_other: '連結 {{count}} 個帳戶並同步',
       atLeastOne: '請至少連結一個帳戶以繼續。',
       unnamed:

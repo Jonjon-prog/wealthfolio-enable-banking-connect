@@ -310,6 +310,11 @@ export const ja = {
       hint: '各口座の行き先を指定してください。あとで変更できます。',
       menu: 'Wealthfolio 口座',
       menuFor: '{{account}} の Wealthfolio 口座',
+      history: 'インポート',
+      historyFor: '{{account}} のインポートする履歴',
+      fullHistory: 'すべての履歴',
+      startingFrom: '開始日を指定',
+      historyHint: '「すべての履歴」は銀行が提供するすべての履歴で、直近 90 日分のみの場合もあります。',
       link_other: '{{count}} 口座を連携して同期',
       atLeastOne: '続行するには、少なくとも 1 つの口座を連携してください。',
       unnamed:

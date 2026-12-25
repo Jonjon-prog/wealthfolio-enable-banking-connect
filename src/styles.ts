@@ -353,20 +353,21 @@ export const STYLES = `
 .ebs-found-menu{grid-area:menu;min-width:0}
 .ebs-found-date{grid-area:date;min-width:0}
 .ebs-found-more{grid-area:more;min-width:0}
+.ebs-found-hint{margin:0;padding-block-start:.875rem;border-block-start:1px solid var(--border)}
 @container ebs-page (width>40rem){.ebs-af-wrap{padding:1.5rem 1.5rem 3rem}}
 @container ebs-page (max-width:34rem){
 .ebs-af-fields{grid-template-columns:minmax(0,1fr)}
 }
-@container ebs-page (width>34rem){.ebs-found-row.dated{grid-template-columns:minmax(0,1fr) 10.5rem;grid-template-areas:"who who" "menu date" "more more"}}
+@container ebs-page (width>34rem){.ebs-found-row.linked{grid-template-columns:minmax(0,1fr) 12.25rem;grid-template-areas:"who who" "menu date" "more more"}}
 @container ebs-page (min-width:48rem){
-.ebs-found-row,.ebs-found-row.dated{grid-template-columns:minmax(0,1fr) 16rem 10.5rem;grid-template-areas:"who menu date" "more more more";align-items:end}
-.ebs-found-who{align-self:center}
+.ebs-found-row,.ebs-found-row.linked{grid-template-columns:minmax(0,1fr) 16rem 12.25rem;grid-template-areas:"who menu date" "more more more";align-items:start}
+.ebs-found-who{min-height:4.125rem}
 }
 @container ebs-page (min-width:80rem){
 .ebs-af-wrap{max-width:64rem;padding-inline:0}
 .ebs-af-body{max-width:none}
 .ebs-bx-list{grid-template-columns:repeat(auto-fill,minmax(17rem,1fr))}
-.ebs-found-row,.ebs-found-row.dated{grid-template-columns:minmax(0,1fr) 10.5rem 16rem;grid-template-areas:"who date menu" "more more more"}
+.ebs-found-row,.ebs-found-row.linked{grid-template-columns:minmax(0,1fr) 12.25rem 16rem;grid-template-areas:"who date menu" "more more more"}
 }
 .ebs-copyrow{display:flex;flex-wrap:wrap;align-items:flex-start;gap:.5rem;min-width:0}
 .ebs-copyrow>.ebs-input{flex:1 1 11rem;min-width:0}
