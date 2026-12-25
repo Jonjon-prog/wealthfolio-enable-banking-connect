@@ -67,15 +67,24 @@ describe('importLines', () => {
     expect(importLines([bank([JANE, CARD])], before).map((l) => l.progress)).toEqual([{ state: 'waiting' }, done(49)]);
   });
 
-  it('tries an account again once it feeds another Wealthfolio account, or from another day', () => {
-    const before = with_([bank([JANE, CARD])], done(79), done(49));
-    const changed = [
-      bank([
-        { ...JANE, accountId: 'wf-9' },
-        { ...CARD, importFrom: '2026-12-01' },
-      ]),
-    ];
-    expect(importLines(changed, before).map((l) => l.progress.state)).toEqual(['waiting', 'waiting']);
+  it('tries an account again once it feeds another Wealthfolio account, or from an earlier day', () => {
+    const from = (importFrom?: string) => bank([JANE, { ...CARD, importFrom }]);
+    const before = with_([from('2026-12-01')], done(79), done(49));
+    const elsewhere = bank([{ ...JANE, accountId: 'wf-9' }]);
+    expect(importLines([elsewhere], before)[0].progress).toEqual({ state: 'waiting' });
+    expect(importLines([from('2026-11-01')], before)[1].progress).toEqual({ state: 'waiting' });
+    expect(importLines([from()], before)[1].progress).toEqual({ state: 'waiting' });
+  });
+
+  it.each([undefined, '2026-11-01'])('keeps what an account brought from %s once it starts later', (start) => {
+    const from = (importFrom?: string) => [bank([{ ...JANE, importFrom, lastSyncedAt: 9 }])];
+    const before = with_(from(start), done(79));
+    for (const reopened of [false, true]) {
+      const later = importLines(from('2026-12-01'), before, { reopened });
+      expect(later).toMatchObject([{ progress: done(79) }]);
+      expect(later[0].importFrom).toBe(start);
+      expect(importLines(from(start), later, { reopened })[0].progress).toEqual(done(79));
+    }
   });
 });
 
@@ -95,10 +104,12 @@ describe('importLines, once a consent is renewed', () => {
     expect(importLines([bank([{ ...JANE, uid: 'n1' }], { sessionId: 's9' })], lines)[0].progress).toEqual(done(79));
   });
 
-  it('asks again for an account that is not surely the same, or no longer imports the same', () => {
+  it('asks again for an account that is not surely the same, feeds another one or starts earlier', () => {
     const waiting = [{ state: 'waiting' }];
+    const since = with_([bank([{ ...JANE, iban: IBAN, importFrom: '2026-12-01' }])], done(79));
+    const earlier = [bank([{ ...NEXT, importFrom: '2026-11-01' }], { sessionId: 's9' })];
+    expect(importLines(earlier, since).map((l) => l.progress)).toEqual(waiting);
     expect(renewed([{ ...NEXT, accountId: 'wf-9' }])).toEqual(waiting);
-    expect(renewed([{ ...NEXT, importFrom: '2026-12-01' }])).toEqual(waiting);
     expect(renewed([{ ...NEXT, iban: 'FR7630006000019876543210123', name: 'OTHER' }])).toEqual(waiting);
     expect(renewed([NEXT, { ...NEXT, uid: 'n3', currency: 'USD' }])).toEqual([...waiting, ...waiting]);
     expect(renewed([NEXT], { aspsp: OTHER })).toEqual(waiting);
