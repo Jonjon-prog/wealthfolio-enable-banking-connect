@@ -2,6 +2,7 @@ import { accountCurrency, accountLabel, isUnnamed } from './accounts';
 import { FAILURE_CAUSES, type FailureCause } from './api-problem';
 import { calendarDate, span } from './formatting';
 import { msg, type Wording } from './message';
+import { isReadable } from './session-accounts';
 import {
   accountState,
   type AccountResult,
@@ -301,15 +302,20 @@ export function renewalMatches(
   return matches;
 }
 
+/**
+ * The list with the bank just connected, in place of its former consent if it had one. The accounts that cannot be read
+ * are left out, but only once matched: one of them may be the account its namesake would otherwise pass for.
+ */
 export function renewConnection(connections: Connection[], fresh: Connection): Connection[] {
   const old = connections.find((c) => sameBank(c.aspsp, fresh.aspsp));
-  if (!old) return [...connections, fresh];
+  const readable = fresh.accounts.filter(isReadable);
+  if (!old) return [...connections, { ...fresh, accounts: readable }];
 
   const matches = renewalMatches(old.accounts, fresh.accounts);
   const merged: Connection = {
     ...fresh,
     color: old.color ?? fresh.color,
-    accounts: fresh.accounts.map((a) => {
+    accounts: readable.map((a) => {
       const previous = matches.get(a);
       if (!previous) return a;
       const carried: Partial<LinkedAccount> = {};

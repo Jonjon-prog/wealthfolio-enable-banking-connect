@@ -38,7 +38,8 @@ export interface Application {
 }
 
 export interface SessionAccount {
-  uid: string;
+  /** Missing when Enable Banking knows it cannot read the account, such as one blocked or closed at the bank. */
+  uid?: string | null;
   account_id?: { iban?: string };
   name?: string;
   details?: string;

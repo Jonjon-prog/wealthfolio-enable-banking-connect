@@ -5293,6 +5293,25 @@ describe('useBankSync: Add a bank, from the bank answer to what comes next', () 
     expect(api.toast.error).not.toHaveBeenCalled();
   });
 
+  it('lists only the accounts that can be read, and none when the bank sends no id at all', async () => {
+    const { ctx, api, data } = makeCtx();
+    await savePending(api.storage, 's', DEMO);
+    const blocked = { name: 'BLOCKED', currency: 'EUR' };
+    createSession.mockResolvedValueOnce({ ...SESSION, accounts: [blocked, ...SESSION.accounts, blocked] });
+
+    const { result } = renderHook(() => useBankSync(ctx, '?code=c&state=s'));
+
+    await waitFor(() => expect(result.current.flow).toEqual({ step: 'accounts', sessionId: 'sess-1' }));
+    expect(stored(data)[0].accounts.map((a) => a.uid)).toEqual(['uid-1']);
+
+    await savePending(api.storage, 't', { name: 'Other Bank', country: 'FR' });
+    createSession.mockResolvedValueOnce({ ...SESSION, session_id: 'sess-2', accounts: [blocked] });
+    deleteSession.mockResolvedValue(undefined);
+    await act(() => result.current.submitReturnUrl('?code=d&state=t'));
+    expect(deleteSession).toHaveBeenCalledWith('sess-2');
+    expect(stored(data).map((c) => c.sessionId)).toEqual(['sess-1']);
+  });
+
   it('keeps the consent of a renewal that brings no account, its links with it', async () => {
     const { ctx, api, data } = makeCtx();
     data.set('eb-connections', JSON.stringify([{ ...BANK_A, aspsp: DEMO }]));
