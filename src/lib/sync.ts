@@ -9,6 +9,7 @@ import { ApiError, TransactionsPeriodError, type TransactionsOptions } from './c
 import { calendarDate } from './formatting';
 import { AddonError, formatEnglish, msg, type Message, type Wording } from './message';
 import type { Rewrite } from './rewrite';
+import { isSynced } from './setup';
 import {
   accountState,
   type AccountResult,
@@ -310,7 +311,8 @@ function learned(account: LinkedAccount, result: AccountResult): CredentialsVerd
 /**
  * Records finished syncs on the list as it is when they end: a bank removed meanwhile stays removed, one added
  * stays, and an account linked elsewhere meanwhile gets no result, since its new Wealthfolio account was not
- * synced. A result replaces the previous one unless that one is newer; only a success moves the last sync.
+ * synced. A result replaces the previous one unless that one is newer; only a success moves the last sync. A failure
+ * drops the last sync of an account linked before, as nothing would tell it from one into the account linked now.
  */
 export function recordSyncs(connections: Connection[], outcomes: AccountOutcome[]): Connection[] {
   return connections.map((c) => ({
@@ -325,7 +327,12 @@ export function recordSyncs(connections: Connection[], outcomes: AccountOutcome[
       const lastResult = kept && kept.at > done.result.at ? a.lastResult : done.result;
       const synced = 'imported' in done.result && { lastSyncedOn: done.lastSyncedOn, lastSyncedAt: done.result.at };
       const credentialsVerdict = learned(a, done.result);
-      return { ...a, ...synced, lastResult, ...(credentialsVerdict && { credentialsVerdict }) };
+      const recorded = { ...a, ...synced, lastResult, ...(credentialsVerdict && { credentialsVerdict }) };
+      if (!synced && !isSynced(a)) {
+        delete recorded.lastSyncedOn;
+        delete recorded.lastSyncedAt;
+      }
+      return recorded;
     }),
   }));
 }
