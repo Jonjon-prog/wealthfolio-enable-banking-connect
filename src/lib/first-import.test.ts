@@ -88,6 +88,17 @@ describe('importLines', () => {
   });
 });
 
+describe('importLines, once an account imported is linked elsewhere in a guide reopened', () => {
+  const before = with_([bank([JANE, CARD])], done(79), failed({ cause: 'bank' }));
+  const uids = (jane: Partial<LinkedAccount>) =>
+    importLines([bank([{ ...JANE, accountId: 'wf-9', ...jane }, CARD])], before, { reopened: true }).map((l) => l.uid);
+
+  it('asks for it while the new link never synced, and no longer once it did', () => {
+    expect(uids({})).toEqual(['u1', 'u2']);
+    expect(uids({ lastSyncedAt: 9 })).toEqual(['u2']);
+  });
+});
+
 describe('importLines, once a consent is renewed', () => {
   const IBAN = 'FR7630006000011234567890189';
   const before = with_([bank([{ ...JANE, iban: IBAN }, CARD])], done(79), failed({ cause: 'consent' }));
