@@ -7811,7 +7811,10 @@ describe('useBankSync: the bank and the import in the setup guide', () => {
       expect(setupAside(result.current)).toBeUndefined();
     });
 
-    it('never comes back when the first sync ends while the end of the setup is read', async () => {
+    it.each([
+      ['', false],
+      [', its bank removed by then', true],
+    ])('never comes back when the first sync ends while the end of the setup is read%s', async (_, removed) => {
       const made = setup([LINKED]);
       const get = made.api.storage.get.getMockImplementation()!;
       let release!: () => void;
@@ -7825,6 +7828,7 @@ describe('useBankSync: the bank and the import in the setup guide', () => {
       try {
         await waitFor(() => expect(made.api.storage.get).toHaveBeenCalledWith('eb-setup-done'));
         await act(async () => void (await updateConnections(made.api.storage, () => [SYNCED_BANK])));
+        if (removed) await act(async () => void (await updateConnections(made.api.storage, () => [])));
       } finally {
         release();
       }

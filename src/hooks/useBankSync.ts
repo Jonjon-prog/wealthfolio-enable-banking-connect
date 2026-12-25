@@ -248,6 +248,8 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
    * over, as the bank that synced may be removed since.
    */
   const [setupUnfinished, setSetupUnfinished] = useState(false);
+  /** A linked account synced while this page is open, which its bank removed since does not undo. */
+  const setupDoneRef = useRef(false);
   /** The setup guide's import, held from its start until the user leaves the guide. */
   const [firstImport, showFirstImport] = useState<FirstImport>();
   // Read by the bank list's watcher and between the accounts of the import, outside React's renders.
@@ -739,8 +741,8 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
     const known = listed ? connectionsRef.current : undefined;
     const setupDone = known && !hasSynced(known) ? await attempt(() => loadSetupDone(api.storage)) : true;
     const over = guideOver({ connections: known, setupDone });
-    // An account may have synced since the list was read.
-    if (first) setSetupUnfinished(!over && !hasSynced(connectionsRef.current));
+    // An account may have synced since the list was read, and its bank been removed since.
+    if (first) setSetupUnfinished(!over && !setupDoneRef.current && !hasSynced(connectionsRef.current));
     if (over) openOn(undefined);
     if (guideOpenRef.current === undefined && viewRef.current !== 'opening') {
       setGuideOpen(!over);
@@ -964,7 +966,6 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
   );
 
   // The guide never opens on its own again once a linked account synced, even with every bank removed since.
-  const setupDoneRef = useRef(false);
   useEffect(() => {
     if (setupDoneRef.current || !hasSynced(connections)) return;
     setupDoneRef.current = true;
