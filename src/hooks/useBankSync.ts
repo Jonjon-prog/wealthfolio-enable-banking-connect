@@ -117,7 +117,7 @@ import {
   type GuideScreen,
 } from '../lib/setup-guide';
 import { endingOf } from '../lib/setup-end';
-import { isReadable, sessionAccounts } from '../lib/session-accounts';
+import { awaitsHashes, HASHES_WAIT_MS, isReadable, sessionAccounts, withAccountHashes } from '../lib/session-accounts';
 import { DEFAULT_SETTINGS, loadSettings, saveSettings, type Settings } from '../lib/settings';
 import { spendingWarning, type SpendingContextLike } from '../lib/spending-check';
 import {
@@ -154,9 +154,9 @@ const DAY_MS = 86_400_000;
 // Once the user is back, how long a tab still showing a sign-in watches for another tab to finish it.
 const RECHECK_MS = 2_000;
 const RECHECKS = 15;
-// Sessions asked when their consent started since the addon loaded: one try each, whatever came of it, so a list
-// read again or a reopened addon does not ask again.
-const startAsked = new Set<string>();
+// The last request about each listed session since the addon loaded: one, whatever came of it, so a list read again or
+// a reopened addon does not ask again, then one more for each try of a renewal that still misses a hash.
+const sessionReads = new Map<string, Promise<void>>();
 
 export type { Arrival, AuthStatus, Dialog, Flow, FlowBank, View };
 /** The two pages of a bank sign-in: a sign-in belongs to the one it started on. */
@@ -669,6 +669,8 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
     if (mine !== pendingReads.current) return;
     const here = new Set(canceledRef.current);
     for (const [state, signIn] of startedRef.current) if (!signIn.offScreen) here.add(state);
+    // Its bank answered: only one pasted stays told, with the address to try again, until its session opens.
+    for (const { state } of openingRef.current.keys()) if (!answeringRef.current.has(state)) here.add(state);
     const answering = new Set([...answeringRef.current].filter((state) => !list.some((p) => p.state === state)));
     setPending((before) =>
       [...list, ...before.filter((p) => answering.has(p.state))]
@@ -966,35 +968,77 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
   );
 
   /**
-   * Asks Enable Banking when each listed consent started, for a bank connected before the addon kept it: once per
-   * session, never for a consent that ended, and written only on a session the list still holds without one. A
-   * failure is only warned about, without the session id: nothing depends on it, and the next load asks again.
+   * Asks Enable Banking what the addon did not keep of a bank connected before: when its consent started, unless it
+   * ended, and the hash of its accounts. Written only on a session the list still holds, where it is still missing. A
+   * failure is only warned about, without the session id: the next load asks again.
    */
-  const askConsentStarts = useCallback(
-    (list: Connection[]) => {
-      for (const { sessionId } of list.filter((c) => awaitsConsentStart(c, Date.now()))) {
-        if (startAsked.has(sessionId)) continue;
-        startAsked.add(sessionId);
-        void (async () => {
-          try {
-            const start = sessionStart(await (await createClient(api)).getSession(sessionId));
-            if (!start) {
-              api.logger.warn('Enable Banking gave no valid date for when a consent started');
-              return;
-            }
-            await updateConnections(api.storage, (current) => withConsentStart(current, sessionId, start));
-          } catch (e) {
-            // The status alone, as for a refused answer: the API's text may name the session.
-            api.logger.warn(
-              e instanceof ApiError
-                ? `Enable Banking ${e.method} ${e.route} refused to tell when a consent started (${e.status})`
-                : 'Could not read or keep when a consent started',
-            );
+  const readSession = useCallback(
+    (connection: Connection) => {
+      const { sessionId } = connection;
+      const startMissing = awaitsConsentStart(connection, Date.now());
+      const read = async () => {
+        try {
+          const details = await (await createClient(api)).getSession(sessionId);
+          const start = startMissing ? sessionStart(details) : undefined;
+          if (startMissing && !start) {
+            api.logger.warn('Enable Banking gave no valid date for when a consent started');
           }
-        })();
-      }
+          const learned = (list: Connection[]) =>
+            withAccountHashes(
+              start ? withConsentStart(list, sessionId, start) : list,
+              sessionId,
+              details.accounts_data,
+            );
+          const asked = [connection];
+          if (learned(asked) !== asked) await updateConnections(api.storage, learned);
+        } catch (e) {
+          // The status alone, as for a refused answer: the API's text may name the session.
+          api.logger.warn(
+            e instanceof ApiError
+              ? `Enable Banking ${e.method} ${e.route} refused to describe a consent (${e.status})`
+              : 'Could not read or keep what Enable Banking says of a consent',
+          );
+        }
+      };
+      const reading = read();
+      sessionReads.set(sessionId, reading);
+      return reading;
     },
     [api],
+  );
+  const askSessions = useCallback(
+    (list: Connection[]) => {
+      for (const connection of list) {
+        if (sessionReads.has(connection.sessionId)) continue;
+        if (awaitsConsentStart(connection, Date.now()) || awaitsHashes(connection)) void readSession(connection);
+      }
+    },
+    [readSession],
+  );
+  /**
+   * Before `bank` is renewed, gives its listed accounts the time to get their hash: the request under way, else
+   * another one. Without them, the renewal goes by the IBAN and the name.
+   */
+  const awaitListedHashes = useCallback(
+    async (bank: Connection['aspsp']) => {
+      const missing = async () => {
+        const listed = (await loadConnections(api.storage)).find((c) => sameBank(c.aspsp, bank));
+        return listed && awaitsHashes(listed) ? listed : undefined;
+      };
+      const complete = async () => {
+        const found = await missing();
+        if (!found) return;
+        await sessionReads.get(found.sessionId);
+        const left = await missing();
+        if (left) await readSession(left);
+      };
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const late = new Promise<void>((resolve) => (timer = setTimeout(resolve, HASHES_WAIT_MS)));
+      // A list that cannot be read is told by the write that follows.
+      await Promise.race([complete().catch(() => undefined), late]);
+      clearTimeout(timer);
+    },
+    [api, readSession],
   );
 
   // The screen shows only what the stored list became: every change written in this module, the auto sync's
@@ -1010,9 +1054,9 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
         setNow(Date.now());
         follow(shown, list, stored);
         followFlow(shown, list, stored);
-        askConsentStarts(list);
+        askSessions(list);
       }),
-    [follow, followFlow, askConsentStarts, setStarts],
+    [follow, followFlow, askSessions, setStarts],
   );
 
   // The guide never opens on its own again once a linked account synced, even with every bank removed since.
@@ -1314,10 +1358,13 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
       const endedHere = () => canceledRef.current.has(state);
       const givenUp = () => silentRef.current.has(state);
       const ended = async () => endedHere() || (await wasCanceled(api.storage, state).catch(() => false));
-      // Consumed first, so a second answer to it, from a paste or another tab, cannot open a second session.
-      const pending = await consumePending(api.storage, state);
-      if (pending) openingRef.current.set(callback, pending);
-      if (!pending || (await ended())) throw new AddonError(msg('auth.unknownState'));
+      const pending = await peekPending(api.storage, state);
+      if (!pending || (await ended())) {
+        if (pending) await dropPending(api.storage, state).catch(() => undefined);
+        throw new AddonError(msg('auth.unknownState'));
+      }
+      // Known as opening from here, so a removal of its bank ends it.
+      openingRef.current.set(callback, pending);
       // Read from storage too: an answer read on load comes before the list on screen.
       const listed = await loadConnections(api.storage).catch(() => connectionsRef.current);
       const renewal = [...listed, ...connectionsRef.current].some((c) => sameBank(c.aspsp, pending));
@@ -1336,6 +1383,12 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
         setView('renew');
         setFlow({ step: 'connecting', bank: pending });
       }
+      // Before the answer is spent, or a page closed during the wait would lose the renewal and leave its new session
+      // open unseen.
+      await awaitListedHashes(pending);
+      if (await ended()) return leaveConnecting();
+      // Consumed before the session opens, so a second answer to it, from a paste or another tab, cannot open another.
+      if (!(await consumePending(api.storage, state))) throw new AddonError(msg('auth.unknownState'));
       // The answer is spent: the sign-in on screen is over whatever comes of it. Sign-ins still waiting, such as one
       // answered by pasting instead, no longer speak for the screen. A newer one still starting is not on screen yet
       // and keeps its attempt: it opens the bank once ready.
@@ -1411,11 +1464,11 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
       }
       // The consent starts once its session opens: Enable Banking's answer gives no date.
       const consentStart = new Date().toISOString();
+      const accounts = sessionAccounts(session.accounts);
       if (await ended()) {
         leaveConnecting();
         return closeEnded(session.session_id);
       }
-      const accounts = sessionAccounts(session.accounts);
       // A bank that sends no account to read is never listed: nothing could sync. A renewal keeps the consent it had.
       if (!accounts.some(isReadable)) {
         await closeEnded(session.session_id);
@@ -1483,6 +1536,7 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
       api,
       writeLog,
       revokeSession,
+      awaitListedHashes,
       text,
       clearSignIn,
       leaveConnecting,

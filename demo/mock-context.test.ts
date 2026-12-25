@@ -1,10 +1,12 @@
 import type { ActivityImport } from '@wealthfolio/addon-sdk';
 import { describe, expect, it } from 'vitest';
-import { createSyncDeps } from '../src/lib/api-deps';
+import { createClient, createSyncDeps } from '../src/lib/api-deps';
+import { renewConnection } from '../src/lib/bank';
+import { sessionAccounts, withAccountHashes } from '../src/lib/session-accounts';
 import { loadConnections } from '../src/lib/state';
 import { syncConnection } from '../src/lib/sync';
 import { createDemoContext } from './mock-context';
-import { SCENARIOS } from './scenarios';
+import { baseUid, baseWorld, demoHash, sessionAccountsFor, SCENARIOS } from './scenarios';
 
 const open = async (id: string) => (await createDemoContext(SCENARIOS.find((s) => s.id === id)!)).api;
 
@@ -81,5 +83,33 @@ describe('the demo host, on the texts of an import', () => {
     const { summary } = await api.activities.import(rows);
     expect(summary).toEqual({ imported: 0, duplicates: 0, skipped: 1, success: false });
     expect((await api.activities.import([rows[1]])).summary).toMatchObject({ imported: 1, success: true });
+  });
+});
+
+describe('the demo host, on a renewal only the hashes tell', () => {
+  it('gives each account back its link and what it was left out of', async () => {
+    const api = await open('renew-by-hash');
+    const list = await loadConnections(api.storage);
+    const [bank] = list;
+    const { accounts_data } = await (await createClient(api)).getSession(bank.sessionId);
+    const world = baseWorld();
+    SCENARIOS.find((s) => s.id === 'renew-by-hash')!.apply!(world);
+    const accounts = sessionAccounts(
+      sessionAccountsFor(world, bank.aspsp.name).map((a) => ({
+        ...a,
+        uid: `${a.uid}-s1`,
+        identification_hash: demoHash(`${a.uid}-s1`),
+      })),
+    );
+    const settled = (from: typeof accounts) =>
+      Object.fromEntries(from.map((a) => [baseUid(a.uid), a.ignored ? 'left out' : a.accountId]));
+
+    const fresh = { ...bank, sessionId: 'demo-session-1', accounts };
+    const [guessed] = renewConnection(list, fresh);
+    const [renewed] = renewConnection(withAccountHashes(list, bank.sessionId, accounts_data), fresh);
+
+    expect(Object.values(settled(guessed.accounts))).toEqual([undefined, undefined, undefined, undefined]);
+    expect(settled(renewed.accounts)).toEqual(settled(bank.accounts));
+    expect(renewed.accounts.map((a) => baseUid(a.uid))).toEqual(bank.accounts.map((a) => a.uid).reverse());
   });
 });
