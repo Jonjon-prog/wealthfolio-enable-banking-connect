@@ -1,7 +1,7 @@
 /*
  * The utility classes of @wealthfolio/ui components, generated from the published package the
  * way Wealthfolio builds the stylesheet it sends to the addon sandbox (apps/frontend/src/globals.css
- * in v3.13.1: Tailwind with `@source "../../../packages/ui/src"`). Only that package is scanned,
+ * in v3.14.1: Tailwind with `@source "../../../packages/ui/src"`). Only that package is scanned,
  * not src/, so a Tailwind class the addon uses but Wealthfolio never emits stays unstyled here too.
  * The fade and zoom animations come from tw-animate-css in Wealthfolio and are left out.
  */
