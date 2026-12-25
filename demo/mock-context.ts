@@ -1,7 +1,7 @@
-import type { ActivityImport, AddonContext } from '@wealthfolio/addon-sdk';
+import type { ActivityImport, AddonContext, RedirectFlowResult } from '@wealthfolio/addon-sdk';
 import { activityTypeFor, CREDIT_CARD } from '../src/lib/activity-type';
 import { ADDON_ID, SOURCE_PREFIX } from '../src/lib/addon-id';
-import { CONTROL_PANEL_URL, type RedirectFlowResult } from '../src/lib/navigation';
+import { CONTROL_PANEL_URL } from '../src/lib/navigation';
 import {
   baseWorld,
   DAY,

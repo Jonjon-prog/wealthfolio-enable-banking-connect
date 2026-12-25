@@ -1,3 +1,4 @@
+import type { NetworkAPI } from '@wealthfolio/addon-sdk';
 import { msg, type Message } from './message';
 
 /*
@@ -61,22 +62,15 @@ export function unapprovedMessage(error: unknown, target: Target): Message | und
   return host === SANDBOX_HOST ? msg('hostApproval.sandboxPage', { host }) : msg('hostApproval.page', { host });
 }
 
-/*
- * Approved hosts, declared here from before @wealthfolio/addon-sdk had the method. The SDK declares it since 3.14.0
- * (`NetworkAPI` in its host-api.ts): this mirror can go. An older host rejects the call ("Unknown addon
- * host API method"), and its sandbox proxy hides the method's absence from `typeof`: detect by calling.
- */
-export interface HostNetwork {
-  getApprovedHosts(): Promise<string[]>;
-}
-
 /**
  * The entries of `network.allowedHosts` the user approved, or nothing when they are unknown: an older host, or a
  * refusal. Unknown is not none: nothing is said of a host then. Never throws.
+ * An older host rejects the call ("Unknown addon host API method"), and its sandbox proxy hides the method's
+ * absence from `typeof`: detect by calling.
  */
 export async function readApprovedHosts(network: object): Promise<string[] | undefined> {
   try {
-    const hosts: unknown = await (network as Partial<HostNetwork>).getApprovedHosts!();
+    const hosts: unknown = await (network as Partial<NetworkAPI>).getApprovedHosts!();
     return Array.isArray(hosts) && hosts.every((h) => typeof h === 'string') ? hosts : undefined;
   } catch {
     return undefined;
