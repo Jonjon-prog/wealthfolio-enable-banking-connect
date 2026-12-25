@@ -4,6 +4,7 @@ import { ApiError, HostNotApprovedError, UnreachableError } from './client';
 import { AddonError, formatEnglish, msg } from './message';
 import { bandState, consentFailed, lineFailure } from './overview';
 import { summarizeRun } from './run-summary';
+import { isSynced } from './setup';
 import {
   ExpiredConsentError,
   failureCause,
@@ -662,6 +663,23 @@ describe('recordSyncs', () => {
     const list = [bank('s1', [left])];
     const [recorded] = recordSyncs(list, [done('s1', 'u1', 'wf-1'), failed('s1', 'u1', 'wf-1')]);
     expect(recorded.accounts[0]).toEqual(left);
+  });
+
+  it('keeps no date of the account linked before when the first sync into the new one fails', () => {
+    const dates = { lastSyncedOn: '2026-11-20', lastSyncedAt: 5 };
+    const account = { uid: 'u1', name: 'A', currency: 'EUR', accountId: 'wf-2', ...dates };
+    const after = (accountId: string) =>
+      recordSyncs(
+        [bank('s1', [{ ...account, lastResult: { at: 5, accountId, imported: 3 } }])],
+        [failed('s1', 'u1', 'wf-2')],
+      )[0].accounts[0];
+
+    expect(isSynced(after('wf-1'))).toBe(false);
+    expect(after('wf-1')).not.toHaveProperty('lastSyncedOn');
+    expect(after('wf-1')).not.toHaveProperty('lastSyncedAt');
+    expect(after('wf-1').lastResult).toMatchObject({ accountId: 'wf-2', failure: { cause: 'consent' } });
+    expect(after('wf-2')).toMatchObject(dates);
+    expect(isSynced(after('wf-2'))).toBe(true);
   });
 
   it('records the result of each account, a success and a failure', () => {
