@@ -444,6 +444,13 @@ describe('headerMotion', () => {
     expect(headerMotion(running, { ...over, states: states('done', 'done', 'done', 'fail') })).toBeUndefined();
   });
 
+  it('marks no end when another sync leaves the reopened guide nothing to import', () => {
+    const progress = setupProgress({ ...saved({ connections: [SYNCED] }), redirectUrl: URL_A });
+    const view = (left: boolean) => ({ screen: 4 as const, states: headerStates({ screen: 4, progress, left }) });
+    expect(view(false).states[4]).toBe('done');
+    expect(headerMotion(view(true), view(false))).toBeUndefined();
+  });
+
   it('does not light again a step already done', () => {
     const back = { screen: 1 as const, states: states('current', 'done', 'todo', 'todo') };
     expect(headerMotion(back, two)).toEqual({ done: [1], lit: [], run: [] });

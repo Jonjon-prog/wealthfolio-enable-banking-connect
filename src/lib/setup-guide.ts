@@ -250,11 +250,11 @@ export interface HeaderMotion {
 /**
  * What the header plays as the user goes on to a later step: the steps just done, the one that lights up, the
  * stretches that fill. Nothing on the way back, nor for a change on the same step, except the last one: every account
- * imported marks the whole header (`over`).
+ * imported marks the whole header (`over`), but not a step still to start, which another sync left nothing to import.
  */
 export function headerMotion(before: HeaderView, now: HeaderView): HeaderMotion | undefined {
   if (now.screen === before.screen) {
-    const ends = now.screen === 4 && allDone(now.states) && !allDone(before.states);
+    const ends = now.screen === 4 && allDone(now.states) && ['wait', 'fail'].includes(before.states[4]);
     return ends ? { done: [], lit: [], run: [], over: true } : undefined;
   }
   if (now.screen < before.screen) return undefined;
