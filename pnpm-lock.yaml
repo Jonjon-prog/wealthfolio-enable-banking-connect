@@ -45,14 +45,14 @@ devDependencies:
     specifier: ^5.1.2
     version: 5.1.2(vitest@5.1.2)
   '@wealthfolio/addon-dev-tools':
-    specifier: ^3.13.1
-    version: 3.13.1
+    specifier: ^3.14.1
+    version: 3.14.1
   '@wealthfolio/addon-sdk':
     specifier: ^3.14.1
     version: 3.14.1(react-dom@19.3.1)(react@19.3.1)
   '@wealthfolio/ui':
-    specifier: ^3.13.1
-    version: 3.13.1(@types/react-dom@19.3.0)(@types/react@19.3.3)(i18next@26.7.2)(react-dom@19.3.1)(react-i18next@17.1.13)(react-is@19.3.1)(react@19.3.1)(redux@5.0.1)
+    specifier: ^3.14.1
+    version: 3.14.1(@types/react-dom@19.3.0)(@types/react@19.3.3)(i18next@26.7.2)(react-dom@19.3.1)(react-i18next@17.1.13)(react-is@19.3.1)(react@19.3.1)(redux@5.0.1)
   date-fns:
     specifier: ^4.1.0
     version: 4.4.0
@@ -2193,8 +2193,8 @@ packages:
     resolution: {integrity: sha512-PQl0/3+p9GaY71+MHywN6oyHfLhVDD5kcbm7oNRldA2F0ExMU3S8RQdnpteJ9gFAdK5P6KCgE6LqCpUgy57KzA==}
     dev: true
 
-  /@wealthfolio/addon-dev-tools@3.13.1:
-    resolution: {integrity: sha512-nKzgNG1uk5/7q9xDrDiNji+0fL2iNmQDrsZ1wfnheneYCeRX6Fk/h1QTT5qTRNbt5aC1BofyGYpWA4YOWTEo+A==}
+  /@wealthfolio/addon-dev-tools@3.14.1:
+    resolution: {integrity: sha512-CthAkSfJ36Ad6cIqo3bFZ19Qrbagne/iYmFj961jxQ33pbgoZ7uNstngLWo/Krv+L5gf6fGSk63LJcXNQ/FxZg==}
     engines: {node: '>=20.0.0'}
     hasBin: true
     dependencies:
@@ -2217,8 +2217,8 @@ packages:
       react-dom: 19.3.1(react@19.3.1)
     dev: true
 
-  /@wealthfolio/ui@3.13.1(@types/react-dom@19.3.0)(@types/react@19.3.3)(i18next@26.7.2)(react-dom@19.3.1)(react-i18next@17.1.13)(react-is@19.3.1)(react@19.3.1)(redux@5.0.1):
-    resolution: {integrity: sha512-BDiBlcJy+EH0wd0bB0kvkQIE+0b6X1Smhrn5ul1tebzUpqUKrJkPB2+16ofMOcXMeCRgBfT+MizU/BUP20Aw0w==}
+  /@wealthfolio/ui@3.14.1(@types/react-dom@19.3.0)(@types/react@19.3.3)(i18next@26.7.2)(react-dom@19.3.1)(react-i18next@17.1.13)(react-is@19.3.1)(react@19.3.1)(redux@5.0.1):
+    resolution: {integrity: sha512-m9tpWd2M40Qw8qS6WOK11qMjtCjsfd00AyS0Udw1cSQ/BPFGAGKgX7m/YtukkbBnrgliFHj3L+AEaVREBhREhQ==}
     peerDependencies:
       i18next: ^25.6.0 || ^26.0.0
       react: ^19.2.4
