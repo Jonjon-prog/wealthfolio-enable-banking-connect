@@ -107,6 +107,7 @@ import {
   type ImportedStarts,
 } from '../lib/first-import';
 import { hasSynced } from '../lib/setup';
+import { signInLanguage } from '../lib/sign-in-language';
 import {
   guideNext,
   guideOver,
@@ -222,7 +223,7 @@ const ended = (held: FirstImport): FirstImport => ({ ...held, stage: 'over', end
  */
 export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) {
   const { api } = ctx;
-  const { text } = useI18n();
+  const { text, language } = useI18n();
   // The bank's answer in the address shows at once, before its session opens, on Add a bank until its sign-in tells
   // whether it renews a bank.
   const [view, showView] = useState<View>(() => (parseCallback(search) ? 'add' : 'opening'));
@@ -1887,6 +1888,7 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
         redirectUrl,
         state,
         validUntil: consentValidUntil(maximum, Date.now()),
+        language: signInLanguage(language),
       }));
       await savePending(api.storage, state, {
         name: target.name,
