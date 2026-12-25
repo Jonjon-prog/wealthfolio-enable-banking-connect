@@ -3951,6 +3951,18 @@ describe('useBankSync: the consent length of a bank the addon was not told about
     expect(asked().days).toBeCloseTo(30, 1);
   });
 
+  it('asks for the sign-in in the language Wealthfolio shows at that moment, when its page has it', async () => {
+    const { result, rerender } = await renewing();
+    const languages: unknown[] = [];
+    for (const shown of ['en', 'fr', 'ja', 'zh-Hant']) {
+      language = shown;
+      rerender();
+      await signIn(() => result.current.connect(RENEWING));
+      languages.push(startAuth.mock.calls.at(-1)![0].language);
+    }
+    expect(languages).toEqual(['en', 'fr', undefined, undefined]);
+  });
+
   it('keeps the length it found with the pending sign-in, so a new try after a refusal reads nothing', async () => {
     listAspsps.mockResolvedValue([listed(30)]);
     const { result, data } = await renewing();

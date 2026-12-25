@@ -75,6 +75,8 @@ export interface StartAuthOptions {
   redirectUrl: string;
   state: string;
   validUntil: Date;
+  /** Two lowercase letters; without it, Enable Banking chooses the language of its sign-in page. */
+  language?: string;
 }
 
 export interface ApiFailure {
@@ -173,13 +175,14 @@ export class EnableBankingClient {
     return data.aspsps;
   }
 
-  startAuth({ aspsp, redirectUrl, state, validUntil }: StartAuthOptions) {
+  startAuth({ aspsp, redirectUrl, state, validUntil, language }: StartAuthOptions) {
     return this.call<{ url: string; authorization_id: string }>('POST', '/auth', {
       access: { valid_until: validUntil.toISOString() },
       aspsp: { name: aspsp.name, country: aspsp.country },
       state,
       redirect_url: redirectUrl,
       psu_type: 'personal',
+      ...(language && { language }),
     });
   }
 

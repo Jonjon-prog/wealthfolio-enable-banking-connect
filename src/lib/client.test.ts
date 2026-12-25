@@ -70,6 +70,23 @@ describe('EnableBankingClient', () => {
     });
   });
 
+  it('asks for the sign-in in a language only when one is given', async () => {
+    const { client, request } = setup([json({ url: 'https://bank/auth' }), json({ url: 'https://bank/auth' })]);
+    const options = {
+      aspsp: { name: 'Boursorama', country: 'FR' },
+      redirectUrl: 'https://example.com/wf-callback',
+      state: 'st-1',
+      validUntil: new Date('2027-01-01T00:00:00Z'),
+    };
+
+    await client.startAuth({ ...options, language: 'fr' });
+    await client.startAuth(options);
+
+    const [french, unset] = request.mock.calls.map(([call]) => JSON.parse(call.body!));
+    expect(french.language).toBe('fr');
+    expect(unset).not.toHaveProperty('language');
+  });
+
   it('creates a session from an authorization code', async () => {
     const session = { session_id: 's1', accounts: [{ uid: 'u1' }], access: { valid_until: '2027-01-01T00:00:00Z' } };
     const { client, request } = setup([json(session)]);
