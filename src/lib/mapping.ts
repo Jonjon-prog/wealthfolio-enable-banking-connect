@@ -54,9 +54,13 @@ export function importedTexts(
   return { ...(payee && { payee }), ...(description && { description }) };
 }
 
+/** The day of a transaction; none when the bank gives no usable one, and nothing is then imported of it. */
+export const bookedOn = (tx: Pick<BankTransaction, 'booking_date' | 'value_date' | 'transaction_date'>) =>
+  tx.booking_date ?? tx.value_date ?? tx.transaction_date ?? undefined;
+
 /** Shared by the importer and the entries view so both derive the same record id. */
 export function resolveEntry(tx: BankTransaction, seen: Map<string, number>): ResolvedEntry | null {
-  const date = tx.booking_date ?? tx.value_date ?? tx.transaction_date;
+  const date = bookedOn(tx);
   if (!date) return null;
 
   const isCredit = tx.credit_debit_indicator === 'CRDT';

@@ -1,294 +1,375 @@
-import { useAmountFormatting } from '@wealthfolio/ui';
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { SOURCE_PREFIX } from '../lib/addon-id';
-import { activityTypeLabel, summarizeEntries, wouldBeLabel, type EntryStatus } from '../lib/entries';
-import type { BankSync, EntryItem } from '../hooks/useBankSync';
+import {
+  Icons,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+  useNumberFormatting,
+} from '@wealthfolio/ui';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { AlertBox } from '../components/AlertBox';
+import { CopyButton } from '../components/CopyField';
+import { EntryLine } from '../components/EntryLine';
+import { Details } from '../components/ui';
+import type { BankSync } from '../hooks/useBankSync';
 import { useI18n } from '../i18n';
-import { accountLabel } from '../lib/accounts';
-import { accountState } from '../lib/state';
-import { calendarDate, signedAmount } from '../lib/formatting';
-import { apiProblem } from '../lib/api-problem';
+import { filterEntries, PAGE, PERIODS, type EntryFilter, type EntryItem, type ReloadAlert } from '../lib/entry-list';
 
+const ALL = 'all';
+const SKELETON = Array.from({ length: 8 }, (_, i) => i);
 const keyOf = (e: EntryItem) => `${e.accountUid}:${e.ref}`;
 
+/** What the banks gave, beside what Wealthfolio holds: read from memory first, then from the banks. */
 export function EntriesView({ app }: { app: BankSync }) {
   const { t, text } = useI18n();
-  const { formatAmount } = useAmountFormatting();
-  const [items, setItems] = useState<EntryItem[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [days, setDays] = useState(30);
-  const [status, setStatus] = useState<'all' | EntryStatus>('all');
-  const [account, setAccount] = useState('');
+  const { formatDecimal } = useNumberFormatting();
+  const number = (n: number) => formatDecimal(n, { maximumFractionDigits: 0 });
+  const { entries } = app;
+  const { items, days, busy, pending, alerts } = entries;
+  const [status, setStatus] = useState<EntryFilter['status']>(ALL);
+  const [account, setAccount] = useState(ALL);
+  const [typed, setTyped] = useState('');
   const [query, setQuery] = useState('');
-  const [open, setOpen] = useState<string | null>(null);
-  const { fetchEntries, api } = app;
-
-  const load = useCallback(async () => {
-    setLoading(true);
-    try {
-      setItems(await fetchEntries(days));
-    } catch (e) {
-      api.toast.error(text(apiProblem(e, 'banks')));
-    } finally {
-      setLoading(false);
-    }
-  }, [fetchEntries, days, api, text]);
-
+  const [limit, setLimit] = useState(PAGE);
+  const [open, setOpen] = useState<string>();
+  const search = useRef<HTMLInputElement>(null);
+  const list = useRef<HTMLUListElement>(null);
+  /** The first line "Show more" adds, which takes the focus once shown: the button goes away with the last ones. */
+  const firstNew = useRef<number>(undefined);
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- loads from the bank on mount, setState runs after awaiting it
-    void load();
-  }, [load]);
+    if (firstNew.current === undefined) return;
+    list.current?.querySelectorAll<HTMLButtonElement>('.ebs-tx-row')[firstNew.current]?.focus();
+    firstNew.current = undefined;
+  }, [limit]);
 
-  const options = app.connections.flatMap((c) =>
-    c.accounts
-      .filter((a) => accountState(a) !== 'ignored')
-      .map((a) => ({ uid: a.uid, label: `${c.aspsp.name} · ${text(accountLabel(a, c.accounts))}` })),
-  );
   // An account chosen here can leave the list, left out of imports or dropped by a renewal in another tab: the
   // filter then goes back to every account, rather than keep one that no longer shows.
-  const chosen = options.some((o) => o.uid === account) ? account : '';
-  const scoped = useMemo(() => items.filter((i) => !chosen || i.accountUid === chosen), [items, chosen]);
-  const counts = summarizeEntries(scoped);
-  const shown = scoped.filter(
-    (i) =>
-      (status === 'all' || i.status === status) &&
-      (!query || `${i.text} ${i.ref}`.toLowerCase().includes(query.toLowerCase())),
+  const chosen = entries.accounts.find((o) => o.uid === account);
+  const uid = chosen ? account : undefined;
+  const { counts, todo, matching } = useMemo(
+    () => filterEntries(items, { status, account: uid, query }),
+    [items, status, uid, query],
   );
+  const shown = matching.slice(0, limit);
+  const left = matching.length - shown.length;
+  const json = useMemo(
+    () =>
+      matching.length
+        ? JSON.stringify(
+            matching.map((e) => e.raw),
+            null,
+            2,
+          )
+        : '',
+    [matching],
+  );
+  const first = pending && !matching.length;
+  // With nothing ever loaded, the alert alone speaks: a zero or an empty list would say the banks have none.
+  const asked = uid ? [uid] : entries.accounts.map((o) => o.uid);
+  const unloaded = asked.length > 0 && asked.every((o) => entries.unloaded.has(o));
+  const unknown = pending || unloaded;
 
-  const copy = async (text: string) => {
-    try {
-      await navigator.clipboard.writeText(text);
-      api.toast.success(t('entries.copied'));
-    } catch {
-      api.toast.error(t('entries.copyBlocked'));
-    }
+  const filtered = (change: () => void) => {
+    change();
+    setLimit(PAGE);
+    setOpen(undefined);
+  };
+  const runSearch = () => filtered(() => setQuery(typed.trim()));
+  const clearSearch = () => {
+    setTyped('');
+    filtered(() => setQuery(''));
+    search.current?.focus();
   };
 
-  // As the Spending tracker button does: a refusal to open the page only goes to the log.
-  const openActivities = async () => {
-    try {
-      await api.navigation.navigate('/activities');
-    } catch (e) {
-      api.logger.warn(`Could not open the activities: ${e instanceof Error ? e.message : String(e)}`);
-    }
-  };
-
-  const tabs: Array<[typeof status, string]> = [
+  const tabs: Array<[EntryFilter['status'], string]> = [
     ['all', t('entries.all')],
     ['imported', t('entries.imported')],
     ['not-imported', t('entries.notImported')],
   ];
-  const periods = [
-    { days: 30, label: t('entries.last30') },
-    { days: 90, label: t('entries.last90') },
-    { days: 365, label: t('entries.last365') },
-  ];
+  const periods: Record<(typeof PERIODS)[number], string> = {
+    30: t('entries.last30'),
+    90: t('entries.last90'),
+    365: t('entries.last365'),
+  };
+  const accountName = (value: unknown) => {
+    const option = entries.accounts.find((o) => o.uid === value);
+    return option ? text(option.label) : t('entries.allAccounts');
+  };
 
   return (
-    <>
-      <div className="ebs-row ebs-between">
-        <div className="ebs-col" style={{ gap: '0.25rem', maxWidth: '45rem' }}>
-          <h1>{t('entries.title')}</h1>
-          <span className="ebs-muted" style={{ lineHeight: 1.5 }}>
-            {t('entries.subtitle')}
-          </span>
-        </div>
-        <div className="ebs-row">
+    <div className="ebs-af ebs-tx" data-busy={busy ? '' : undefined}>
+      <div className="ebs-af-wrap">
+        <header className="ebs-af-head">
           <button
-            className="ebs-btn"
-            onClick={() =>
-              copy(
-                JSON.stringify(
-                  shown.map((s) => s.raw),
-                  null,
-                  2,
-                ),
-              )
-            }
+            className="ebs-btn ebs-btn-ghost ebs-ib ebs-back"
+            aria-label={t('common.backToOverview')}
+            title={t('common.backToOverview')}
+            onClick={() => app.setView('overview')}
           >
-            {t('entries.copyVisible')}
+            <Icons.ArrowLeft />
           </button>
-          <button className="ebs-btn" onClick={() => app.setView('overview')}>
-            {t('common.backToOverview')}
-          </button>
-          <button className="ebs-btn ebs-btn-primary" disabled={loading} onClick={load}>
-            {loading ? t('common.loading') : t('entries.reload')}
-          </button>
-        </div>
-      </div>
-
-      <div className="ebs-tabs" role="tablist" aria-label={t('entries.statusLabel')}>
-        {tabs.map(([key, label]) => (
-          <button
-            key={key}
-            role="tab"
-            className="ebs-tab"
-            aria-selected={status === key}
-            onClick={() => setStatus(key)}
-          >
-            {label} <strong style={{ marginInlineStart: '0.375rem' }}>{counts[key]}</strong>
-          </button>
-        ))}
-      </div>
-
-      <div className="ebs-row">
-        <input
-          className="ebs-input"
-          style={{ flex: '2 1 17.5rem', width: 'auto', minWidth: 0 }}
-          placeholder={t('entries.search')}
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-        />
-        <select
-          className="ebs-input"
-          style={{ flex: '0 1 16.25rem', width: 'auto', minWidth: 0 }}
-          aria-label={t('entries.account')}
-          value={chosen}
-          onChange={(e) => setAccount(e.target.value)}
-        >
-          <option value="">{t('entries.allAccounts')}</option>
-          {options.map((o) => (
-            <option key={o.uid} value={o.uid}>
-              {o.label}
-            </option>
-          ))}
-        </select>
-        <select
-          className="ebs-input"
-          style={{ flex: '0 1 11.875rem', width: 'auto', minWidth: 0 }}
-          aria-label={t('entries.period')}
-          value={days}
-          onChange={(e) => setDays(Number(e.target.value))}
-        >
-          {periods.map((p) => (
-            <option key={p.days} value={p.days}>
-              {p.label}
-            </option>
-          ))}
-        </select>
-      </div>
-
-      <div className="ebs-card" style={{ padding: 0, gap: 0, overflow: 'hidden' }}>
-        {!shown.length && (
-          <div style={{ padding: '1.25rem' }} className="ebs-muted">
-            {loading ? t('entries.loadingEntries') : t('entries.empty')}
+          <div>
+            <h1 tabIndex={-1} className="ebs-focus">
+              {t('overview.allEntries')}
+            </h1>
+            <p className="ebs-muted">{t('overview.title')}</p>
           </div>
-        )}
-        {shown.map((e) => {
-          const expanded = open === keyOf(e);
-          return (
-            <div
-              key={keyOf(e)}
-              className="ebs-table-row"
-              style={{ background: expanded ? 'var(--muted)' : 'transparent' }}
-            >
-              <div className="ebs-entry">
-                <span style={{ flex: '0 0 7.375rem' }}>
-                  <span className={`ebs-pill ${e.status === 'imported' ? 'ebs-ok' : 'ebs-warn'}`}>
-                    {e.status === 'imported' ? t('entries.imported') : t('entries.notImported')}
-                  </span>
-                </span>
-                <span style={{ flex: '0 0 7rem' }} className="ebs-muted">
-                  {text(calendarDate(e.date))}
-                </span>
-                <span
-                  style={{ flex: '0 0 8.125rem' }}
-                  className="ebs-muted ebs-ellipsis"
-                  title={`${e.bank} · ${text(e.accountName)}`}
-                >
-                  {e.bank}
-                </span>
-                <span style={{ flex: '1 1 12.5rem', minWidth: 0 }} className="ebs-ellipsis" title={e.text}>
-                  {e.text}
-                </span>
-                <strong
-                  style={{
-                    flex: '0 0 6.875rem',
-                    textAlign: 'end',
-                    color: e.amount < 0 ? 'var(--destructive-subtle-foreground)' : 'var(--success-subtle-foreground)',
-                  }}
-                >
-                  {signedAmount(e.amount, e.currency, formatAmount)}
-                </strong>
+          <button
+            className="ebs-btn ebs-btn-primary ebs-btn-sm ebs-tx-reload"
+            disabled={busy || !entries.accounts.length}
+            onClick={() => void entries.reload()}
+          >
+            <Icons.RefreshCw className={busy ? 'ebs-spin' : undefined} aria-hidden="true" />
+            {busy ? t('common.loading') : t('entries.reload')}
+          </button>
+        </header>
+
+        {alerts.map((alert) => (
+          <ReloadFailure key={alert.key} app={app} alert={alert} />
+        ))}
+
+        <div className="ebs-tx-top">
+          <div className="ebs-tx-bar">
+            <div className="ebs-tx-tabs" role="group" aria-label={t('entries.statusLabel')}>
+              {tabs.map(([key, label]) => (
                 <button
-                  className="ebs-btn"
-                  aria-expanded={expanded}
-                  style={{ flex: '0 0 6rem', padding: 0 }}
-                  onClick={() => setOpen(expanded ? null : keyOf(e))}
+                  key={key}
+                  className={`ebs-tx-tab${key === 'not-imported' && todo ? ' todo' : ''}`}
+                  aria-pressed={status === key}
+                  onClick={() => filtered(() => setStatus(key))}
                 >
-                  {expanded ? t('entries.hide') : t('entries.details')}
+                  {label} <span>{unknown ? '–' : number(counts[key])}</span>
                 </button>
-              </div>
-              {expanded && (
-                <div
-                  className="ebs-row"
-                  style={{ alignItems: 'flex-start', gap: '1rem', padding: '0.25rem 1rem 1.125rem' }}
-                >
-                  <div className="ebs-col" style={{ flex: '1 1 23.75rem', minWidth: 0, gap: '0.5rem' }}>
-                    <span className="ebs-label">{t('entries.raw')}</span>
-                    <pre className="ebs-pre">{JSON.stringify(e.raw, null, 2)}</pre>
-                  </div>
-                  <div className="ebs-col" style={{ flex: '1 1 20rem', minWidth: 0, gap: '0.5rem' }}>
-                    <span className="ebs-label">{t('entries.inWealthfolio')}</span>
-                    <div className="ebs-pre ebs-col" style={{ gap: '0.5rem' }}>
-                      {(e.activity
-                        ? [
-                            [
-                              t('entries.field.activityType'),
-                              text(activityTypeLabel(e.activity.activityType, e.accountType)),
-                            ],
-                            [t('entries.field.amount'), formatAmount(e.activity.amount, e.activity.currency)],
-                            [t('entries.field.date'), text(calendarDate(new Date(e.activity.date)))],
-                            [t('entries.field.account'), e.activity.accountName],
-                            [t('entries.field.sourceRecordId'), e.activity.sourceRecordId ?? ''],
-                            [t('entries.field.activityId'), e.activity.id],
-                            [t('entries.field.importRun'), e.activity.importRunId ?? '—'],
-                          ]
-                        : [
-                            [t('entries.field.status'), t('entries.notImportedYet')],
-                            [t('entries.field.wouldBe'), text(wouldBeLabel(e) ?? '—')],
-                            [t('entries.field.sourceRecordId'), `${SOURCE_PREFIX}${e.ref}`],
-                          ]
-                      ).map(([k, v]) => (
-                        <div
-                          key={k}
-                          className="ebs-row ebs-between"
-                          style={{ flexWrap: 'nowrap', alignItems: 'flex-start' }}
-                        >
-                          <span className="ebs-muted" style={{ flex: '0 0 7.5rem' }}>
-                            {k}
-                          </span>
-                          <span style={{ flex: 1, textAlign: 'end', wordBreak: 'break-all' }}>{v}</span>
-                        </div>
-                      ))}
-                    </div>
-                    <div className="ebs-row">
-                      <button className="ebs-btn" onClick={() => copy(JSON.stringify(e.raw, null, 2))}>
-                        {t('entries.copyRaw')}
-                      </button>
-                      {e.activity ? (
-                        <button className="ebs-btn ebs-btn-primary" onClick={openActivities}>
-                          {t('entries.openActivities')}
-                        </button>
-                      ) : (
-                        <button
-                          className="ebs-btn ebs-btn-primary"
-                          onClick={async () => {
-                            await app.importEntry(e);
-                            await load();
-                          }}
-                        >
-                          {t('entries.importEntry')}
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                </div>
+              ))}
+            </div>
+            <p className="ebs-muted ebs-tx-when" role="status">
+              {busy
+                ? entries.loaded
+                  ? t('entries.reloading')
+                  : t('entries.loading')
+                : entries.loaded && text(entries.loaded)}
+            </p>
+          </div>
+          <div className="ebs-tx-filters">
+            <div className="ebs-tx-search" role="search">
+              <button className="ebs-tx-go" aria-label={t('entries.runSearch')} onClick={runSearch}>
+                <Icons.Search aria-hidden="true" />
+              </button>
+              <input
+                ref={search}
+                className="ebs-input"
+                type="search"
+                aria-label={t('entries.search')}
+                placeholder={t('entries.search')}
+                value={typed}
+                onChange={(e) => setTyped(e.target.value)}
+                onKeyDown={(e) => {
+                  // Enter also ends a word being composed, in Japanese for one.
+                  if (e.key === 'Enter' && !e.nativeEvent.isComposing) runSearch();
+                }}
+              />
+              {(typed || query) && (
+                <button className="ebs-tx-clear" aria-label={t('entries.clearSearch')} onClick={clearSearch}>
+                  <Icons.X aria-hidden="true" />
+                </button>
               )}
             </div>
-          );
-        })}
+            <div className="ebs-tx-menu">
+              <Select
+                value={uid ?? ALL}
+                onValueChange={(value) => {
+                  if (typeof value === 'string') filtered(() => setAccount(value));
+                }}
+              >
+                <SelectTrigger className="ebs-select" aria-label={t('entries.account')}>
+                  <SelectValue>{accountName}</SelectValue>
+                </SelectTrigger>
+                <SelectContent className="ebs-menu" alignItemWithTrigger={false} align="start">
+                  <SelectItem value={ALL}>{t('entries.allAccounts')}</SelectItem>
+                  {entries.accounts.map((o) => (
+                    <SelectItem key={o.uid} value={o.uid}>
+                      {text(o.label)}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="ebs-tx-menu">
+              <Select
+                value={String(days)}
+                onValueChange={(value) => {
+                  const period = PERIODS.find((p) => String(p) === value);
+                  if (period) filtered(() => entries.setDays(period));
+                }}
+              >
+                <SelectTrigger className="ebs-select" aria-label={t('entries.period')}>
+                  <SelectValue>{() => periods[days]}</SelectValue>
+                </SelectTrigger>
+                <SelectContent className="ebs-menu" alignItemWithTrigger={false} align="start">
+                  {PERIODS.map((p) => (
+                    <SelectItem key={p} value={String(p)}>
+                      {periods[p]}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+          {entries.limited && <p className="ebs-muted ebs-small">{text(entries.limited)}</p>}
+        </div>
+
+        {first && (
+          <div className="ebs-panel ebs-tx-list" aria-busy="true">
+            {SKELETON.map((i) => (
+              <div key={i} className="ebs-tx-skel" aria-hidden="true">
+                <i />
+                <i />
+                <i />
+                <i />
+              </div>
+            ))}
+          </div>
+        )}
+        {matching.length > 0 && (
+          <div className="ebs-panel ebs-tx-list">
+            <div className="ebs-tx-head" aria-hidden="true">
+              <span>{t('entries.field.date')}</span>
+              <span>{t('entries.field.account')}</span>
+              <span>{t('entries.bankAccount')}</span>
+              <span>{t('entries.description')}</span>
+              <span>{t('entries.reference')}</span>
+              <span>{t('entries.field.amount')}</span>
+            </div>
+            <ul ref={list}>
+              {shown.map((item) => {
+                const key = keyOf(item);
+                return (
+                  <EntryLine
+                    key={key}
+                    app={app}
+                    item={item}
+                    open={open === key}
+                    onToggle={() => setOpen(open === key ? undefined : key)}
+                  />
+                );
+              })}
+            </ul>
+          </div>
+        )}
+        {!first && !matching.length && !unloaded && (
+          <div className="ebs-panel ebs-tx-empty" role="status">
+            {query && <Icons.Search aria-hidden="true" />}
+            <strong>
+              {query && !counts.all
+                ? t('entries.noMatch', { query })
+                : status === 'not-imported' && counts.all > 0 && !query && !alerts.length
+                  ? t('entries.allImported')
+                  : t('entries.empty')}
+            </strong>
+            {query && (
+              <>
+                <span>
+                  {chosen
+                    ? t('entries.searchedOne', { count: days, account: text(chosen.label) })
+                    : t('entries.searchedAll', { count: days })}
+                </span>
+                <button className="ebs-btn ebs-btn-sm" onClick={clearSearch}>
+                  {t('entries.clearSearch')}
+                </button>
+              </>
+            )}
+          </div>
+        )}
+        {matching.length > PAGE && (
+          <div className="ebs-tx-more">
+            {left > 0 && (
+              <button
+                className="ebs-btn ebs-btn-sm"
+                onClick={() => {
+                  firstNew.current = shown.length;
+                  setLimit(limit + PAGE);
+                }}
+              >
+                {t('entries.showMore', { count: left, number: number(left) })}
+              </button>
+            )}
+            <span className="ebs-muted ebs-small" role="status">
+              {t('entries.shownOf', {
+                count: shown.length,
+                number: number(shown.length),
+                total: number(matching.length),
+              })}
+            </span>
+          </div>
+        )}
+        {matching.length > 0 && <CopyShown json={json} toast={app.api.toast} />}
       </div>
-    </>
+    </div>
+  );
+}
+
+/** What the last reload could not read: its cause, its accounts and its one action, as the overview's band. */
+function ReloadFailure({ app, alert }: { app: BankSync; alert: ReloadAlert }) {
+  const { t, text } = useI18n();
+  const { action, uids } = alert;
+  const button = (label: string, act: () => void, disabled = false) => (
+    <button className="ebs-btn ebs-btn-sm" disabled={disabled} onClick={act}>
+      {label}
+    </button>
+  );
+  return (
+    <div className="ebs-tx-alert">
+      <AlertBox
+        tone="bad"
+        title={text(alert.title)}
+        text={alert.sentence}
+        actions={
+          action &&
+          (action.kind === 'retry'
+            ? button(t('overview.failure.retry'), () => void app.entries.reload(uids), app.entries.busy)
+            : action.kind === 'reread'
+              ? button(t('overview.failure.retry'), () => void app.entries.reread(uids))
+              : action.kind === 'renew'
+                ? button(t('overview.consent.renew'), () => void app.renew(action.sessionId))
+                : action.kind === 'settings'
+                  ? button(t('addBank.openSettings'), () => app.setView('settings'))
+                  : button(t('overview.failure.openAddons'), () => void app.openAddons()))
+        }
+      >
+        <Details details={alert.details} />
+      </AlertBox>
+    </div>
+  );
+}
+
+/** Copies the whole list as filtered; where the frame blocks the clipboard, it shows it, selected. */
+function CopyShown({ json, toast }: { json: string; toast: BankSync['api']['toast'] }) {
+  const { t } = useI18n();
+  /** The text the clipboard refused: another list since has not been asked for. */
+  const [blocked, setBlocked] = useState<string>();
+  const box = useRef<HTMLPreElement>(null);
+  useEffect(() => {
+    if (blocked !== undefined && box.current) getSelection()?.selectAllChildren(box.current);
+  }, [blocked]);
+  return (
+    <div className="ebs-tx-foot">
+      <CopyButton
+        value={json}
+        label={t('entries.copyShown')}
+        className="ebs-btn ebs-btn-sm"
+        onBlocked={() => {
+          setBlocked(json);
+          if (box.current) getSelection()?.selectAllChildren(box.current);
+          toast.info(t('entries.copyBlocked'));
+        }}
+      />
+      <span className="ebs-muted ebs-small">{t('entries.copyShownHint')}</span>
+      {blocked === json && (
+        <pre ref={box} className="ebs-pre" tabIndex={0} dir="ltr">
+          {json}
+        </pre>
+      )}
+    </div>
   );
 }

@@ -1,36 +1,14 @@
-import { ADDON_ID } from './addon-id';
+import { isRecord, keptTransaction, type WithMetadata } from './activity-raw';
 import { importedRef } from './entries';
 import { bankText, type BankText, type BankTransaction } from './mapping';
 
 /** What the preview needs of an activity of the host, whose date is a Date on an older one. */
-interface ImportedActivity {
+interface ImportedActivity extends WithMetadata {
   sourceRecordId?: string;
   date: string | Date;
-  metadata?: string | Record<string, unknown>;
 }
 
 const PREVIEWED = 4;
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  !!value && typeof value === 'object' && !Array.isArray(value);
-
-/**
- * What this addon kept with an activity. Wealthfolio stores it under the addon's id and hands it back as stored,
- * as an object or as JSON text; a host that kept it as given has it at the top.
- */
-function ownMetadata(metadata: ImportedActivity['metadata']): Record<string, unknown> | undefined {
-  let stored: unknown = metadata;
-  if (typeof stored === 'string') {
-    try {
-      stored = JSON.parse(stored);
-    } catch {
-      return undefined;
-    }
-  }
-  if (!isRecord(stored)) return undefined;
-  const addons = stored.addons;
-  return isRecord(addons) ? (isRecord(addons[ADDON_ID]) ? addons[ADDON_ID] : undefined) : stored;
-}
 
 const textOrNone = (value: unknown) => value === undefined || value === null || typeof value === 'string';
 const nameIsText = (party: unknown) =>
@@ -38,8 +16,8 @@ const nameIsText = (party: unknown) =>
 
 /** The bank's transaction an import kept with its activity, whose text can be read. */
 function rawTransaction(activity: ImportedActivity): BankTransaction | undefined {
-  const raw = ownMetadata(activity.metadata)?.raw;
-  if (!isRecord(raw)) return undefined;
+  const raw = keptTransaction(activity);
+  if (!raw) return undefined;
   const lines: unknown = raw.remittance_information ?? [];
   if (!Array.isArray(lines) || !lines.every((line) => typeof line === 'string')) return undefined;
   // The preview shows the counterparty's name too: anything but a text would break it.

@@ -174,14 +174,29 @@ export function refusedBank(
   }));
 }
 
-async function fetchLongestHistory(deps: SyncDeps, uid: string) {
+/** The transactions of the period asked for, else, when the bank refuses it, of its default one: `limited`. */
+export async function fetchHistory(
+  getTransactions: SyncDeps['getTransactions'],
+  uid: string,
+  options: TransactionsOptions,
+) {
   try {
-    return { transactions: await deps.getTransactions(uid, { strategy: 'longest' }), limited: false };
+    return { transactions: await getTransactions(uid, options), limited: false };
   } catch (error) {
     // Only a refused period: a shorter one cannot bring back a bank or a consent that failed.
     if (!(error instanceof TransactionsPeriodError)) throw error;
-    return { transactions: await deps.getTransactions(uid, {}), limited: true };
+    return { transactions: await getTransactions(uid, {}), limited: true };
   }
+}
+
+/** Why an account failed, for the log and `logger.warn`. */
+export function accountFailure(connection: Connection, account: LinkedAccount, error: unknown): AccountFailure {
+  return {
+    bank: connection.aspsp.name,
+    account: accountLabel(account, connection.accounts),
+    error: apiProblem(error, 'account'),
+    ...(error instanceof ApiError && { call: `${error.method} ${error.route} (${error.status})` }),
+  };
 }
 
 /**
@@ -203,7 +218,9 @@ export async function syncConnection(connection: Connection, deps: SyncDeps, onl
   for (const account of syncable(connection, only)) {
     const sentAt = now();
     try {
-      const { transactions, limited } = await fetchLongestHistory(deps, account.uid);
+      const { transactions, limited } = await fetchHistory(deps.getTransactions, account.uid, {
+        strategy: 'longest',
+      });
       const accountType = deps.accountTypes?.get(account.accountId);
       const mapped = mapTransactions(account.accountId, transactions, deps.rewrites, accountType);
       // Filter after mapping, so ids that count repeated entries stay the same whatever the start date.
@@ -237,13 +254,7 @@ export async function syncConnection(connection: Connection, deps: SyncDeps, onl
         lastSyncedOn: today,
       });
     } catch (error) {
-      const failure: AccountFailure = {
-        bank: connection.aspsp.name,
-        account: accountLabel(account, connection.accounts),
-        error: apiProblem(error, 'account'),
-      };
-      if (error instanceof ApiError) failure.call = `${error.method} ${error.route} (${error.status})`;
-      reports.push({ uid: account.uid, failure });
+      reports.push({ uid: account.uid, failure: accountFailure(connection, account, error) });
       outcomes.push({
         sessionId: connection.sessionId,
         uid: account.uid,

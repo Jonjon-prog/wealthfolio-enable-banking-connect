@@ -34,7 +34,7 @@ export function BankSyncApp({ ctx, search, visit }: { ctx: AddonContext; search:
   const opening = app.view === 'opening' || app.guideOpen === undefined;
 
   return (
-    <div ref={root} className={app.view === 'entries' ? 'ebs' : 'ebs ebs-flush'} lang={language}>
+    <div ref={root} className="ebs ebs-flush" lang={language}>
       <style>{STYLES}</style>
       {opening && <OpeningView />}
       {!opening && (app.view === 'guide' || (banking && app.guideOpen)) && (

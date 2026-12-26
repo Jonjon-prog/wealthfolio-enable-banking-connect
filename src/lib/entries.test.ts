@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { activityTypeLabel, importedRefs, legacyRefs, summarizeEntries, toEntryRows, wouldBeLabel } from './entries';
+import { activityTypeLabel, legacyRefs, toEntryRows, wouldBeLabel } from './entries';
 import { formatEnglish } from './message';
 import type { BankTransaction } from './mapping';
 
@@ -28,26 +28,6 @@ describe('wouldBeLabel', () => {
   });
 });
 
-describe('importedRefs', () => {
-  it('collects the bank references of activities this addon imported, without the host prefix', () => {
-    const refs = importedRefs([
-      { sourceRecordId: 'addon:enable-banking-connect:111' },
-      { sourceRecordId: 'addon:other-addon:222' },
-      { sourceRecordId: undefined },
-      { sourceRecordId: 'csv:333' },
-    ]);
-    expect([...refs]).toEqual(['111']);
-  });
-
-  it('also counts the entries imported under the former id, so they show as imported', () => {
-    const refs = importedRefs([
-      { sourceRecordId: 'addon:enable-banking-sync:111' },
-      { sourceRecordId: 'addon:enable-banking-connect:222' },
-    ]);
-    expect([...refs]).toEqual(['111', '222']);
-  });
-});
-
 describe('legacyRefs', () => {
   it('reads the references stored under the former id, in this addon’s format', () => {
     const refs = legacyRefs([
@@ -71,7 +51,11 @@ describe('legacyRefs', () => {
 
 describe('toEntryRows', () => {
   it('marks entries imported or not by their bank reference and signs the amount', () => {
-    const rows = toEntryRows('u1', [tx('111', '43.60'), tx('222', '157.35', 'CRDT')], new Set(['111']));
+    const rows = toEntryRows(
+      'u1',
+      [tx('111', '43.60'), tx('222', '157.35', 'CRDT')],
+      [{ sourceRecordId: 'addon:enable-banking-connect:111' }],
+    );
 
     expect(rows.map((r) => [r.ref, r.status, r.amount])).toEqual([
       ['111', 'imported', -43.6],
@@ -83,7 +67,7 @@ describe('toEntryRows', () => {
     const credit = { ...tx('222', '1.00'), credit_debit_indicator: 'CRDT' as const };
     const debit = { ...tx('111', '1.00'), credit_debit_indicator: 'DBIT' as const };
     const types = (accountType?: string) =>
-      toEntryRows('u1', [debit, credit], new Set(), accountType).map((r) => r.activityType);
+      toEntryRows('u1', [debit, credit], [], accountType).map((r) => r.activityType);
     expect(types('CREDIT_CARD')).toEqual(['WITHDRAWAL', 'TRANSFER_IN']);
     expect(types('CASH')).toEqual(['WITHDRAWAL', 'DEPOSIT']);
     expect(types()).toEqual(['WITHDRAWAL', 'DEPOSIT']);
@@ -91,24 +75,105 @@ describe('toEntryRows', () => {
 
   it('keeps the untouched raw entry for the debug view', () => {
     const t = tx('111', '1.00');
-    expect(toEntryRows('u1', [t], new Set())[0].raw).toBe(t);
+    expect(toEntryRows('u1', [t], [])[0].raw).toBe(t);
   });
 
   it('uses the same fallback id as the importer for entries without a reference', () => {
-    const rows = toEntryRows('u1', [tx(undefined, '5.00'), tx(undefined, '5.00')], new Set());
+    const rows = toEntryRows('u1', [tx(undefined, '5.00'), tx(undefined, '5.00')], []);
     expect(rows[0].ref).not.toBe(rows[1].ref);
     expect(rows[0].ref.startsWith('h:')).toBe(true);
   });
 
   it('skips entries with no usable date, as the importer does', () => {
-    expect(toEntryRows('u1', [{ ...tx('1', '1.00'), booking_date: undefined }], new Set())).toEqual([]);
+    expect(toEntryRows('u1', [{ ...tx('1', '1.00'), booking_date: undefined }], [])).toEqual([]);
   });
 });
 
-describe('summarizeEntries', () => {
-  it('counts per status', () => {
-    const rows = toEntryRows('u', [tx('1', '1.00'), tx('2', '1.00'), tx('3', '1.00')], new Set(['1', '2']));
-    expect(summarizeEntries(rows)).toEqual({ all: 3, imported: 2, 'not-imported': 1 });
+/** An activity as Wealthfolio hands it back, with the bank's transaction an import kept. */
+const stored = (id: string, raw?: BankTransaction, addon = 'enable-banking-connect') => ({
+  id: `act-${id}`,
+  sourceRecordId: `addon:${addon}:${id}`,
+  ...(raw && { metadata: JSON.stringify({ addons: { 'enable-banking-connect': { raw } } }) }),
+});
+
+describe('toEntryRows: what Wealthfolio holds', () => {
+  const read = (transactions: BankTransaction[], activities: ReturnType<typeof stored>[]) =>
+    toEntryRows('u1', transactions, activities).map((r) => [r.ref, r.activity?.id, r.repeated ?? false]);
+
+  it('counts what this addon imported, under its id or its former one, and no other', () => {
+    const activities = [
+      stored('111'),
+      stored('222', undefined, 'other-addon'),
+      stored('333', undefined, 'enable-banking-sync'),
+      stored('ref:444|2026-11-26|-1.00', undefined, 'enable-banking-sync'),
+      { id: 'csv', sourceRecordId: 'csv:555' },
+      { id: 'none', sourceRecordId: undefined },
+    ];
+    const rows = ['111', '222', '333', '444', '555'].map((ref) => tx(ref, '1.00'));
+    expect(toEntryRows('u1', rows, activities).map((r) => r.status)).toEqual([
+      'imported',
+      'not-imported',
+      'imported',
+      'imported',
+      'not-imported',
+    ]);
+  });
+
+  it('gives the reference of the bank alone, never the id computed in its place', () => {
+    const [with_, without] = toEntryRows('u1', [tx('111', '1.00'), tx(undefined, '2.00')], []);
+    expect(with_.reference).toBe('111');
+    expect(without).not.toHaveProperty('reference');
+  });
+
+  // The list of 30 days gives the first number to a transaction a sync of the whole history counts second.
+  it('is not taken in by a reference the bank gave to an older transaction', () => {
+    const older = { ...tx('R', '5.00'), booking_date: '2026-01-10' };
+    const recent = tx('R', '9.00');
+    expect(read([recent], [stored('R', older)])).toEqual([['R', undefined, true]]);
+    expect(read([recent], [stored('R', older), stored('R#1', recent)])).toEqual([['R', 'act-R#1', true]]);
+  });
+
+  it('knows a transaction whose day the bank corrected, never another month’s nor one repeated', () => {
+    const imported = tx('R', '5.00');
+    const on = (booking_date: string) => ({ ...imported, booking_date });
+    expect(read([on('2026-12-06')], [stored('R', imported)])).toEqual([['R', 'act-R', false]]);
+    expect(read([on('2026-12-07')], [stored('R', imported)])).toEqual([['R', undefined, true]]);
+    expect(
+      read([{ ...on('2026-11-27'), transaction_amount: { amount: '6.00', currency: 'EUR' } }], [stored('R', imported)]),
+    ).toEqual([['R', undefined, true]]);
+    expect(read([on('2026-12-01')], [stored('R', imported), stored('R#1', on('2026-12-01'))])).toEqual([
+      ['R', 'act-R#1', true],
+    ]);
+    // The bank gives that reference twice: the day alone tells which one is in Wealthfolio.
+    expect(read([on('2026-11-28'), imported], [stored('R', imported)])).toEqual([
+      ['R', undefined, true],
+      ['R#1', 'act-R', true],
+    ]);
+  });
+
+  it('gives each of two alike under one reference its own activity', () => {
+    const twin = tx('R', '5.00');
+    expect(read([twin, { ...twin }], [stored('R', twin), stored('R#1', twin)])).toEqual([
+      ['R', 'act-R', true],
+      ['R#1', 'act-R#1', true],
+    ]);
+    expect(read([twin, { ...twin }], [stored('R', twin)])).toEqual([
+      ['R', 'act-R', true],
+      ['R#1', undefined, true],
+    ]);
+  });
+
+  it('trusts the id alone where the activity kept nothing of the bank', () => {
+    expect(read([tx('R', '9.00')], [stored('R')])).toEqual([['R', 'act-R', false]]);
+    expect(read([tx('R', '9.00')], [{ ...stored('R'), metadata: 'not json' }])).toEqual([['R', 'act-R', false]]);
+  });
+
+  it('tells the direction apart, and not how the amount is written', () => {
+    const debit = tx('R', '9.00');
+    expect(read([{ ...debit, credit_debit_indicator: 'CRDT' }], [stored('R', debit)])).toEqual([
+      ['R', undefined, true],
+    ]);
+    expect(read([tx('R', '9')], [stored('R', debit)])).toEqual([['R', 'act-R', false]]);
   });
 });
 
