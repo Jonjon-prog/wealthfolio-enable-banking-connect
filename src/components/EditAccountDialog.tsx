@@ -42,12 +42,14 @@ export function EditAccountDialog({
   sessionId,
   uid,
   from,
+  closing = false,
 }: {
   app: BankSync;
   sessionId: string;
   uid: string;
   /** Opened from Manage bank, where closing it goes back. */
   from?: 'bank';
+  closing?: boolean;
 }) {
   const { t, text } = useI18n();
   const connection = app.connections.find((c) => c.sessionId === sessionId);
@@ -68,15 +70,16 @@ export function EditAccountDialog({
   const nameId = useId();
   // Each choice and each typed date outdate the read under way: only the read of the last choice may fill the field.
   const read = useRef(0);
-  // A save can end once this editor is gone, after Cancel and a reopen of the same account: it must not close
-  // that one. `closeDialog` covers the short moment before React unmounts an editor the hook moved elsewhere.
+  // A save can end once this editor closes or is gone, after Cancel and a reopen of the same account: it must not
+  // close that one, nor open another page. `closeDialog` covers the short moment before React unmounts an editor
+  // the hook moved elsewhere.
   const shown = useRef(true);
   useEffect(() => {
-    shown.current = true;
+    shown.current = !closing;
     return () => {
       shown.current = false;
     };
-  }, []);
+  }, [closing]);
   if (!connection || !account || !base) return null;
 
   // Only while the hook still shows this editor; back to Manage bank when it was opened there.
@@ -212,7 +215,7 @@ export function EditAccountDialog({
   const title = linked ? t('common.editAccount') : t('editAccount.link');
 
   return (
-    <HostDialog keep={edited} onClose={close}>
+    <HostDialog closing={closing} keep={edited} onClose={close}>
       <DialogHeader>
         <DialogTitle>{title}</DialogTitle>
         <DialogDescription>

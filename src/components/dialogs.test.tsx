@@ -2,7 +2,7 @@
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BankSync, Dialog } from '../hooks/useBankSync';
 import { en } from '../i18n/en';
 import { closedAll, closedTo } from '../lib/dialog';
@@ -845,6 +845,125 @@ describe('Edit account dialog: leaving an account out of imports', () => {
     await user.keyboard('{Escape}');
     expect(screen.getByRole('dialog')).toBeTruthy();
     expect(menuText()).toBe("Don't import");
+  });
+});
+
+describe('A dialog that closes', () => {
+  // jsdom plays no animation: this one holds the closing dialog on screen until the test ends it.
+  let end: () => void = () => {};
+  beforeEach(() => {
+    const finished = new Promise<void>((resolve) => (end = resolve));
+    const animation = { finished, pending: false, playState: 'running', effect: null };
+    Element.prototype.getAnimations = function (this: Element) {
+      return this.hasAttribute('data-closed') ? [animation as unknown as Animation] : [];
+    };
+  });
+  afterEach(() => {
+    end();
+    vi.useRealTimers();
+    delete (Element.prototype as Partial<Element>).getAnimations;
+  });
+  const popup = () => document.querySelector('[data-slot="dialog-content"]');
+  const fading = () => waitFor(() => expect(popup()?.hasAttribute('data-closed')).toBe(true));
+
+  it('fades out as it was, out of reach, then gives focus back to the opener', async () => {
+    const { user, opener } = await open(ACCOUNT);
+    await user.click(screen.getByRole('switch'));
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    await fading();
+
+    expect(popup()!.hasAttribute('inert')).toBe(true);
+    expect(popup()!.querySelector('[role="switch"]')!.getAttribute('aria-checked')).toBe('false');
+    await act(async () => end());
+    await waitFor(() => expect(popup()).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(opener));
+  });
+
+  it('leaves focus where the user put it meanwhile', async () => {
+    const { user } = await open(BANK);
+    await user.keyboard('{Escape}');
+    await fading();
+    const outside = screen.getByLabelText('Outside');
+    act(() => outside.focus());
+    await act(async () => end());
+    await waitFor(() => expect(popup()).toBeNull());
+    expect(document.activeElement).toBe(outside);
+  });
+
+  it('goes at last when the end of its fade never comes, as Wealthfolio may hide the page', async () => {
+    const { user, opener } = await open(ACCOUNT);
+    await user.keyboard('{Escape}');
+    await fading();
+    await waitFor(() => expect(popup()).toBeNull(), { timeout: 2000 });
+    await waitFor(() => expect(document.activeElement).toBe(opener));
+  });
+
+  it('gives way at once to a dialog opened meanwhile, which starts afresh', async () => {
+    const { user, opener } = await open(ACCOUNT);
+    await user.click(screen.getByRole('switch'));
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    await fading();
+    act(() => opener.click());
+
+    expect(document.querySelectorAll('[data-slot="dialog-content"]')).toHaveLength(1);
+    await waitFor(() => expect(popup()!.hasAttribute('data-open')).toBe(true));
+    expect(popup()!.hasAttribute('inert')).toBe(false);
+    expect(screen.getByRole('switch').getAttribute('aria-checked')).toBe('true');
+    // Past the time a closing dialog may take: that of the one before must not end this one.
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 600)));
+    expect(popup()!.hasAttribute('data-open')).toBe(true);
+  });
+
+  it('shows Manage bank at once behind an account dialog opened from there', async () => {
+    const { user } = await open(BANK);
+    await user.click(screen.getByRole('button', { name: 'Edit JANE DOE · EUR' }));
+    await user.click(await screen.findByRole('button', { name: 'Cancel' }));
+
+    expect(document.querySelectorAll('[data-slot="dialog-content"]')).toHaveLength(1);
+    expect(screen.getByRole('dialog', { name: 'Manage bank' })).toBeTruthy();
+  });
+
+  it('keeps showing a bank removed or renewed meanwhile', async () => {
+    const app = fakeApp({ dialog: BANK } as Partial<BankSync>);
+    const view = render(<OpenDialog app={app} />);
+    view.rerender(<OpenDialog app={{ ...app, dialog: null, connections: [] } as BankSync} />);
+    await fading();
+    expect(popup()!.textContent).toContain('Demo Bank');
+    view.rerender(<OpenDialog app={{ ...app, dialog: null, connections: [] } as BankSync} />);
+    expect(popup()!.textContent).toContain('Demo Bank');
+  });
+
+  it('saves once on a double click on Save', async () => {
+    const { user, app } = await open(ACCOUNT);
+    await user.click(screen.getByRole('switch'));
+    const save = screen.getByRole('button', { name: 'Save' });
+    await user.dblClick(save);
+    await fading();
+    act(() => save.click());
+    expect(app.saveAccount).toHaveBeenCalledTimes(1);
+  });
+
+  it('opens nothing for a save that ends once it closes', async () => {
+    let answer: (outcome: string) => void = () => {};
+    const saveAccount = vi.fn(() => new Promise((resolve) => (answer = resolve)));
+    const openSpending = vi.fn(async () => {});
+    const overrides = { warningFor: () => msg('spending.untracked'), saveAccount, openSpending };
+    const { user } = await open(ACCOUNT, fakeApp(overrides as Partial<BankSync>));
+    await user.click(screen.getByRole('switch'));
+    await user.click(screen.getByRole('button', { name: 'Save and open Spending tracker' }));
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    await fading();
+    await act(async () => answer('saved'));
+    expect(openSpending).not.toHaveBeenCalled();
+  });
+
+  it('does not come back when the window crosses 768 px meanwhile', async () => {
+    const { user, opener } = await open(ACCOUNT);
+    await user.keyboard('{Escape}');
+    await fading();
+    await resizeTo(600);
+    await waitFor(() => expect(document.querySelector('[data-slot$="-content"]')).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(opener));
   });
 });
 

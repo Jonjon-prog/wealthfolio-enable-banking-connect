@@ -742,6 +742,25 @@ describe('SettingsView: the setup guide again', () => {
     expect(app.reopenGuide).toHaveBeenCalledTimes(1);
   });
 
+  it('lets its question fade out, for a moment at most', async () => {
+    const animation = { finished: new Promise(() => {}), pending: false, playState: 'running', effect: null };
+    Element.prototype.getAnimations = function (this: Element) {
+      return this.hasAttribute('data-closed') ? [animation as unknown as Animation] : [];
+    };
+    try {
+      show();
+      await userEvent.type(address().getByRole('textbox'), '/new');
+      await userEvent.click(link());
+      await userEvent.click(screen.getByRole('button', { name: 'Stay in Settings' }));
+      const popup = () => document.querySelector('[data-slot="dialog-content"]');
+      expect(popup()!.hasAttribute('data-closed')).toBe(true);
+      expect(popup()!.hasAttribute('inert')).toBe(true);
+      await waitFor(() => expect(popup()).toBeNull(), { timeout: 2000 });
+    } finally {
+      delete (Element.prototype as Partial<Element>).getAnimations;
+    }
+  });
+
   it('asks before the answer about another application is lost', async () => {
     const other = { application: { ...CHECKED, kid: FILE_ID }, replaces: { kid: SAVED_ID, name: 'My app' } };
     show({ saveCredentials: vi.fn(async () => ({ other }) as unknown as SaveOutcome) });
