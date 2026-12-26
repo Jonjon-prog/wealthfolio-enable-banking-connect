@@ -224,6 +224,13 @@ describe('host theme', () => {
     expect(STYLES).toContain(still);
   });
 
+  it('keeps the title and the text of a dialog clear of its close cross, on both sides where they are centered', () => {
+    expect(STYLES).toMatch(/^\.ebs-dialog \[data-slot=dialog-header\]\{padding-inline-end:2\.5rem\}/m);
+    expect(STYLES).toMatch(
+      /@media \(width<640px\)\{\.ebs-dialog \[data-slot=dialog-header\]\{padding-inline-start:2\.5rem\}\}/,
+    );
+  });
+
   // Wealthfolio's own duration is important in its utilities layer: only an important rule of an earlier layer wins.
   it('fades a dialog in and out within 200 ms under reduced motion', () => {
     const reduced = STYLES.split('@media (prefers-reduced-motion:reduce){').slice(1).join();
