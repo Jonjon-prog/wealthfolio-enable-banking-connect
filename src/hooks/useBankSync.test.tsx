@@ -2099,6 +2099,92 @@ describe('useBankSync: the credentials', () => {
     expect(result.current.settings.autoSync).toBe(written.autoSync);
   });
 
+  it('adds a change to what storage holds, so a rule saved in another tab stays', async () => {
+    const { ctx, data } = makeCtx();
+    const { result } = renderHook(() => useBankSync(ctx, ''));
+    await waitFor(() => expect(result.current.settingsLoaded).toBe(true));
+    const rewrites = [{ pattern: 'a', replacement: 'b' }];
+    data.set('eb-settings', JSON.stringify({ ...DEFAULT_SETTINGS, rewrites }));
+
+    await act(() => result.current.updateSettings({ intervalHours: 24 }));
+
+    const expected = { autoSync: false, intervalHours: 24, rewrites };
+    expect(JSON.parse(data.get('eb-settings')!)).toEqual(expected);
+    expect(result.current.settings).toEqual(expected);
+  });
+
+  it('keeps two changes made at once, whichever fails', async () => {
+    const { ctx, api, data } = makeCtx();
+    const { result } = renderHook(() => useBankSync(ctx, ''));
+    await waitFor(() => expect(result.current.settingsLoaded).toBe(true));
+    const write = api.storage.set.getMockImplementation()!;
+    let failed = false;
+    api.storage.set.mockImplementation(async (key: string, value: string) => {
+      if (key === 'eb-settings' && !failed) {
+        failed = true;
+        throw new Error('Storage unavailable');
+      }
+      return write(key, value);
+    });
+
+    await act(() =>
+      Promise.all([
+        result.current.updateSettings({ autoSync: true }),
+        result.current.updateSettings({ intervalHours: 24 }),
+      ]),
+    );
+
+    const expected = { ...DEFAULT_SETTINGS, intervalHours: 24 };
+    expect(JSON.parse(data.get('eb-settings')!)).toEqual(expected);
+    expect(result.current.settings).toEqual(expected);
+  });
+
+  it('writes nothing when the stored settings cannot be read first', async () => {
+    const { ctx, api, data } = makeCtx();
+    const { result } = renderHook(() => useBankSync(ctx, ''));
+    await waitFor(() => expect(result.current.settingsLoaded).toBe(true));
+    const stored = JSON.stringify({ ...DEFAULT_SETTINGS, rewrites: [{ pattern: 'a', replacement: 'b' }] });
+    data.set('eb-settings', stored);
+    const read = api.storage.get.getMockImplementation()!;
+    api.storage.get.mockImplementation(async (key: string) => {
+      if (key === 'eb-settings') throw new Error('Storage unavailable');
+      return read(key);
+    });
+
+    await expect(act(() => result.current.updateSettings({ autoSync: true }))).resolves.toBe(false);
+
+    expect(data.get('eb-settings')).toBe(stored);
+    expect(result.current.settings.autoSync).toBe(false);
+  });
+
+  it('does not go back to settings read before a change was written', async () => {
+    const { ctx, api, data } = makeCtx();
+    const { result } = renderHook(() => useBankSync(ctx, ''));
+    await waitFor(() => expect(result.current.settingsLoaded).toBe(true));
+    const read = api.storage.get.getMockImplementation()!;
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    try {
+      api.storage.get.mockImplementationOnce(async (key: string) => {
+        const value = await read(key);
+        await gate;
+        return value;
+      });
+      let reading!: Promise<void>;
+      act(() => {
+        reading = result.current.rereadSettings();
+      });
+      await act(() => result.current.updateSettings({ autoSync: true }));
+      release();
+      await act(() => reading);
+    } finally {
+      release();
+    }
+
+    expect(JSON.parse(data.get('eb-settings')!)).toMatchObject({ autoSync: true });
+    expect(result.current.settings.autoSync).toBe(true);
+  });
+
   it('says the settings could not be read on load, and reads them again on Retry', async () => {
     const { ctx, api, data } = makeCtx();
     data.set(
