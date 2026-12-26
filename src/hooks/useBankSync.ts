@@ -119,7 +119,7 @@ import {
 } from '../lib/setup-guide';
 import { endingOf } from '../lib/setup-end';
 import { awaitsHashes, HASHES_WAIT_MS, isReadable, sessionAccounts, withAccountHashes } from '../lib/session-accounts';
-import { DEFAULT_SETTINGS, loadSettings, saveSettings, type Settings } from '../lib/settings';
+import { DEFAULT_SETTINGS, loadSettings, patchSettings, type Settings } from '../lib/settings';
 import { spendingWarning, type SpendingContextLike } from '../lib/spending-check';
 import {
   accountState,
@@ -369,6 +369,18 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
   const [credentialsUnread, setCredentialsUnread] = useState(false);
   /** The settings storage holds, as last read or written here. */
   const storedSettingsRef = useRef<Settings>(DEFAULT_SETTINGS);
+  /** The changes shown and not written yet, oldest first: each goes once its write ends, made or not. */
+  const settingsPendingRef = useRef<Array<Partial<Settings>>>([]);
+  // A read or a write takes a tick, a write as it ends: a read shows only if nothing newer was kept since it started.
+  const settingsTickRef = useRef(0);
+  const settingsKeptRef = useRef(0);
+  const keepSettings = useCallback((stored: Settings, tick: number) => {
+    if (tick >= settingsKeptRef.current) {
+      settingsKeptRef.current = tick;
+      storedSettingsRef.current = stored;
+    }
+    setSettings(settingsPendingRef.current.reduce<Settings>((all, patch) => ({ ...all, ...patch }), storedSettingsRef.current));
+  }, []);
   // One settings write at a time: a later write that failed first would roll back to a baseline an earlier one moves.
   const settingsQueueRef = useRef<Promise<unknown>>(Promise.resolve());
   const [spending, setSpending] = useState<SpendingContextLike | null>(null);
@@ -713,6 +725,7 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
     }
   }, [api]);
   const readSettings = useCallback(async () => {
+    const tick = ++settingsTickRef.current;
     let stored: Settings;
     try {
       stored = await loadSettings(api.storage);
@@ -720,11 +733,10 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
       setSettingsUnread(true);
       throw e;
     }
-    storedSettingsRef.current = stored;
-    setSettings(stored);
+    keepSettings(stored, tick);
     setSettingsLoaded(true);
     setSettingsUnread(false);
-  }, [api]);
+  }, [api, keepSettings]);
   /** Settings' Retry, once the saved settings could not be read. */
   const rereadSettings = useCallback(() => readSettings().catch(fail), [readSettings, fail]);
   /** Settings' Retry, once the credentials could not be read. */
@@ -1770,20 +1782,24 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
 
   /**
    * Says whether the settings were written; if not, the screen goes back to what is stored. `before`: what must be
-   * stored first, done in the same turn, so a setting changed meanwhile adds to this one; it never rejects.
+   * stored first, done in the same turn; it never rejects.
    */
   const updateSettings = async (patch: Partial<Settings>, before?: () => Promise<void>) => {
-    const next = { ...settings, ...patch };
-    setSettings(next);
-    const write = settingsQueueRef.current.then(before).then(() => saveSettings(api.storage, next));
+    // A copy, so the same change asked twice is two changes.
+    const change = { ...patch };
+    settingsPendingRef.current.push(change);
+    keepSettings(storedSettingsRef.current, settingsKeptRef.current);
+    const write = settingsQueueRef.current.then(before).then(() => patchSettings(api.storage, change));
     settingsQueueRef.current = write.catch(() => {});
+    const over = () => (settingsPendingRef.current = settingsPendingRef.current.filter((c) => c !== change));
     try {
-      await write;
-      storedSettingsRef.current = next;
+      const written = await write;
+      over();
+      keepSettings(written, ++settingsTickRef.current);
       return true;
     } catch (e) {
-      // Back to what storage holds, not to a change that failed too; unless another change showed meanwhile.
-      setSettings((shown) => (shown === next ? storedSettingsRef.current : shown));
+      over();
+      keepSettings(storedSettingsRef.current, settingsKeptRef.current);
       fail(e);
       return false;
     }

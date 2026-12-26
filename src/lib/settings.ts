@@ -40,6 +40,16 @@ export function saveSettings(store: KeyValueStore, settings: Settings) {
   return store.set(SETTINGS_KEY, JSON.stringify(settings));
 }
 
+/**
+ * Applies a change to the settings storage holds, never to a copy kept elsewhere: another tab may have saved others
+ * since they were read. Nothing is written when they cannot be read.
+ */
+export async function patchSettings(store: KeyValueStore, patch: Partial<Settings>): Promise<Settings> {
+  const next = { ...(await loadSettings(store)), ...patch };
+  await saveSettings(store, next);
+  return next;
+}
+
 export function isSyncDue(lastRunAt: number | undefined, now: number, intervalHours: number) {
   return lastRunAt === undefined || now - lastRunAt >= intervalHours * 3_600_000;
 }
