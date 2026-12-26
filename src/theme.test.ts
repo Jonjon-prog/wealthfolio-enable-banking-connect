@@ -48,6 +48,7 @@ const HOST_VARIABLES = new Set([
   'color-black',
   // Shapes, as the @wealthfolio/ui Button, Card, Badge, Input and Switch read them.
   'radius',
+  'card-bg',
   'card-border',
   'card-radius',
   'card-shadow',
@@ -213,6 +214,20 @@ describe('host theme', () => {
 
   const rulesOf = (selector: string) =>
     [...STYLES.matchAll(/([^{}\n]*)\{([^{}]*)\}/g)].filter(([, s]) => s.split(',').includes(selector)).map((m) => m[2]);
+
+  // Wealthfolio 3.14.0 has no --card-bg.
+  it('paints its cards as Wealthfolio does, and falls back where the theme has no card fill', () => {
+    const fills = [...rulesOf('.ebs-card'), ...rulesOf('.ebs-panel'), ...rulesOf('.ebs-band.fail')].join(';');
+    expect(fills.match(/var\(--card-bg,var\(--card\)\)/g)).toHaveLength(3);
+    for (const [read] of STYLES.matchAll(/var\(--card-bg[^)]*\)?/g)) expect(read).toBe('var(--card-bg,var(--card)');
+  });
+
+  // A see-through ring would let the color of the bank under it show.
+  it('keeps the ring around a hovered badge opaque', () => {
+    const ring = [...rulesOf('.ebs-bank-badge:hover .ebs-mark'), ...rulesOf('.dark .ebs-bank-badge:hover .ebs-mark')];
+    expect(ring).toHaveLength(2);
+    for (const rule of ring) expect(rule).toContain('0 0 0 2px var(--card),');
+  });
 
   it('changes the icon and the light of the band without a fade, which would play as the page opens', () => {
     expect(rulesOf('.ebs-band-ic svg').join()).not.toContain('transition');
