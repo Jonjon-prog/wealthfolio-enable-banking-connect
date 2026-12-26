@@ -1,0 +1,33 @@
+import { ADDON_ID } from './addon-id';
+
+/** What the addon kept with an activity it imported, as the host hands it back. */
+export interface WithMetadata {
+  metadata?: string | Record<string, unknown>;
+}
+
+export const isRecord = (value: unknown): value is Record<string, unknown> =>
+  !!value && typeof value === 'object' && !Array.isArray(value);
+
+/**
+ * What this addon kept with an activity. Wealthfolio stores it under the addon's id and hands it back as stored,
+ * as an object or as JSON text; a host that kept it as given has it at the top.
+ */
+function ownMetadata(metadata: WithMetadata['metadata']): Record<string, unknown> | undefined {
+  let stored: unknown = metadata;
+  if (typeof stored === 'string') {
+    try {
+      stored = JSON.parse(stored);
+    } catch {
+      return undefined;
+    }
+  }
+  if (!isRecord(stored)) return undefined;
+  const addons = stored.addons;
+  return isRecord(addons) ? (isRecord(addons[ADDON_ID]) ? addons[ADDON_ID] : undefined) : stored;
+}
+
+/** The bank's transaction an import kept with its activity, as stored: read each field before trusting it. */
+export function keptTransaction(activity: WithMetadata): Record<string, unknown> | undefined {
+  const raw = ownMetadata(activity.metadata)?.raw;
+  return isRecord(raw) ? raw : undefined;
+}

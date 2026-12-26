@@ -144,14 +144,14 @@ function failedAccounts(connections: Connection[], now: number): Failed[] {
 }
 
 /** What Enable Banking answered, "error 400, Error interacting with ASPSP", or its status alone; none unanswered. */
-export function apiAnswer({ status, apiMessage }: StoredFailure): Message | undefined {
+export function apiAnswer({ status, apiMessage }: Pick<StoredFailure, 'status' | 'apiMessage'>): Message | undefined {
   if (status === undefined) return undefined;
   return apiMessage
     ? msg('overview.failure.apiAnswer', { status, text: apiMessage })
     : msg('overview.failure.apiStatus', { status });
 }
 
-const CAUSE_SENTENCES: Record<Exclude<FailureCause, EveryBankCause>, Message> = {
+export const CAUSE_SENTENCES: Record<Exclude<FailureCause, EveryBankCause>, Message> = {
   bank: msg('overview.failure.sentence.bank'),
   consent: msg('overview.failure.sentence.consent'),
   rateLimit: msg('overview.failure.sentence.rateLimit'),
@@ -183,8 +183,11 @@ function retry(schedule: Schedule | undefined): Message | undefined {
 export const sentences = (first: Message, ...rest: Array<Message | undefined>): Message =>
   rest.reduce<Message>((all, next) => (next ? msg('common.twoSentences', { first: all, next }) : all), first);
 
-/** The failed accounts of one cause, bank by bank in the list's order, each named as its line names it. */
-function namedByBank(failed: Failed[], names: ReadonlyMap<string, string>) {
+/** Accounts bank by bank in the list's order, each named as its line names it, such as those one cause stopped. */
+export function namedByBank(
+  failed: ReadonlyArray<Pick<Failed, 'connection' | 'account'>>,
+  names: ReadonlyMap<string, string>,
+) {
   const banks = new Map<Connection, Wording[]>();
   for (const { connection, account } of failed) {
     banks.set(connection, [...(banks.get(connection) ?? []), accountTitle(account, connection.accounts, names)]);

@@ -248,7 +248,7 @@ describe('mapEntry', () => {
       { ...base, entry_reference: undefined },
     ];
     const synced = mapTransactions('wf-1', twins);
-    const alone = toEntryRows('u1', twins, new Set()).flatMap((row) => mapEntry('wf-1', row));
+    const alone = toEntryRows('u1', twins, []).flatMap((row) => mapEntry('wf-1', row));
     expect(alone).toEqual(synced);
     expect(alone[0].sourceRecordId).not.toBe(alone[1].sourceRecordId);
   });
@@ -256,7 +256,7 @@ describe('mapEntry', () => {
   it('writes the texts and the type a sync would', () => {
     const credit = { ...base, credit_debit_indicator: 'CRDT' as const };
     const rules = [{ pattern: '^CB ', replacement: '' }];
-    const [row] = toEntryRows('u1', [credit], new Set(), 'CREDIT_CARD');
+    const [row] = toEntryRows('u1', [credit], [], 'CREDIT_CARD');
     expect(mapEntry('wf-1', row, rules, 'CREDIT_CARD')).toEqual(
       mapTransactions('wf-1', [credit], rules, 'CREDIT_CARD'),
     );

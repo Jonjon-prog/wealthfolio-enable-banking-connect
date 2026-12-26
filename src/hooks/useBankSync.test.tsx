@@ -10,6 +10,7 @@ import { ApiError, TransactionsPeriodError, UnreachableError } from '../lib/clie
 import { msg } from '../lib/message';
 import { bandState, consentGauge } from '../lib/overview';
 import { banksIn } from '../lib/countries';
+import type { EntryItem } from '../lib/entry-list';
 import { cancelPending, listPending, saveConnected, savePending, saveRefused, SIGN_IN_STOPPED } from '../lib/pending';
 import { DEFAULT_SETTINGS } from '../lib/settings';
 import { setupAside } from '../lib/setup-guide';
@@ -19,7 +20,7 @@ import { updateAccount } from '../lib/bank';
 import { refreshConnections, updateConnections, type Connection } from '../lib/state';
 import { leaveSteps } from '../components/BankSteps';
 import { installTestI18n } from '../test-utils/i18n';
-import { useBankSync, type BankSync, type Dialog, type EntryItem } from './useBankSync';
+import { useBankSync, type BankSync, type Dialog } from './useBankSync';
 
 const createSession = vi.fn();
 const deleteSession = vi.fn();
@@ -215,6 +216,17 @@ const APPLICATION = {
 /** Waits for a sign-in to finish here: a new bank shows its accounts, a renewal the overview's sentence. */
 const landed = (result: { current: BankSync }) =>
   waitFor(() => expect(result.current.flow.step === 'accounts' || result.current.arrival !== undefined).toBe(true));
+/** Opens Transactions and waits for its list. */
+const openEntries = async (result: { current: BankSync }) => {
+  act(() => result.current.setView('entries'));
+  await waitFor(() => expect(result.current.entries.pending).toBe(false));
+  return result.current.entries.items;
+};
+/** For the lists cut to a period: the transactions of these tests are of December 2026. */
+const pinClock = () => {
+  beforeEach(() => void vi.useFakeTimers({ now: Date.parse('2026-12-15T12:00:00Z'), toFake: ['Date'] }));
+  afterEach(() => void vi.useRealTimers());
+};
 const stored = (data: Map<string, string>) => JSON.parse(data.get('eb-connections') ?? '[]') as Connection[];
 /** A bank connected earlier: its first account linked, the second not. */
 const BANK_A: Connection = {
@@ -4513,6 +4525,8 @@ describe('useBankSync: another language of Wealthfolio', () => {
 });
 
 describe('useBankSync: the transactions of every bank account', () => {
+  pinClock();
+
   it('numbers the accounts a bank gives no name, as every screen does', async () => {
     const { ctx, data } = makeCtx();
     const unnamed: Connection = {
@@ -4535,16 +4549,23 @@ describe('useBankSync: the transactions of every bank account', () => {
     const { result } = renderHook(() => useBankSync(ctx, ''));
     await waitFor(() => expect(result.current.connections).toHaveLength(1));
 
-    const items = await act(() => result.current.fetchEntries(30));
+    const items = await openEntries(result);
+    const unnamedAccount = (number: number) =>
+      msg('common.accountWithCurrency', {
+        account: msg('common.unnamedAccountNumbered', { number }),
+        currency: 'EUR',
+      });
 
-    expect(items.map((i) => [i.accountUid, i.accountName])).toEqual([
-      ['a-1', msg('common.unnamedAccountNumbered', { number: 1 })],
-      ['a-2', msg('common.unnamedAccountNumbered', { number: 2 })],
+    expect(items.map((i) => [i.accountUid, i.bankAccount])).toEqual([
+      ['a-1', unnamedAccount(1)],
+      ['a-2', unnamedAccount(2)],
     ]);
   });
 });
 
 describe('useBankSync: a transaction imported alone', () => {
+  pinClock();
+
   const ITEM = {
     accountUid: 'uid-a',
     ref: 'ref-1',
@@ -4591,22 +4612,75 @@ describe('useBankSync: a transaction imported alone', () => {
       summary: { imported: 1, duplicates: 0, skipped: 0, success: true },
     }));
     Object.assign(api.activities, { checkImport: async (rows: unknown[]) => rows, import: importActivities });
-    const { result } = renderHook(() => useBankSync(ctx, ''));
+    const { result, rerender } = renderHook(({ visit }) => useBankSync(ctx, '', visit), {
+      initialProps: { visit: {} },
+    });
     await waitFor(() => expect(result.current.connections).toHaveLength(1));
     const credit = { ...ITEM.raw, credit_debit_indicator: 'CRDT' as const };
     // Changed in Wealthfolio since the addon read its accounts.
     api.accounts.getAll.mockResolvedValue([{ id: 'wf-1', name: 'Main', accountType }]);
 
+    rerender({ visit: {} });
+    await waitFor(() => expect(result.current.accounts).toHaveLength(1));
+
     getTransactions.mockResolvedValue([credit]);
-    const [item] = await act(() => result.current.fetchEntries(365));
+    const [item] = await openEntries(result);
     expect([item.activityType, item.accountType, item.linked]).toEqual([expected, accountType, true]);
 
     await act(() => result.current.importEntry(item));
     expect(importActivities.mock.calls[0][0]).toMatchObject([{ activityType: expected, sourceRecordId: 'ref-1' }]);
   });
+
+  it('shows it imported at once, from Wealthfolio alone: the banks are not asked again', async () => {
+    const { ctx, api, data } = makeCtx();
+    data.set(
+      'eb-connections',
+      JSON.stringify([{ ...BANK_A, accounts: [{ uid: 'uid-a', name: 'A', currency: 'EUR', accountId: 'wf-1' }] }]),
+    );
+    Object.assign(api.activities, {
+      checkImport: async (rows: unknown[]) => rows,
+      import: async () => {
+        api.activities.getAll.mockResolvedValue([{ id: 'x', sourceRecordId: 'addon:enable-banking-connect:ref-1' }]);
+        return { summary: { imported: 1, duplicates: 0, skipped: 0, success: true } };
+      },
+    });
+    getTransactions.mockResolvedValue([ITEM.raw]);
+    const { result } = renderHook(() => useBankSync(ctx, ''));
+    await waitFor(() => expect(result.current.connections).toHaveLength(1));
+    const [item] = await openEntries(result);
+    expect(item.status).toBe('not-imported');
+
+    await act(() => result.current.importEntry(item));
+
+    expect(result.current.entries.items[0].status).toBe('imported');
+    expect(getTransactions).toHaveBeenCalledTimes(1);
+  });
+
+  it('refuses to import alone a transaction whose reference the bank gives to another', async () => {
+    const { ctx, api, data } = makeCtx();
+    data.set(
+      'eb-connections',
+      JSON.stringify([{ ...BANK_A, accounts: [{ uid: 'uid-a', name: 'A', currency: 'EUR', accountId: 'wf-1' }] }]),
+    );
+    const importActivities = vi.fn();
+    Object.assign(api.activities, { checkImport: async (rows: unknown[]) => rows, import: importActivities });
+    getTransactions.mockResolvedValue([ITEM.raw, { ...ITEM.raw, booking_date: '2026-12-09' }]);
+    const { result } = renderHook(() => useBankSync(ctx, ''));
+    await waitFor(() => expect(result.current.connections).toHaveLength(1));
+    const [item] = await openEntries(result);
+
+    await act(() => result.current.importEntry(item));
+
+    expect(importActivities).not.toHaveBeenCalled();
+    expect(api.toast.error).toHaveBeenCalledExactlyOnceWith(
+      'The bank gives this reference to several transactions: this one cannot be imported on its own.',
+    );
+  });
 });
 
 describe('useBankSync: the second of two identical transactions, imported alone', () => {
+  pinClock();
+
   it('goes in under its own id, the one a sync gives it, not under the id of the first', async () => {
     const { ctx, api, data } = makeCtx();
     data.set(
@@ -4627,7 +4701,7 @@ describe('useBankSync: the second of two identical transactions, imported alone'
     const { result } = renderHook(() => useBankSync(ctx, ''));
     await waitFor(() => expect(result.current.connections).toHaveLength(1));
 
-    const items = await act(() => result.current.fetchEntries(30));
+    const items = await openEntries(result);
     const id = 'h:2026-12-10|DBIT|2.10|EUR||CITY TRANSIT#1';
     await act(() => result.current.importEntry(items.find((i) => i.ref === id)!));
 
@@ -5635,7 +5709,7 @@ describe('useBankSync: an account left out of imports', () => {
     const { result } = renderHook(() => useBankSync(ctx, ''));
     await waitFor(() => expect(result.current.connections).toHaveLength(1));
 
-    await act(() => result.current.fetchEntries(30));
+    await openEntries(result);
 
     expect(getTransactions.mock.calls.map((c) => c[0]).sort()).toEqual(['a-1', 'a-2']);
   });

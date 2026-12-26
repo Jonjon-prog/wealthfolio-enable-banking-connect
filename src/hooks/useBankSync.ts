@@ -1,7 +1,7 @@
-import type { Account, ActivityDetails, AddonContext } from '@wealthfolio/addon-sdk';
+import type { Account, AddonContext } from '@wealthfolio/addon-sdk';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useI18n } from '../i18n';
-import { accountLabel, accountTitle, buildAccountPayload } from '../lib/accounts';
+import { accountTitle, buildAccountPayload } from '../lib/accounts';
 import { apiProblem, sessionEnded } from '../lib/api-problem';
 import { readAccountTypes } from '../lib/activity-type';
 import { createClient, createSyncDeps } from '../lib/api-deps';
@@ -64,7 +64,8 @@ import {
   type NewCredentials,
   type SavedApplication,
 } from '../lib/credentials';
-import { importedRef, importedRefs, toEntryRows, type EntryRow } from '../lib/entries';
+import { importedRef } from '../lib/entries';
+import type { EntryItem } from '../lib/entry-list';
 import { importStartSuggestion, type ImportStart } from '../lib/import-start';
 import { calendarDate } from '../lib/formatting';
 import { API_HOST, approvedHostsOnce, hostStatus, type HostApprovals } from '../lib/host-approval';
@@ -122,7 +123,6 @@ import { awaitsHashes, HASHES_WAIT_MS, isReadable, sessionAccounts, withAccountH
 import { DEFAULT_SETTINGS, loadSettings, patchSettings, type Settings } from '../lib/settings';
 import { spendingWarning, type SpendingContextLike } from '../lib/spending-check';
 import {
-  accountState,
   loadConnections,
   refreshConnections,
   updateConnections,
@@ -147,6 +147,7 @@ import {
   type SyncDeps,
 } from '../lib/sync';
 import { APP_ID_SECRET, MissingCredentialsError, PRIVATE_KEY_SECRET } from '../lib/token';
+import { useEntryList } from './useEntryList';
 
 const REDIRECT_KEY = 'eb-redirect-url';
 const LAST_AUTO_KEY = 'eb-last-auto-sync';
@@ -176,17 +177,6 @@ export interface AccountStats {
   imported: number;
   recent: number;
 }
-export interface EntryItem extends EntryRow {
-  sessionId: string;
-  bank: string;
-  accountName: Wording;
-  activity?: ActivityDetails;
-  /** Its bank account is linked to a Wealthfolio account. */
-  linked: boolean;
-  /** The type of the Wealthfolio account linked, when known. */
-  accountType?: string;
-}
-
 /** A sign-in started here. Its attempt is counted once the return address is known. */
 interface StartedSignIn {
   bank: { name: string; country: string };
@@ -2726,40 +2716,17 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
     }
   };
 
-  const fetchEntries = useCallback(
-    async (days: number): Promise<EntryItem[]> => {
-      const [client, accountTypes] = await Promise.all([
-        createClient(api),
-        readAccountTypes(api.accounts, (message) => api.logger.warn(message)),
-      ]);
-      const dateFrom = new Date(Date.now() - days * DAY_MS).toISOString().slice(0, 10);
-      // An account left out of imports is not asked for: the addon reads nothing of it.
-      const jobs = connectionsRef.current.flatMap((c) =>
-        c.accounts
-          .filter((a) => accountState(a) !== 'ignored')
-          .map(async (a) => {
-            const [activities, transactions] = await Promise.all([
-              a.accountId ? api.activities.getAll(a.accountId) : Promise.resolve([]),
-              client.getTransactions(a.uid, { dateFrom }),
-            ]);
-            const byRef = new Map(activities.map((x) => [importedRef(x.sourceRecordId), x]));
-            const accountType = a.accountId ? accountTypes.get(a.accountId) : undefined;
-            return toEntryRows(a.uid, transactions, importedRefs(activities), accountType).map<EntryItem>((r) => ({
-              ...r,
-              sessionId: c.sessionId,
-              bank: c.aspsp.name,
-              accountName: accountLabel(a, c.accounts),
-              activity: byRef.get(r.ref),
-              linked: a.accountId !== undefined,
-              accountType,
-            }));
-          }),
-      );
-      const items = (await Promise.all(jobs)).flat();
-      return items.sort((x, y) => (x.date < y.date ? 1 : -1));
-    },
-    [api],
-  );
+  const apiHost = useMemo(() => hostStatus(approvals, API_HOST), [approvals]);
+  const entries = useEntryList({
+    api,
+    active: view === 'entries',
+    visit,
+    connections,
+    accounts,
+    now,
+    apiHost,
+    onNoCredentials: useCallback(() => setConfigured(false), []),
+  });
 
   const importEntry = async (item: EntryItem) => {
     const account = connectionsRef.current.flatMap((c) => c.accounts).find((a) => a.uid === item.accountUid);
@@ -2767,6 +2734,7 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
     if (account.importFrom && item.date < account.importFrom) {
       return api.toast.error(text(msg('entries.beforeStart', { date: calendarDate(account.importFrom) })));
     }
+    if (item.repeated) return api.toast.error(text(msg('entries.repeatedReference')));
     try {
       // Read now, as a sync does: the user may have changed the type of the account since the list was shown.
       const accountTypes = await readAccountTypes(api.accounts, (message) => api.logger.warn(message));
@@ -2777,12 +2745,13 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
       const { summary } = await api.activities.import(checked);
       if (refusedRows(checked, summary)) return api.toast.error(text(msg('entries.refused')));
       api.toast.success(text(summary.imported ? msg('entries.entryImported') : msg('entries.alreadyImported')));
+      // Wealthfolio alone changed: the banks are not asked again for it.
+      await entries.readActivities([account.accountId]);
     } catch (e) {
       fail(e);
     }
   };
 
-  const apiHost = hostStatus(approvals, API_HOST);
   /** When Enable Banking last refused the saved credentials, in Settings or in a sync, unless it accepted them since. */
   const refusedAt = useMemo(
     () => credentialsRefusedAt({ application, refusal, connections }),
@@ -2888,7 +2857,7 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
     removeBank,
     submitReturnUrl,
     sync,
-    fetchEntries,
+    entries,
     importEntry,
     suggestImportStart,
     warningFor,

@@ -1,0 +1,661 @@
+import type { ActivityDetails } from '@wealthfolio/addon-sdk';
+import { describe, expect, it } from 'vitest';
+import {
+  accountOptions,
+  canShow,
+  covers,
+  entryItems,
+  filterEntries,
+  followLoads,
+  limitedNote,
+  loadedNote,
+  loadFailure,
+  periodStart,
+  recordLoads,
+  reloadAlerts,
+  STALE_MS,
+  statusAlert,
+  toAsk,
+  withUnread,
+  type AccountLoad,
+  type LoadFailure,
+  type LoadOutcome,
+  type Loads,
+  type Period,
+} from './entry-list';
+import { ApiError, UnreachableError } from './client';
+import type { BankTransaction } from './mapping';
+import { AddonError, formatEnglish, msg } from './message';
+import type { Connection, LinkedAccount } from './state';
+import { MissingCredentialsError } from './token';
+
+const NOW = Date.parse('2026-12-15T11:40:00Z');
+const MINUTE = 60_000;
+const account = (uid: string, more: Partial<LinkedAccount> = {}): LinkedAccount => ({
+  uid,
+  name: uid.toUpperCase(),
+  currency: 'EUR',
+  ...more,
+});
+const bank = (name: string, sessionId: string, accounts: LinkedAccount[]): Connection => ({
+  sessionId,
+  aspsp: { name, country: 'FR' },
+  validUntil: '2027-03-01T00:00:00Z',
+  accounts,
+});
+const tx = (ref: string, date: string, more: Partial<BankTransaction> = {}): BankTransaction => ({
+  entry_reference: ref,
+  transaction_amount: { amount: '5.00', currency: 'EUR' },
+  credit_debit_indicator: 'DBIT',
+  booking_date: date,
+  remittance_information: [`TEXT ${ref}`],
+  ...more,
+});
+const fetched = (transactions: BankTransaction[] = [], more: Partial<NonNullable<AccountLoad['fetched']>> = {}) => ({
+  fetched: { transactions, days: 30, at: NOW, run: 1, ...more },
+});
+const failed = (failure: LoadFailure, more: Partial<NonNullable<AccountLoad['failed']>> = {}) => ({
+  failed: { days: 30 as Period, at: NOW, run: 2, failure, ...more },
+});
+const loadsOf = (entries: Record<string, AccountLoad>): Loads => new Map(Object.entries(entries));
+const NAMES = new Map([
+  ['wf-1', 'Main'],
+  ['wf-2', 'Card'],
+]);
+const sources = (connections: Connection[], loads: Loads, activities: Record<string, object[]> = {}) => ({
+  connections,
+  loads,
+  names: NAMES,
+  types: new Map<string, string>(),
+  activities: new Map(Object.entries(activities)) as unknown as Map<string, ActivityDetails[]>,
+});
+
+describe('recordLoads', () => {
+  const answer = (run: number, more: object): LoadOutcome =>
+    ({ uid: 'a', days: 30, at: run, run, ...more }) as LoadOutcome;
+  const success = (run: number) => answer(run, { transactions: [tx(`r${run}`, '2026-12-01')] });
+  const failure = (run: number) => answer(run, { failure: { cause: 'bank' } });
+  const read = (...outcomes: LoadOutcome[]) => {
+    const { fetched, failed } = recordLoads(new Map(), outcomes).get('a')!;
+    return [fetched?.run, failed?.run];
+  };
+
+  it('keeps what an account gave when it then fails, and drops the failure once it answers', () => {
+    expect(read(success(1), failure(2))).toEqual([1, 2]);
+    expect(read(success(1), failure(2), success(3))).toEqual([3, undefined]);
+  });
+
+  it('lets no answer that ends late replace one asked for after it', () => {
+    expect(read(success(2), success(1))).toEqual([2, undefined]);
+    expect(read(success(2), failure(1))).toEqual([2, undefined]);
+    expect(read(failure(2), failure(1))).toEqual([undefined, 2]);
+  });
+
+  it('shows what came late beside a failure asked for after it', () => {
+    expect(read(failure(2), success(1))).toEqual([1, 2]);
+  });
+
+  it('keeps what a longer answer gave before the one of a refused period starts', () => {
+    const outcome = (run: number, days: Period, refs: string[], more: object = {}): LoadOutcome => ({
+      ...{ uid: 'a', at: NOW, run, days },
+      transactions: refs.map((day) => tx(day, day)),
+      ...more,
+    });
+    const banks = [bank('Bank A', 's1', [account('a')])];
+    const shown = (loads: Loads) => loads.get('a')!.fetched!.transactions.map((t) => t.booking_date);
+    const asks = (loads: Loads) =>
+      ([30, 90, 365] as const).filter((days) => toAsk(banks, loads, days, { now: NOW, entering: false }).length);
+
+    const quarter = recordLoads(new Map(), [outcome(1, 90, ['2026-12-10', '2026-12-01', '2026-10-01'])]);
+    // The default period starts in the middle of a day the longer answer holds: that day comes from the new one alone.
+    const cut = recordLoads(quarter, [outcome(2, 365, ['2026-12-12', '2026-12-01'], { limited: true })]);
+    expect(shown(cut)).toEqual(['2026-12-12', '2026-12-01', '2026-10-01']);
+    expect(asks(cut)).toEqual([]);
+    // A shorter period asked again: what it does not cover stays, and is not asked for again.
+    const month = recordLoads(quarter, [outcome(2, 30, ['2026-12-14', '2026-12-10'])]);
+    expect(shown(month)).toEqual(['2026-12-14', '2026-12-10', '2026-10-01']);
+    expect(asks(month)).toEqual([365]);
+    // Refused first: nothing tells that a shorter period is held whole, so it is asked for, and joins the rest.
+    const first = recordLoads(new Map(), [outcome(1, 365, ['2026-12-12', '2026-07-01'], { limited: true })]);
+    expect(asks(first)).toEqual([30, 90]);
+    const both = recordLoads(first, [outcome(2, 90, ['2026-12-12', '2026-10-01'])]);
+    expect(shown(both)).toEqual(['2026-12-12', '2026-10-01', '2026-07-01']);
+    expect(asks(both)).toEqual([]);
+    expect(shown(recordLoads(quarter, [outcome(2, 365, [], { limited: true })]))).toEqual(shown(quarter));
+    // Given at last: nothing is short any more.
+    expect(recordLoads(cut, [outcome(3, 365, ['2026-01-10'])]).get('a')!.fetched!.limited).toBeUndefined();
+    // A longer period refused later says nothing new of the shorter one.
+    const twice = [outcome(1, 90, [], { limited: true }), outcome(2, 365, [], { limited: true })];
+    expect(asks(recordLoads(new Map(), twice))).toEqual([30]);
+  });
+
+  describe('beside a shorter period asked again', () => {
+    const answered = (days: Period, transactions: BankTransaction[], at = NOW): LoadOutcome => ({
+      ...{ uid: 'a', at, run: at, days },
+      transactions,
+    });
+    const plain = (date: string) => tx('', date);
+    const after = (held: BankTransaction[], answer: BankTransaction[], heldAt = NOW - 1) =>
+      recordLoads(new Map(), [answered(90, held, heldAt), answered(30, answer)]).get('a')!;
+    const lines = (load: AccountLoad) =>
+      load.fetched!.transactions.map((t) => `${t.entry_reference}${t.booking_date!.slice(5)}`);
+
+    const DAY = 86_400_000;
+    it('asks for the longer one again when days are missing between the two', () => {
+      expect(covers(after([], [], NOW - 30 * DAY), 90)).toBe(true);
+      expect(covers(after([], [], NOW - 31 * DAY), 90)).toBe(false);
+      // Even one the bank refused: the default period it gave then may have covered them.
+      const refusedThen = { ...answered(365, [], NOW - 31 * DAY), limited: true } as LoadOutcome;
+      expect(covers(recordLoads(new Map(), [refusedThen, answered(30, [])]).get('a')!, 365)).toBe(false);
+    });
+
+    it('still holds the shorter one after a longer one refused, whose default period tells no start', () => {
+      const refusedNow = { ...answered(365, []), limited: true } as LoadOutcome;
+      const load = (heldAt: number) => recordLoads(new Map(), [answered(30, [], heldAt), refusedNow]).get('a')!;
+      expect(covers(load(NOW - MINUTE), 30)).toBe(true);
+      expect(covers(load(NOW - 2 * DAY), 30)).toBe(false);
+    });
+
+    it('drops nothing for an answer that goes further back than asked, and shows no line twice', () => {
+      const held = [plain('2026-11-10'), plain('2026-11-05'), plain('2026-11-05')];
+      expect(lines(after(held, [plain('2026-12-10'), plain('2026-11-05')]))).toEqual([
+        '12-10',
+        '11-05',
+        '11-10',
+        '11-05',
+      ]);
+    });
+
+    it('tells two currencies apart', () => {
+      const dollars = { ...plain('2026-11-05'), transaction_amount: { amount: '5.00', currency: 'USD' } };
+      const load = after([dollars, plain('2026-11-05')], [plain('2026-11-05')]);
+      expect(load.fetched!.transactions.map((t) => t.transaction_amount.currency)).toEqual(['EUR', 'USD']);
+    });
+
+    it('knows a transaction whose day the bank moved into the period, and no other under its reference', () => {
+      expect(lines(after([tx('R', '2026-11-13')], [tx('R', '2026-11-16')]))).toEqual(['R11-16']);
+      expect(lines(after([tx('R', '2026-10-16')], [tx('R', '2026-11-16')]))).toEqual(['R11-16', 'R10-16']);
+      const dearer = { ...tx('R', '2026-11-16'), transaction_amount: { amount: '6.00', currency: 'EUR' } };
+      expect(lines(after([tx('R', '2026-11-13')], [dearer]))).toEqual(['R11-16', 'R11-13']);
+      // A payment of each week: the bank gave the reference twice, or its day comes after the last list.
+      const weekly = [tx('R', '2026-11-14'), tx('R', '2026-11-07')];
+      expect(lines(after(weekly, [tx('R', '2026-11-21')]))).toEqual(['R11-21', 'R11-14', 'R11-07']);
+      const before = NOW - 30 * DAY;
+      expect(lines(after([tx('R', '2026-11-14')], [tx('R', '2026-11-21')], before))).toEqual(['R11-21', 'R11-14']);
+      // Already held on its day: the older one is another payment.
+      expect(lines(after([tx('R', '2026-11-16'), tx('R', '2026-11-13')], [tx('R', '2026-11-16')]))).toEqual([
+        'R11-16',
+        'R11-13',
+      ]);
+    });
+  });
+
+  it('leaves the other accounts as they were', () => {
+    const before = loadsOf({ b: fetched() });
+    const after = recordLoads(before, [success(1)]);
+    expect(after.get('b')).toBe(before.get('b'));
+    expect(before.has('a')).toBe(false);
+  });
+});
+
+describe('followLoads', () => {
+  const before = [bank('Bank A', 's1', [account('a', { identificationHash: 'h1' }), account('b')])];
+
+  it('drops what a removed bank or an account left out of imports gave', () => {
+    const loads = loadsOf({ a: fetched(), b: fetched() });
+    expect([...followLoads(loads, before, []).keys()]).toEqual([]);
+    const left = [bank('Bank A', 's1', [before[0].accounts[0], account('b', { ignored: true })])];
+    expect([...followLoads(loads, before, left).keys()]).toEqual(['a']);
+  });
+
+  it('hands over what an account gave to the one that takes over at a renewal', () => {
+    const renewed = [bank('Bank A', 's2', [account('a2', { identificationHash: 'h1' }), account('new')])];
+    const loads = loadsOf({ a: fetched([tx('1', '2026-12-01')]) });
+    const after = followLoads(loads, before, renewed);
+    expect([...after.keys()]).toEqual(['a2']);
+    expect(after.get('a2')).toEqual(loads.get('a'));
+  });
+
+  it('asks the renewed account again after a failure, or for an answer still to come', () => {
+    const renewed = [bank('Bank A', 's2', [account('a2', { identificationHash: 'h1' })])];
+    const stopped = loadsOf({ a: { ...fetched(), ...failed({ cause: 'consent' }) } });
+    const after = followLoads(stopped, before, renewed);
+    expect(after.get('a2')!.failed).toBeUndefined();
+    expect(toAsk(renewed, after, 30, { now: NOW, entering: false })).toEqual(['a2']);
+    // The new consent may give what the former one refused, failed since or not.
+    for (const since of [failed({ cause: 'consent' }), {}]) {
+      const short = loadsOf({ a: { ...fetched([], { limited: 90 }), ...since } });
+      expect(toAsk(renewed, followLoads(short, before, renewed), 90, { now: NOW, entering: false })).toEqual(['a2']);
+    }
+    const under = followLoads(loadsOf({ a: fetched() }), before, renewed, new Set(['a']));
+    expect(toAsk(renewed, under, 30, { now: NOW, entering: false })).toEqual(['a2']);
+  });
+
+  it('takes nothing over between accounts the renewal cannot tell apart', () => {
+    const twins = [bank('Bank A', 's1', [account('a', { name: 'JOINT' }), account('b', { name: 'JOINT' })])];
+    const renewed = [bank('Bank A', 's2', [account('c', { name: 'JOINT' }), account('d', { name: 'JOINT' })])];
+    expect(followLoads(loadsOf({ a: fetched(), b: fetched() }), twins, renewed).size).toBe(0);
+  });
+});
+
+describe('toAsk', () => {
+  const banks = [bank('Bank A', 's1', [account('a'), account('b', { ignored: true }), account('c')])];
+  const ask = (loads: Loads, entering = false, days: Period = 30, now = NOW) =>
+    toAsk(banks, loads, days, { now, entering });
+
+  it('asks for every account never asked, but one left out of imports', () => {
+    expect(ask(new Map())).toEqual(['a', 'c']);
+  });
+
+  it('asks for a longer period, never for one already held', () => {
+    const loads = loadsOf({ a: fetched([], { days: 90 }), c: fetched() });
+    expect(ask(loads, false, 90)).toEqual(['c']);
+    expect(ask(loads, false, 30)).toEqual([]);
+  });
+
+  it('asks for a shorter period after a longer one failed, unless nothing could be read at all', () => {
+    const after = (failure: LoadFailure) =>
+      ask(loadsOf({ a: { ...fetched(), ...failed(failure, { days: 365 }) }, c: fetched([], { days: 90 }) }), false, 90);
+    expect(after({ cause: 'bank' })).toEqual(['a']);
+    expect(after({ cause: 'credentials' })).toEqual([]);
+  });
+
+  it('asks again for a list over an hour old, only when the user comes to the page', () => {
+    const loads = loadsOf({ a: fetched(), c: fetched([], { at: NOW + MINUTE }) });
+    expect(ask(loads, true, 30, NOW + STALE_MS)).toEqual(['a']);
+    expect(ask(loads, false, 30, NOW + STALE_MS)).toEqual([]);
+    expect(ask(loads, true, 30, NOW + STALE_MS - 1)).toEqual([]);
+  });
+
+  it('tries again, as the user comes back, what they may have fixed elsewhere', () => {
+    const loads = loadsOf({ a: failed({ cause: 'credentials' }), c: failed({ cause: 'bank' }) });
+    expect(ask(loads, true)).toEqual(['a']);
+    expect(ask(loads, false)).toEqual([]);
+  });
+});
+
+describe('entryItems', () => {
+  const linked = account('a', { accountId: 'wf-1', importFrom: '2026-12-05' });
+  const banks = [bank('Bank A', 's1', [linked, account('b')]), bank('Bank C', 's2', [account('c', { ignored: true })])];
+
+  it('puts the newest first, and keeps the order of the bank within a day', () => {
+    const loads = loadsOf({
+      a: fetched([tx('1', '2026-12-10'), tx('2', '2026-12-10')]),
+      b: fetched([tx('3', '2026-12-12'), tx('4', '2026-12-10')]),
+    });
+    expect(entryItems(sources(banks, loads, { 'wf-1': [] }), '2026-11-15').map((i) => i.ref)).toEqual([
+      '3',
+      '1',
+      '2',
+      '4',
+    ]);
+  });
+
+  it('says why each one is not imported, and nothing of one imported', () => {
+    const loads = loadsOf({
+      a: fetched([tx('1', '2026-12-10'), tx('2', '2026-12-05'), tx('3', '2026-12-04')]),
+      b: fetched([tx('4', '2026-12-01')]),
+    });
+    const activities = { 'wf-1': [{ id: 'x', sourceRecordId: 'addon:enable-banking-connect:1' }] };
+    const items = entryItems(sources(banks, loads, activities), '2026-11-15');
+    expect(items.map((i) => [i.ref, i.reason])).toEqual([
+      ['1', undefined],
+      ['2', 'new'],
+      ['3', 'beforeStart'],
+      ['4', 'notLinked'],
+    ]);
+  });
+
+  it('names an account as the overview does, and the bank account beside it', () => {
+    const loads = loadsOf({ a: fetched([tx('1', '2026-12-10')]), b: fetched([tx('2', '2026-12-09')]) });
+    const [first, second] = entryItems(sources(banks, loads, { 'wf-1': [] }), '2026-11-15');
+    expect([first.account, formatEnglish(first.bankAccount), first.linked]).toEqual(['Main', 'A · EUR', true]);
+    expect([formatEnglish(second.account), second.linked]).toEqual(['B · EUR', false]);
+  });
+
+  it('shows nothing of a linked account while its activities are unknown, nor of one left out', () => {
+    const loads = loadsOf({ a: fetched([tx('1', '2026-12-10')]), c: fetched([tx('2', '2026-12-10')]) });
+    expect(entryItems(sources(banks, loads), '2026-11-15')).toEqual([]);
+  });
+
+  // Two alike share an id but for their number, counted over all the account gave.
+  it('cuts to the period without changing an id', () => {
+    const twin = (date: string) => tx('R', date);
+    const loads = loadsOf({ b: fetched([twin('2026-10-01'), twin('2026-12-10')], { days: 90 }) });
+    expect(entryItems(sources(banks, loads), '2026-11-15').map((i) => i.ref)).toEqual(['R#1']);
+  });
+});
+
+describe('periodStart', () => {
+  it('is the day the bank is asked from', () => {
+    expect(periodStart(30, NOW)).toBe('2026-11-15');
+    expect(periodStart(365, NOW)).toBe('2025-12-15');
+  });
+});
+
+describe('filterEntries', () => {
+  const banks = [bank('Bank A', 's1', [account('a', { accountId: 'wf-1', importFrom: '2026-12-05' }), account('b')])];
+  const loads = loadsOf({
+    a: fetched([
+      tx('CB-1', '2026-12-10', { creditor: { name: 'Café Été' } }),
+      tx('CB-2', '2026-12-09'),
+      tx('CB-3', '2026-12-01'),
+    ]),
+    b: fetched([tx('VIR-4', '2026-12-08')]),
+  });
+  const activities = { 'wf-1': [{ id: 'x', sourceRecordId: 'addon:enable-banking-connect:CB-1' }] };
+  const items = entryItems(sources(banks, loads, activities), '2026-11-15');
+  const refs = (filter: Partial<Parameters<typeof filterEntries>[1]>) => {
+    const { counts, matching, todo } = filterEntries(items, { status: 'all', query: '', ...filter });
+    return { counts: Object.values(counts), refs: matching.map((i) => i.ref), todo };
+  };
+
+  it('counts every tab over the account and the search chosen, whatever the tab', () => {
+    expect(refs({}).counts).toEqual([4, 1, 3]);
+    expect(refs({ status: 'imported' })).toEqual({ counts: [4, 1, 3], refs: ['CB-1'], todo: true });
+    expect(refs({ account: 'a' }).counts).toEqual([3, 1, 2]);
+    expect(refs({ query: 'vir' }).counts).toEqual([1, 0, 1]);
+  });
+
+  it('searches the payee, the text and the reference, in any order, whatever the accents and the case', () => {
+    expect(refs({ query: 'ete cafe' }).refs).toEqual(['CB-1']);
+    expect(refs({ query: 'text cb' }).refs).toEqual(['CB-1', 'CB-2', 'CB-3']);
+    expect(refs({ query: 'zzz' }).refs).toEqual([]);
+  });
+
+  it('never finds a transaction by the id computed in place of a reference', () => {
+    const [plain] = entryItems(
+      sources([bank('Bank A', 's1', [account('b')])], loadsOf({ b: fetched([tx('', '2026-12-08')]) })),
+      '2026-11-15',
+    );
+    expect(plain.ref.startsWith('h:')).toBe(true);
+    expect(filterEntries([plain], { status: 'all', query: 'DBIT' }).matching).toEqual([]);
+  });
+
+  it('has nothing to do about what comes before the start of its account', () => {
+    const { todo } = filterEntries(
+      items.filter((i) => i.reason === 'beforeStart' || i.status === 'imported'),
+      { status: 'all', query: '' },
+    );
+    expect(todo).toBe(false);
+  });
+});
+
+describe('accountOptions', () => {
+  const labels = (accounts: LinkedAccount[]) =>
+    accountOptions([bank('Bank A', 's1', accounts)], NAMES).map((o) => formatEnglish(o.label));
+
+  it('names an account linked with its bank, and tells one to link', () => {
+    expect(labels([account('a', { accountId: 'wf-1' }), account('b'), account('c', { ignored: true })])).toEqual([
+      'Main · Bank A',
+      'B · EUR · To link',
+    ]);
+  });
+
+  it('tells apart two bank accounts of one bank that feed the same account', () => {
+    expect(labels([account('a', { accountId: 'wf-1' }), account('b', { accountId: 'wf-1' })])).toEqual([
+      'Main · A · EUR · Bank A',
+      'Main · B · EUR · Bank A',
+    ]);
+  });
+
+  it('numbers the accounts without a name among all those of their bank', () => {
+    expect(labels([account('a', { name: '', ignored: true }), account('b', { name: '' })])).toEqual([
+      'Unnamed account 2 · EUR · To link',
+    ]);
+  });
+});
+
+describe('loadFailure', () => {
+  const problem = (error: unknown) => {
+    const { cause, problem } = loadFailure(error);
+    return [cause, problem && formatEnglish(problem)];
+  };
+
+  it('knows the cause as a sync does, and the text only of an error nothing else explains', () => {
+    const refused = new ApiError({ status: 401, method: 'GET', path: '/accounts/secret', apiMessage: 'Unauthorized' });
+    expect(loadFailure(refused)).toEqual({ cause: 'credentials', status: 401, apiMessage: 'Unauthorized' });
+    expect(problem(new MissingCredentialsError())).toEqual(['noCredentials', undefined]);
+    expect(problem(new UnreachableError(msg('errors.unreachable')))).toEqual(['unreachable', undefined]);
+    expect(problem(new Error('Host failed'))).toEqual(['other', 'Host failed']);
+    expect(problem(new AddonError(msg('errors.tooManyPages', { pages: 50 })))[1]).toContain('50 pages');
+  });
+});
+
+describe('reloadAlerts', () => {
+  const banks = [
+    bank('Bank A', 's1', [account('a', { accountId: 'wf-1' }), account('b', { accountId: 'wf-2' })]),
+    bank('Bank C', 's2', [account('c')]),
+  ];
+  const alerts = (
+    entries: Record<string, AccountLoad>,
+    days: Period = 30,
+    now = NOW,
+    apiHost?: { approved: boolean; readAt: number },
+  ) =>
+    reloadAlerts({ connections: banks, loads: loadsOf(entries), names: NAMES }, days, now, apiHost).map((a) => ({
+      title: formatEnglish(a.title),
+      sentence: formatEnglish(a.sentence),
+      action: a.action,
+      details: a.details.map((d) => formatEnglish(d)),
+      uids: a.uids,
+    }));
+  const mute = { cause: 'bank', status: 400, apiMessage: 'Error interacting with ASPSP' } as const;
+
+  it('says nothing when every account answered', () => {
+    expect(alerts({ a: fetched(), b: fetched(), c: fetched() })).toEqual([]);
+  });
+
+  it('names the accounts of one cause bank by bank, says what the list keeps, and offers to try again', () => {
+    const kept = { ...fetched([], { at: NOW - 30_000 }), ...failed(mute) };
+    expect(alerts({ a: kept, b: { ...kept, ...fetched() }, c: fetched() })).toEqual([
+      {
+        title: '2 accounts could not be reloaded: Bank A (Main and Card).',
+        sentence:
+          'The bank did not answer, or refused the request. For these accounts, the list keeps the transactions loaded at 11:40.',
+        action: { kind: 'retry' },
+        details: ['error 400, Error interacting with ASPSP'],
+        uids: ['a', 'b'],
+      },
+    ]);
+  });
+
+  it('gives no time where one would mislead: another reload, a shorter period or another day', () => {
+    const sentence = (one: AccountLoad, two: AccountLoad, days: Period = 30, now = NOW) =>
+      alerts({ a: { ...one, ...failed(mute, { days }) }, b: { ...two, ...failed(mute, { days }) } }, days, now)[0]
+        .sentence;
+    const partial = 'the list keeps the transactions already loaded and may be incomplete.';
+    expect(sentence(fetched(), fetched([], { at: NOW - 10 * MINUTE }))).toContain(partial);
+    expect(sentence(fetched(), {})).toContain(partial);
+    expect(sentence(fetched(), fetched(), 90)).toContain(partial);
+    expect(sentence(fetched(), fetched(), 30, NOW + 86_400_000)).toContain(partial);
+    expect(sentence({}, {})).toContain('Nothing was loaded for these accounts yet.');
+  });
+
+  it('gives each cause its own alert, the one that stops the most first', () => {
+    const found = alerts({
+      a: failed({ cause: 'rateLimit', status: 429 }),
+      b: failed(mute),
+      c: failed({ cause: 'consent', status: 422, apiMessage: 'Session is expired' }),
+    });
+    expect(found.map((a) => a.action)).toEqual([{ kind: 'renew', sessionId: 's2' }, { kind: 'retry' }, undefined]);
+    expect(found.map((a) => a.uids)).toEqual([['c'], ['b'], ['a']]);
+  });
+
+  it('offers one Renew per bank', () => {
+    const gone = failed({ cause: 'consent' });
+    expect(alerts({ a: gone, b: gone, c: gone }).map((a) => a.action)).toEqual([
+      { kind: 'renew', sessionId: 's1' },
+      { kind: 'renew', sessionId: 's2' },
+    ]);
+  });
+
+  it('tells a cause that stops every bank once, without the accounts', () => {
+    const none = failed({ cause: 'noCredentials' });
+    const [alert, ...others] = alerts({ a: { ...fetched(), ...none }, b: none, c: none });
+    expect(others).toEqual([]);
+    expect(alert.title).not.toContain('Bank A');
+    expect(alert.sentence).toContain('The list keeps the transactions already loaded and may be incomplete.');
+    expect(alert.action).toEqual({ kind: 'settings' });
+    expect(alerts({ a: none })[0].sentence).not.toContain('list keeps');
+  });
+
+  it('sends to the add-ons only while the host may be to blame', () => {
+    const down = failed({ cause: 'unreachable' });
+    expect(alerts({ a: down })[0].action).toEqual({ kind: 'addons' });
+    expect(alerts({ a: down }, 30, NOW, { approved: true, readAt: 0 })[0].action).toEqual({ kind: 'retry' });
+  });
+
+  it('puts the text of an unexpected error last, as it comes', () => {
+    const { sentence, details } = alerts({ a: failed({ cause: 'other', problem: 'Host failed' }) })[0];
+    expect(sentence).toBe('Nothing was loaded for this account yet. Error: Host failed');
+    expect(details).toEqual([]);
+  });
+
+  it('says nothing of a longer period that failed, once back on one held whole', () => {
+    const one = { ...fetched(), ...failed(mute, { days: 90 }) };
+    expect(alerts({ a: one }, 90)).toHaveLength(1);
+    // Asked for next, and not known yet.
+    expect(alerts({ a: { ...fetched(), ...failed(mute, { days: 365 }) } }, 90)).toEqual([]);
+    expect(alerts({ a: one }, 30)).toEqual([]);
+  });
+});
+
+describe('withUnread', () => {
+  const banks = [bank('Bank A', 's1', [account('a', { accountId: 'wf-1' }), account('b')])];
+  const unread = new Map([['wf-1', { at: NOW, failure: { cause: 'other', problem: 'Busy' } as LoadFailure }]]);
+
+  it('reads an account whose activities could never be read as one that failed', () => {
+    const loads = loadsOf({ a: fetched(), b: fetched() });
+    const told = withUnread(sources(banks, loads), unread, 30);
+    expect(told.get('a')).toEqual({
+      unread: { days: 30, at: NOW, run: 0, failure: { cause: 'other', problem: 'Busy' } },
+    });
+    expect(told.get('b')).toBe(loads.get('b'));
+  });
+
+  it('tells the failure of the bank too, and keeps nothing for an account that shows no line', () => {
+    const loads = loadsOf({ a: { ...fetched(), ...failed({ cause: 'rateLimit' }) }, b: fetched() });
+    const told = withUnread(sources(banks, loads), unread, 30);
+    const alerts = reloadAlerts({ connections: banks, loads: told, names: NAMES }, 30, NOW);
+    expect(alerts.map((a) => [a.action, a.uids])).toEqual([
+      [undefined, ['a']],
+      [{ kind: 'reread' }, ['a']],
+    ]);
+    for (const { sentence } of alerts) {
+      expect(formatEnglish(sentence)).toContain('Nothing was loaded for this account yet.');
+    }
+  });
+
+  it('says nothing while an earlier read still shows', () => {
+    const loads = loadsOf({ a: fetched() });
+    expect(withUnread(sources(banks, loads, { 'wf-1': [] }), unread, 30).get('a')).toBe(loads.get('a'));
+  });
+});
+
+describe('statusAlert', () => {
+  const banks = [bank('Bank A', 's1', [account('a', { accountId: 'wf-1' }), account('b')])];
+  const unread = new Map([['wf-1', { at: NOW, failure: { cause: 'other', problem: 'Busy' } as LoadFailure }]]);
+  const loads = loadsOf({ a: fetched(), b: fetched() });
+
+  it('says that what shows as imported may be old, once a later read of Wealthfolio failed', () => {
+    const alert = statusAlert(sources(banks, loads, { 'wf-1': [] }), unread)!;
+    expect(formatEnglish(alert.title)).toBe(
+      'The status of the transactions could not be read again in Wealthfolio: Bank A (Main).',
+    );
+    expect(formatEnglish(alert.sentence)).toBe(
+      'What shows as imported or not imported may be out of date. Error: Busy',
+    );
+    expect([alert.action, alert.uids]).toEqual([{ kind: 'reread' }, ['a']]);
+  });
+
+  it('says nothing after a read that worked, nor in place of the alert of a first read that failed', () => {
+    expect(statusAlert(sources(banks, loads, { 'wf-1': [] }), new Map())).toBeUndefined();
+    expect(statusAlert(sources(banks, loads), unread)).toBeUndefined();
+  });
+});
+
+describe('canShow', () => {
+  const good = tx('1', '2026-12-10');
+  it('takes what a bank may leave out', () => {
+    expect(canShow([good, { ...good, remittance_information: null, entry_reference: null, creditor: null }])).toBe(
+      true,
+    );
+    // Without a day it has no line, whatever else it says.
+    const undated = { ...good, booking_date: '', transaction_amount: undefined };
+    expect(canShow([undated as unknown as BankTransaction])).toBe(true);
+  });
+
+  it('takes what shows as the bank wrote it', () => {
+    const as = (currency: string, booking_date = '2026-12-10') => ({
+      ...good,
+      booking_date,
+      transaction_amount: { amount: 'five', currency },
+    });
+    expect(canShow([as('EURO'), as('EUR '), as('EUR', '2026-12-10T08:00:00Z')])).toBe(true);
+  });
+
+  it('refuses what would break the page', () => {
+    const bad = [
+      null,
+      { ...good, transaction_amount: undefined },
+      { ...good, transaction_amount: { amount: '5.00', currency: {} } },
+      // The host would show dollars.
+      { ...good, transaction_amount: { amount: '5.00' } },
+      { ...good, transaction_amount: { amount: '5.00', currency: ' ' } },
+      // The list compares and sorts the days as they are.
+      { ...good, booking_date: '10/12/2026' },
+      { ...good, remittance_information: 'TEXT' },
+      { ...good, creditor: { name: { first: 'JANE' } } },
+      { ...good, booking_date: 20261210 },
+      { ...good, entry_reference: {} },
+    ];
+    for (const one of bad) expect([one, canShow([good, one as unknown as BankTransaction])]).toEqual([one, false]);
+  });
+});
+
+describe('limitedNote', () => {
+  const banks = [bank('Bank A', 's1', [account('a', { accountId: 'wf-1' })])];
+  const note = (transactions: BankTransaction[], more: object, days: Period = 90) => {
+    const found = limitedNote(
+      sources(banks, loadsOf({ a: fetched(transactions, { days: 90, ...more }) })),
+      days,
+      periodStart(days, NOW),
+    );
+    return found && formatEnglish(found);
+  };
+
+  it('names the accounts whose bank refused the period, unless what it gave reaches its start', () => {
+    const limited = { limited: 90 };
+    expect(note([tx('1', '2026-12-01')], limited)).toBe('Shorter history than the period chosen: Bank A (Main).');
+    expect(note([tx('1', '2026-12-01')], {})).toBeUndefined();
+    expect(note([tx('1', '2026-12-01'), tx('2', '')], limited)).toBeDefined();
+    expect(note([tx('1', '2026-08-01')], limited)).toBeUndefined();
+    expect(note([tx('1', '2026-10-01')], limited, 30)).toBeUndefined();
+  });
+});
+
+describe('loadedNote', () => {
+  const banks = [bank('Bank A', 's1', [account('a'), account('b')])];
+  const note = (entries: Record<string, AccountLoad>, now = NOW) => {
+    const found = loadedNote(banks, loadsOf(entries), now);
+    return found && formatEnglish(found);
+  };
+
+  it('says when an account last answered, and otherwise when a later reload brought nothing', () => {
+    expect(note({})).toBeUndefined();
+    expect(note({ a: failed({ cause: 'bank' }) })).toBeUndefined();
+    expect(note({ a: fetched(), b: fetched([], { at: NOW - MINUTE }) })).toBe('Loaded at 11:40');
+    expect(note({ a: { ...fetched(), ...failed({ cause: 'bank' }, { at: NOW + 1 }) } })).toBe('List from 11:40');
+    // One reload, whose accounts answer in any order.
+    expect(note({ a: fetched(), b: failed({ cause: 'bank' }, { at: NOW + 1, run: 1 }) })).toBe('Loaded at 11:40');
+  });
+
+  it('gives the day too once the time alone could be another day’s', () => {
+    const later = NOW + 86_400_000;
+    expect(note({ a: fetched() }, later)).toBe('Loaded on 2026-12-15 at 11:40');
+    expect(note({ a: { ...fetched(), ...failed({ cause: 'bank' }, { at: later }) } }, later)).toBe(
+      'List from 2026-12-15 at 11:40',
+    );
+  });
+});

@@ -1,0 +1,608 @@
+import type { ActivityDetails } from '@wealthfolio/addon-sdk';
+import { isRecord } from './activity-raw';
+import { accountTitle, accountWithCurrency } from './accounts';
+import { bankInitials, connectionColor, renewalMatches, sameBank } from './bank';
+import {
+  CORRECTED_DAYS,
+  daysApart,
+  toEntryRows,
+  type EntryRow,
+  type EntryStatus,
+  type StoredActivity,
+} from './entries';
+import { dayAt, timeAt } from './formatting';
+import type { HostStatus } from './host-approval';
+import { bankText, bookedOn, type BankTransaction } from './mapping';
+import { msg, wordingOf, type Message, type Wording } from './message';
+import {
+  apiAnswer,
+  CAUSE_ORDER,
+  CAUSE_SENTENCES,
+  everyBank,
+  everyBankFailure,
+  namedByBank,
+  sentences,
+  type BandCause,
+  type FailureAction,
+} from './overview';
+import { searching } from './search';
+import { accountState, type Connection, type LinkedAccount, type StoredFailure } from './state';
+import { storedFailure, unexplained } from './sync';
+import { MissingCredentialsError } from './token';
+
+/*
+ * The list of Transactions: what each bank account gave when it was last asked, kept in memory alone, and what is
+ * shown of it. An account that fails keeps what it gave before.
+ */
+
+const DAY_MS = 86_400_000;
+const isoDate = (at: number) => new Date(at).toISOString().slice(0, 10);
+export const PERIODS = [30, 90, 365] as const;
+export type Period = (typeof PERIODS)[number];
+/** How many lines show, then how many more at each click. */
+export const PAGE = 25;
+/** Past this age, coming back to the page asks the banks again: they allow few reads a day. */
+export const STALE_MS = 3_600_000;
+
+/** Why an account could not be read. In memory alone, so an unexpected error keeps its own text. */
+export interface LoadFailure extends Omit<StoredFailure, 'cause'> {
+  cause: BandCause;
+  problem?: Wording;
+}
+
+interface Fetched {
+  transactions: readonly BankTransaction[];
+  /** The period held whole; 0 when none is known to be, or for a renewed account still to ask again. */
+  days: number;
+  at: number;
+  /** The place of its request among all: an answer never replaces a later request's. */
+  run: number;
+  /** The shortest period the bank refused: it gave its default one, all there is for that one and longer ones. */
+  limited?: number;
+}
+export interface AccountLoad {
+  fetched?: Fetched;
+  /** The last try, only when it failed. */
+  failed?: Failed;
+  /** Why Wealthfolio never said what it holds of it: only as told (`withUnread`). */
+  unread?: Failed;
+}
+interface Failed {
+  days: Period;
+  at: number;
+  run: number;
+  failure: LoadFailure;
+}
+/** By uid. */
+export type Loads = ReadonlyMap<string, AccountLoad>;
+/** By id of the Wealthfolio account: absent until read. */
+export type Activities = ReadonlyMap<string, readonly ActivityDetails[]>;
+
+interface Outcome {
+  uid: string;
+  days: Period;
+  at: number;
+  run: number;
+}
+interface Answered extends Outcome {
+  transactions: readonly BankTransaction[];
+  /** The bank refused that period: it gave its default one. */
+  limited?: true;
+}
+export type LoadOutcome = Answered | (Outcome & { failure: LoadFailure });
+
+/** Why the activities of a Wealthfolio account could not be read the last time, by its id. */
+export type Unreads = ReadonlyMap<string, { at: number; failure: LoadFailure }>;
+
+export function loadFailure(error: unknown): LoadFailure {
+  if (error instanceof MissingCredentialsError) return { cause: 'noCredentials' };
+  const failure = storedFailure(error);
+  return unexplained(failure) ? { ...failure, problem: wordingOf(error) } : failure;
+}
+
+/** The first day of a period that ends now, as the bank is asked for it. */
+export const periodStart = (days: Period, now: number) => isoDate(now - days * DAY_MS);
+
+interface Scoped {
+  connection: Connection;
+  account: LinkedAccount;
+  /** The place of its bank in the list, which gives it a color by default. */
+  index: number;
+}
+
+/** The accounts the page reads and shows: never one left out of imports. */
+export const inScope = (connections: readonly Connection[]): Scoped[] =>
+  connections.flatMap((connection, index) =>
+    connection.accounts.filter((a) => accountState(a) !== 'ignored').map((account) => ({ connection, account, index })),
+  );
+
+/** Whether what an account gave is all it has for a period, held whole or refused: no call can add to it. */
+export const covers = (load: AccountLoad | undefined, days: Period) => {
+  const { days: held = 0, limited = Infinity } = load?.fetched ?? {};
+  return days <= held || days >= limited;
+};
+
+/** The direction, amount and currency of a transaction, however the bank writes the amount. */
+const money = ({ credit_debit_indicator, transaction_amount: { amount, currency } }: BankTransaction) =>
+  JSON.stringify([credit_debit_indicator, Math.abs(Number(amount)), currency]);
+
+/** What tells a transaction from another: its reference, else the bank's words, on its day. */
+function identity(tx: BankTransaction): string {
+  const { counterparty, remittance } = bankText(tx);
+  const words = tx.entry_reference ? [tx.entry_reference] : ['', counterparty, remittance];
+  return JSON.stringify([bookedOn(tx), money(tx), ...words]);
+}
+
+/** The transactions whose reference the bank gives once in a list, by that reference. */
+function givenOnce(transactions: readonly BankTransaction[]) {
+  const once = new Map<string, BankTransaction | undefined>();
+  for (const tx of transactions) {
+    const { entry_reference: reference } = tx;
+    if (reference && bookedOn(tx)) once.set(reference, once.has(reference) ? undefined : tx);
+  }
+  return once;
+}
+
+/** What an account gave before for the days ahead of `start`, but what the answer gives again. */
+function olderThan(start: string, held: Fetched, answer: readonly BankTransaction[]) {
+  const again = new Map<string, number>();
+  for (const tx of answer) if (bookedOn(tx)) again.set(identity(tx), (again.get(identity(tx)) ?? 0) + 1);
+  const [before, now] = [givenOnce(held.transactions), givenOnce(answer)];
+  /** The same transaction, whose day the bank corrected: not a later one, which that list could not hold yet. */
+  const corrected = (tx: BankTransaction) => {
+    const reference = tx.entry_reference;
+    const found = reference && before.get(reference) ? now.get(reference) : undefined;
+    return (
+      found !== undefined &&
+      money(found) === money(tx) &&
+      bookedOn(found)! <= isoDate(held.at) &&
+      (daysApart(bookedOn(found), bookedOn(tx)) ?? Infinity) <= CORRECTED_DAYS
+    );
+  };
+  return held.transactions.filter((tx) => {
+    const day = bookedOn(tx);
+    if (!day || day >= start) return false;
+    const left = again.get(identity(tx)) ?? 0;
+    if (left) again.set(identity(tx), left - 1);
+    return !left && !corrected(tx);
+  });
+}
+
+/**
+ * What an account holds after an answer. A shorter period, or the default one a bank gives in place of one it refuses,
+ * may start after what the account gave before, which then stays beside it. The longer period is no longer held whole
+ * when it was asked for before the first day of the answer, unless less than a day ago: days are missing between the two.
+ */
+function holding(held: Fetched | undefined, answer: Answered): Fetched {
+  const { transactions, days, at, run } = answer;
+  // Nothing tells where a default period starts, but its first transaction.
+  const start = answer.limited
+    ? transactions.reduce((first, tx) => ((bookedOn(tx) || first) < first ? bookedOn(tx)! : first), '9999')
+    : periodStart(days, at);
+  const older = held ? olderThan(start, held, transactions) : [];
+  const joined = held !== undefined && (isoDate(held.at) >= start || at - held.at < DAY_MS);
+  const refused = joined && held.limited !== undefined && held.limited > days ? held.limited : undefined;
+  const limited = answer.limited ? Math.min(days, held?.limited ?? days) : refused;
+  return {
+    transactions: older.length ? [...transactions, ...older] : transactions,
+    days: Math.max(answer.limited ? 0 : days, joined ? held.days : 0),
+    at,
+    run,
+    ...(limited !== undefined && { limited }),
+  };
+}
+
+/**
+ * Each account's last answer: a failure keeps what the account gave before. Requests may end in any order: an answer
+ * replaces nothing a later request brought, but one that came at last still shows beside a later failure.
+ */
+export function recordLoads(loads: Loads, outcomes: readonly LoadOutcome[]): Loads {
+  const next = new Map(loads);
+  for (const outcome of outcomes) {
+    const { uid, days, at, run } = outcome;
+    const { fetched, failed } = next.get(uid) ?? {};
+    if (fetched && fetched.run > run) continue;
+    if ('failure' in outcome) {
+      if (!failed || failed.run < run) next.set(uid, { fetched, failed: { days, at, run, failure: outcome.failure } });
+    } else {
+      next.set(uid, {
+        fetched: holding(fetched, outcome),
+        ...(failed && failed.run > run && { failed }),
+      });
+    }
+  }
+  return next;
+}
+
+/**
+ * What is kept once the bank list changed: nothing of an account removed or left out of imports. An account renewed
+ * takes over what its former consent gave, when the renewal knows it for the same one; its failure was of that consent.
+ * After a failure, or with a request still under way (`asking`), it is asked again: that answer was the former one's.
+ * So is a period the bank refused: many give the whole history again for an hour after a sign-in.
+ */
+export function followLoads(
+  loads: Loads,
+  before: readonly Connection[],
+  after: readonly Connection[],
+  asking: ReadonlySet<string> = new Set(),
+): Loads {
+  const next = new Map<string, AccountLoad>();
+  for (const { connection, account } of inScope(after)) {
+    const kept = loads.get(account.uid);
+    if (kept) {
+      next.set(account.uid, kept);
+      continue;
+    }
+    if (before.some((c) => c.sessionId === connection.sessionId)) continue;
+    const former = before.find(
+      (c) => sameBank(c.aspsp, connection.aspsp) && !after.some((a) => a.sessionId === c.sessionId),
+    );
+    const from = former && renewalMatches(former.accounts, connection.accounts).get(account);
+    const load = from && loads.get(from.uid);
+    if (load?.fetched) {
+      const again = load.failed !== undefined || asking.has(from!.uid);
+      const { transactions, days, at, run } = load.fetched;
+      next.set(account.uid, { fetched: { transactions, at, run, days: again ? 0 : days } });
+    }
+  }
+  return next;
+}
+
+/** The accounts whose answer for a period is still to come, unless the last try for it failed. */
+export const awaits = (load: AccountLoad | undefined, days: Period) => {
+  const failed = load?.failed;
+  // A bank may refuse a longer period and give this one, but nothing can be read without credentials, for one.
+  const tried = failed && (failed.days === days || (failed.days > days && everyBank(failed.failure.cause)));
+  return !covers(load, days) && !tried;
+};
+
+/**
+ * The accounts to ask for a period: those never asked for it, whatever came of it. `entering`: the user comes to the
+ * page, or back to it, where a list too old is asked again, and so is what a cause the user may have fixed stopped.
+ */
+export function toAsk(
+  connections: readonly Connection[],
+  loads: Loads,
+  days: Period,
+  { now, entering }: { now: number; entering: boolean },
+): string[] {
+  return inScope(connections)
+    .map(({ account }) => account.uid)
+    .filter((uid) => {
+      const load = loads.get(uid);
+      if (awaits(load, days)) return true;
+      if (!entering) return false;
+      if (load!.failed) return everyBank(load!.failed.failure.cause) || now - load!.failed.at >= STALE_MS;
+      return now - load!.fetched!.at >= STALE_MS;
+    });
+}
+
+const isText = (value: unknown) => value === undefined || value === null || typeof value === 'string';
+
+/**
+ * Whether the page can show what a bank sent, which nothing checked before: it is read as the page renders, where an
+ * error would take every page of the addon down. A currency unknown shows as written, but none would show as dollars,
+ * and the list sorts and compares the days, all ISO dates.
+ */
+export const canShow = (transactions: readonly unknown[]): boolean =>
+  transactions.every((tx) => {
+    if (!isRecord(tx)) return false;
+    const day: unknown = bookedOn(tx);
+    // It has no line.
+    if (!day) return true;
+    const names = [tx.creditor, tx.debtor].map((party) => (isRecord(party) ? party.name : undefined));
+    return (
+      isRecord(tx.transaction_amount) &&
+      typeof tx.transaction_amount.currency === 'string' &&
+      !!tx.transaction_amount.currency.trim() &&
+      typeof day === 'string' &&
+      /^\d{4}-\d{2}-\d{2}/.test(day) &&
+      [tx.entry_reference, ...names].every(isText) &&
+      Array.isArray(tx.remittance_information ?? [])
+    );
+  });
+
+/** Why a transaction is not in Wealthfolio. */
+export type EntryReason = 'new' | 'notLinked' | 'beforeStart';
+
+export interface EntryItem extends EntryRow<ActivityDetails> {
+  sessionId: string;
+  bank: string;
+  /** The badge of its bank. */
+  initials: string;
+  color: string;
+  /** The Wealthfolio account it feeds, else the bank account. */
+  account: Wording;
+  /** The bank account, with its currency. */
+  bankAccount: Wording;
+  /** Its bank account is linked to a Wealthfolio account. */
+  linked: boolean;
+  /** The type of the Wealthfolio account linked, when known. */
+  accountType?: string;
+  /** Absent once imported. */
+  reason?: EntryReason;
+}
+
+function reasonOf(account: LinkedAccount, row: EntryRow): EntryReason {
+  if (accountState(account) !== 'linked') return 'notLinked';
+  return account.importFrom && row.date < account.importFrom ? 'beforeStart' : 'new';
+}
+
+export interface ListSources {
+  connections: readonly Connection[];
+  loads: Loads;
+  activities: Activities;
+  names: ReadonlyMap<string, string>;
+  /** The types of the Wealthfolio accounts by id. */
+  types: ReadonlyMap<string, string>;
+}
+
+/**
+ * The transactions of a period, the newest first; those of one day stay as the bank gave them. The ids come from all
+ * the account gave, before the period cuts it. An account linked whose activities are still to read has no line yet:
+ * nothing says which ones Wealthfolio holds.
+ */
+export function entryItems({ connections, loads, activities, names, types }: ListSources, from: string): EntryItem[] {
+  const items = inScope(connections).flatMap(({ connection, account, index }) => {
+    const fetched = loads.get(account.uid)?.fetched;
+    const { accountId } = account;
+    const stored = accountId ? activities.get(accountId) : [];
+    if (!fetched || !stored) return [];
+    const accountType = accountId ? types.get(accountId) : undefined;
+    return toEntryRows<ActivityDetails & StoredActivity>(account.uid, fetched.transactions, stored, accountType)
+      .filter((row) => row.date >= from)
+      .map<EntryItem>((row) => ({
+        ...row,
+        sessionId: connection.sessionId,
+        bank: connection.aspsp.name,
+        initials: bankInitials(connection.aspsp.name),
+        color: connectionColor(connection, index),
+        account: accountId
+          ? accountTitle(account, connection.accounts, names)
+          : accountWithCurrency(account, connection.accounts),
+        bankAccount: accountWithCurrency(account, connection.accounts),
+        linked: accountId !== undefined,
+        accountType,
+        ...(row.status === 'not-imported' && { reason: reasonOf(account, row) }),
+      }));
+  });
+  return items.sort((a, b) => (a.date === b.date ? 0 : a.date < b.date ? 1 : -1));
+}
+
+export interface EntryFilter {
+  status: 'all' | EntryStatus;
+  /** The uid of one bank account; every one without. */
+  account?: string;
+  query: string;
+}
+
+/** What the filters leave, and the number of each tab: over the whole period, whatever shows of it. */
+export function filterEntries(items: readonly EntryItem[], { status, account, query }: EntryFilter) {
+  const matches = searching(query);
+  const scoped = items.filter(
+    (i) =>
+      (account === undefined || i.accountUid === account) &&
+      matches(`${i.counterparty} ${i.remittance} ${i.reference ?? ''}`),
+  );
+  const counts: Record<EntryFilter['status'], number> = { all: scoped.length, imported: 0, 'not-imported': 0 };
+  for (const item of scoped) counts[item.status]++;
+  return {
+    counts,
+    /** Transactions something can be done about: not those before the start of their account. */
+    todo: scoped.some((i) => i.reason !== undefined && i.reason !== 'beforeStart'),
+    matching: status === 'all' ? scoped : scoped.filter((i) => i.status === status),
+  };
+}
+
+export interface AccountOption {
+  uid: string;
+  label: Message;
+}
+
+/** The accounts of the filter. Two that would read the same also say which bank account they are. */
+export function accountOptions(
+  connections: readonly Connection[],
+  names: ReadonlyMap<string, string>,
+): AccountOption[] {
+  const options = inScope(connections).map(({ connection, account }) => {
+    const bank = connection.aspsp.name;
+    const bankAccount = accountWithCurrency(account, connection.accounts);
+    const linked = accountState(account) === 'linked';
+    const name = linked ? accountTitle(account, connection.accounts, names) : bankAccount;
+    const where = linked ? bank : msg('common.toLink');
+    return { uid: account.uid, name, where, more: linked ? bankAccount : bank };
+  });
+  const read = (o: (typeof options)[number]) => JSON.stringify([o.name, o.where]);
+  return options.map((option) => {
+    const { uid, name, where, more } = option;
+    const alike = options.filter((o) => read(o) === read(option)).length > 1;
+    const account = alike ? msg('entries.accountOption', { account: name, bank: more }) : name;
+    return { uid, label: msg('entries.accountOption', { account, bank: where }) };
+  });
+}
+
+/** A failure of the last reload: one per cause, and one per bank to renew, as each has its own button. */
+export interface ReloadAlert {
+  key: string;
+  title: Message;
+  sentence: Message;
+  /** `reread`: Wealthfolio alone is read again, no bank. */
+  action?: FailureAction | { kind: 'reread' };
+  /** Each different answer Enable Banking gave. */
+  details: Message[];
+  /** The accounts it stopped, for its Retry. */
+  uids: string[];
+}
+
+/** Within half a day, a time alone cannot be taken for another day's. */
+const recent = (at: number, now: number) => now - at < DAY_MS / 2;
+/** The accounts of one reload answer one after the other: one time tells them all. */
+const ONE_RELOAD_MS = 120_000;
+
+/**
+ * What the list still shows of the accounts that failed. `named`: the title names them; a cause that stops every bank
+ * names none, and says nothing of a list never loaded.
+ */
+function keptNote(failed: readonly AccountLoad[], days: Period, now: number, named: boolean): Message | undefined {
+  const count = failed.length;
+  const fetched = failed.flatMap((load) => load.fetched ?? []);
+  if (!fetched.length) return named ? msg('entries.failure.nothingKept', { count }) : undefined;
+  const at = Math.max(...fetched.map((f) => f.at));
+  const whole =
+    fetched.length === count && fetched.every((f) => at - f.at < ONE_RELOAD_MS) && failed.every((l) => covers(l, days));
+  if (!whole || !recent(at, now)) {
+    return named ? msg('entries.failure.kept', { count }) : msg('entries.failure.allKept');
+  }
+  const time = timeAt(at);
+  return named ? msg('entries.failure.keptAt', { count, time }) : msg('entries.failure.allKeptAt', { time });
+}
+
+/**
+ * The loads as the page tells them: an account linked whose activities could never be read has nothing to show, as no
+ * line could say whether Wealthfolio holds it, so it reads as one that failed, beside a failure of its bank. `unread`:
+ * why, by Wealthfolio account.
+ */
+export function withUnread(
+  { connections, loads, activities }: Pick<ListSources, 'connections' | 'loads' | 'activities'>,
+  unread: Unreads,
+  days: Period,
+): Loads {
+  const next = new Map(loads);
+  for (const { account } of inScope(connections)) {
+    const why = account.accountId !== undefined && unread.get(account.accountId);
+    if (!why || activities.has(account.accountId!)) continue;
+    const failed = loads.get(account.uid)?.failed;
+    next.set(account.uid, { ...(failed && { failed }), unread: { days, run: 0, ...why } });
+  }
+  return next;
+}
+
+const ORDER: readonly BandCause[] = ['hostNotApproved', 'noCredentials', ...CAUSE_ORDER];
+
+/**
+ * What the last reload could not read, told as the overview tells a sync: the cause, its accounts by name, its one
+ * action, and that the list keeps what those accounts gave before. Nothing of a longer period for one already held
+ * whole, or still to be asked for.
+ */
+export function reloadAlerts(
+  { connections, loads, names }: Pick<ListSources, 'connections' | 'loads' | 'names'>,
+  days: Period,
+  now: number,
+  apiHost?: HostStatus,
+): ReloadAlert[] {
+  const failed = inScope(connections).flatMap(({ connection, account }) => {
+    const load = loads.get(account.uid);
+    const one = { connection, account, load: load ?? {} };
+    const longer = !!load?.failed && load.failed.days > days && (covers(load, days) || awaits(load, days));
+    return [
+      ...(load?.failed && !longer ? [{ ...one, failure: load.failed.failure, reread: false }] : []),
+      ...(load?.unread ? [{ ...one, failure: load.unread.failure, reread: true }] : []),
+    ];
+  });
+  const groups = new Map<string, typeof failed>();
+  for (const one of failed) {
+    const { cause, problem } = one.failure;
+    const apart = cause === 'consent' ? one.connection.sessionId : problem ? JSON.stringify(problem) : '';
+    const key = `${one.reread ? 'reread' : cause}:${apart}`;
+    groups.set(key, [...(groups.get(key) ?? []), one]);
+  }
+  const rank = ([, [one]]: [string, typeof failed]) => ORDER.indexOf(one.failure.cause);
+  return [...groups]
+    .sort((a, b) => rank(a) - rank(b))
+    .map(([key, group]) => {
+      const { failure, reread } = group[0];
+      const { cause, problem } = failure;
+      const kept = keptNote(
+        group.map((g) => g.load),
+        days,
+        now,
+        !everyBank(cause),
+      );
+      const answers = group.flatMap((g) => apiAnswer(g.failure) ?? []);
+      const base = {
+        key,
+        details: [...new Map(answers.map((m) => [JSON.stringify(m), m])).values()],
+        uids: group.map((g) => g.account.uid),
+      };
+      if (everyBank(cause)) {
+        const { action, title, sentence } = everyBankFailure(cause, apiHost);
+        return { ...base, title, sentence: sentences(sentence, kept), action };
+      }
+      const action: ReloadAlert['action'] = reread
+        ? { kind: 'reread' }
+        : cause === 'consent'
+          ? { kind: 'renew', sessionId: group[0].connection.sessionId }
+          : cause === 'rateLimit'
+            ? undefined
+            : { kind: 'retry' };
+      const why = problem
+        ? msg('entries.failure.problem', { problem })
+        : cause === 'other'
+          ? msg('entries.failure.other')
+          : CAUSE_SENTENCES[cause];
+      // A text of the host goes last, as it may end without a period.
+      const sentence = problem && kept ? sentences(kept, why) : sentences(why, kept);
+      return {
+        ...base,
+        title: msg('entries.failure.title', { count: group.length, accounts: namedByBank(group, names) }),
+        sentence,
+        ...(action && { action }),
+      };
+    });
+}
+
+/**
+ * Wealthfolio could be read before, and not since: the lines stay, but what they say of an import may be old. Its
+ * Retry asks no bank.
+ */
+export function statusAlert(
+  { connections, loads, activities, names }: Pick<ListSources, 'connections' | 'loads' | 'activities' | 'names'>,
+  unread: Unreads,
+): ReloadAlert | undefined {
+  const old = inScope(connections).filter(
+    ({ account: { uid, accountId } }) =>
+      accountId !== undefined && unread.has(accountId) && activities.has(accountId) && loads.get(uid)?.fetched,
+  );
+  if (!old.length) return undefined;
+  const { problem } = unread.get(old[0].account.accountId!)!.failure;
+  return {
+    key: 'status',
+    title: msg('entries.failure.statusTitle', { accounts: namedByBank(old, names) }),
+    sentence: sentences(
+      msg('entries.failure.statusOld'),
+      problem ? msg('entries.failure.problem', { problem }) : undefined,
+    ),
+    action: { kind: 'reread' },
+    details: [],
+    uids: old.map(({ account }) => account.uid),
+  };
+}
+
+/** The accounts whose bank refused the period, when what it gave instead does not reach its start. */
+export function limitedNote(
+  { connections, loads, names }: Pick<ListSources, 'connections' | 'loads' | 'names'>,
+  days: Period,
+  from: string,
+): Message | undefined {
+  const short = inScope(connections).filter(({ account }) => {
+    const load = loads.get(account.uid);
+    if (days < (load?.fetched?.limited ?? Infinity)) return false;
+    return !load!.fetched!.transactions.some((tx) => (bookedOn(tx) || from) < from);
+  });
+  return short.length ? msg('entries.limited', { accounts: namedByBank(short, names) }) : undefined;
+}
+
+/** When the list was last loaded, in whole or in part, given the loads as told (`withUnread`); worded otherwise when a later reload brought nothing. */
+export function loadedNote(connections: readonly Connection[], loads: Loads, now: number): Message | undefined {
+  const all = inScope(connections).flatMap(({ account }) => loads.get(account.uid) ?? []);
+  const at = Math.max(...all.flatMap((l) => l.fetched?.at ?? []));
+  if (!Number.isFinite(at)) return undefined;
+  // By reload, not by time: the accounts of one answer in any order.
+  const run = Math.max(...all.flatMap((l) => l.fetched?.run ?? []));
+  const failed = all.some((l) => l.failed && l.failed.run > run);
+  if (recent(at, now)) {
+    return failed ? msg('entries.listAt', { time: timeAt(at) }) : msg('entries.reloadedAt', { time: timeAt(at) });
+  }
+  const when = { date: dayAt(at), time: timeAt(at) };
+  return failed ? msg('entries.listOn', when) : msg('entries.reloadedOn', when);
+}
