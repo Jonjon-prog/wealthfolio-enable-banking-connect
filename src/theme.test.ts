@@ -200,4 +200,14 @@ describe('host theme', () => {
     expect(rule('\\.ebs-bkl \\.ebs-btn')).toMatch(/align-items:center/);
     expect(rule('\\.ebs-bkl \\.ebs-btn svg')).toMatch(/width:1rem;height:1rem/);
   });
+
+  it('gives the tabs of Transactions and their numbers the shapes of the host', () => {
+    expect(STYLES).toMatch(/^\.ebs-tx-tab\{[^}]*border-radius:var\(--button-radius\)/m);
+    expect(STYLES).toMatch(/^\.ebs-tx-tab>span\{[^}]*border-radius:var\(--badge-radius\)/m);
+  });
+
+  it('fades an alert of Transactions in 200 ms at most under reduced motion', () => {
+    const reduced = STYLES.slice(STYLES.lastIndexOf('@media (prefers-reduced-motion:reduce)'));
+    expect(reduced).toMatch(/\.ebs-tx-alert[^{}]*\{[^}]*animation-duration:\.2s/);
+  });
 });

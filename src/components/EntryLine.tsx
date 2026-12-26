@@ -28,7 +28,7 @@ export function EntryLine({
   open: boolean;
   onToggle: () => void;
 }) {
-  const { text } = useI18n();
+  const { t, text } = useI18n();
   const { formatAmount } = useAmountFormatting();
   const id = useId();
   const { reason, counterparty, remittance, reference } = item;
@@ -42,7 +42,7 @@ export function EntryLine({
       <button className="ebs-tx-row" aria-expanded={open} aria-controls={open ? id : undefined} onClick={onToggle}>
         <span className="ebs-tx-meta">
           <span className="ebs-tx-date">{text(calendarDate(item.date))}</span>
-          <span className="ebs-tx-account" title={`${account} · ${item.bank}`}>
+          <span className="ebs-tx-account" title={t('entries.accountOption', { account, bank: item.bank })}>
             <BankMark initials={item.initials} color={item.color} />
             <span className="ebs-sr">{item.bank}</span>
             <span className={`ebs-ellipsis${item.linked ? '' : ' unlinked'}`}>{account}</span>
