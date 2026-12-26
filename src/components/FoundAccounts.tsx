@@ -11,57 +11,57 @@ import {
 import { useEffect, useId, useRef, useState } from 'react';
 import type { BankSync } from '../hooks/useBankSync';
 import { useI18n } from '../i18n';
+import { DONT_IMPORT, NEW_ACCOUNT, savedSettings } from '../lib/account-draft';
 import { accountWithCurrency, defaultAccountName, maskIban, numbersUnnamed, offeredAccounts } from '../lib/accounts';
 import { bankInitials, connectionColor } from '../lib/bank';
 import { calendarDate, isoDay } from '../lib/formatting';
-import type { ImportStart } from '../lib/import-start';
+import { ownStart, readsStart, startRead, type ImportStart, type OwnStarts } from '../lib/import-start';
 import { msg } from '../lib/message';
 import { linkedBanks } from '../lib/setup-guide';
 import { accountState, type Connection, type LinkedAccount } from '../lib/state';
 import { GuideActions, GuideContinue } from './GuideActions';
 import { StepHead } from './StepHead';
-import { BankMark, DONT_IMPORT, Note } from './ui';
+import { BankMark, Note } from './ui';
 
-/** The choice of the menu that creates a Wealthfolio account: never a Wealthfolio id, a UUID. */
-const NEW = 'new';
-
-/**
- * What the user chose for one bank account, not saved yet. `typed`: the date is the user's, which no later choice
- * replaces; `kept`: it is the one saved, the user's too unless it is the start proposed for the account linked, which
- * another account outdates; `proposal`: the start proposed for the Wealthfolio account chosen, which the date holds
- * until then; `dated`: the user asked for a start, whose date may still be missing.
- */
+/** What the user chose for one bank account, not saved yet. */
 interface Draft {
   target: string;
   name: string;
-  importFrom: string;
-  typed: boolean;
-  kept: boolean;
-  dated?: boolean;
-  proposal?: ImportStart & { account: string };
+  /** The starts set here, each for the Wealthfolio account it was set for, which alone shows it. */
+  own: OwnStarts;
+  /** The Wealthfolio accounts the user asked to start from a date, which may still be missing. */
+  dated: Readonly<Record<string, boolean>>;
+  /** The start of the account chosen when none was set here for it: the one read, or the one it had when chosen. */
+  found?: { date: string; proposal?: ImportStart & { account: string } };
+  /** The last start shown that was set here or saved. Left out, the one of the account saved. */
+  last?: string;
   /** The start proposed for the account chosen is being read: linking now would import from no start. */
   looking?: boolean;
+}
+
+/** A draft with the start its account shows. */
+interface Choice extends Draft {
+  importFrom: string;
 }
 
 /** By bank account. A field left out follows what is saved. */
 type Drafts = Record<string, Partial<Draft>>;
 
 const initialDraft = (connection: Connection, account: LinkedAccount): Draft => ({
-  target: account.accountId ?? (accountState(account) === 'ignored' ? DONT_IMPORT : ''),
+  target: savedSettings(account).target,
   name: defaultAccountName(connection.aspsp.name, account),
-  importFrom: account.importFrom ?? '',
-  typed: false,
-  kept: account.importFrom !== undefined,
+  own: {},
+  dated: {},
 });
 
 /** A choice that links the account: an existing Wealthfolio account or a new one. */
 const links = (draft: Draft) => draft.target !== '' && draft.target !== DONT_IMPORT;
 
 /** Whether the account starts from a date, given or still to give, rather than from its full history. */
-const starts = (draft: Draft) => draft.dated === true || draft.importFrom !== '';
+const starts = (draft: Choice) => draft.dated[draft.target] === true || draft.importFrom !== '';
 
 /** A start asked for without its date: linking now would import the full history. */
-const undated = (draft: Draft) => links(draft) && starts(draft) && draft.importFrom === '';
+const undated = (draft: Choice) => links(draft) && starts(draft) && draft.importFrom === '';
 
 /**
  * The accounts a new bank sent, each with the Wealthfolio account it is to feed, a new one, or none. Nothing is
@@ -96,27 +96,31 @@ export function FoundAccounts({
     };
   }, []);
   // What is saved, under what the user chose or typed.
-  const draftIn = (from: Drafts, bank: Connection, account: LinkedAccount): Draft => ({
-    ...initialDraft(bank, account),
-    ...from[account.uid],
-  });
+  const draftIn = (from: Drafts, bank: Connection, account: LinkedAccount): Choice => {
+    const draft = { ...initialDraft(bank, account), ...from[account.uid] };
+    const saved = savedSettings(account);
+    // A start read for the account chosen gives way to its own only: left out of imports in another tab meanwhile,
+    // the bank account holds the former one's without a link.
+    const found = draft.own[draft.target] === undefined && draft.target !== saved.target ? draft.found : undefined;
+    return { ...draft, found, importFrom: found?.date ?? ownStart(saved, draft.own, draft.target) ?? '' };
+  };
   // An account chosen here, then archived in Wealthfolio, is no choice any more: back to what is saved, for good, as
-  // restored meanwhile it would be chosen again unseen. What the user typed stays, as for any other choice.
+  // restored meanwhile it would be chosen again unseen. The start goes with it, unless one was set for that account.
   const lost = (connection?.accounts ?? []).filter((a) => {
     const target = drafts[a.uid]?.target;
     return (
       target &&
-      target !== NEW &&
+      target !== NEW_ACCOUNT &&
       target !== DONT_IMPORT &&
       !offeredAccounts(app.accounts, a.accountId).some((o) => o.id === target)
     );
   });
   if (lost.length > 0) {
-    const typedIn = lost.map((a): [string, Partial<Draft>] => {
-      const { name, typed, dated, importFrom } = drafts[a.uid];
-      return [a.uid, { name, dated, ...(typed && { typed, kept: false, importFrom }) }];
+    const left = lost.map((a): [string, Partial<Draft>] => {
+      const { target: _gone, found: _start, last: _last, looking: _read, ...rest } = drafts[a.uid];
+      return [a.uid, rest];
     });
-    setDrafts({ ...drafts, ...Object.fromEntries(typedIn) });
+    setDrafts({ ...drafts, ...Object.fromEntries(left) });
   }
   const count = connection
     ? connection.accounts.filter((a) => links(draftIn(drafts, connection, a))).length
@@ -128,67 +132,54 @@ export function FoundAccounts({
   if (!connection || count === undefined) return null;
 
   const draftOf = (account: LinkedAccount) => draftIn(drafts, connection, account);
-  const update = (uid: string, change: (draft: Draft) => Draft) =>
+  const update = (uid: string, change: (draft: Draft) => Partial<Draft>) =>
     setDrafts((now) => {
       const account = connection.accounts.find((a) => a.uid === uid)!;
-      return { ...now, [uid]: change(draftIn(now, connection, account)) };
+      return { ...now, [uid]: { ...now[uid], ...change({ ...initialDraft(connection, account), ...now[uid] }) } };
     });
 
   const choose = async (account: LinkedAccount, target: string) => {
     const read = (reads.current.get(account.uid) ?? 0) + 1;
     reads.current.set(account.uid, read);
-    const { typed, kept } = draftOf(account);
-    const former = kept ? account.accountId : undefined;
-    const looking =
-      !typed &&
-      (kept ? former !== undefined && former !== target : target !== NEW) &&
-      target !== '' &&
-      target !== DONT_IMPORT;
-    update(account.uid, (d) => ({
-      ...d,
-      target,
-      proposal: undefined,
-      importFrom: d.typed || d.kept ? d.importFrom : '',
-      looking,
-    }));
+    const saved = savedSettings(account);
+    const draft = draftOf(account);
+    const looking = readsStart(saved, draft.own, target);
+    const given = target === DONT_IMPORT ? undefined : ownStart(saved, draft.own, target);
+    // A date erased is still to give: it is no start, and the one saved stays the last.
+    const shownAt = (id: string) => {
+      const start = ownStart(saved, draft.own, id);
+      return start === '' && draft.dated[id] ? undefined : start;
+    };
+    const last =
+      (target === DONT_IMPORT ? undefined : shownAt(target)) ?? draft.last ?? shownAt(saved.target) ?? saved.importFrom;
+    // Kept in the draft, as the bank account may be linked elsewhere meanwhile; on that very account, the one saved shows.
+    const found = given === undefined ? undefined : { date: given };
+    // A first try links a new account under another id, and the next try still needs the start it was given.
+    const own = found && target === NEW_ACCOUNT ? { ...draft.own, [target]: found.date } : draft.own;
+    update(account.uid, () => ({ target, own, found, last, looking }));
     if (!looking) return;
-    const [found, before] = await Promise.all([
-      // A new account holds nothing yet.
-      target === NEW ? undefined : app.suggestImportStart(target),
-      former === undefined ? undefined : app.suggestImportStart(former),
-    ]);
+    const answer = await app.suggestImportStart(target);
     if (reads.current.get(account.uid) !== read || !shown.current) return;
-    // Read or not, a saved start is dropped only once known to come from the former account, with one to replace it.
-    const unread = found === 'unread' || before === 'unread';
-    const users = kept && (unread || before?.suggested !== account.importFrom);
+    const { date, proposal } = startRead(answer, last);
     setDrafts((now) => {
-      const draft = now[account.uid];
+      const held = now[account.uid];
       // Archived in Wealthfolio meanwhile, it is no choice any more: nothing is written over what is saved now.
-      if (draft?.target !== target) return now;
-      return {
-        ...now,
-        [account.uid]: {
-          ...draft,
-          looking: false,
-          ...(!users && { kept: false, importFrom: '' }),
-          ...(!users &&
-            found &&
-            found !== 'unread' && {
-              importFrom: found.suggested,
-              proposal: { ...found, account: app.wfAccountName(target) ?? '' },
-            }),
-        },
-      };
+      if (held?.target !== target) return now;
+      const found = { date, ...(proposal && { proposal: { ...proposal, account: app.wfAccountName(target) ?? '' } }) };
+      return { ...now, [account.uid]: { ...held, looking: false, found } };
     });
   };
 
-  /**
-   * The user's own start, or none, over any proposal still being read. Only a date outlives the choice of another
-   * account: one that holds transactions still has its start proposed after the full history of this one.
-   */
-  const startFrom = (uid: string, importFrom: string, dated: boolean) => {
+  /** The user's own start for the account chosen, or none, over any proposal still being read. */
+  const startFrom = (uid: string, target: string, date: string, dated: boolean) => {
     reads.current.set(uid, (reads.current.get(uid) ?? 0) + 1);
-    update(uid, (d) => ({ ...d, typed: importFrom !== '', kept: false, looking: false, importFrom, dated }));
+    update(uid, (d) => ({
+      looking: false,
+      found: undefined,
+      own: { ...d.own, [target]: date },
+      dated: { ...d.dated, [target]: dated },
+      last: date === '' && dated ? d.last : date,
+    }));
   };
 
   const accounts = connection.accounts;
@@ -198,7 +189,7 @@ export function FoundAccounts({
       value: a.id,
       label: a.name || t('common.feedsUnnamed'),
     })),
-    { value: NEW, label: t('editAccount.createCash') },
+    { value: NEW_ACCOUNT, label: t('editAccount.createCash') },
     { value: DONT_IMPORT, label: t('common.dontImport') },
   ];
   const labelIn = (options: ReturnType<typeof optionsFor>) => (value: unknown) =>
@@ -208,7 +199,7 @@ export function FoundAccounts({
     !linking &&
     accounts.every((a) => {
       const d = draftOf(a);
-      return !d.looking && !undated(d) && (d.target !== NEW || d.name.trim());
+      return !d.looking && !undated(d) && (d.target !== NEW_ACCOUNT || d.name.trim());
     });
 
   /** The guide reopened over accounts all settled before, none changed: there is nothing to save. */
@@ -216,7 +207,7 @@ export function FoundAccounts({
     app.reopened &&
     linkedBanks(app.connections).length > 0 &&
     accounts.every((a) => {
-      const [saved, d] = [initialDraft(connection, a), draftOf(a)];
+      const [saved, d] = [savedSettings(a), draftOf(a)];
       return (
         accountState(a) !== 'toLink' && d.target === saved.target && d.importFrom === saved.importFrom && !undated(d)
       );
@@ -239,7 +230,7 @@ export function FoundAccounts({
               patch: {
                 accountId: d.target,
                 importFrom: d.importFrom || undefined,
-                ...(d.target === NEW && { name: d.name.trim() }),
+                ...(d.target === NEW_ACCOUNT && { name: d.name.trim() }),
               },
             },
           ];
@@ -272,12 +263,12 @@ export function FoundAccounts({
           {accounts.map((account) => {
             const d = draftOf(account);
             const options = optionsFor(account);
-            const existing = links(d) && d.target !== NEW ? d.target : undefined;
+            const existing = links(d) && d.target !== NEW_ACCOUNT ? d.target : undefined;
             const warning = app.warningFor(existing, { button: true });
             const iban = maskIban(account.iban);
             const linked = links(d);
             const dated = linked && starts(d);
-            const proposed = d.proposal !== undefined && d.importFrom === d.proposal.suggested;
+            const proposal = d.found?.proposal;
             const menuId = `${id}-${account.uid}-menu`;
             // Two accounts may share a name: what tells them apart on screen tells them apart when read aloud.
             const whoId = `${id}-${account.uid}-who`;
@@ -337,9 +328,11 @@ export function FoundAccounts({
                       value={dated ? 'from' : 'full'}
                       items={histories}
                       onValueChange={(value) => {
-                        if (value === 'full' && (dated || d.looking)) startFrom(account.uid, '', false);
+                        if (value === 'full' && (dated || d.looking)) startFrom(account.uid, d.target, '', false);
                         // The start being read for the account chosen may still fill the date.
-                        if (value === 'from' && !dated) update(account.uid, (now) => ({ ...now, dated: true }));
+                        if (value === 'from' && !dated) {
+                          update(account.uid, (now) => ({ dated: { ...now.dated, [d.target]: true } }));
+                        }
                       }}
                       disabled={linking}
                     >
@@ -367,14 +360,14 @@ export function FoundAccounts({
                         value={d.importFrom || undefined}
                         name={`importFrom-${account.uid}`}
                         disabled={linking}
-                        onChange={(date) => startFrom(account.uid, date ? isoDay(date) : '', true)}
+                        onChange={(date) => startFrom(account.uid, d.target, date ? isoDay(date) : '', true)}
                       />
                     )}
                   </div>
                 )}
-                {(d.target === NEW || proposed || warning) && (
+                {(d.target === NEW_ACCOUNT || proposal || warning) && (
                   <div className="ebs-col ebs-found-more">
-                    {d.target === NEW && (
+                    {d.target === NEW_ACCOUNT && (
                       <div className="ebs-col">
                         <label className="ebs-label" htmlFor={`${id}-${account.uid}-name`}>
                           {t('editAccount.newName')}
@@ -383,17 +376,17 @@ export function FoundAccounts({
                           id={`${id}-${account.uid}-name`}
                           value={d.name}
                           disabled={linking}
-                          onChange={(e) => update(account.uid, (now) => ({ ...now, name: e.target.value }))}
+                          onChange={(e) => update(account.uid, () => ({ name: e.target.value }))}
                         />
                       </div>
                     )}
-                    {proposed && (
+                    {proposal && (
                       <p className="ebs-small ebs-muted">
                         {text(
                           msg('editAccount.importFromSuggested', {
-                            account: d.proposal!.account,
-                            count: d.proposal!.count,
-                            date: calendarDate(d.proposal!.last),
+                            account: proposal.account,
+                            count: proposal.count,
+                            date: calendarDate(proposal.last),
                           }),
                         )}
                       </p>

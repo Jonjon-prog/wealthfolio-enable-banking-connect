@@ -1,3 +1,4 @@
+import { DONT_IMPORT, NEW_ACCOUNT, type AccountSettings } from './account-draft';
 import { importedRef } from './entries';
 import { calendarDate, isStorable } from './formatting';
 
@@ -41,4 +42,39 @@ export function importStartSuggestion(activities: readonly Activity[]): ImportSt
   if (last === undefined) return undefined;
   const suggested = new Date(Date.parse(`${last}T00:00:00Z`) + DAY_MS).toISOString().slice(0, 10);
   return { count, last, suggested };
+}
+
+/** What reading a Wealthfolio account gave: the start to propose, none, or `'unread'`, which says nothing of it. */
+export type StartRead = ImportStart | 'unread' | undefined;
+
+/**
+ * The starts the user set and did not save, by the Wealthfolio account, or the choice of the menu, each was set for.
+ * Empty for one the user dropped.
+ */
+export type OwnStarts = Readonly<Record<string, string>>;
+
+/**
+ * The start that belongs to `target` without reading anything: the one the user set for it, or the one saved with the
+ * account linked. One held without a link belongs to no account yet, so it goes to the one chosen: it keeps out of
+ * imports what the user had left out. Undefined when `target` has none of its own.
+ */
+export function ownStart(saved: AccountSettings, own: OwnStarts, target: string): string | undefined {
+  if (own[target] !== undefined) return own[target];
+  const held = own[saved.target] ?? saved.importFrom;
+  if (target === saved.target) return held;
+  const linked = saved.target !== '' && saved.target !== DONT_IMPORT;
+  return linked || held === '' ? undefined : held;
+}
+
+/** Whether choosing `target` asks for the start to propose: a new account holds nothing yet. */
+export const readsStart = (saved: AccountSettings, own: OwnStarts, target: string): boolean =>
+  target !== '' && target !== DONT_IMPORT && target !== NEW_ACCOUNT && ownStart(saved, own, target) === undefined;
+
+/**
+ * The start of an account without its own, once read. Unread, it keeps `last`, the last one shown that the user set
+ * or saved: none would import everything, transactions already there included.
+ */
+export function startRead(found: StartRead, last: string): { date: string; proposal?: ImportStart } {
+  if (found === 'unread') return { date: last };
+  return found ? { date: found.suggested, proposal: found } : { date: '' };
 }

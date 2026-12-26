@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { importStartSuggestion } from './import-start';
+import { DONT_IMPORT, NEW_ACCOUNT } from './account-draft';
+import { importStartSuggestion, ownStart, readsStart, startRead } from './import-start';
 
 const other = (date: string | Date, sourceRecordId?: string) => ({ date, sourceRecordId });
 const ours = (date: string) => ({ date, sourceRecordId: 'addon:enable-banking-connect:ref-1' });
@@ -75,5 +76,63 @@ describe('importStartSuggestion', () => {
       suggested: '2026-12-01',
     });
     expect(importStartSuggestion([other('2026-13-45'), other(new Date(Number.NaN))])).toBeUndefined();
+  });
+});
+
+const linked = { target: 'wf-1', syncEnabled: true, importFrom: '2026-10-15' };
+const toLink = { target: '', syncEnabled: true, importFrom: '' };
+
+describe('ownStart', () => {
+  it('gives the account linked its saved start, none included, and no other account', () => {
+    expect(ownStart(linked, {}, 'wf-1')).toBe('2026-10-15');
+    expect(ownStart({ ...linked, importFrom: '' }, {}, 'wf-1')).toBe('');
+    expect(ownStart(linked, {}, 'wf-2')).toBeUndefined();
+    expect(ownStart(linked, {}, NEW_ACCOUNT)).toBeUndefined();
+  });
+
+  it('gives each account the start set for it, an emptied one included', () => {
+    const own = { 'wf-1': '', 'wf-2': '2026-08-01' };
+    expect(ownStart(linked, own, 'wf-1')).toBe('');
+    expect(ownStart(linked, own, 'wf-2')).toBe('2026-08-01');
+    expect(ownStart(linked, own, 'wf-3')).toBeUndefined();
+  });
+
+  it.each(['', DONT_IMPORT])('gives a start held without a link (%j) to any account chosen', (target) => {
+    const saved = { ...toLink, target, importFrom: '2026-09-01' };
+    expect(ownStart(saved, {}, 'wf-2')).toBe('2026-09-01');
+    expect(ownStart(saved, {}, NEW_ACCOUNT)).toBe('2026-09-01');
+    expect(ownStart(saved, { 'wf-2': '2026-08-01' }, 'wf-2')).toBe('2026-08-01');
+  });
+
+  it('counts a start typed before any account was chosen, unless it was emptied', () => {
+    expect(ownStart(toLink, { '': '2026-08-01' }, 'wf-2')).toBe('2026-08-01');
+    expect(ownStart({ ...toLink, importFrom: '2026-09-01' }, { '': '' }, 'wf-2')).toBeUndefined();
+    expect(ownStart(toLink, {}, 'wf-2')).toBeUndefined();
+  });
+});
+
+describe('readsStart', () => {
+  it('reads an existing account without a start of its own', () => {
+    expect(readsStart(linked, {}, 'wf-2')).toBe(true);
+    expect(readsStart(toLink, {}, 'wf-2')).toBe(true);
+  });
+
+  it('reads nothing for an account with its own, a new one, one left out or none', () => {
+    expect(readsStart(linked, {}, 'wf-1')).toBe(false);
+    expect(readsStart(linked, { 'wf-2': '' }, 'wf-2')).toBe(false);
+    for (const target of [NEW_ACCOUNT, DONT_IMPORT, '']) expect(readsStart(linked, {}, target)).toBe(false);
+  });
+});
+
+describe('startRead', () => {
+  const found = { count: 2, last: '2026-11-30', suggested: '2026-12-01' };
+
+  it('takes the start proposed, or none', () => {
+    expect(startRead(found, '2026-10-15')).toEqual({ date: '2026-12-01', proposal: found });
+    expect(startRead(undefined, '2026-10-15')).toEqual({ date: '' });
+  });
+
+  it('keeps the start shown last when the account could not be read, as none would import everything', () => {
+    expect(startRead('unread', '2026-10-15')).toEqual({ date: '2026-10-15' });
   });
 });

@@ -112,6 +112,14 @@ async function typeDate(user: User, iso: string) {
   await user.keyboard(`${month}${day}${year}`);
 }
 
+/** Empties the date field, segment by segment. */
+async function emptyDate(user: User) {
+  for (const segment of within(screen.getByRole('group', { name: DATE })).getAllByRole('spinbutton')) {
+    await user.click(segment);
+    await user.keyboard('{Backspace}{Backspace}{Backspace}{Backspace}');
+  }
+}
+
 const ACCOUNT = { kind: 'account', sessionId: 'session-1', uid: 'uid-1' } as const;
 const BANK = { kind: 'bank', sessionId: 'session-1' } as const;
 
@@ -538,15 +546,15 @@ describe('Edit account dialog: the import start proposed for the chosen account'
     expect(screen.queryByText(SENTENCE)).toBeNull();
   });
 
-  it('proposes one for the account already linked too, once chosen again', async () => {
+  it('goes back to no date on the account linked, when none was saved', async () => {
     const { user } = await open(ACCOUNT, appWith());
-    expect(dateValue()).toBe('');
     await pick(user, 'Savings');
     await waitFor(() => expect(dateValue()).toBe('2026-12-01'));
     await pick(user, 'Checking');
 
-    await waitFor(() => expect(dateValue()).toBe('2026-10-15'));
-    expect(screen.getByText(/^Checking already holds 1 transaction imported another way, dated .+\./)).toBeTruthy();
+    expect(dateValue()).toBe('');
+    expect(screen.queryByText(SENTENCE)).toBeNull();
+    expect(screen.getByRole('button', { name: 'Save' })).toHaveProperty('disabled', false);
   });
 
   it('reads nothing for a Wealthfolio account still to create', async () => {
@@ -563,26 +571,119 @@ describe('Edit account dialog: the import start proposed for the chosen account'
     expect(app.suggestImportStart).not.toHaveBeenCalled();
   });
 
-  it('never replaces a date saved on this bank account', async () => {
-    const saved = fakeApp().connections.map((c) => ({
-      ...c,
-      accounts: c.accounts.map((a) => ({ ...a, importFrom: '2026-09-01' })),
-    }));
-    const { user, app } = await open(ACCOUNT, appWith({ connections: saved }));
+  const savedFrom = (importFrom: string) =>
+    fakeApp().connections.map((c) => ({ ...c, accounts: c.accounts.map((a) => ({ ...a, importFrom })) }));
+
+  const saveOn = () =>
+    waitFor(() => expect(screen.getByRole('button', { name: 'Save' })).toHaveProperty('disabled', false));
+
+  it('leaves the saved date with its account, whoever chose it, and proposes that of the next one', async () => {
+    const { user, app } = await open(ACCOUNT, appWith({ connections: savedFrom('2026-09-01') }));
     await pick(user, 'Savings');
 
-    expect(app.suggestImportStart).not.toHaveBeenCalled();
-    expect(dateValue()).toBe('2026-09-01');
-    expect(screen.queryByText(SENTENCE)).toBeNull();
+    await waitFor(() => expect(dateValue()).toBe('2026-12-01'));
+    expect(screen.getByText(/^Savings already holds 214 transactions/)).toBeTruthy();
+    expect(app.suggestImportStart).toHaveBeenCalledExactlyOnceWith('wf-2');
   });
 
-  it('never replaces a date typed in this dialog', async () => {
-    const { user, app } = await open(ACCOUNT, appWith());
+  it.each(['Savings', 'Create a Wealthfolio account'])('shows no date for %s, which holds nothing', async (name) => {
+    const suggestImportStart = vi.fn(async () => undefined);
+    const { user } = await open(ACCOUNT, appWith({ connections: savedFrom('2026-09-01'), suggestImportStart }));
+    await pick(user, name);
+    await saveOn();
+    expect(dateValue()).toBe('');
+  });
+
+  it('shows the saved date again on the account linked', async () => {
+    const { user, app } = await open(ACCOUNT, appWith({ connections: savedFrom('2026-09-01') }));
+    await pick(user, 'Savings');
+    await waitFor(() => expect(dateValue()).toBe('2026-12-01'));
+    vi.mocked(app.suggestImportStart).mockClear();
+    await pick(user, 'Checking');
+
+    expect(dateValue()).toBe('2026-09-01');
+    expect(app.suggestImportStart).not.toHaveBeenCalled();
+  });
+
+  it('keeps the date typed for each account, and shows it again there alone', async () => {
+    const { user, app } = await open(ACCOUNT, appWith({ connections: savedFrom('2026-09-01') }));
     await typeDate(user, '2026-08-01');
     await pick(user, 'Savings');
+    await waitFor(() => expect(dateValue()).toBe('2026-12-01'));
+    await typeDate(user, '2026-11-20');
+    expect(screen.queryByText(SENTENCE)).toBeNull();
+    await pick(user, 'Joint');
+    await waitFor(() => expect(dateValue()).toBe('2026-10-15'));
 
-    expect(app.suggestImportStart).not.toHaveBeenCalled();
+    await pick(user, 'Checking');
     expect(dateValue()).toBe('2026-08-01');
+    await pick(user, 'Savings');
+    expect(dateValue()).toBe('2026-11-20');
+    expect(app.suggestImportStart).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps a date emptied with its account too', async () => {
+    const { user } = await open(ACCOUNT, appWith({ connections: savedFrom('2026-09-01') }));
+    await emptyDate(user);
+    await pick(user, 'Savings');
+    await waitFor(() => expect(dateValue()).toBe('2026-12-01'));
+    await pick(user, 'Checking');
+    expect(dateValue()).toBe('');
+  });
+
+  it('shows the saved date again once the account chosen is archived', async () => {
+    const { user, app, rerender } = await open(ACCOUNT, appWith({ connections: savedFrom('2026-09-01') }));
+    await pick(user, 'Savings');
+    await saveOn();
+    await emptyDate(user);
+    rerender({ ...app, accounts: app.accounts.filter((a) => a.id !== 'wf-2') } as BankSync);
+
+    expect(menuText()).toBe('Checking');
+    expect(dateValue()).toBe('2026-09-01');
+  });
+
+  it('keeps the date shown last when the account chosen cannot be read, as none would import everything', async () => {
+    const suggestImportStart = vi.fn(async (id: string) => (id === 'wf-3' ? ('unread' as const) : byAccount[id]));
+    const { user } = await open(ACCOUNT, appWith({ connections: savedFrom('2026-09-01'), suggestImportStart }));
+    await pick(user, 'Savings');
+    await waitFor(() => expect(dateValue()).toBe('2026-12-01'));
+    await pick(user, 'Joint');
+    await saveOn();
+    expect(dateValue()).toBe('2026-09-01');
+
+    await typeDate(user, '2026-08-01');
+    await pick(user, 'Checking');
+    expect(dateValue()).toBe('2026-09-01');
+  });
+
+  it.each([{ accountId: undefined }, { accountId: undefined, ignored: true }])(
+    'keeps a date saved without a link on the account chosen: %j',
+    async (state) => {
+      const connections = savedFrom('2026-09-01').map((c) => ({
+        ...c,
+        accounts: c.accounts.map((a) => ({ ...a, ...state })),
+      }));
+      const { user, app } = await open(ACCOUNT, appWith({ connections } as Partial<BankSync>));
+      await pick(user, 'Savings');
+      expect(dateValue()).toBe('2026-09-01');
+      expect(app.suggestImportStart).not.toHaveBeenCalled();
+    },
+  );
+
+  it('keeps the date on screen, not that of an account archived, when the next one cannot be read', async () => {
+    const suggestImportStart = vi.fn(async (id: string) => (id === 'wf-3' ? ('unread' as const) : byAccount[id]));
+    const { user, app, rerender } = await open(
+      ACCOUNT,
+      appWith({ connections: savedFrom('2026-09-01'), suggestImportStart }),
+    );
+    await pick(user, 'Savings');
+    await saveOn();
+    await emptyDate(user);
+    rerender({ ...app, accounts: app.accounts.filter((x) => x.id !== 'wf-2') } as BankSync);
+    expect(dateValue()).toBe('2026-09-01');
+    await pick(user, 'Joint');
+    await saveOn();
+    expect(dateValue()).toBe('2026-09-01');
   });
 
   it('keeps a date typed while the read was under way', async () => {
@@ -610,29 +711,19 @@ describe('Edit account dialog: the import start proposed for the chosen account'
     expect(screen.queryByText(SENTENCE)).toBeNull();
   });
 
-  it('hides the sentence once the proposed date is changed, and keeps that date on the next choice', async () => {
-    const { user, app } = await open(ACCOUNT, appWith());
-    await pick(user, 'Savings');
-    await waitFor(() => expect(dateValue()).toBe('2026-12-01'));
-    await typeDate(user, '2026-11-20');
-
-    expect(screen.queryByText(SENTENCE)).toBeNull();
-    await pick(user, 'Joint');
-    expect(app.suggestImportStart).toHaveBeenCalledTimes(1);
-    expect(dateValue()).toBe('2026-11-20');
-  });
-
-  it('keeps a date typed back to the proposed one, without the sentence, on the next choice', async () => {
+  it('keeps a date typed back to the proposed one as typed, without the sentence', async () => {
     const { user, app } = await open(ACCOUNT, appWith());
     await pick(user, 'Savings');
     await waitFor(() => expect(dateValue()).toBe('2026-12-01'));
     await typeDate(user, '2026-11-20');
     await typeDate(user, '2026-12-01');
-
     expect(screen.queryByText(SENTENCE)).toBeNull();
-    await pick(user, 'Joint');
-    expect(app.suggestImportStart).toHaveBeenCalledTimes(1);
+
+    await pick(user, 'Checking');
+    await pick(user, 'Savings');
     expect(dateValue()).toBe('2026-12-01');
+    expect(screen.queryByText(SENTENCE)).toBeNull();
+    expect(app.suggestImportStart).toHaveBeenCalledTimes(1);
   });
 
   it('keeps only the answer for the last choice when an earlier read answers later', async () => {
