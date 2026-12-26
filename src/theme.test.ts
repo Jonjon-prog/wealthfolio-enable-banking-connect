@@ -211,6 +211,19 @@ describe('host theme', () => {
     expect(reduced).toMatch(/\.ebs-tx-alert[^{}]*\{[^}]*animation-duration:\.2s/);
   });
 
+  const rulesOf = (selector: string) =>
+    [...STYLES.matchAll(/([^{}\n]*)\{([^{}]*)\}/g)].filter(([, s]) => s.split(',').includes(selector)).map((m) => m[2]);
+
+  it('changes the icon and the light of the band without a fade, which would play as the page opens', () => {
+    expect(rulesOf('.ebs-band-ic svg').join()).not.toContain('transition');
+    expect(rulesOf('.ebs-led').join()).not.toContain('transition');
+  });
+
+  it('holds the switch and the choice of the schedule still while the settings are read', () => {
+    const still = '.ebs-still .ebs-switch,.ebs-still .ebs-switch::after,.ebs-still .ebs-seg{transition:none}';
+    expect(STYLES).toContain(still);
+  });
+
   // Wealthfolio's own duration is important in its utilities layer: only an important rule of an earlier layer wins.
   it('fades a dialog in and out within 200 ms under reduced motion', () => {
     const reduced = STYLES.split('@media (prefers-reduced-motion:reduce){').slice(1).join();

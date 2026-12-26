@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Arrival, BankSync } from '../hooks/useBankSync';
 import type { LogEntry } from '../lib/log';
@@ -996,5 +996,27 @@ describe('OverviewView: sign-ins left waiting', () => {
     const column = document.querySelector('.ebs-ov-banks')!;
     expect(column.firstElementChild!.className).toContain('ebs-pending');
     expect(column.querySelector('.ebs-empty')).not.toBeNull();
+  });
+});
+
+describe('OverviewView: nothing moves as the page opens', () => {
+  it('shows the saved schedule without sliding there from the default, and keeps the focus', async () => {
+    const toggle = () => screen.getByRole('switch', { name: 'Sync automatically' });
+    const still = () => toggle().closest('.ebs-still') !== null;
+    const app = appWith({ settingsLoaded: false });
+    const view = render(<OverviewView app={app} />);
+    act(() => toggle().focus());
+    expect(still()).toBe(true);
+    const settings = { ...DEFAULT_SETTINGS, autoSync: true };
+    view.rerender(<OverviewView app={{ ...app, settings, settingsLoaded: true } as BankSync} />);
+
+    expect(toggle().getAttribute('aria-checked')).toBe('true');
+    expect(document.activeElement).toBe(toggle());
+    await waitFor(() => expect(still()).toBe(false));
+  });
+
+  it('draws the one icon of the band', () => {
+    render(<OverviewView app={appWith()} />);
+    expect(document.querySelectorAll('.ebs-band-ic svg')).toHaveLength(1);
   });
 });

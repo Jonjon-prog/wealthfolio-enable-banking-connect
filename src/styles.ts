@@ -87,9 +87,8 @@ export const STYLES = `
 .ebs-aside-m p{color:var(--muted-foreground)}
 .ebs-aside .ebs-btn{flex:none}
 .ebs-band{display:flex;flex-wrap:wrap;align-items:center;gap:.25rem .75rem;min-height:3rem;padding-block:.375rem;padding-inline:1rem .5rem}
-.ebs-band-ic{position:relative;flex:none;width:1.25rem;height:1.25rem}
-.ebs-band-ic svg{position:absolute;inset:0;width:100%;height:100%;opacity:0;transition:opacity .3s ease}
-.ebs-band-ic svg.on{opacity:1}
+.ebs-band-ic{flex:none;width:1.25rem;height:1.25rem}
+.ebs-band-ic svg{display:block;width:100%;height:100%}
 .ebs-band-ic .ok{color:var(--success)}
 .ebs-band-ic .warn{color:var(--warning)}
 .ebs-band-ic .bad{color:var(--destructive)}
@@ -98,7 +97,7 @@ export const STYLES = `
 .ebs-band-m strong{font-weight:600}
 .ebs-band-m span{color:var(--muted-foreground)}
 .ebs-auto{display:inline-flex;align-items:center;gap:.5rem;margin-inline-end:.25rem;color:var(--muted-foreground);font-size:.8125rem}
-.ebs-led{flex:none;width:.5rem;height:.5rem;border:1.5px solid var(--success);border-radius:9999px;background-color:var(--success);transition:background-color .2s,border-color .2s}
+.ebs-led{flex:none;width:.5rem;height:.5rem;border:1.5px solid var(--success);border-radius:9999px;background-color:var(--success)}
 .ebs-auto.off .ebs-led{border-color:var(--muted-foreground);background-color:transparent}
 .ebs-band.fail{padding-block:.625rem;border-color:color-mix(in oklab,var(--destructive-subtle-foreground) 12%,transparent);background-color:color-mix(in oklab,var(--destructive-subtle) 60%,var(--card));color:var(--destructive-subtle-foreground)}
 .ebs-band.fail .ebs-band-m{flex-direction:column;align-items:flex-start}
@@ -167,6 +166,7 @@ export const STYLES = `
 .ebs-pad{padding:0 1rem .875rem}
 .ebs-seg{display:flex;gap:.25rem;padding:.125rem;border-radius:var(--segmented-radius);background-color:var(--muted);transition:opacity .2s ease}
 .ebs-seg.off{opacity:.5}
+.ebs-still .ebs-switch,.ebs-still .ebs-switch::after,.ebs-still .ebs-seg{transition:none}
 .ebs-seg button{flex:1;height:2rem;padding:0 .5rem;border:0;border-radius:var(--segmented-radius);background:transparent;color:color-mix(in oklab,var(--foreground) 90%,transparent);font:inherit;font-weight:500;cursor:pointer}
 .ebs-seg button[aria-pressed=true]{background-color:var(--segmented-thumb);background-image:var(--segmented-thumb-image);box-shadow:var(--segmented-thumb-shadow);color:var(--foreground)}
 .ebs-seg button:focus-visible{outline:2px solid var(--ring);outline-offset:-2px}
@@ -248,7 +248,6 @@ export const STYLES = `
 }
 @media (prefers-reduced-motion:reduce){
 .ebs-spin{animation:none}
-.ebs-band-ic svg,.ebs-led,.ebs-seg{transition-duration:.2s}
 @layer base{.ebs-dialog{transition-duration:.2s!important}}
 .ebs-gauge>span{transition:none}
 .ebs-cnt.flash,.ebs-cnt.back{animation-duration:.2s}
