@@ -581,6 +581,7 @@ describe('canShow', () => {
     expect(canShow([good, { ...good, remittance_information: null, entry_reference: null, creditor: null }])).toBe(
       true,
     );
+    expect(canShow([{ ...good, remittance_information: ['TEXT', null] }])).toBe(true);
     // Without a day it has no line, whatever else it says.
     const undated = { ...good, booking_date: '', transaction_amount: undefined };
     expect(canShow([undated as unknown as BankTransaction])).toBe(true);
@@ -606,6 +607,9 @@ describe('canShow', () => {
       // The list compares and sorts the days as they are.
       { ...good, booking_date: '10/12/2026' },
       { ...good, remittance_information: 'TEXT' },
+      { ...good, remittance_information: ['TEXT', { toString: null }] },
+      { ...good, transaction_amount: { amount: { toString: null }, currency: 'EUR' } },
+      { ...good, transaction_amount: { currency: 'EUR' } },
       { ...good, creditor: { name: { first: 'JANE' } } },
       { ...good, booking_date: 20261210 },
       { ...good, entry_reference: {} },

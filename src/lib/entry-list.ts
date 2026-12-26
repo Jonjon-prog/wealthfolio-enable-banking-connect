@@ -278,6 +278,7 @@ export function toAsk(
 }
 
 const isText = (value: unknown) => value === undefined || value === null || typeof value === 'string';
+const isTexts = (value: unknown) => Array.isArray(value) && value.every(isText);
 
 /**
  * Whether the page can show what a bank sent, which nothing checked before: it is read as the page renders, where an
@@ -293,12 +294,13 @@ export const canShow = (transactions: readonly unknown[]): boolean =>
     const names = [tx.creditor, tx.debtor].map((party) => (isRecord(party) ? party.name : undefined));
     return (
       isRecord(tx.transaction_amount) &&
+      ['string', 'number'].includes(typeof tx.transaction_amount.amount) &&
       typeof tx.transaction_amount.currency === 'string' &&
       !!tx.transaction_amount.currency.trim() &&
       typeof day === 'string' &&
       /^\d{4}-\d{2}-\d{2}/.test(day) &&
       [tx.entry_reference, ...names].every(isText) &&
-      Array.isArray(tx.remittance_information ?? [])
+      isTexts(tx.remittance_information ?? [])
     );
   });
 
