@@ -39,6 +39,8 @@ export const STYLES = `
 .dark .ebs-mark .ini{fill:var(--bank-ink-dark)}
 .ebs-ellipsis{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ebs-dialog{font-size:.8125rem}
+.ebs-dialog [data-slot=dialog-header]{padding-inline-end:2.5rem}
+@media (width<640px){.ebs-dialog [data-slot=dialog-header]{padding-inline-start:2.5rem}}
 .ebs-note{display:flex;gap:.625rem;border-radius:var(--radius);padding:.625rem .75rem;font-size:.75rem;line-height:1.5}
 .ebs-swatches{display:flex;flex-wrap:nowrap;gap:.5rem;padding:.25rem}
 .ebs-swatch{flex:none;width:1.5rem;height:1.5rem;border-radius:50%;border:0;padding:0;cursor:pointer}
