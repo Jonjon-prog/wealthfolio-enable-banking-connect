@@ -155,18 +155,18 @@ function useFlash(connections: BankSync['connections']): Flash {
   return flash;
 }
 
-const BAND_ICONS = [
-  { kind: 'ok', Icon: Icons.CheckCircle },
-  { kind: 'warn', Icon: Icons.AlertTriangle },
-  { kind: 'bad', Icon: Icons.AlertTriangle },
-  { kind: 'failed', Icon: Icons.XCircle },
-  { kind: 'blocked', Icon: Icons.ShieldAlert },
-  { kind: 'locked', Icon: Icons.Lock },
-  { kind: 'busy', Icon: Icons.Clock },
-  { kind: 'none', Icon: Icons.Building },
-] as const;
+const BAND_ICONS = {
+  ok: Icons.CheckCircle,
+  warn: Icons.AlertTriangle,
+  bad: Icons.AlertTriangle,
+  failed: Icons.XCircle,
+  blocked: Icons.ShieldAlert,
+  locked: Icons.Lock,
+  busy: Icons.Clock,
+  none: Icons.Building,
+};
 
-function bandIcon(band: Band) {
+function bandIcon(band: Band): keyof typeof BAND_ICONS {
   if (band.kind === 'fail') {
     const cause = band.failure!.cause;
     if (cause === 'unreachable' || cause === 'hostNotApproved') return 'blocked';
@@ -190,6 +190,7 @@ function StatusBand({
 }) {
   const { t, text } = useI18n();
   const icon = bandIcon(band);
+  const Icon = BAND_ICONS[icon];
   const failure = band.kind === 'fail' ? band.failure : undefined;
   // A consent expired: the Renew of the first one is the page's filled button, and the band's own stays outlined.
   const primary = filled && !band.expired && band.kind !== 'none';
@@ -222,9 +223,7 @@ function StatusBand({
   return (
     <section className={`ebs-panel ebs-band ${icon}${failure ? ' fail' : ''}`}>
       <span className="ebs-band-ic">
-        {BAND_ICONS.map(({ kind, Icon }) => (
-          <Icon key={kind} className={`${kind}${kind === icon ? ' on' : ''}`} />
-        ))}
+        <Icon className={icon} />
       </span>
       <div className="ebs-band-m" role={failure ? 'alert' : 'status'}>
         <strong>{text(band.title)}</strong>
@@ -301,9 +300,22 @@ function EmptyCard({ app, aside, band }: { app: BankSync; aside: boolean; band: 
 
 function ScheduleCard({ app, schedule }: { app: BankSync; schedule: Schedule }) {
   const { t } = useI18n();
-  const { settings, connections } = app;
+  const { settings, settingsLoaded, connections } = app;
+  // Its switch would slide from the default to what is saved as the page opens. Never drawn anew instead: the user may
+  // have the focus on it already.
+  const card = useRef<HTMLElement>(null);
+  const [still, setStill] = useState(!settingsLoaded);
+  useEffect(() => {
+    if (!settingsLoaded) return;
+    const timer = setTimeout(() => {
+      // The browser takes in what is saved before the transitions come back, or it would see both at once and slide.
+      card.current?.getBoundingClientRect();
+      setStill(false);
+    });
+    return () => clearTimeout(timer);
+  }, [settingsLoaded]);
   return (
-    <section className="ebs-panel">
+    <section ref={card} className={`ebs-panel${still ? ' ebs-still' : ''}`}>
       <div className="ebs-ph">
         <h2>{t('overview.schedule.title')}</h2>
         <Switch
