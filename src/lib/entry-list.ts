@@ -54,6 +54,8 @@ interface Fetched {
   transactions: readonly BankTransaction[];
   /** The period held whole; 0 when none is known to be, or for a renewed account still to ask again. */
   days: number;
+  /** The first day held with none missing after it: of the period asked, else of the first transaction given. */
+  since: string;
   at: number;
   /** The place of its request among all: an answer never replaces a later request's. */
   run: number;
@@ -126,6 +128,9 @@ export const covers = (load: AccountLoad | undefined, days: Period) => {
 const money = ({ credit_debit_indicator, transaction_amount: { amount, currency } }: BankTransaction) =>
   JSON.stringify([credit_debit_indicator, Math.abs(Number(amount)), currency]);
 
+/** The day of a transaction, without the time some banks give with it. */
+const dayOf = (tx: BankTransaction) => (bookedOn(tx) || undefined)?.slice(0, 10);
+
 /** What tells a transaction from another: its reference, else the bank's words, on its day. */
 function identity(tx: BankTransaction): string {
   const { counterparty, remittance } = bankText(tx);
@@ -143,7 +148,7 @@ function givenOnce(transactions: readonly BankTransaction[]) {
   return once;
 }
 
-/** What an account gave before for the days ahead of `start`, but what the answer gives again. */
+/** What an account gave before for the days ahead of `start`, a day or a moment of it, but what the answer gives again. */
 function olderThan(start: string, held: Fetched, answer: readonly BankTransaction[]) {
   const again = new Map<string, number>();
   for (const tx of answer) if (bookedOn(tx)) again.set(identity(tx), (again.get(identity(tx)) ?? 0) + 1);
@@ -155,7 +160,7 @@ function olderThan(start: string, held: Fetched, answer: readonly BankTransactio
     return (
       found !== undefined &&
       money(found) === money(tx) &&
-      bookedOn(found)! <= isoDate(held.at) &&
+      dayOf(found)! <= isoDate(held.at) &&
       (daysApart(bookedOn(found), bookedOn(tx)) ?? Infinity) <= CORRECTED_DAYS
     );
   };
@@ -176,16 +181,19 @@ function olderThan(start: string, held: Fetched, answer: readonly BankTransactio
 function holding(held: Fetched | undefined, answer: Answered): Fetched {
   const { transactions, days, at, run } = answer;
   // Nothing tells where a default period starts, but its first transaction.
-  const start = answer.limited
+  const first = answer.limited
     ? transactions.reduce((first, tx) => ((bookedOn(tx) || first) < first ? bookedOn(tx)! : first), '9999')
     : periodStart(days, at);
-  const older = held ? olderThan(start, held, transactions) : [];
+  // With its time, when the bank gives one: that day may have earlier transactions.
+  const older = held ? olderThan(first, held, transactions) : [];
+  const start = first.slice(0, 10);
   const joined = held !== undefined && (isoDate(held.at) >= start || at - held.at < DAY_MS);
   const refused = joined && held.limited !== undefined && held.limited > days ? held.limited : undefined;
   const limited = answer.limited ? Math.min(days, held?.limited ?? days) : refused;
   return {
     transactions: older.length ? [...transactions, ...older] : transactions,
     days: Math.max(answer.limited ? 0 : days, joined ? held.days : 0),
+    since: joined && held.since < start ? held.since : start,
     at,
     run,
     ...(limited !== undefined && { limited }),
@@ -241,8 +249,8 @@ export function followLoads(
     const load = from && loads.get(from.uid);
     if (load?.fetched) {
       const again = load.failed !== undefined || asking.has(from!.uid);
-      const { transactions, days, at, run } = load.fetched;
-      next.set(account.uid, { fetched: { transactions, at, run, days: again ? 0 : days } });
+      const { transactions, days, since, at, run } = load.fetched;
+      next.set(account.uid, { fetched: { transactions, since, at, run, days: again ? 0 : days } });
     }
   }
   return next;
@@ -580,16 +588,15 @@ export function statusAlert(
   };
 }
 
-/** The accounts whose bank refused the period, when what it gave instead does not reach its start. */
+/** The accounts whose bank refused the period, when what they hold does not reach its start, or misses days after it. */
 export function limitedNote(
   { connections, loads, names }: Pick<ListSources, 'connections' | 'loads' | 'names'>,
   days: Period,
   from: string,
 ): Message | undefined {
   const short = inScope(connections).filter(({ account }) => {
-    const load = loads.get(account.uid);
-    if (days < (load?.fetched?.limited ?? Infinity)) return false;
-    return !load!.fetched!.transactions.some((tx) => (bookedOn(tx) || from) < from);
+    const { limited = Infinity, since = '' } = loads.get(account.uid)?.fetched ?? {};
+    return days >= limited && since > from;
   });
   return short.length ? msg('entries.limited', { accounts: namedByBank(short, names) }) : undefined;
 }
