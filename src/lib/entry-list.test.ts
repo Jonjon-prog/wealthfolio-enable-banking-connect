@@ -52,7 +52,7 @@ const tx = (ref: string, date: string, more: Partial<BankTransaction> = {}): Ban
   ...more,
 });
 const fetched = (transactions: BankTransaction[] = [], more: Partial<NonNullable<AccountLoad['fetched']>> = {}) => ({
-  fetched: { transactions, days: 30, at: NOW, run: 1, ...more },
+  fetched: { transactions, days: 30, since: '2026-11-15', at: NOW, run: 1, ...more },
 });
 const failed = (failure: LoadFailure, more: Partial<NonNullable<AccountLoad['failed']>> = {}) => ({
   failed: { days: 30 as Period, at: NOW, run: 2, failure, ...more },
@@ -156,6 +156,32 @@ describe('recordLoads', () => {
       expect(covers(load(NOW - 2 * DAY), 30)).toBe(false);
     });
 
+    it('joins a default period that starts on the day of the list before it, whatever the time the bank gives', () => {
+      const heldAt = NOW - 5 * DAY;
+      const from = (day: string) =>
+        recordLoads(new Map(), [
+          answered(30, [], heldAt),
+          { ...answered(365, [tx('1', day)]), limited: true } as LoadOutcome,
+        ]).get('a')!;
+      expect(covers(from('2026-12-10T09:00:00Z'), 30)).toBe(true);
+      expect(covers(from('2026-12-11T09:00:00Z'), 30)).toBe(false);
+    });
+
+    it('keeps what came earlier on the day a default period starts, for a bank that gives the time', () => {
+      const [early, late] = [tx('1', '2026-12-10T08:00:00Z'), tx('2', '2026-12-10T15:00:00Z')];
+      const cut = { ...answered(365, [late]), limited: true } as LoadOutcome;
+      const load = recordLoads(new Map(), [answered(90, [late, early], NOW - 1), cut]).get('a')!;
+      expect(load.fetched!.transactions).toEqual([late, early]);
+      expect(covers(load, 90)).toBe(true);
+    });
+
+    it('takes an answer whose transaction has a day that is none, which has no line', () => {
+      const undated = { ...tx('1', ''), booking_date: 0 } as unknown as BankTransaction;
+      expect(canShow([undated])).toBe(true);
+      const cut = { ...answered(365, [undated, tx('2', '2026-12-10')]), limited: true } as LoadOutcome;
+      expect(recordLoads(new Map(), [cut]).get('a')!.fetched!.since).toBe('2026-12-10');
+    });
+
     it('drops nothing for an answer that goes further back than asked, and shows no line twice', () => {
       const held = [plain('2026-11-10'), plain('2026-11-05'), plain('2026-11-05')];
       expect(lines(after(held, [plain('2026-12-10'), plain('2026-11-05')]))).toEqual([
@@ -182,6 +208,11 @@ describe('recordLoads', () => {
       expect(lines(after(weekly, [tx('R', '2026-11-21')]))).toEqual(['R11-21', 'R11-14', 'R11-07']);
       const before = NOW - 30 * DAY;
       expect(lines(after([tx('R', '2026-11-14')], [tx('R', '2026-11-21')], before))).toEqual(['R11-21', 'R11-14']);
+      // The day alone counts, for a bank that gives the time too.
+      const timed = tx('R', '2026-11-16T09:00:00Z');
+      expect(lines(after([tx('R', '2026-11-13T09:00:00Z')], [timed], Date.parse('2026-11-16T08:00:00Z')))).toEqual([
+        'R11-16T09:00:00Z',
+      ]);
       // Already held on its day: the older one is another payment.
       expect(lines(after([tx('R', '2026-11-16'), tx('R', '2026-11-13')], [tx('R', '2026-11-16')]))).toEqual([
         'R11-16',
@@ -620,22 +651,52 @@ describe('canShow', () => {
 
 describe('limitedNote', () => {
   const banks = [bank('Bank A', 's1', [account('a', { accountId: 'wf-1' })])];
-  const note = (transactions: BankTransaction[], more: object, days: Period = 90) => {
-    const found = limitedNote(
-      sources(banks, loadsOf({ a: fetched(transactions, { days: 90, ...more }) })),
-      days,
-      periodStart(days, NOW),
-    );
+  const DAY = 86_400_000;
+  const note = (loads: Loads, days: Period = 90) => {
+    const found = limitedNote(sources(banks, loads), days, periodStart(days, NOW));
     return found && formatEnglish(found);
   };
+  const outcome = (days: Period, dates: string[], more: object = {}): LoadOutcome => ({
+    ...{ uid: 'a', days, at: NOW, run: 2 },
+    transactions: dates.map((date) => tx(date, date)),
+    ...more,
+  });
+  const refused = (days: Period, dates: string[], more: object = {}) =>
+    outcome(days, dates, { limited: true, ...more });
+  const read = (...outcomes: LoadOutcome[]) => recordLoads(new Map(), outcomes);
+  const SHORT = 'Shorter history than the period chosen: Bank A (Main).';
 
   it('names the accounts whose bank refused the period, unless what it gave reaches its start', () => {
-    const limited = { limited: 90 };
-    expect(note([tx('1', '2026-12-01')], limited)).toBe('Shorter history than the period chosen: Bank A (Main).');
-    expect(note([tx('1', '2026-12-01')], {})).toBeUndefined();
-    expect(note([tx('1', '2026-12-01'), tx('2', '')], limited)).toBeDefined();
-    expect(note([tx('1', '2026-08-01')], limited)).toBeUndefined();
-    expect(note([tx('1', '2026-10-01')], limited, 30)).toBeUndefined();
+    expect(note(new Map())).toBeUndefined();
+    expect(note(read(refused(90, ['2026-12-01'])))).toBe(SHORT);
+    expect(note(read(refused(90, [])))).toBe(SHORT);
+    expect(note(read(outcome(90, ['2026-12-01'])))).toBeUndefined();
+    expect(note(read(refused(90, ['2026-12-01', ''])))).toBe(SHORT);
+    expect(note(read(refused(90, ['2026-08-01'])))).toBeUndefined();
+    expect(note(read(refused(90, ['2026-09-16T09:00:00Z'])))).toBeUndefined();
+    expect(note(read(refused(90, ['2026-10-01'])), 30)).toBeUndefined();
+  });
+
+  it('counts what the account gave before only when no day is missing between the two', () => {
+    const before = (at: number) => outcome(90, ['2026-09-15', '2026-10-25'], { at, run: 1 });
+    expect(note(read(before(NOW - 44 * DAY), refused(90, ['2026-12-10'])))).toBe(SHORT);
+    expect(note(read(before(NOW - 44 * DAY), refused(90, ['2026-10-30'])))).toBeUndefined();
+    // Days missing then are still missing after an answer that joins the last one.
+    const twice = [refused(90, ['2026-12-10'], { at: NOW - DAY / 2 }), refused(90, ['2026-12-11'], { run: 3 })];
+    expect(note(read(before(NOW - 44 * DAY), ...twice))).toBe(SHORT);
+  });
+
+  it('says nothing of an account held whole before, even one with no transaction that old', () => {
+    const quiet = outcome(90, ['2026-10-25'], { at: NOW - MINUTE, run: 1 });
+    expect(note(read(quiet, refused(90, ['2026-12-10'])))).toBeUndefined();
+    expect(note(read(quiet, refused(365, ['2026-12-10'])), 365)).toBe(SHORT);
+  });
+
+  it('keeps what a renewed account held before, once its new consent refuses the period', () => {
+    const renewed = [bank('Bank A', 's2', [account('a2', { name: 'A', accountId: 'wf-1' })])];
+    const kept = followLoads(read(outcome(90, ['2026-10-25'], { run: 1 })), banks, renewed);
+    const loads = recordLoads(kept, [refused(90, ['2026-12-10'], { uid: 'a2' })]);
+    expect(limitedNote(sources(renewed, loads), 90, periodStart(90, NOW))).toBeUndefined();
   });
 });
 
