@@ -540,6 +540,8 @@ export const pt = {
     confirm: 'Remover {{bank}}',
   },
   changedElsewhere: {
+    account: 'Esta conta mudou enquanto esta janela estava aberta.',
+    accountReplaced: 'O que está salvo substituiu a sua alteração: confira e faça a alteração de novo se ainda quiser.',
     renewed:
       'O consentimento de {{bank}} foi renovado em outra aba, então nada foi alterado: confira o novo consentimento e faça a alteração de novo se ainda quiser.',
     removed: '{{bank}} foi removido em outra aba, então nada foi alterado.',

@@ -171,10 +171,11 @@ describe('Edit account: a Wealthfolio account archived meanwhile', () => {
     rerender(without(app, 'wf-2'));
     expect(menuText()).toContain('Checking');
     await waitFor(() => expect(dateValue()).toBe(''));
+    await user.click(screen.getByRole('switch'));
     await user.click(save());
     expect(app.saveAccount).toHaveBeenCalledWith('session-1', 'uid-1', {
       accountId: 'wf-1',
-      syncEnabled: true,
+      syncEnabled: false,
       importFrom: undefined,
     });
   });
@@ -428,6 +429,7 @@ describe('Edit account dialog', () => {
     const first = fakeApp({ dialog: ACCOUNT, setDialog, closeDialog, saveAccount } as Partial<BankSync>);
     const user = userEvent.setup();
     render(<OpenDialog app={first} />);
+    await user.click(screen.getByRole('switch'));
     await user.click(screen.getByRole('button', { name: 'Save' }));
     await act(async () => saved('saved'));
 
@@ -442,6 +444,7 @@ describe('Edit account dialog', () => {
     const first = fakeApp({ dialog: ACCOUNT, closeDialog, saveAccount } as Partial<BankSync>);
     const user = userEvent.setup();
     const view = render(<OpenDialog app={first} />);
+    await user.click(screen.getByRole('switch'));
     await user.click(screen.getByRole('button', { name: 'Save' }));
 
     view.rerender(<OpenDialog app={{ ...first, dialog: null } as BankSync} />);
@@ -594,7 +597,7 @@ describe('Edit account dialog: the import start proposed for the chosen account'
     expect(dateValue()).toBe('');
   });
 
-  it('shows the saved date again on the account linked', async () => {
+  it('shows the saved date again on the account linked, and saves nothing then', async () => {
     const { user, app } = await open(ACCOUNT, appWith({ connections: savedFrom('2026-09-01') }));
     await pick(user, 'Savings');
     await waitFor(() => expect(dateValue()).toBe('2026-12-01'));
@@ -603,6 +606,8 @@ describe('Edit account dialog: the import start proposed for the chosen account'
 
     expect(dateValue()).toBe('2026-09-01');
     expect(app.suggestImportStart).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect(app.saveAccount).not.toHaveBeenCalled();
   });
 
   it('keeps the date typed for each account, and shows it again there alone', async () => {
@@ -840,6 +845,112 @@ describe('Edit account dialog: leaving an account out of imports', () => {
     await user.keyboard('{Escape}');
     expect(screen.getByRole('dialog')).toBeTruthy();
     expect(menuText()).toBe("Don't import");
+  });
+});
+
+describe('Account dialog: the account changed in another tab', () => {
+  const NOTE = 'This account changed while this dialog was open.';
+  const changed = (app: BankSync, change: object) =>
+    ({
+      ...app,
+      connections: app.connections.map((c) => ({ ...c, accounts: c.accounts.map((a) => ({ ...a, ...change })) })),
+    }) as BankSync;
+  const elsewhere = { accountId: 'wf-2', syncEnabled: false, importFrom: '2026-11-05' };
+  const shows = (target: string, on: string, date: string) => {
+    expect(menuText()).toBe(target);
+    expect(screen.getByRole('switch').getAttribute('aria-checked')).toBe(on);
+    expect(dateValue()).toBe(date);
+  };
+
+  it('follows the link, the pause and the start together, without a word when nothing was changed here', async () => {
+    const { user, app, rerender } = await open(ACCOUNT);
+    rerender(changed(app, elsewhere));
+
+    await waitFor(() => shows('Savings', 'false', '2026-11-05'));
+    expect(document.body.textContent).not.toContain(NOTE);
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect(app.saveAccount).not.toHaveBeenCalled();
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it('drops a change made here for what is saved, and says so', async () => {
+    const { user, app, rerender } = await open(ACCOUNT);
+    await user.click(screen.getByRole('switch'));
+    await typeDate(user, '2026-06-01');
+    rerender(changed(app, { accountId: 'wf-2' }));
+
+    await waitFor(() => shows('Savings', 'true', ''));
+    expect(screen.getByRole('status').textContent).toContain(NOTE);
+    await user.click(screen.getByRole('switch'));
+    // Still true once another change is made: it tells what became of the first one, not what the fields show.
+    expect(screen.getByRole('status').textContent).toBe(
+      `${NOTE} What is saved replaced your change: check it, then make your change again if you still want to.`,
+    );
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect(app.saveAccount).toHaveBeenCalledExactlyOnceWith('session-1', 'uid-1', {
+      accountId: 'wf-2',
+      syncEnabled: false,
+      importFrom: undefined,
+    });
+  });
+
+  it('says nothing when the other tab saved the same change', async () => {
+    const { user, app, rerender } = await open(ACCOUNT);
+    await user.click(screen.getByRole('switch'));
+    rerender(changed(app, { syncEnabled: false }));
+
+    shows('Checking', 'false', '');
+    expect(document.body.textContent).not.toContain(NOTE);
+  });
+
+  it('keeps a change through a sync, which writes other fields of the account', async () => {
+    const { user, app, rerender } = await open(ACCOUNT);
+    await user.click(screen.getByRole('switch'));
+    rerender(changed(app, { lastSyncedOn: '2026-12-11', lastSyncedAt: '2026-12-11T12:00:00Z' }));
+
+    shows('Checking', 'false', '');
+    expect(document.body.textContent).not.toContain(NOTE);
+  });
+
+  it('gets no start from a proposal still being read when it changes', async () => {
+    let answer = (_start: unknown) => {};
+    const suggestImportStart = vi.fn(() => new Promise((resolve) => (answer = resolve)));
+    const { user, app, rerender } = await open(ACCOUNT, fakeApp({ suggestImportStart } as unknown as BankSync));
+    await pick(user, 'Savings');
+    rerender(changed(app, { importFrom: '2026-11-05' }));
+    await act(async () => answer({ suggested: '2026-12-02', last: '2026-12-01', count: 3 }));
+
+    shows('Checking', 'true', '2026-11-05');
+    expect(screen.getByRole('button', { name: 'Save' })).toHaveProperty('disabled', false);
+  });
+
+  it('takes its own save for no change made elsewhere, and keeps its title until it closes', async () => {
+    let answer: (outcome: string) => void = () => {};
+    const saveAccount = vi.fn(() => new Promise((resolve) => (answer = resolve)));
+    const base = changed(fakeApp({ saveAccount } as Partial<BankSync>), { accountId: undefined });
+    const { user, app, rerender } = await open(ACCOUNT, base);
+    await pick(user, 'Savings');
+    await user.click(screen.getByRole('button', { name: 'Link account' }));
+    rerender(changed(app, { accountId: 'wf-2' }));
+
+    expect(document.body.textContent).not.toContain(NOTE);
+    expect(screen.getByRole('dialog', { name: 'Link account' })).toBeTruthy();
+    await act(async () => answer('saved'));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it('follows the change once its own save failed', async () => {
+    let answer: (outcome: string) => void = () => {};
+    const saveAccount = vi.fn(() => new Promise((resolve) => (answer = resolve)));
+    const { user, app, rerender } = await open(ACCOUNT, fakeApp({ saveAccount } as Partial<BankSync>));
+    await user.click(screen.getByRole('switch'));
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    rerender(changed(app, { accountId: 'wf-2' }));
+    expect(menuText()).toBe('Checking');
+
+    await act(async () => answer('failed'));
+    await waitFor(() => shows('Savings', 'true', ''));
+    expect(screen.getByRole('status').textContent).toContain(NOTE);
   });
 });
 
