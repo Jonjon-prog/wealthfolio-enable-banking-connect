@@ -223,7 +223,14 @@ const ended = (held: FirstImport): FirstImport => ({ ...held, stage: 'over', end
  */
 export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) {
   const { api } = ctx;
-  const { text, language } = useI18n();
+  const { text: wordedNow, language } = useI18n();
+  // Only the toasts use it, in callbacks: always the same function, so another language or format in Wealthfolio loads
+  // nothing again.
+  const wordedRef = useRef(wordedNow);
+  useEffect(() => {
+    wordedRef.current = wordedNow;
+  }, [wordedNow]);
+  const text = useCallback((wording: Wording) => wordedRef.current(wording), []);
   // The bank's answer in the address shows at once, before its session opens, on Add a bank until its sign-in tells
   // whether it renews a bank.
   const [view, showView] = useState<View>(() => (parseCallback(search) ? 'add' : 'opening'));
@@ -379,7 +386,9 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
       settingsKeptRef.current = tick;
       storedSettingsRef.current = stored;
     }
-    setSettings(settingsPendingRef.current.reduce<Settings>((all, patch) => ({ ...all, ...patch }), storedSettingsRef.current));
+    setSettings(
+      settingsPendingRef.current.reduce<Settings>((all, patch) => ({ ...all, ...patch }), storedSettingsRef.current),
+    );
   }, []);
   // One settings write at a time: a later write that failed first would roll back to a baseline an earlier one moves.
   const settingsQueueRef = useRef<Promise<unknown>>(Promise.resolve());
@@ -1578,7 +1587,7 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
     [finishAuthorization, leaveConnecting, readPending],
   );
 
-  // The callbacks change with the language and formats; a rerun must not consume the same answer twice.
+  // A rerun must not consume the same answer twice.
   const handledSearchRef = useRef<string>(undefined);
   useEffect(() => {
     if (handledSearchRef.current === search) return;
