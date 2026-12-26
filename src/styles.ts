@@ -683,8 +683,8 @@ button.ebs-adv-toggle{cursor:pointer}
 .ebs-tx-top{display:flex;flex-direction:column;gap:.75rem}
 .ebs-tx-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.5rem 1rem}
 .ebs-tx-tabs{display:flex;flex-wrap:wrap;gap:.375rem}
-.ebs-tx-tab{display:inline-flex;align-items:center;gap:.5rem;min-height:2.25rem;padding-block:.25rem;padding-inline:.875rem .5rem;border:1px solid var(--border);border-radius:9999px;background-color:var(--card);font-size:.8125rem;font-weight:500;text-align:start;cursor:pointer}
-.ebs-tx-tab>span{min-width:1.5rem;padding:.125rem .375rem;border-radius:9999px;background-color:var(--muted);color:var(--muted-foreground);font-size:.75rem;line-height:1rem;text-align:center;font-variant-numeric:tabular-nums}
+.ebs-tx-tab{display:inline-flex;align-items:center;gap:.5rem;min-height:2.25rem;padding-block:.25rem;padding-inline:.875rem .5rem;border:1px solid var(--border);border-radius:var(--button-radius);background-color:var(--card);font-size:.8125rem;font-weight:500;text-align:start;cursor:pointer}
+.ebs-tx-tab>span{min-width:1.5rem;padding:.125rem .375rem;border-radius:var(--badge-radius);background-color:var(--muted);color:var(--muted-foreground);font-size:.75rem;line-height:1rem;text-align:center;font-variant-numeric:tabular-nums}
 .ebs-tx-tab.todo>span{background-color:var(--warning-subtle);color:var(--warning-subtle-foreground);font-weight:600}
 .ebs .ebs-tx-tab[aria-pressed=true]{border-color:var(--foreground);background-color:var(--foreground);color:var(--background)}
 .ebs-tx-tab[aria-pressed=true]>span{background-color:color-mix(in oklab,var(--background) 22%,transparent);color:inherit}
@@ -784,5 +784,5 @@ button.ebs-adv-toggle{cursor:pointer}
 .ebs-tx-detail{grid-template-columns:repeat(2,minmax(0,35rem))}
 }
 @container ebs-page (min-width:90rem){.ebs-tx-head,.ebs-tx-row{grid-template-columns:6.75rem 12rem 15rem minmax(12rem,1fr) auto 8rem minmax(8rem,auto) 1rem}}
-@media (prefers-reduced-motion:reduce){.ebs-tx-detail{animation-name:ebs-fade;animation-duration:.2s}}
+@media (prefers-reduced-motion:reduce){.ebs-tx-detail,.ebs-tx-alert{animation-name:ebs-fade;animation-duration:.2s}}
 `;

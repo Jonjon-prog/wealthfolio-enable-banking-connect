@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, createEvent, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { DirectionProvider } from '@wealthfolio/ui';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { BankSync } from '../hooks/useBankSync';
 import { defaultBankColor } from '../lib/bank';
@@ -120,6 +121,24 @@ describe('EntriesView: the header', () => {
 });
 
 describe('EntriesView: a line', () => {
+  it('names the account and its bank in the tip of the bundle, each kept in its own direction in Arabic', () => {
+    const tip = () => document.querySelector('.ebs-tx-account')!.getAttribute('title');
+    show({ items: [item('1')] });
+    expect(tip()).toBe('Main · Demo Bank');
+    cleanup();
+    installTestI18n(() => 'ar');
+    try {
+      render(
+        <DirectionProvider direction="rtl">
+          <EntriesView app={appWith({ items: [item('1')] })} />
+        </DirectionProvider>,
+      );
+      expect(tip()).toBe('\u2068Main\u2069 · \u2068Demo Bank\u2069');
+    } finally {
+      installTestI18n();
+    }
+  });
+
   it('shows the payee, then the text of the bank, and the amount with its sign and no color', () => {
     show({
       items: [
