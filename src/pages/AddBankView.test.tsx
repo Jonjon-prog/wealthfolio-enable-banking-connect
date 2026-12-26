@@ -725,7 +725,7 @@ describe('Add a bank: the accounts found', () => {
     ]);
   });
 
-  it('keeps the start typed when the account chosen is archived and another is chosen', async () => {
+  it('leaves the start typed with the account archived, and proposes that of the next one', async () => {
     const user = userEvent.setup();
     const linkAccounts = vi.fn(async () => {});
     const wf = (id: string, name: string) => ({ id, name, isActive: true, isArchived: false });
@@ -745,9 +745,10 @@ describe('Add a bank: the accounts found', () => {
       </FormattingProvider>,
     );
     await pick(user, 'JANE DOE', 'Checking');
+    await waitFor(() => expect(linkButton()).toHaveProperty('disabled', false));
     await user.click(linkButton());
     expect(linkAccounts).toHaveBeenCalledWith('session-1', [
-      expect.objectContaining({ patch: { accountId: 'wf-1', importFrom: '2026-06-01' } }),
+      expect.objectContaining({ patch: { accountId: 'wf-1', importFrom: '2026-12-02' } }),
     ]);
   });
 
@@ -833,7 +834,7 @@ describe('Add a bank: the accounts found', () => {
     await pick(user, 'JANE DOE', 'Savings');
     show({});
     show({ connections: linkedTo('wf-3', '2026-06-01') });
-    expect(answers).toHaveLength(2);
+    expect(answers).toHaveLength(1);
     await act(async () =>
       answers.forEach((answer) => answer({ suggested: '2026-12-02', last: '2026-12-01', count: 3 })),
     );
@@ -1020,24 +1021,209 @@ describe('Add a bank: the accounts found', () => {
     expect(linkButton()).toHaveProperty('disabled', true);
   });
 
-  it.each([
-    ['drops the start proposed for the account linked before', '2026-12-01', undefined],
-    ['keeps the start of the user', '2026-06-01', '2026-06-01'],
-  ])('%s when a new account is created instead', async (_, importFrom, expected) => {
-    const user = userEvent.setup();
+  describe('the start of each Wealthfolio account', () => {
+    type Read = { suggested: string; last: string; count: number } | 'unread' | undefined;
+    const SAVINGS = { suggested: '2026-12-01', last: '2026-11-30', count: 214 };
+    const JOINT = { suggested: '2026-10-15', last: '2026-10-14', count: 1 };
     const [first, ...others] = FOUND.accounts;
-    const app = found({
-      connections: [{ ...FOUND, accounts: [{ ...first, accountId: 'wf-1', importFrom }, ...others] }],
-      suggestImportStart: vi.fn(async () => ({ suggested: '2026-12-01', last: '2026-11-30', count: 214 })),
+    /** JANE DOE feeds Checking from June 1, unless told otherwise. */
+    const setUp = (suggestImportStart: (id: string) => Promise<Read>, account: object = { accountId: 'wf-1' }) => {
+      const app = found({
+        connections: [{ ...FOUND, accounts: [{ ...first, importFrom: '2026-06-01', ...account }, ...others] }],
+        accounts: ['Checking', 'Savings', 'Joint'].map((name, n) => ({
+          id: `wf-${n + 1}`,
+          name,
+          isActive: true,
+          isArchived: false,
+        })) as BankSync['accounts'],
+        suggestImportStart: vi.fn(suggestImportStart),
+      });
+      renderIn(<AddBankView app={app} />, 'en-US');
+      return { user: userEvent.setup(), app };
+    };
+    const read = async (id: string): Promise<Read> => (id === 'wf-2' ? SAVINGS : JOINT);
+    const date = () => document.querySelector<HTMLInputElement>('input[name="importFrom-uid-1"]')?.value;
+    const linkOn = () => waitFor(() => expect(linkButton()).toHaveProperty('disabled', false));
+
+    it('leaves the saved one with its account, and proposes that of the next one', async () => {
+      const { user, app } = setUp(read);
+      await pick(user, 'JANE DOE', 'Savings');
+      await linkOn();
+      expect(date()).toBe('2026-12-01');
+      expect(app.suggestImportStart).toHaveBeenCalledExactlyOnceWith('wf-2');
+      await user.click(linkButton());
+      expect(app.linkAccounts).toHaveBeenCalledWith('session-1', [
+        { uid: 'uid-1', patch: { accountId: 'wf-2', importFrom: '2026-12-01' } },
+      ]);
     });
-    renderIn(<AddBankView app={app} />);
-    await pick(user, 'JANE DOE', 'Create a Wealthfolio account');
-    await waitFor(() => expect(linkButton()).toHaveProperty('disabled', false));
-    expect(historyOf('JANE DOE')!.textContent).toContain(expected ? 'Starting from' : 'Full history');
-    await user.click(linkButton());
-    expect(app.linkAccounts).toHaveBeenCalledWith('session-1', [
-      { uid: 'uid-1', patch: { accountId: 'new', importFrom: expected, name: 'Demo Bank JANE DOE' } },
-    ]);
+
+    it('asks for the full history of a new account, then shows the saved one again on the account linked', async () => {
+      const { user, app } = setUp(read);
+      await pick(user, 'JANE DOE', 'Create a Wealthfolio account');
+      expect(historyOf('JANE DOE')!.textContent).toContain('Full history');
+      await pick(user, 'JANE DOE', 'Checking');
+      expect(date()).toBe('2026-06-01');
+      expect(app.suggestImportStart).not.toHaveBeenCalled();
+    });
+
+    it('shows again on each account the one typed for it, or the full history asked for', async () => {
+      const { user, app } = setUp(read);
+      await pickHistory(user, 'JANE DOE', 'Full history');
+      await pick(user, 'JANE DOE', 'Savings');
+      await linkOn();
+      await user.click(within(dateGroup()!).getAllByRole('spinbutton')[0]);
+      await user.keyboard('08012026');
+      await pick(user, 'JANE DOE', 'Joint');
+      await waitFor(() => expect(date()).toBe('2026-10-15'));
+
+      await pick(user, 'JANE DOE', 'Checking');
+      expect(historyOf('JANE DOE')!.textContent).toContain('Full history');
+      await pick(user, 'JANE DOE', 'Savings');
+      expect(date()).toBe('2026-08-01');
+      expect(app.suggestImportStart).toHaveBeenCalledTimes(2);
+    });
+
+    it('keeps Link off again on an account whose date was erased, never taken for the full history', async () => {
+      const { user } = setUp(read);
+      for (const part of within(dateGroup()!).getAllByRole('spinbutton')) {
+        await user.click(part);
+        await user.keyboard('{Backspace}{Backspace}{Backspace}{Backspace}');
+      }
+      expect(linkButton()).toHaveProperty('disabled', true);
+      await pick(user, 'JANE DOE', 'Create a Wealthfolio account');
+      expect(historyOf('JANE DOE')!.textContent).toContain('Full history');
+      expect(linkButton()).toHaveProperty('disabled', false);
+      await pick(user, 'JANE DOE', 'Checking');
+      expect(historyOf('JANE DOE')!.textContent).toContain('Starting from');
+      expect(linkButton()).toHaveProperty('disabled', true);
+    });
+
+    it('keeps the one shown last when the account chosen cannot be read, as none would import everything', async () => {
+      const { user } = setUp(async (id) => (id === 'wf-3' ? 'unread' : SAVINGS));
+      await pick(user, 'JANE DOE', 'Savings');
+      await linkOn();
+      await pick(user, 'JANE DOE', 'Joint');
+      await linkOn();
+      expect(date()).toBe('2026-06-01');
+    });
+
+    it('keeps one saved without a link on a new account that a first try linked, for the next try', async () => {
+      const unlinked = { ...FOUND, accounts: [{ ...first, importFrom: '2026-06-01', ignored: true }, ...others] };
+      const app = found({ connections: [unlinked] });
+      const { rerender } = renderIn(<AddBankView app={app} />);
+      const user = userEvent.setup();
+      await pick(user, 'JANE DOE', 'Create a Wealthfolio account');
+      await user.click(linkButton());
+      const linked = { ...FOUND, accounts: [{ ...first, importFrom: '2026-06-01', accountId: 'wf-9' }, ...others] };
+      rerender(
+        <FormattingProvider locale="en-US" uiLocale="en">
+          <AddBankView app={{ ...app, connections: [linked] }} />
+        </FormattingProvider>,
+      );
+      expect(date()).toBe('2026-06-01');
+      await user.click(linkButton());
+      expect(app.linkAccounts).toHaveBeenLastCalledWith('session-1', [
+        { uid: 'uid-1', patch: { accountId: 'new', importFrom: '2026-06-01', name: 'Demo Bank JANE DOE' } },
+      ]);
+    });
+
+    const wrap = (app: BankSync) => (
+      <FormattingProvider locale="en-US" uiLocale="en">
+        <AddBankView app={app} />
+      </FormattingProvider>
+    );
+    const at = (state: object) => [
+      { ...FOUND, accounts: [{ ...first, importFrom: '2026-06-01', ...state }, ...others] },
+    ];
+
+    it.each([
+      ['gives way to the one saved with the same link elsewhere', { ignored: true }, ['Savings'], '2026-09-01'],
+      [
+        'stays on an account chosen again once linked elsewhere',
+        { accountId: 'wf-1' },
+        ['Savings', 'Checking'],
+        '2026-06-01',
+      ],
+    ])('%s', async (_, before, choices, expected) => {
+      const wf = (id: string, name: string) => ({ id, name, isActive: true, isArchived: false });
+      const app = found({
+        connections: at(before),
+        accounts: [wf('wf-1', 'Checking'), wf('wf-2', 'Savings')] as BankSync['accounts'],
+        suggestImportStart: vi.fn(read),
+      });
+      const { rerender } = renderIn(<AddBankView app={app} />);
+      const user = userEvent.setup();
+      for (const name of choices) await pick(user, 'JANE DOE', name);
+      expect(date()).toBe('2026-06-01');
+      rerender(wrap({ ...app, connections: at({ accountId: 'wf-2', importFrom: '2026-09-01' }) }));
+      expect(date()).toBe(expected);
+    });
+
+    it('takes a date erased for no start when the next account cannot be read: the one saved stays', async () => {
+      const { user } = setUp(async () => 'unread');
+      for (const part of within(dateGroup()!).getAllByRole('spinbutton')) {
+        await user.click(part);
+        await user.keyboard('{Backspace}{Backspace}{Backspace}{Backspace}');
+      }
+      await pick(user, 'JANE DOE', 'Joint');
+      await linkOn();
+      expect(date()).toBe('2026-06-01');
+    });
+
+    it('keeps the one on screen, not that of an account archived, when the next one cannot be read', async () => {
+      const wf = (id: string, name: string) => ({ id, name, isActive: true, isArchived: false });
+      const app = found({
+        connections: at({ accountId: 'wf-1' }),
+        accounts: [wf('wf-1', 'Checking'), wf('wf-2', 'Savings'), wf('wf-3', 'Joint')] as BankSync['accounts'],
+        suggestImportStart: vi.fn(async (id: string) => (id === 'wf-3' ? ('unread' as const) : SAVINGS)),
+      });
+      const { rerender } = renderIn(<AddBankView app={app} />);
+      const user = userEvent.setup();
+      await pick(user, 'JANE DOE', 'Savings');
+      await linkOn();
+      await pickHistory(user, 'JANE DOE', 'Full history');
+      rerender(wrap({ ...app, accounts: app.accounts.filter((x) => x.id !== 'wf-2') }));
+      expect(date()).toBe('2026-06-01');
+      await pick(user, 'JANE DOE', 'Joint');
+      await linkOn();
+      expect(date()).toBe('2026-06-01');
+    });
+
+    it('keeps the one proposed when the account is left out of imports elsewhere', async () => {
+      const app = found({
+        connections: at({ accountId: 'wf-1' }),
+        accounts: ['Checking', 'Savings'].map((name, n) => ({
+          id: `wf-${n + 1}`,
+          name,
+          isActive: true,
+          isArchived: false,
+        })) as BankSync['accounts'],
+        suggestImportStart: vi.fn(read),
+      });
+      const { rerender } = renderIn(<AddBankView app={app} />);
+      await pick(userEvent.setup(), 'JANE DOE', 'Savings');
+      await waitFor(() => expect(date()).toBe('2026-12-01'));
+      rerender(wrap({ ...app, connections: at({ ignored: true }) }));
+      expect(date()).toBe('2026-12-01');
+    });
+
+    it('keeps one saved without a link on a new account chosen again after a first try linked it', async () => {
+      const app = found({ connections: at({ ignored: true }) });
+      const { rerender } = renderIn(<AddBankView app={app} />);
+      const user = userEvent.setup();
+      await pick(user, 'JANE DOE', 'Create a Wealthfolio account');
+      rerender(wrap({ ...app, connections: at({ accountId: 'wf-9' }) }));
+      await pick(user, 'JANE DOE', "Don't import");
+      await pick(user, 'JANE DOE', 'Create a Wealthfolio account');
+      expect(date()).toBe('2026-06-01');
+    });
+
+    it("keeps one saved without a link, as after Don't import, on the account chosen", async () => {
+      const { user, app } = setUp(read, { ignored: true });
+      await pick(user, 'JANE DOE', 'Savings');
+      expect(date()).toBe('2026-06-01');
+      expect(app.suggestImportStart).not.toHaveBeenCalled();
+    });
   });
 
   it('keeps the arrow from leaving while the choices are saved', () => {

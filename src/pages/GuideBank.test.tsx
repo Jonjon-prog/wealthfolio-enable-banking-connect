@@ -313,7 +313,7 @@ describe('GuideView: step 3, the accounts found', () => {
     });
     const linkedFrom = (app: BankSync) => vi.mocked(app.linkAccounts).mock.lastCall![1][0].patch;
 
-    it('replaces the start proposed for the first one, and says why', async () => {
+    it('replaces the start of the first one, and says why', async () => {
       const app = show(from('2026-12-21'));
       await pick('JANE DOE', 'Card');
       expect(await screen.findByText(/^Card already holds 3 transactions/)).toBeTruthy();
@@ -334,21 +334,14 @@ describe('GuideView: step 3, the accounts found', () => {
       expect(linkedFrom(app)).toEqual({ accountId: 'wf-2', importFrom: undefined });
     });
 
-    it.each(['wf-1', 'wf-2'])(
-      'keeps it, still on screen, when the transactions of %s cannot be read',
-      async (unread) => {
-        const { suggestImportStart: read, ...rest } = from('2026-12-21');
-        const app = show({
-          ...rest,
-          suggestImportStart: vi.fn(async (id: string) => (id === unread ? ('unread' as const) : read!(id))),
-        });
-        await pick('JANE DOE', 'Card');
-        await waitFor(() => expect(button('Link 1 account and continue').disabled).toBe(false));
-        expect(document.querySelector<HTMLInputElement>('input[name="importFrom-uid-1"]')!.value).toBe('2026-12-21');
-        await userEvent.click(button('Link 1 account and continue'));
-        expect(linkedFrom(app)).toEqual({ accountId: 'wf-2', importFrom: '2026-12-21' });
-      },
-    );
+    it('keeps it, still on screen, when the transactions of the new one cannot be read', async () => {
+      const app = show({ ...from('2026-12-21'), suggestImportStart: vi.fn(async () => 'unread' as const) });
+      await pick('JANE DOE', 'Card');
+      await waitFor(() => expect(button('Link 1 account and continue').disabled).toBe(false));
+      expect(document.querySelector<HTMLInputElement>('input[name="importFrom-uid-1"]')!.value).toBe('2026-12-21');
+      await userEvent.click(button('Link 1 account and continue'));
+      expect(linkedFrom(app)).toEqual({ accountId: 'wf-2', importFrom: '2026-12-21' });
+    });
 
     it('proposes no start when the transactions of the only account ever chosen cannot be read', async () => {
       const app = show({ ...found, suggestImportStart: vi.fn(async () => 'unread' as const) });
@@ -358,12 +351,13 @@ describe('GuideView: step 3, the accounts found', () => {
       expect(linkedFrom(app)).toEqual({ accountId: 'wf-2', importFrom: undefined });
     });
 
-    it('keeps a date the user had typed', async () => {
+    it('leaves a date the user had saved with the first one, and shows it again there', async () => {
       const app = show(from('2026-11-05'));
       await pick('JANE DOE', 'Card');
-      await waitFor(() => expect(button('Link 1 account and continue').disabled).toBe(false));
+      expect(await screen.findByText(/^Card already holds 3 transactions/)).toBeTruthy();
+      await pick('JANE DOE', 'Checking');
       await userEvent.click(button('Link 1 account and continue'));
-      expect(linkedFrom(app)).toEqual({ accountId: 'wf-2', importFrom: '2026-11-05' });
+      expect(linkedFrom(app)).toEqual({ accountId: 'wf-1', importFrom: '2026-11-05' });
     });
   });
 
