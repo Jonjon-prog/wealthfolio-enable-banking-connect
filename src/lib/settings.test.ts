@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_SETTINGS, isSyncDue, loadSettings, MIN_INTERVAL_HOURS, saveSettings } from './settings';
+import { DEFAULT_SETTINGS, isSyncDue, loadSettings, MIN_INTERVAL_HOURS, patchSettings, saveSettings } from './settings';
 
 const memory = () => {
   const m = new Map<string, string>();
@@ -48,6 +48,32 @@ describe('settings', () => {
     const s = memory();
     await s.set('eb-settings', 'nope');
     expect(await loadSettings(s)).toEqual(DEFAULT_SETTINGS);
+  });
+});
+
+describe('patchSettings', () => {
+  it('changes only what it is given, on what storage holds', async () => {
+    const s = memory();
+    const rewrites = [{ pattern: 'CARTE', replacement: '' }];
+    await saveSettings(s, { autoSync: true, intervalHours: 12, rewrites });
+    const changed = { autoSync: true, intervalHours: 24, rewrites };
+    expect(await patchSettings(s, { intervalHours: 24 })).toEqual(changed);
+    expect(await loadSettings(s)).toEqual(changed);
+  });
+
+  it('writes nothing when the settings cannot be read', async () => {
+    const written: string[] = [];
+    const store = {
+      get: () => Promise.reject(new Error('unread')),
+      set: async (_: string, value: string) => void written.push(value),
+    };
+    await expect(patchSettings(store, { autoSync: true })).rejects.toThrow('unread');
+    expect(written).toEqual([]);
+  });
+
+  it('says so when they cannot be written', async () => {
+    const store = { get: async () => null, set: () => Promise.reject(new Error('unwritten')) };
+    await expect(patchSettings(store, { autoSync: true })).rejects.toThrow('unwritten');
   });
 });
 
