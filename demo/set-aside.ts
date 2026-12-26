@@ -20,3 +20,15 @@ export function reopenGuide(page: HTMLElement) {
   const observer = new MutationObserver(go);
   observer.observe(page, { childList: true, subtree: true, attributeFilter: ['disabled'] });
 }
+
+/** Opens All transactions by its button on the overview, as a user does. */
+export function openEntries(page: HTMLElement) {
+  const go = () => {
+    const button = page.querySelector<HTMLButtonElement>('.ebs-ops');
+    if (!button) return;
+    observer.disconnect();
+    button.click();
+  };
+  const observer = new MutationObserver(go);
+  observer.observe(page, { childList: true, subtree: true });
+}
