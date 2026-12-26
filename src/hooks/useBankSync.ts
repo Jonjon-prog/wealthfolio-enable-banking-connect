@@ -1360,12 +1360,12 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
       const givenUp = () => silentRef.current.has(state);
       const ended = async () => endedHere() || (await wasCanceled(api.storage, state).catch(() => false));
       const pending = await peekPending(api.storage, state);
+      // Known as opening before any other wait, so a removal of its bank ends it.
+      if (pending) openingRef.current.set(callback, pending);
       if (!pending || (await ended())) {
         if (pending) await dropPending(api.storage, state).catch(() => undefined);
         throw new AddonError(msg('auth.unknownState'));
       }
-      // Known as opening from here, so a removal of its bank ends it.
-      openingRef.current.set(callback, pending);
       // Read from storage too: an answer read on load comes before the list on screen.
       const listed = await loadConnections(api.storage).catch(() => connectionsRef.current);
       const renewal = [...listed, ...connectionsRef.current].some((c) => sameBank(c.aspsp, pending));

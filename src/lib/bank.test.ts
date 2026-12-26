@@ -1349,6 +1349,32 @@ describe('successor', () => {
     expect(heir({ ...one, uid: 'n1' }, { ...one, uid: 'n2', accountId: undefined })).toBeUndefined();
   });
 
+  it('finds no account by its name and link once it is another one, as its hash tells', () => {
+    const one = { uid: 'o1', name: 'A', currency: 'EUR', accountId: 'wf-1' };
+    const other = { ...one, uid: 'o2', name: 'B', identificationHash: 'h2' };
+    const shown: Connection = { ...gone, accounts: [one, other] };
+    // The bank renamed the second one, and no longer provides the first.
+    const next: Connection = { ...renewed, accounts: [{ ...other, uid: 'n2', name: 'A' }] };
+    expect(successor([next], shown, 'o1').account).toBeUndefined();
+    expect(successor([next], shown, 'o2').account?.uid).toBe('n2');
+  });
+
+  it('finds no account the renewal left to link, as it could not tell it from one that is blocked', () => {
+    const same = { name: 'A', currency: 'EUR', identificationHash: 'h' };
+    for (const kept of [{ accountId: 'wf-1' }, { ignored: true }]) {
+      const shown: Connection = { ...gone, accounts: [{ uid: 'o1', ...same, ...kept }] };
+      const list = renewConnection([shown], {
+        ...renewed,
+        accounts: [
+          { uid: '', ...same },
+          { uid: 'n2', ...same },
+        ],
+      });
+      expect(list[0].accounts).toEqual([{ uid: 'n2', ...same }]);
+      expect(successor(list, shown, 'o1')).toEqual({ connection: list[0], account: undefined });
+    }
+  });
+
   it('finds nothing once the bank was removed, even when a bank of the same name is in another country', () => {
     expect(successor([elsewhere], gone, 'o1')).toEqual({ connection: undefined, account: undefined });
   });
