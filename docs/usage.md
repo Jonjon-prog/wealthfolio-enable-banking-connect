@@ -91,6 +91,30 @@ as the new version loads.
 When Wealthfolio refuses some transactions, whatever the account, its line and the
 history count them, and each sync tries them again.
 
+## Transactions
+
+**All transactions**, on the overview, lists what each bank returned over the last 30,
+90 or 365 days, and whether it is in Wealthfolio. A transaction that is not says why:
+
+| Tag                   | Why                                                   | What to do                                     |
+| --------------------- | ----------------------------------------------------- | ---------------------------------------------- |
+| Not imported yet      | No sync has imported it, or Wealthfolio refused it    | Sync, or open the line and import it alone     |
+| Account not linked    | Its bank account feeds no Wealthfolio account         | Link the account from the overview             |
+| Before the start date | It was booked before the **Import from** date you set | Nothing, or move that date in **Edit account** |
+
+Type in the search field, then press Enter: it looks in the name of the other party, the
+bank's text and the bank reference. The number on each tab follows the search and the
+account chosen.
+
+The list stays as it was loaded, with the time shown, until you click **Reload from
+banks**, choose a longer period, or come back more than an hour later: many banks accept
+few requests a day. When an account cannot be reloaded, an alert says why and that account
+keeps the transactions it had. When Wealthfolio itself cannot be read again, the lines stay
+and an alert says that what shows as imported may be out of date. An account set to **Don't import** is never read.
+
+Some banks give the same reference to several transactions. The page cannot tell under which
+number to import one of them, so it does not import it alone.
+
 ## Settings
 
 | Setting             | Where        | Default     | What it does                                                                                  |
