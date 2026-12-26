@@ -1,6 +1,7 @@
 import type { ActivityImport, AddonContext, RedirectFlowResult } from '@wealthfolio/addon-sdk';
 import { activityTypeFor, CREDIT_CARD } from '../src/lib/activity-type';
 import { ADDON_ID, SOURCE_PREFIX } from '../src/lib/addon-id';
+import { resolveEntry } from '../src/lib/mapping';
 import { CONTROL_PANEL_URL } from '../src/lib/navigation';
 import {
   baseWorld,
@@ -213,31 +214,34 @@ export async function createDemoContext(scenario: Scenario): Promise<AddonContex
     const bank = bankOfAccount.get(uid) ?? EXAMPLE_BANK;
     if (bank === EXAMPLE_BANK) return fixtures;
     const tag = bank.replace(/[^A-Za-z]/g, '').toUpperCase();
-    return fixtures.map((tx) => ({ ...tx, entry_reference: `${tag}-${tx.entry_reference}` }));
+    return fixtures.map((tx) => (tx.entry_reference ? { ...tx, entry_reference: `${tag}-${tx.entry_reference}` } : tx));
   };
 
   /** What an import writes of the bank's words, absent from the activities a scenario starts with. */
   type Texts = Pick<ActivityImport, 'description' | 'payee' | 'comment'>;
   const activities = world.connections.flatMap((c) =>
-    c.accounts.flatMap((a) =>
-      a.accountId
-        ? bankTransactions(a.uid)
-            .slice(world.notImported[a.uid] ?? 0)
-            .map((tx, i) => ({
-              id: `${a.uid}-activity-${i}`,
-              accountId: a.accountId!,
-              accountName: accountName(a.accountId!),
-              activityType: activityTypeFor(tx.credit_debit_indicator === 'CRDT', accountType(a.accountId!)) as string,
-              amount: tx.transaction_amount.amount,
-              currency: tx.transaction_amount.currency,
-              date: new Date(tx.booking_date as string),
-              sourceRecordId: `${SOURCE_PREFIX}${tx.entry_reference}`,
-              metadata: hostMetadata({ raw: tx }),
-              importRunId: IMPORT_RUN_ID,
-              ...({} as Texts),
-            }))
-        : [],
-    ),
+    c.accounts.flatMap((a) => {
+      if (!a.accountId) return [];
+      const seen = new Map<string, number>();
+      // Under the id a sync gives each one, whether the bank gives a reference, repeats it or gives none.
+      return bankTransactions(a.uid)
+        .map((tx) => ({ tx, entry: resolveEntry(tx, seen) }))
+        .slice(world.notImported[a.uid] ?? 0)
+        .filter(({ entry }) => entry && (!a.importFrom || entry.date >= a.importFrom))
+        .map(({ tx, entry }, i) => ({
+          id: `${a.uid}-activity-${i}`,
+          accountId: a.accountId!,
+          accountName: accountName(a.accountId!),
+          activityType: activityTypeFor(tx.credit_debit_indicator === 'CRDT', accountType(a.accountId!)) as string,
+          amount: tx.transaction_amount.amount,
+          currency: tx.transaction_amount.currency,
+          date: new Date(tx.booking_date as string),
+          sourceRecordId: `${SOURCE_PREFIX}${entry!.id}`,
+          metadata: hostMetadata({ raw: tx }),
+          importRunId: IMPORT_RUN_ID,
+          ...({} as Texts),
+        }));
+    }),
   );
 
   const others = world.otherActivities.map((a, i) => ({

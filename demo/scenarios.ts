@@ -193,6 +193,8 @@ export interface Scenario {
   aside?: true;
   /** The harness opens the guide again, by its link in Settings. */
   reopened?: true;
+  /** The harness opens All transactions, by its button on the overview. */
+  entries?: true;
   apply?(world: DemoWorld): void;
 }
 
@@ -323,7 +325,7 @@ export function baseWorld(): DemoWorld {
       },
     ],
     // A CSV imported into an account no bank feeds yet, its last day within the bank's history: linking a bank
-    // account proposes the day after it, with bank entries on both sides.
+    // account proposes the day after it, with bank transactions on both sides.
     otherActivities: [
       csvActivity(45, 'DEPOSIT', '1200.00'),
       csvActivity(30, 'WITHDRAWAL', '86.40'),
@@ -397,7 +399,7 @@ function connected(world: DemoWorld) {
   const now = Date.now();
   const lastRun = now - 26 * MINUTE;
   world.connections = [exampleBank(now + 76 * DAY, lastRun)];
-  // The bank booked three entries since the last run: Sync imports them, two on one account, one on the other.
+  // The bank booked three transactions since the last run: Sync imports them, two on one account, one on the other.
   world.notImported = { 'uid-checking': 2, 'uid-joint': 1 };
   world.settings = { autoSync: true, intervalHours: 6 };
   world.lastAutoSync = lastRun;
@@ -697,7 +699,7 @@ function failing(world: DemoWorld, failure: Failure | Error, uids = ['uid-checki
 
 /**
  * Example Bank with no account tracked by Spending, so each linked line carries the tag and its button: one paused,
- * one whose last sync failed, one with entries to import, and one to link. For the width an account's name keeps.
+ * one whose last sync failed, one with transactions to import, and one to link. For the width an account's name keeps.
  */
 function untrackedRows(world: DemoWorld) {
   threeAccounts(world);
@@ -709,6 +711,53 @@ function untrackedRows(world: DemoWorld) {
   world.spending = { enabled: true, accountIds: [] };
   lastRunFailed(world, { 'uid-joint': apiError(400, 'Error interacting with ASPSP', 'ASPSP_ERROR') });
   world.notImported = { 'uid-card': 2 };
+}
+
+/**
+ * What Transactions has to tell apart: 140 transactions on one account, two of them to import; a start date that
+ * leaves out half of another; on the card, two transactions alike in everything and without a reference, and one
+ * reference given twice; an account to link. Each bank answer takes a moment.
+ */
+function manyTransactions(world: DemoWorld) {
+  threeAccounts(world);
+  const [bank] = world.connections;
+  const [checking, joint, card] = bank.accounts;
+  bank.accounts = [checking, { ...joint, importFrom: isoDaysAgo(10) }, card, pick(LIVRET)];
+  world.sessionAccounts = [CHECKING, JOINT, CARD, LIVRET];
+  const cardPayment = (daysAgo: number, amount: string, text: string, entry_reference?: string): BankTransaction => ({
+    ...(entry_reference && { entry_reference }),
+    transaction_amount: { amount, currency: 'EUR' },
+    credit_debit_indicator: 'DBIT',
+    booking_date: isoDaysAgo(daysAgo),
+    value_date: isoDaysAgo(daysAgo),
+    remittance_information: [text],
+  });
+  world.transactions = {
+    ...world.transactions,
+    'uid-checking': fakeTransactions('9100', 140),
+    'uid-card': [
+      cardPayment(1, '2.10', 'CARD PAYMENT 1234 CITY TRANSIT'),
+      cardPayment(1, '2.10', 'CARD PAYMENT 1234 CITY TRANSIT'),
+      cardPayment(2, '18.50', 'CARD PAYMENT 1234 BOOKSHOP AVENUE', '96001000'),
+      cardPayment(4, '7.20', 'CARD PAYMENT 1234 BOOKSHOP AVENUE', '96001000'),
+      ...world.transactions['uid-card'],
+    ],
+    [LIVRET.uid]: fakeTransactions('9600', 6),
+  };
+  world.notImported = { 'uid-checking': 2, 'uid-card': 3 };
+  world.delayMs = (request) => (isTransactions(request) ? 900 : 0);
+}
+
+/** Answers a request for transactions with what `failures` holds for that account, from its second one on. */
+function failsAfterFirst(failures: Record<string, Failure>): NonNullable<DemoWorld['fail']> {
+  const asked = new Set<string>();
+  return (request) => {
+    if (!isTransactions(request)) return undefined;
+    const uid = baseUid(request.path.split('/')[2]);
+    if (asked.has(uid)) return failures[uid];
+    asked.add(uid);
+    return undefined;
+  };
 }
 
 const isTransactions = ({ method, path }: ApiRequest) =>
@@ -2097,6 +2146,72 @@ export const SCENARIOS: Scenario[] = [
       'Neither redirect flow nor openExternal: the user copies the link, then pastes the return address. Finish with the fictional bank below.',
     apply(world) {
       world.host = 'copy-link';
+    },
+  },
+  {
+    id: 'entries',
+    title: 'Transactions: the list',
+    description:
+      'All transactions over four accounts, one to link: more than 25, so the rest shows by 25. Three reasons for a transaction not imported: to import, account not linked, before the start date of Joint account. On Card account, two CITY TRANSIT are alike in everything: each can be imported alone, under its own id. The two BOOKSHOP AVENUE share one reference: the one that is missing cannot be imported alone.',
+    entries: true,
+    apply: manyTransactions,
+  },
+  {
+    id: 'entries-failed',
+    title: 'Transactions: two accounts fail at the reload',
+    description:
+      'Every account answers at first. Click Reload from banks: the bank then fails for Joint account and Card account, which keep what they had, with the time it was loaded and what the bank answered under Details. Retry asks for those two alone, and fails again.',
+    entries: true,
+    apply(world) {
+      manyTransactions(world);
+      const mute = apiError(400, 'Error interacting with ASPSP', 'ASPSP_ERROR');
+      world.fail = failsAfterFirst({ 'uid-joint': mute, 'uid-card': mute });
+    },
+  },
+  {
+    id: 'entries-causes',
+    title: 'Transactions: one cause per account',
+    description:
+      'Current account answers. The consent was revoked for Joint account, which offers Renew; the bank fails for Card account, which offers Retry; Livret A met too many requests, which offers nothing. Each cause has its own alert.',
+    entries: true,
+    apply(world) {
+      manyTransactions(world);
+      const failures: Record<string, Failure> = {
+        'uid-joint': apiError(422, 'Session is expired', 'EXPIRED_SESSION'),
+        'uid-card': apiError(400, 'Error interacting with ASPSP', 'ASPSP_ERROR'),
+        [LIVRET.uid]: apiError(429, 'Rate limit exceeded'),
+      };
+      world.fail = (request) => (isTransactions(request) ? failures[baseUid(request.path.split('/')[2])] : undefined);
+    },
+  },
+  {
+    id: 'entries-locked',
+    title: 'Transactions: credentials refused',
+    description:
+      'Enable Banking refuses the saved credentials: one alert for every bank, which leads to Settings, and no list, as nothing was ever loaded.',
+    entries: true,
+    apply(world) {
+      manyTransactions(world);
+      world.fail = () => apiError(401, 'Unauthorized');
+    },
+  },
+  {
+    id: 'entries-limited',
+    title: 'Transactions: period refused by the bank',
+    description:
+      'The bank refuses more than 90 days for Current account, and then gives its default period. Choose the last 365 days: the list shows what it gave, and names the account whose history is shorter.',
+    entries: true,
+    apply(world) {
+      manyTransactions(world);
+      world.fail = (request) =>
+        isTransactions(request) &&
+        request.path.includes('uid-checking') &&
+        (request.params.get('date_from') ?? isoDaysAgo(0)) < isoDaysAgo(91)
+          ? apiError(422, 'Wrong transactions period requested')
+          : undefined;
+      world.transactions['uid-checking'] = world.transactions['uid-checking'].filter(
+        (tx) => tx.booking_date! > isoDaysAgo(89),
+      );
     },
   },
 ];
