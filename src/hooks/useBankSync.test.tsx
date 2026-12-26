@@ -4438,6 +4438,7 @@ describe('useBankSync: the transactions of every bank account', () => {
 describe('useBankSync: a transaction imported alone', () => {
   const ITEM = {
     accountUid: 'uid-a',
+    ref: 'ref-1',
     date: '2026-12-10',
     raw: {
       entry_reference: 'ref-1',
@@ -4496,6 +4497,35 @@ describe('useBankSync: a transaction imported alone', () => {
   });
 });
 
+describe('useBankSync: the second of two identical transactions, imported alone', () => {
+  it('goes in under its own id, the one a sync gives it, not under the id of the first', async () => {
+    const { ctx, api, data } = makeCtx();
+    data.set(
+      'eb-connections',
+      JSON.stringify([{ ...BANK_A, accounts: [{ uid: 'uid-a', name: 'A', currency: 'EUR', accountId: 'wf-1' }] }]),
+    );
+    const importActivities = vi.fn(async (_rows: unknown[]) => ({
+      summary: { imported: 1, duplicates: 0, skipped: 0, success: true },
+    }));
+    Object.assign(api.activities, { checkImport: async (rows: unknown[]) => rows, import: importActivities });
+    const twin = {
+      transaction_amount: { amount: '2.10', currency: 'EUR' },
+      credit_debit_indicator: 'DBIT',
+      booking_date: '2026-12-10',
+      remittance_information: ['CITY TRANSIT'],
+    };
+    getTransactions.mockResolvedValue([twin, { ...twin }]);
+    const { result } = renderHook(() => useBankSync(ctx, ''));
+    await waitFor(() => expect(result.current.connections).toHaveLength(1));
+
+    const items = await act(() => result.current.fetchEntries(30));
+    const id = 'h:2026-12-10|DBIT|2.10|EUR||CITY TRANSIT#1';
+    await act(() => result.current.importEntry(items.find((i) => i.ref === id)!));
+
+    expect(importActivities.mock.calls[0][0]).toMatchObject([{ sourceRecordId: id }]);
+  });
+});
+
 describe('useBankSync: a credit of an archived card imported alone', () => {
   it('goes in as a payment once Wealthfolio refused its type at the check', async () => {
     const { ctx, api, data } = makeCtx();
@@ -4520,7 +4550,7 @@ describe('useBankSync: a credit of an archived card imported alone', () => {
       booking_date: '2026-12-10',
     };
     await act(() =>
-      result.current.importEntry({ accountUid: 'uid-a', date: '2026-12-10', raw } as unknown as EntryItem),
+      result.current.importEntry({ accountUid: 'uid-a', ref: 'ref-1', date: '2026-12-10', raw } as unknown as EntryItem),
     );
     expect(importActivities.mock.calls[0][0]).toMatchObject([{ activityType: 'TRANSFER_IN' }]);
     expect(api.toast.success).toHaveBeenCalledExactlyOnceWith('Transaction imported');

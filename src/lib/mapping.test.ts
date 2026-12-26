@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { mapTransactions, type BankTransaction } from './mapping';
+import { mapEntry, mapTransactions, type BankTransaction } from './mapping';
+import { toEntryRows } from './entries';
 import type { Rewrite } from './rewrite';
 
 const base: BankTransaction = {
@@ -237,5 +238,27 @@ describe('the record id, which tells a transaction already imported', () => {
 
   it('tells apart two transactions alike in everything but their reference', () => {
     expect(ids([base, { ...base, entry_reference: 'ref-2' }])).toEqual(['ref-1', 'ref-2']);
+  });
+});
+
+describe('mapEntry', () => {
+  it('gives a transaction imported alone the id a sync gives it, the second of two identical ones included', () => {
+    const twins = [
+      { ...base, entry_reference: undefined },
+      { ...base, entry_reference: undefined },
+    ];
+    const synced = mapTransactions('wf-1', twins);
+    const alone = toEntryRows('u1', twins, new Set()).flatMap((row) => mapEntry('wf-1', row));
+    expect(alone).toEqual(synced);
+    expect(alone[0].sourceRecordId).not.toBe(alone[1].sourceRecordId);
+  });
+
+  it('writes the texts and the type a sync would', () => {
+    const credit = { ...base, credit_debit_indicator: 'CRDT' as const };
+    const rules = [{ pattern: '^CB ', replacement: '' }];
+    const [row] = toEntryRows('u1', [credit], new Set(), 'CREDIT_CARD');
+    expect(mapEntry('wf-1', row, rules, 'CREDIT_CARD')).toEqual(
+      mapTransactions('wf-1', [credit], rules, 'CREDIT_CARD'),
+    );
   });
 });

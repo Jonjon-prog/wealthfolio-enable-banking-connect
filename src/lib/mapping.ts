@@ -103,6 +103,19 @@ export function mapTransactions(
   return rows;
 }
 
+/**
+ * One transaction of a list already read, for an import of its own. It keeps the id the list gave it, which counts the
+ * identical ones before it: counted again on its own, the second would take the id of the first.
+ */
+export function mapEntry(
+  accountId: string,
+  { raw, ref }: { raw: BankTransaction; ref: string },
+  rewrites: Rewrite[] = [],
+  accountType?: string,
+): ActivityImport[] {
+  return mapTransactions(accountId, [raw], rewrites, accountType).map((row) => ({ ...row, sourceRecordId: ref }));
+}
+
 /** Banks give a day without a time; noon UTC keeps that day from UTC-11 to UTC+11, where midnight UTC moves it back in the Americas. */
 function atNoonUtc(day: string) {
   return /^\d{4}-\d{2}-\d{2}$/.test(day) ? `${day}T12:00:00Z` : day;

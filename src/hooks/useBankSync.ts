@@ -72,7 +72,7 @@ import { signJwt } from '../lib/jwt';
 import { countAsAutoRun, watchAutoSync } from '../lib/auto-sync';
 import { appendLog, loadLog, watchLog, type LogEntry, type NewLogEntry } from '../lib/log';
 import { summarizeRun, type Run } from '../lib/run-summary';
-import { mapTransactions } from '../lib/mapping';
+import { mapEntry } from '../lib/mapping';
 import { AddonError, andList, msg, wordingOf, type Message, type Wording } from '../lib/message';
 import { sentences } from '../lib/overview';
 import { hostNavigation, openAuthPage, readHostRedirectUri, returnMode, type ReturnMode } from '../lib/navigation';
@@ -2746,7 +2746,7 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
       // Read now, as a sync does: the user may have changed the type of the account since the list was shown.
       const accountTypes = await readAccountTypes(api.accounts, (message) => api.logger.warn(message));
       const checked = await checkRows(
-        mapTransactions(account.accountId, [item.raw], settings.rewrites, accountTypes.get(account.accountId)),
+        mapEntry(account.accountId, item, settings.rewrites, accountTypes.get(account.accountId)),
         (rows) => api.activities.checkImport(rows),
       );
       const { summary } = await api.activities.import(checked);
