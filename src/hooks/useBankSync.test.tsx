@@ -16,7 +16,7 @@ import { setupAside } from '../lib/setup-guide';
 import { MissingCredentialsError } from '../lib/token';
 import { leftToImport } from '../lib/first-import';
 import { updateAccount } from '../lib/bank';
-import { updateConnections, type Connection } from '../lib/state';
+import { refreshConnections, updateConnections, type Connection } from '../lib/state';
 import { leaveSteps } from '../components/BankSteps';
 import { installTestI18n } from '../test-utils/i18n';
 import { useBankSync, type BankSync, type Dialog, type EntryItem } from './useBankSync';
@@ -313,15 +313,14 @@ describe('useBankSync: the bank answer read on load', () => {
     expect(result.current.connections.map((c) => c.sessionId)).toEqual(['sess-1']);
   });
 
-  it('does not consume the same answer again when the callbacks change', async () => {
+  it('does not consume the same answer again when Wealthfolio changes language', async () => {
     const { ctx, api } = makeCtx();
     await savePending(api.storage, 's', DEMO);
 
     const { result, rerender } = renderHook(() => useBankSync(ctx, '?code=c&state=s'));
     await landed(result);
 
-    // A new language gives `text`, `fail` and `completeAuthorization` new identities.
-    // The pending state is saved again, so only the guard can stop a second sign-in.
+    // The pending state is saved again, so nothing but the hook itself can stop a second sign-in.
     await savePending(api.storage, 's', DEMO);
     language = 'fr';
     rerender();
@@ -1603,13 +1602,12 @@ describe('useBankSync: a change on a bank another tab renewed or removed', () =>
   );
 
   it('closes an open bank dialog with a word when the list read again no longer has the bank', async () => {
-    const { result, api, data, rerender } = await showing({ kind: 'bank', sessionId: 'sess-a' });
+    const { result, api, data } = await showing({ kind: 'bank', sessionId: 'sess-a' });
     data.set('eb-connections', '[]');
-    // A language change reads the list again.
-    language = 'fr';
-    rerender();
 
-    await waitFor(() => expect(result.current.dialog).toBeNull());
+    await act(() => refreshConnections(api.storage));
+
+    expect(result.current.dialog).toBeNull();
     expect(api.toast.warning).toHaveBeenCalledTimes(1);
   });
 
@@ -3151,12 +3149,10 @@ describe('useBankSync: a sign-in finished in another tab', () => {
   });
 
   it('closes the sign-in even when the bank list was reloaded before the user came back', async () => {
-    const { result, data, state, rerender } = await openedInBrowser();
+    const { result, api, data, state } = await openedInBrowser();
     otherTab(data, state);
-    // A language change reloads what storage holds, the new bank included.
-    language = 'fr';
-    rerender();
-    await waitFor(() => expect(result.current.connections.map((c) => c.sessionId)).toEqual(['sess-other']));
+    await act(() => refreshConnections(api.storage));
+    expect(result.current.connections.map((c) => c.sessionId)).toEqual(['sess-other']);
 
     await comeBack('visibilitychange');
 
@@ -4489,6 +4485,33 @@ describe('useBankSync: a manual sync that cannot start', () => {
   });
 });
 
+describe('useBankSync: another language of Wealthfolio', () => {
+  it('reads nothing again, and words what comes next in that language', async () => {
+    const { ctx, api, data } = makeCtx();
+    data.set('eb-connections', JSON.stringify([BANK_A]));
+    const { result, rerender } = renderHook(() => useBankSync(ctx, ''));
+    await waitFor(() => expect(result.current.savedUnread).toBe(false));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+    const calls = () => [
+      api.storage.get.mock.calls.length,
+      api.accounts.getAll.mock.calls.length,
+      api.activities.getAll.mock.calls.length,
+      api.spending.getContext.mock.calls.length,
+      getTransactions.mock.calls.length,
+    ];
+    const before = calls();
+
+    language = 'fr';
+    rerender();
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+
+    expect(calls()).toEqual(before);
+    api.storage.set.mockRejectedValueOnce(new UnreachableError(msg('errors.unreachable')));
+    await act(() => result.current.updateSettings({ autoSync: true }));
+    expect(api.toast.error).toHaveBeenCalledExactlyOnceWith(translate(resources, 'fr', 'errors.unreachable'));
+  });
+});
+
 describe('useBankSync: the transactions of every bank account', () => {
   it('numbers the accounts a bank gives no name, as every screen does', async () => {
     const { ctx, data } = makeCtx();
@@ -4636,7 +4659,12 @@ describe('useBankSync: a credit of an archived card imported alone', () => {
       booking_date: '2026-12-10',
     };
     await act(() =>
-      result.current.importEntry({ accountUid: 'uid-a', ref: 'ref-1', date: '2026-12-10', raw } as unknown as EntryItem),
+      result.current.importEntry({
+        accountUid: 'uid-a',
+        ref: 'ref-1',
+        date: '2026-12-10',
+        raw,
+      } as unknown as EntryItem),
     );
     expect(importActivities.mock.calls[0][0]).toMatchObject([{ activityType: 'TRANSFER_IN' }]);
     expect(api.toast.success).toHaveBeenCalledExactlyOnceWith('Transaction imported');
