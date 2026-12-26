@@ -5232,6 +5232,41 @@ describe('useBankSync: the hash Enable Banking gives each account', () => {
     expect(api.toast.error).not.toHaveBeenCalled();
   });
 
+  it('opens no session for a bank removed here while its answer was checked for a removal', async () => {
+    const { ctx, api, data } = await setup(old('hash-checked'));
+    getSession.mockResolvedValue(ANSWER);
+    const { result } = renderHook(() => useBankSync(ctx, ''));
+    await waitFor(() => expect(hashes(data)).toEqual(['secret-hash-1', 'secret-hash-2']));
+    // What was canceled is read before the removal, and given after it, as on a slow host.
+    const get = api.storage.get.getMockImplementation()!;
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    let checking = false;
+    api.storage.get.mockImplementation(async (key: string) => {
+      const value = await get(key);
+      if (key === 'eb-canceled' && !checking) {
+        checking = true;
+        await gate;
+      }
+      return value;
+    });
+    let submitted: Promise<unknown> = Promise.resolve();
+    let removing: Promise<void> = Promise.resolve();
+    try {
+      act(() => void (submitted = result.current.submitReturnUrl('?code=c&state=s')));
+      await waitFor(() => expect(checking).toBe(true));
+      act(() => void (removing = result.current.removeBank('hash-checked')));
+      await waitFor(() => expect(stored(data)).toEqual([]));
+    } finally {
+      release();
+    }
+    await act(async () => void (await Promise.all([submitted, removing])));
+
+    expect(createSession).not.toHaveBeenCalled();
+    expect(stored(data)).toEqual([]);
+    expect(api.toast.error).not.toHaveBeenCalled();
+  });
+
   it('matches a consent another tab renewed while this renewal waited for the former one', async () => {
     const { ctx, data } = await setup(old('hash-raced'));
     const answer = holdSession();

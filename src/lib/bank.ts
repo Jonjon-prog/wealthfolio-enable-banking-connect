@@ -449,8 +449,9 @@ export interface Successor {
  * What took over from `gone`, a bank whose session left the list, and from its account `uid`: the same bank renewed,
  * and the one account that is the same bank account, as `renewalMatches` tells. The hash or the IBAN says so whatever
  * link another tab set; without one, the name and the link must both match, as a link can change and be shared, and an
- * account without a name is never found by it. No connection once the bank was removed, no account when none or
- * several match.
+ * account without a name is never found by it, nor is one that took over from another account. No connection once the
+ * bank was removed, no account when none or several match, nor when the one that does came back to link: the renewal
+ * saw another that may be it, such as one blocked, which is not listed.
  */
 export function successor(connections: Connection[], gone: Connection, uid?: string): Successor {
   const connection = connections.find((c) => sameBank(c.aspsp, gone.aspsp));
@@ -459,11 +460,12 @@ export function successor(connections: Connection[], gone: Connection, uid?: str
   const matches = renewalMatches(gone.accounts, connection.accounts);
   const surely = (a: LinkedAccount) => sameHash(a, account) || sameIban(a, account);
   const sameLink = (a: LinkedAccount) => a.accountId === account.accountId;
-  const heir = connection.accounts.find((a) => matches.get(a) === account);
+  const unsure = (a: LinkedAccount) => accountState(a) === 'toLink' && accountState(account) !== 'toLink';
+  const heir = connection.accounts.find((a) => matches.get(a) === account && !unsure(a));
   if (heir && (surely(heir) || sameLink(heir))) return { connection, account: heir };
   if (connection.accounts.some(surely)) return { connection, account: undefined };
   const namesakes = connection.accounts.filter(
-    (a) => lookAlike(a, account) && !hashesDiffer(a, account) && sameLink(a),
+    (a) => lookAlike(a, account) && !hashesDiffer(a, account) && sameLink(a) && !unsure(a) && !matches.has(a),
   );
   return { connection, account: namesakes.length === 1 ? namesakes[0] : undefined };
 }
