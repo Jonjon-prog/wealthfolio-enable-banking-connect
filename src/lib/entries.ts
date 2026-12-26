@@ -102,9 +102,10 @@ function indexed<A extends StoredActivity>(activities: readonly A[]) {
     if (id === undefined) continue;
     byId.set(id, activity);
     add(id, activity);
-    // A reference the bank repeats is stored with its number: `REF`, then `REF#1`.
+    // A reference the bank repeats is stored with its number: `REF`, then `REF#1`. One it wrote so is its own.
     const numbered = /^(.+)#\d+$/.exec(id);
-    if (numbered && !id.startsWith('h:')) add(numbered[1], activity);
+    const own = keptTransaction(activity)?.entry_reference === id;
+    if (numbered && !own && !id.startsWith('h:')) add(numbered[1], activity);
   }
   return { byId, byReference };
 }

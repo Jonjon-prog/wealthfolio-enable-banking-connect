@@ -151,6 +151,14 @@ describe('toEntryRows: what Wealthfolio holds', () => {
     ]);
   });
 
+  it('takes a reference the bank ends with a number of its own for no other', () => {
+    const own = tx('R#1', '5.00');
+    expect(read([own], [stored('R#1', own)])).toEqual([['R#1', 'act-R#1', false]]);
+    expect(read([tx('R', '5.00')], [stored('R#1', own)])).toEqual([['R', undefined, false]]);
+    // Numbered by the addon: the bank gave it as `R`.
+    expect(read([tx('R', '5.00')], [stored('R#1', tx('R', '5.00'))])).toEqual([['R', 'act-R#1', false]]);
+  });
+
   it('gives each of two alike under one reference its own activity', () => {
     const twin = tx('R', '5.00');
     expect(read([twin, { ...twin }], [stored('R', twin), stored('R#1', twin)])).toEqual([
