@@ -545,6 +545,9 @@ export const it = {
     confirm: 'Rimuovi {{bank}}',
   },
   changedElsewhere: {
+    account: 'Questo conto è cambiato mentre questa finestra era aperta.',
+    accountReplaced:
+      'Ciò che è salvato ha sostituito la tua modifica: controllalo, poi ripeti la modifica se lo desideri ancora.',
     renewed:
       'Il consenso per {{bank}} è stato rinnovato in un’altra scheda, quindi non è stato modificato nulla: controlla il nuovo consenso, poi ripeti la modifica se lo desideri ancora.',
     removed: '{{bank}} è stata rimossa in un’altra scheda, quindi non è stato modificato nulla.',

@@ -512,6 +512,9 @@ export const de = {
     confirm: '{{bank}} entfernen',
   },
   changedElsewhere: {
+    account: 'Dieses Konto hat sich geändert, während dieser Dialog geöffnet war.',
+    accountReplaced:
+      'Das Gespeicherte hat Ihre Änderung ersetzt: Prüfen Sie es und nehmen Sie die Änderung dann erneut vor, wenn Sie das weiterhin möchten.',
     renewed:
       'Die Einwilligung für {{bank}} wurde in einem anderen Tab erneuert, daher wurde nichts geändert: Prüfen Sie die neue Einwilligung und nehmen Sie die Änderung dann erneut vor, wenn Sie das weiterhin möchten.',
     removed: '{{bank}} wurde in einem anderen Tab entfernt, daher wurde nichts geändert.',

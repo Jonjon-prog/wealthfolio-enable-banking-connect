@@ -542,6 +542,9 @@ export const es = {
     confirm: 'Eliminar {{bank}}',
   },
   changedElsewhere: {
+    account: 'Esta cuenta cambió mientras este cuadro de diálogo estaba abierto.',
+    accountReplaced:
+      'Lo que está guardado reemplazó tu cambio: revísalo y vuelve a hacer el cambio si todavía quieres hacerlo.',
     renewed:
       'El consentimiento de {{bank}} se renovó en otra pestaña, así que no se cambió nada: revisa el nuevo consentimiento y vuelve a hacer el cambio si todavía quieres hacerlo.',
     removed: '{{bank}} se eliminó en otra pestaña, así que no se cambió nada.',

@@ -13,13 +13,12 @@ import {
 import { useEffect, useId, useRef, useState } from 'react';
 import type { BankSync } from '../hooks/useBankSync';
 import { useI18n } from '../i18n';
-import { DONT_IMPORT, NEW_ACCOUNT, sameSettings, savedSettings } from '../lib/account-draft';
+import { DONT_IMPORT, NEW_ACCOUNT, sameSettings, savedSettings, type AccountSettings } from '../lib/account-draft';
 import { accountCurrency, accountWithCurrency, defaultAccountName, offeredAccounts } from '../lib/accounts';
 import { calendarDate, isoDay } from '../lib/formatting';
 import { ownStart, readsStart, startRead, type ImportStart, type OwnStarts } from '../lib/import-start';
 import { msg } from '../lib/message';
 import { sentences } from '../lib/overview';
-import { accountState } from '../lib/state';
 import { HostDialog, Note, Switch } from './ui';
 
 /** What the user changed, not saved yet. A field left out follows what is saved. */
@@ -53,7 +52,11 @@ export function EditAccountDialog({
   const { t, text } = useI18n();
   const connection = app.connections.find((c) => c.sessionId === sessionId);
   const account = connection?.accounts.find((a) => a.uid === uid);
-  const [draft, setDraft] = useState<Draft>({});
+  // What was saved when the draft began: the link, the pause and the start change together, never one under the others.
+  const [base, setBase] = useState(() => account && savedSettings(account));
+  const [kept, setKept] = useState<Draft>({});
+  // Another tab changed the account under a draft, which went.
+  const [dropped, setDropped] = useState(false);
   const [more, setMore] = useState(false);
   // A save under way: a second one would create a second Wealthfolio account. The ref holds it at once, before
   // React renders the buttons off.
@@ -74,15 +77,32 @@ export function EditAccountDialog({
       shown.current = false;
     };
   }, []);
-  if (!connection || !account) return null;
+  if (!connection || !account || !base) return null;
 
   // Only while the hook still shows this editor; back to Manage bank when it was opened there.
   const close = () => app.closeDialog({ kind: 'account', sessionId, uid, ...(from && { from }) });
-  const linked = accountState(account) === 'linked';
-  const saved = savedSettings(account);
+  const now = savedSettings(account);
+  // Its own save changes the account too: that one is no news, and the dialog stays as it is until it closes.
+  const stale =
+    !saving &&
+    (now.target !== base.target || now.syncEnabled !== base.syncEnabled || now.importFrom !== base.importFrom);
+  const saved = stale ? now : base;
+  if (stale) {
+    const target = kept.target ?? base.target;
+    const mine: AccountSettings = {
+      target,
+      syncEnabled: kept.syncEnabled ?? base.syncEnabled,
+      importFrom: ownStart(base, kept.own ?? {}, target) ?? kept.found?.date ?? '',
+    };
+    if (!sameSettings(mine, base) && !sameSettings(mine, now)) setDropped(true);
+    setBase(now);
+    setKept({});
+  }
+  const draft: Draft = stale ? {} : kept;
+  const linked = saved.target !== '' && saved.target !== DONT_IMPORT;
   const proposedName = defaultAccountName(connection.aspsp.name, account);
   const options = [
-    ...offeredAccounts(app.accounts, account.accountId).map((a) => ({
+    ...offeredAccounts(app.accounts, linked ? saved.target : undefined).map((a) => ({
       value: a.id,
       label: a.name || t('common.feedsUnnamed'),
     })),
@@ -93,7 +113,7 @@ export function EditAccountDialog({
   // restored meanwhile it would be chosen again unseen. The start goes with it, unless one was set for that account.
   const picked = draft.target;
   const lost = picked !== undefined && picked !== saved.target && !options.some((o) => o.value === picked);
-  if (lost) setDraft((d) => ({ ...d, target: undefined, found: undefined, last: undefined, looking: false }));
+  if (lost) setKept((d) => ({ ...d, target: undefined, found: undefined, last: undefined, looking: false }));
   const target = lost || picked === undefined ? saved.target : picked;
   const syncEnabled = draft.syncEnabled ?? saved.syncEnabled;
   const ownDate = ownStart(saved, draft.own ?? {}, target);
@@ -124,12 +144,12 @@ export function EditAccountDialog({
     const lookup = readsStart(saved, own, value);
     const given = value === DONT_IMPORT ? undefined : ownStart(saved, own, value);
     const last = given ?? draft.last ?? ownStart(saved, own, saved.target) ?? '';
-    setDraft((d) => ({ ...d, target: value, found: undefined, last, looking: lookup }));
+    setKept((d) => ({ ...d, target: value, found: undefined, last, looking: lookup }));
     if (!lookup) return;
     const answer = await app.suggestImportStart(value);
     if (current !== read.current || !shown.current) return;
     const { date, proposal } = startRead(answer, last);
-    setDraft((d) => {
+    setKept((d) => {
       // No choice any more: nothing is written over what is saved now.
       if (d.target !== value) return d;
       return {
@@ -143,7 +163,7 @@ export function EditAccountDialog({
   const type = (date: string) => {
     read.current++;
     // A typed date is the user's, even one equal to the proposal: this account keeps it.
-    setDraft((d) => ({ ...d, looking: false, found: undefined, own: { ...d.own, [target]: date }, last: date }));
+    setKept((d) => ({ ...d, looking: false, found: undefined, own: { ...d.own, [target]: date }, last: date }));
   };
 
   // Not saved: a failure keeps the draft; a bank changed in another tab already moved or closed the dialog.
@@ -151,6 +171,7 @@ export function EditAccountDialog({
     if (savingRef.current) return false;
     savingRef.current = true;
     setSaving(true);
+    let stored = false;
     try {
       const outcome = await app.saveAccount(
         sessionId,
@@ -164,15 +185,20 @@ export function EditAccountDialog({
               ...(creating && { name: name.trim() }),
             },
       );
-      return outcome === 'saved' && shown.current;
+      stored = outcome === 'saved';
+      return stored && shown.current;
     } finally {
-      savingRef.current = false;
-      if (shown.current) setSaving(false);
+      // Once stored, the dialog closes: a second click meanwhile would save again.
+      if (!stored) {
+        savingRef.current = false;
+        if (shown.current) setSaving(false);
+      }
     }
   };
 
   const save = async () => {
-    if (await store()) close();
+    // Nothing to write: what another tab saved since the last read stays.
+    if (!edited || (await store())) close();
   };
 
   // Leaves for Wealthfolio's Spending tracker, saving a change first so the account chosen is not lost: the dialog
@@ -201,6 +227,13 @@ export function EditAccountDialog({
           )}
         </DialogDescription>
       </DialogHeader>
+      {dropped && (
+        <div role="status">
+          <Note tone="info">
+            <span>{text(sentences(msg('changedElsewhere.account'), msg('changedElsewhere.accountReplaced')))}</span>
+          </Note>
+        </div>
+      )}
 
       <div className="ebs-col">
         <label className="ebs-label" htmlFor={menuId}>
@@ -230,7 +263,7 @@ export function EditAccountDialog({
             <label className="ebs-label" htmlFor={nameId}>
               {t('editAccount.newName')}
             </label>
-            <Input id={nameId} value={name} onChange={(e) => setDraft((d) => ({ ...d, name: e.target.value }))} />
+            <Input id={nameId} value={name} onChange={(e) => setKept((d) => ({ ...d, name: e.target.value }))} />
             <span className="ebs-small ebs-muted">
               {text(
                 sentences(
@@ -247,7 +280,7 @@ export function EditAccountDialog({
               sentences(
                 msg('editAccount.ignoredHidden'),
                 msg('editAccount.ignoredUnread'),
-                account.accountId ? msg('editAccount.ignoredKept') : undefined,
+                linked ? msg('editAccount.ignoredKept') : undefined,
               ),
             )}
           </span>
@@ -277,7 +310,7 @@ export function EditAccountDialog({
               <Switch
                 on={syncEnabled}
                 label={t('common.syncThisAccount')}
-                onChange={(on) => setDraft((d) => ({ ...d, syncEnabled: on }))}
+                onChange={(on) => setKept((d) => ({ ...d, syncEnabled: on }))}
               />
               {t('common.syncThisAccount')}
             </label>
