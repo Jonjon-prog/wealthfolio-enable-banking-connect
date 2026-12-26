@@ -249,6 +249,7 @@ export const STYLES = `
 @media (prefers-reduced-motion:reduce){
 .ebs-spin{animation:none}
 .ebs-band-ic svg,.ebs-led,.ebs-seg{transition-duration:.2s}
+@layer base{.ebs-dialog{transition-duration:.2s!important}}
 .ebs-gauge>span{transition:none}
 .ebs-cnt.flash,.ebs-cnt.back{animation-duration:.2s}
 .ebs-hist .in,.ebs-hist .more{animation:ebs-fade .2s ease-out backwards}

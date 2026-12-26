@@ -26,22 +26,20 @@ export function ReopenGuide({
       <p>
         <Sentences wording={msg('settings.guide.text')} />
       </p>
-      {asking && (
-        <HostDialog keep={false} onClose={stay}>
-          <DialogHeader>
-            <DialogTitle>{t('settings.guide.unsaved.title')}</DialogTitle>
-            <DialogDescription>{t('settings.guide.unsaved.text')}</DialogDescription>
-          </DialogHeader>
-          <div className="ebs-row" style={{ justifyContent: 'flex-end' }}>
-            <button className="ebs-btn" onClick={stay}>
-              {t('settings.guide.unsaved.stay')}
-            </button>
-            <button className="ebs-btn ebs-btn-primary" onClick={onOpen}>
-              {t('settings.guide.unsaved.open')}
-            </button>
-          </div>
-        </HostDialog>
-      )}
+      <HostDialog closing={!asking} keep={false} onClose={stay}>
+        <DialogHeader>
+          <DialogTitle>{t('settings.guide.unsaved.title')}</DialogTitle>
+          <DialogDescription>{t('settings.guide.unsaved.text')}</DialogDescription>
+        </DialogHeader>
+        <div className="ebs-row" style={{ justifyContent: 'flex-end' }}>
+          <button className="ebs-btn" onClick={stay}>
+            {t('settings.guide.unsaved.stay')}
+          </button>
+          <button className="ebs-btn ebs-btn-primary" onClick={onOpen}>
+            {t('settings.guide.unsaved.open')}
+          </button>
+        </div>
+      </HostDialog>
     </footer>
   );
 }

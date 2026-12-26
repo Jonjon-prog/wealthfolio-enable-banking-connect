@@ -210,4 +210,10 @@ describe('host theme', () => {
     const reduced = STYLES.slice(STYLES.lastIndexOf('@media (prefers-reduced-motion:reduce)'));
     expect(reduced).toMatch(/\.ebs-tx-alert[^{}]*\{[^}]*animation-duration:\.2s/);
   });
+
+  // Wealthfolio's own duration is important in its utilities layer: only an important rule of an earlier layer wins.
+  it('fades a dialog in and out within 200 ms under reduced motion', () => {
+    const reduced = STYLES.split('@media (prefers-reduced-motion:reduce){').slice(1).join();
+    expect(reduced).toMatch(/@layer base\{\.ebs-dialog\{transition-duration:\.2s!important\}\}/);
+  });
 });

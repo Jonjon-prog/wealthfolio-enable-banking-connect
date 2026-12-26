@@ -9,7 +9,7 @@ import { accountState } from '../lib/state';
 import { BankMark, HostDialog } from './ui';
 
 /** A bank's color and accounts, and its removal. Its renewal has a page of its own, which shows its sign-in. */
-export function ManageBankDialog({ app, sessionId }: { app: BankSync; sessionId: string }) {
+export function ManageBankDialog({ app, sessionId, closing }: { app: BankSync; sessionId: string; closing?: boolean }) {
   const { t, text, language } = useI18n();
   const connection = app.connections.find((c) => c.sessionId === sessionId);
   const colorLabel = useId();
@@ -21,7 +21,7 @@ export function ManageBankDialog({ app, sessionId }: { app: BankSync; sessionId:
   const bank = connection.aspsp.name;
 
   return (
-    <HostDialog wide keep={false} onClose={close}>
+    <HostDialog closing={closing} wide keep={false} onClose={close}>
       <DialogTitle className="sr-only">{t('manageBank.label')}</DialogTitle>
       <div className="ebs-row" style={{ flexWrap: 'nowrap', gap: '0.75rem' }}>
         <BankMark initials={bankInitials(bank)} color={color} style={{ width: '2.5rem', height: '2.5rem' }} />

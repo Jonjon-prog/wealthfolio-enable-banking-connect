@@ -8,7 +8,7 @@ import { sentences } from '../lib/overview';
 import { HostDialog } from './ui';
 
 /** Confirms the removal of a bank, opened from Manage bank, where keeping it goes back. */
-export function RemoveBankDialog({ app, sessionId }: { app: BankSync; sessionId: string }) {
+export function RemoveBankDialog({ app, sessionId, closing }: { app: BankSync; sessionId: string; closing?: boolean }) {
   const { t, text } = useI18n();
   const connection = app.connections.find((c) => c.sessionId === sessionId);
   const keptLabel = useId();
@@ -20,7 +20,7 @@ export function RemoveBankDialog({ app, sessionId }: { app: BankSync; sessionId:
   const { kept, syncing } = removalSummary(connection, app.stats);
 
   return (
-    <HostDialog keep={false} onClose={close}>
+    <HostDialog closing={closing} keep={false} onClose={close}>
       <DialogHeader>
         <DialogTitle>{t('removeBank.title', { bank })}</DialogTitle>
         <DialogDescription>
