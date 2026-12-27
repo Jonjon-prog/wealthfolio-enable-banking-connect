@@ -1,6 +1,15 @@
 import { keptTransaction, type WithMetadata } from './activity-raw';
 import { LEGACY_SOURCE_PREFIX, SOURCE_PREFIX } from './addon-id';
-import { bankText, bookedOn, isReadable, type BankText, type BankTransaction } from './bank-transaction';
+import {
+  amountOf,
+  bankText,
+  bookedOn,
+  isReadable,
+  moneyOf,
+  readAmount,
+  type BankText,
+  type BankTransaction,
+} from './bank-transaction';
 
 /*
  * The id each transaction of the bank is imported under, and the activity Wealthfolio already holds of it. Wealthfolio
@@ -53,27 +62,18 @@ export function daysApart(a: string | undefined, b: string | undefined): number 
 
 /** What tells apart the transactions of one reference: the money that moved, and the day. */
 interface Content {
-  /** The direction, the amount and the currency, however the bank writes the amount. */
   money: string;
   day: string;
 }
 
-const absolute = (amount: unknown) => Math.abs(Number(amount));
-
-/** Undefined when its amount cannot be read. */
-function contentOf(tx: BankTransaction): Content | undefined {
-  const { amount, currency } = tx.transaction_amount;
-  if (Number.isNaN(absolute(amount))) return undefined;
-  const money = JSON.stringify([tx.credit_debit_indicator, absolute(amount), currency]);
-  return { money, day: bookedOn(tx).slice(0, 10) };
-}
+const contentOf = (tx: BankTransaction): Content => ({ money: moneyOf(tx), day: bookedOn(tx).slice(0, 10) });
 
 const apart = (a: string | undefined, b: string | undefined) => daysApart(a, b) ?? Infinity;
 
 /** A transaction whose activity is looked for. */
 interface Sought<A> {
   raw: BankTransaction;
-  content?: Content;
+  content: Content;
   activity?: A;
 }
 
@@ -81,7 +81,7 @@ interface Sought<A> {
 interface Known<A> {
   activity: A;
   kept?: Content;
-  own: { amount: number; day: string };
+  own: { amount?: number; day: string };
 }
 
 const group = <T>(groups: Map<string, T[]>, key: string): T[] => {
@@ -104,7 +104,7 @@ function byReference<A extends StoredActivity>(activities: readonly A[], given: 
       activity,
       kept: isReadable(kept) ? contentOf(kept) : undefined,
       own: {
-        amount: absolute(activity.amount ?? NaN),
+        amount: readAmount(activity.amount),
         day: (activity.date instanceof Date ? activity.date.toISOString() : (activity.date ?? '')).slice(0, 10),
       },
     });
@@ -144,7 +144,7 @@ function pair<A>(
 
   // What the bank gave then, on the same day: two alike take one activity each.
   const days = ({ content }: Sought<A>, { kept }: Known<A>) =>
-    content && kept?.money === content.money ? apart(kept.day, content.day) : Infinity;
+    kept?.money === content.money ? apart(kept.day, content.day) : Infinity;
   take((one, k) => sameDay(days(one, k)));
   // On a day the bank corrected. A reference given once each time tells it; under a repeated one, the bank must give
   // the former day no more, in a list that goes back to it. Past that, only for a transaction the last sync of the
@@ -152,7 +152,7 @@ function pair<A>(
   // was not may be new, then the nearest.
   const given = new Set(sought.map(({ content }) => JSON.stringify(content)));
   const once = sought.length === 1 && known.length === 1;
-  const seen = ({ content }: Sought<A>) => (content?.day ?? '') < syncedOn;
+  const seen = ({ content }: Sought<A>) => content.day < syncedOn;
   take((one, k) => {
     if (!k.kept || !(once || (!given.has(JSON.stringify(k.kept)) && (k.kept.day >= listFrom || seen(one))))) return;
     const at = corrected(days(one, k));
@@ -161,13 +161,12 @@ function pair<A>(
 
   // An activity that kept nothing is one of them by its id: the one it still looks like, else the oldest.
   const looks = ({ raw, content }: Sought<A>, { kept, own }: Known<A>) =>
-    !kept && absolute(raw.transaction_amount.amount) === own.amount ? apart(own.day, content?.day) : Infinity;
+    !kept && amountOf(raw) === own.amount ? apart(own.day, content.day) : Infinity;
   take((one, k) => sameDay(looks(one, k)));
   take((one, k) => corrected(looks(one, k)));
-  const dayOf = ({ content }: Sought<A>) => content?.day ?? '';
   take(
     (_one, k) => (k.kept ? undefined : 0),
-    [...sought].sort((a, b) => dayOf(a).localeCompare(dayOf(b))),
+    [...sought].sort((x, y) => x.content.day.localeCompare(y.content.day)),
   );
 }
 

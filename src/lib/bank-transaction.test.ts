@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bookedOn, readAnswer } from './bank-transaction';
+import { amountOf, bookedOn, readAnswer } from './bank-transaction';
 
 const good = {
   entry_reference: 'R1',
@@ -72,6 +72,14 @@ describe('readAnswer', () => {
     expect(unreadable).toEqual([undefined]);
   });
 
+  it.each(['five', '', ' ', '1,50', '1 500.00', '1,500.00', 'NaN', 'Infinity', '1e999', NaN, Infinity])(
+    'leaves aside one whose amount is no number: %j',
+    (amount) => {
+      const bad = { ...good, transaction_amount: { amount, currency: 'EUR' } };
+      expect(readAnswer([good, bad])).toEqual({ transactions: [good], unreadable: ['2026-12-10'] });
+    },
+  );
+
   it('tells the day of one left aside, when it has one', () => {
     const bad = { ...good, transaction_amount: undefined };
     expect(readAnswer([bad, { ...bad, booking_date: '2026-12-10T08:00:00Z' }]).unreadable).toEqual([
@@ -87,5 +95,21 @@ describe('readAnswer', () => {
     expect(readAnswer([{ ...pending, status: null }]).unreadable).toHaveLength(1);
     // With a day, it is read as any other.
     expect(readAnswer([{ ...pending, booking_date: '2026-12-10' }]).transactions).toHaveLength(1);
+  });
+});
+
+describe('amountOf', () => {
+  it.each([
+    ['12.50', 12.5],
+    ['-3.00', 3],
+    ['+3', 3],
+    [' 4.20 ', 4.2],
+    ['.5', 0.5],
+    ['0.00', 0],
+    [7, 7],
+    [-7.5, 7.5],
+  ])('reads %j as an amount without its sign, as the direction is told apart', (amount, read) => {
+    const { transactions } = readAnswer([{ ...good, transaction_amount: { amount, currency: 'EUR' } }]);
+    expect(transactions.map(amountOf)).toEqual([read]);
   });
 });
