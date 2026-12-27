@@ -10,9 +10,9 @@ import { baseUid, baseWorld, demoHash, sessionAccountsFor, SCENARIOS } from './s
 
 const open = async (id: string) => (await createDemoContext(SCENARIOS.find((s) => s.id === id)!)).api;
 
-async function syncCard(api: Awaited<ReturnType<typeof open>>) {
+async function syncCard(api: Awaited<ReturnType<typeof open>>, uid = 'uid-card') {
   const [bank] = await loadConnections(api.storage);
-  const { outcomes } = await syncConnection(bank, await createSyncDeps(api), 'uid-card');
+  const { outcomes } = await syncConnection(bank, await createSyncDeps(api), uid);
   return outcomes[0].result;
 }
 
@@ -44,6 +44,12 @@ describe('the demo host, on a credit card account', () => {
     const api = await open('sync-partly-refused');
     expect(await syncCard(api)).toMatchObject({ imported: 0, refused: 2 });
     expect(await syncCard(api)).toMatchObject({ imported: 0, refused: 2 });
+  });
+
+  it('sends the two transactions the addon cannot read among the others', async () => {
+    const result = await syncCard(await open('sync-unreadable'), 'uid-checking');
+    expect(result).toMatchObject({ unreadable: 2 });
+    expect((result as { imported: number }).imported).toBeGreaterThan(0);
   });
 
   it('imports the rest of the account whose transactions the guide has refused alone', async () => {

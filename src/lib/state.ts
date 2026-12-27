@@ -9,10 +9,17 @@ export interface StoredFailure {
   apiMessage?: string;
 }
 
+/** The transactions a sync left out of an account that synced, beside those it imported or Wealthfolio already had. */
+export interface LeftOut {
+  /** How many Wealthfolio refused one by one. */
+  refused?: number;
+  /** How many the bank sent that the addon cannot read. */
+  unreadable?: number;
+}
+
 /**
  * What the last sync did for an account: entries imported, or why it failed. It holds for the Wealthfolio
  * account linked then (`accountId`) and is read through `lastResultOf`, which ignores it once the link changed.
- * `refused`: how many transactions Wealthfolio refused one by one, beside those it imported or already had.
  */
 export type AccountResult = {
   at: number;
@@ -23,7 +30,7 @@ export type AccountResult = {
    */
   sentAt?: number;
   accountId: string;
-} & ({ imported: number; refused?: number } | { failure: StoredFailure });
+} & (({ imported: number } & LeftOut) | { failure: StoredFailure });
 
 export interface CredentialsVerdict {
   /** The last request Enable Banking accepted (`sentAt`), and `lastSyncedAt` once its result was recorded (`at`). */

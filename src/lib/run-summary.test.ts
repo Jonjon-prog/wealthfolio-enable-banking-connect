@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { FailureCause } from './api-problem';
 import { formatEnglish, isKnown } from './message';
 import { summarizeRun as summarize, type Run } from './run-summary';
-import type { Connection, LinkedAccount } from './state';
+import type { Connection, LeftOut, LinkedAccount } from './state';
 import type { AccountOutcome } from './sync';
 
 const totals = { imported: 3, duplicates: 40, limited: false };
@@ -77,6 +77,21 @@ describe('summarizeRun', () => {
         'Example Bank: Checking not synced. Joint: 1 new. Wealthfolio refused 2 transactions.\n' +
         'Demo Credit Union: 5 new. Wealthfolio refused 3 transactions.',
     });
+  });
+
+  it('tells the transactions the addon could not read, after those Wealthfolio refused', () => {
+    const leaving = (outcome: AccountOutcome, leftOut: LeftOut) =>
+      ({ ...outcome, result: { ...outcome.result, ...leftOut } }) as AccountOutcome;
+    const both = [
+      leaving(done(example, '1', 3), { refused: 1, unreadable: 2 }),
+      leaving(done(demo, '4', 0), { unreadable: 1 }),
+    ];
+    expect(summarizeRun({ kind: 'auto', outcomes: both }).detail).toBe(
+      'Wealthfolio refused 1 transaction. 3 unreadable transactions were not imported. New: 3, already in Wealthfolio: 40',
+    );
+    expect(summarizeRun({ kind: 'auto', outcomes: [failed(example, '1'), ...both.slice(1)] }).detail).toContain(
+      'Demo Credit Union: 0 new. 1 unreadable transaction was not imported.',
+    );
   });
 
   it('tells when the bank limited how far back it went', () => {

@@ -1,6 +1,6 @@
 import { keptTransaction, type WithMetadata } from './activity-raw';
 import { LEGACY_SOURCE_PREFIX, SOURCE_PREFIX } from './addon-id';
-import { bankText, bookedOn, type BankText, type BankTransaction } from './bank-transaction';
+import { bankText, bookedOn, isReadable, type BankText, type BankTransaction } from './bank-transaction';
 
 /*
  * The id each transaction of the bank is imported under, and the activity Wealthfolio already holds of it. Wealthfolio
@@ -60,12 +60,12 @@ interface Content {
 
 const absolute = (amount: unknown) => Math.abs(Number(amount));
 
-/** Undefined when it cannot be read: an activity may have kept anything. */
+/** Undefined when its amount cannot be read. */
 function contentOf(tx: BankTransaction): Content | undefined {
-  const { amount, currency } = (tx.transaction_amount as BankTransaction['transaction_amount'] | undefined) ?? {};
-  const day = bookedOn(tx);
-  if (!day || Number.isNaN(absolute(amount))) return undefined;
-  return { money: JSON.stringify([tx.credit_debit_indicator, absolute(amount), currency]), day: day.slice(0, 10) };
+  const { amount, currency } = tx.transaction_amount;
+  if (Number.isNaN(absolute(amount))) return undefined;
+  const money = JSON.stringify([tx.credit_debit_indicator, absolute(amount), currency]);
+  return { money, day: bookedOn(tx).slice(0, 10) };
 }
 
 const apart = (a: string | undefined, b: string | undefined) => daysApart(a, b) ?? Infinity;
@@ -96,19 +96,18 @@ function byReference<A extends StoredActivity>(activities: readonly A[], given: 
   for (const activity of activities) {
     const id = importedRef(activity.sourceRecordId);
     if (id === undefined) continue;
-    const kept = keptTransaction(activity) as unknown as BankTransaction | undefined;
+    const kept: unknown = keptTransaction(activity);
     // Without the transaction, only the list tells whether the bank ends that reference with a number of its own.
     const numbered = given.has(id) ? undefined : /^(.+)#\d+$/.exec(id)?.[1];
-    const reference = kept?.entry_reference || (numbered ?? id);
-    const known: Known<A> = {
+    const reference = (isReadable(kept) && kept.entry_reference) || (numbered ?? id);
+    group(found, reference).push({
       activity,
-      kept: kept && contentOf(kept),
+      kept: isReadable(kept) ? contentOf(kept) : undefined,
       own: {
         amount: absolute(activity.amount ?? NaN),
         day: (activity.date instanceof Date ? activity.date.toISOString() : (activity.date ?? '')).slice(0, 10),
       },
-    };
-    group(found, reference).push(known);
+    });
   }
   return found;
 }
@@ -184,7 +183,7 @@ export interface Identified<A> extends BankText {
 }
 
 /**
- * Each transaction that has a day, in the order of the bank, with its id: the one its activity is stored under, else
+ * Each transaction, in the order of the bank, with its id: the one its activity is stored under, else
  * a new one. A sync and the list of Transactions both ask here, so they agree. `activities`: those of the
  * Wealthfolio account it feeds, all of them, or a new transaction could take the id of another. `syncedOn`: the day of
  * the last sync of this bank account that succeeded (`lastSyncDay`, `setup.ts`), never one read from the activities:
@@ -195,10 +194,11 @@ export function identify<A extends StoredActivity>(
   activities: readonly A[] = [],
   syncedOn = '',
 ): Identified<A>[] {
-  const found = transactions.flatMap((raw) => {
-    const date = bookedOn(raw);
-    return date ? [{ raw, date, content: contentOf(raw) } as Sought<A> & { date: string }] : [];
-  });
+  const found = transactions.map((raw): Sought<A> & { date: string } => ({
+    raw,
+    date: bookedOn(raw),
+    content: contentOf(raw),
+  }));
   const groups = new Map<string, Sought<A>[]>();
   for (const one of found) {
     const reference = one.raw.entry_reference;

@@ -121,11 +121,6 @@ describe('mapTransactions', () => {
     expect(again.map((r) => r.sourceRecordId)).toEqual(first.map((r) => r.sourceRecordId));
   });
 
-  it('skips transactions without any usable date and reports them', () => {
-    const result = mapTransactions('w', [{ ...base, booking_date: undefined }]);
-    expect(result).toEqual([]);
-  });
-
   it('keeps counterparty IBANs and the bank transaction code in metadata when the bank provides them', () => {
     const [row] = mapTransactions('w', [
       {

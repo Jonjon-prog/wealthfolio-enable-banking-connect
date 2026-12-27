@@ -1055,11 +1055,14 @@ describe('lastResultOf', () => {
     expect(lastResultOf(account({ at: 5, accountId: 'wf-1', failure }))).toEqual({ at: 5, accountId: 'wf-1', failure });
   });
 
-  it('reads how many transactions Wealthfolio refused, and only as a count above zero', () => {
-    const read = (refused: unknown) => lastResultOf(account({ at: 5, accountId: 'wf-1', imported: 1, refused }));
-    expect(read(2)).toEqual({ at: 5, accountId: 'wf-1', imported: 1, refused: 2 });
-    for (const other of [0, -1, '2', null]) expect(read(other)).not.toHaveProperty('refused');
-  });
+  it.each(['refused', 'unreadable'])(
+    'reads how many transactions were left out, only as a count above zero: %s',
+    (key) => {
+      const read = (count: unknown) => lastResultOf(account({ at: 5, accountId: 'wf-1', imported: 1, [key]: count }));
+      expect(read(2)).toEqual({ at: 5, accountId: 'wf-1', imported: 1, [key]: 2 });
+      for (const other of [0, -1, '2', null]) expect(read(other)).not.toHaveProperty(key);
+    },
+  );
 
   it('ignores a result kept for another Wealthfolio account, or for none', () => {
     expect(lastResultOf(account({ at: 5, accountId: 'wf-1', imported: 2 }, 'wf-9'))).toBeUndefined();

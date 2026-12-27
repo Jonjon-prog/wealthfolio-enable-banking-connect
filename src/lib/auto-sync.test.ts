@@ -79,6 +79,20 @@ describe('autoSyncIfDue', () => {
     expect(saved[0].accounts[0].lastResult).toMatchObject({ imported: 1, refused: 3 });
   });
 
+  it('tells the transactions it could not read, in the log and by their number alone to the host', async () => {
+    const { deps, store, syncDeps } = setup();
+    const unreadable = { entry_reference: 'secret-reference', transaction_amount: null };
+    syncDeps.getTransactions.mockResolvedValue([unreadable] as never);
+    await autoSyncIfDue(deps);
+    const [entry] = JSON.parse(store.get('eb-sync-log')!) as LogEntry[];
+    expect(entry).toMatchObject({ ok: true });
+    expect(entry.detail).toMatch(/^1 unreadable transaction was not imported\. New: /);
+    expect(deps.log).toHaveBeenCalledExactlyOnceWith('Auto sync: 1 unreadable transaction was not imported.');
+    expect(JSON.stringify([...store.values()])).not.toContain('secret-reference');
+    const saved = JSON.parse(store.get('eb-connections')!) as Connection[];
+    expect(saved[0].accounts[0].lastResult).toMatchObject({ unreadable: 1 });
+  });
+
   it('skips expired connections but still syncs the others', async () => {
     const { deps, syncDeps } = setup({ connections: [conn('old', '2026-01-01T00:00:00Z'), conn('ok')] });
     await autoSyncIfDue(deps);

@@ -11,7 +11,7 @@ import {
   emptyState,
   historyView,
   lastSuccess,
-  refusedNote,
+  lineLeftOut,
   lineFailure,
   newImports,
   scheduleState,
@@ -636,16 +636,20 @@ describe('lineFailure', () => {
   });
 });
 
-describe('refusedNote', () => {
+describe('lineLeftOut', () => {
   const result = { at: NOW - HOUR, accountId: 'wf-1', imported: 4 };
   const read = (more: Partial<LinkedAccount>, validFor = 30 * DAY) => {
     const linked = account('1', { accountId: 'wf-1', lastResult: { ...result, refused: 2 }, ...more });
-    return refusedNote(bank('s', validFor, [linked]), linked, NOW);
+    return lineLeftOut(bank('s', validFor, [linked]), linked, NOW);
   };
 
   it('counts the transactions the last sync could not get in', () => {
     expect(read({})).toEqual(msg('sync.refused', { count: 2 }));
     expect(read({ lastResult: result })).toBeUndefined();
+    expect(read({ lastResult: { ...result, unreadable: 1 } })).toEqual(msg('sync.unreadable', { count: 1 }));
+    expect(formatEnglish(read({ lastResult: { ...result, refused: 2, unreadable: 3 } })!)).toBe(
+      'Wealthfolio refused 2 transactions. 3 unreadable transactions were not imported.',
+    );
   });
 
   it('makes its account one more thing to see to on the band, whatever their number', () => {
@@ -663,6 +667,9 @@ describe('refusedNote', () => {
       title: msg('overview.band.points', { count: 1 }),
     });
     expect(band(linked('1', 40), { ...linked('2', 3), syncEnabled: false })).toMatchObject({ points: 1 });
+    const unreadable = linked('3');
+    unreadable.lastResult = { at: NOW - HOUR, accountId: 'wf-3', imported: 1, unreadable: 5 };
+    expect(band(linked('1', 40), linked('2'), unreadable)).toMatchObject({ kind: 'warn', points: 2 });
   });
 
   it('says nothing where no sync runs any more, as for a failure', () => {

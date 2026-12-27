@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import type { BankTransaction } from './bank-transaction';
 import {
   ApiError,
   EnableBankingClient,
@@ -134,7 +135,7 @@ describe('EnableBankingClient', () => {
 
     const txs = await client.getTransactions('acc-1', { dateFrom: '2026-11-01' });
 
-    expect(txs.map((t) => t.entry_reference)).toEqual(['a', 'b']);
+    expect(txs.map((t) => (t as BankTransaction).entry_reference)).toEqual(['a', 'b']);
     expect(request.mock.calls[0][0].url).toBe(
       'https://api.enablebanking.com/accounts/acc-1/transactions?transaction_status=BOOK&date_from=2026-11-01',
     );

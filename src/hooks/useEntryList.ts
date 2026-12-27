@@ -5,7 +5,6 @@ import { consentEnded } from '../lib/bank';
 import {
   accountOptions,
   awaits,
-  canShow,
   covers,
   entryItems,
   followLoads,
@@ -18,6 +17,7 @@ import {
   reloadAlerts,
   statusAlert,
   toAsk,
+  unreadableNote,
   withUnread,
   type AccountLoad,
   type LoadFailure,
@@ -138,10 +138,7 @@ export function useEntryList({
             if (consentEnded(connection, Date.now())) return { failure: { cause: 'consent' } };
             try {
               const bank = await client;
-              const got = await fetchHistory((id, options) => bank.getTransactions(id, options), uid, { dateFrom });
-              if (canShow(got.transactions)) return got;
-              api.logger.warn('A bank sent a transaction the list cannot show: the account keeps what it had');
-              return { failure: { cause: 'other' } };
+              return await fetchHistory((id, options) => bank.getTransactions(id, options), uid, { dateFrom });
             } catch (error) {
               if (error instanceof MissingCredentialsError) onNoCredentials();
               const failure = loadFailure(error);
@@ -166,7 +163,12 @@ export function useEntryList({
           const outcome: LoadOutcome =
             'failure' in got
               ? { ...base, failure: got.failure }
-              : { ...base, transactions: got.transactions, ...(got.limited && { limited: true }) };
+              : {
+                  ...base,
+                  transactions: got.transactions,
+                  unreadable: got.unreadable,
+                  ...(got.limited && { limited: true }),
+                };
           setLoads(recordLoads(loadsRef.current, [outcome]));
         }),
       );
@@ -270,6 +272,7 @@ export function useEntryList({
       () => limitedNote({ connections, loads, names }, days, from),
       [connections, loads, names, days, from],
     ),
+    unreadable: useMemo(() => unreadableNote({ connections, loads, names }, from), [connections, loads, names, from]),
     loaded: useMemo(() => loadedNote(connections, told, now), [connections, told, now]),
     unloaded,
     reload,

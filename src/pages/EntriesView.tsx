@@ -217,6 +217,7 @@ export function EntriesView({ app }: { app: BankSync }) {
             </div>
           </div>
           {entries.limited && <p className="ebs-muted ebs-small">{text(entries.limited)}</p>}
+          {entries.unreadable && <p className="ebs-muted ebs-small">{text(entries.unreadable)}</p>}
         </div>
 
         {first && (
@@ -263,7 +264,7 @@ export function EntriesView({ app }: { app: BankSync }) {
             <strong>
               {query && !counts.all
                 ? t('entries.noMatch', { query })
-                : status === 'not-imported' && counts.all > 0 && !query && !alerts.length
+                : status === 'not-imported' && counts.all > 0 && !query && !alerts.length && !entries.unreadable
                   ? t('entries.allImported')
                   : t('entries.empty')}
             </strong>

@@ -7,7 +7,7 @@ import { MAX_ENTRIES, minutesUntilNextSync, type LogEntry } from './log';
 import { andList, msg, type Message, type Wording } from './message';
 import type { Settings } from './settings';
 import { hasSynced } from './setup';
-import { accountState, type Connection, type LinkedAccount, type StoredFailure } from './state';
+import { accountState, type Connection, type LeftOut, type LinkedAccount, type StoredFailure } from './state';
 
 /*
  * What the overview shows, derived from the saved state: the status band, each consent, the schedule, the
@@ -183,6 +183,14 @@ function retry(schedule: Schedule | undefined): Message | undefined {
 export const sentences = (first: Message, ...rest: Array<Message | undefined>): Message =>
   rest.reduce<Message>((all, next) => (next ? msg('common.twoSentences', { first: all, next }) : all), first);
 
+/** What these syncs left out, if anything: what Wealthfolio refused, then what the bank sent unreadable. */
+export function leftOutNote(results: readonly LeftOut[]): Message | undefined {
+  const count = (key: keyof LeftOut) => results.reduce((sum, result) => sum + (result[key] ?? 0), 0);
+  const [refused, unreadable] = [count('refused'), count('unreadable')];
+  const unread = unreadable ? msg('sync.unreadable', { count: unreadable }) : undefined;
+  return refused ? sentences(msg('sync.refused', { count: refused }), unread) : unread;
+}
+
 /** Accounts bank by bank in the list's order, each named as its line names it, such as those one cause stopped. */
 export function namedByBank(
   failed: ReadonlyArray<Pick<Failed, 'connection' | 'account'>>,
@@ -316,13 +324,13 @@ export function lineFailure(
 }
 
 /**
- * What Wealthfolio refused one by one at the last sync, on the line of an account that synced. Nothing once the account
- * is paused or its consent has ended, as for a failure.
+ * What the last sync left out, on the line of an account that synced. Nothing once the account is paused or its consent
+ * has ended, as for a failure.
  */
-export function refusedNote(connection: Connection, account: LinkedAccount, now: number): Message | undefined {
+export function lineLeftOut(connection: Connection, account: LinkedAccount, now: number): Message | undefined {
   if (!syncs(account) || consentEnded(connection, now)) return undefined;
   const result = lastResultOf(account);
-  return result && 'imported' in result && result.refused ? msg('sync.refused', { count: result.refused }) : undefined;
+  return result && 'imported' in result ? leftOutNote([result]) : undefined;
 }
 
 /**
@@ -408,7 +416,7 @@ export function bandState(connections: Connection[], now: number, busy: boolean,
   const points =
     connections.filter((c) => consentTone(daysLeft(c.validUntil, now)) !== 'ok').length +
     accounts.filter((a) => accountState(a) === 'toLink').length +
-    connections.reduce((n, c) => n + c.accounts.filter((a) => refusedNote(c, a, now)).length, 0);
+    connections.reduce((n, c) => n + c.accounts.filter((a) => lineLeftOut(c, a, now)).length, 0);
   const failed = bandFailure(connections, now, context);
   const linked = accounts.filter((a) => accountState(a) === 'linked').length;
   const unsynced = linked > 0 && !hasSynced(connections);

@@ -62,10 +62,6 @@ describe('toEntryRows', () => {
     expect(rows[0].ref).not.toBe(rows[1].ref);
     expect(rows[0].ref.startsWith('h:')).toBe(true);
   });
-
-  it('skips entries with no usable date, as the importer does', () => {
-    expect(toEntryRows('u1', [{ ...tx('1', '1.00'), booking_date: undefined }], [])).toEqual([]);
-  });
 });
 
 /** An activity as Wealthfolio hands it back, with the bank's transaction an import kept. */

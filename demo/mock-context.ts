@@ -1,6 +1,7 @@
 import type { ActivityImport, AddonContext, RedirectFlowResult } from '@wealthfolio/addon-sdk';
 import { activityTypeFor, CREDIT_CARD } from '../src/lib/activity-type';
 import { ADDON_ID, SOURCE_PREFIX } from '../src/lib/addon-id';
+import { readAnswer } from '../src/lib/bank-transaction';
 import { identify } from '../src/lib/record-id';
 import { CONTROL_PANEL_URL } from '../src/lib/navigation';
 import {
@@ -223,7 +224,7 @@ export async function createDemoContext(scenario: Scenario): Promise<AddonContex
     c.accounts.flatMap((a) => {
       if (!a.accountId) return [];
       // Under the id a sync gives each one, whether the bank gives a reference, repeats it or gives none.
-      return identify(bankTransactions(a.uid))
+      return identify(readAnswer(bankTransactions(a.uid)).transactions)
         .slice(world.notImported[a.uid] ?? 0)
         .filter(({ date }) => !a.importFrom || date >= a.importFrom)
         .map(({ raw: tx, id }, i) => ({
@@ -415,7 +416,9 @@ export async function createDemoContext(scenario: Scenario): Promise<AddonContex
     const match = path.match(/^\/accounts\/([^/]+)\/transactions$/);
     if (method === 'GET' && match) {
       const dateFrom = params.get('date_from');
-      const transactions = bankTransactions(match[1]).filter((tx) => !dateFrom || tx.booking_date! >= dateFrom);
+      const transactions = bankTransactions(match[1]).filter(
+        (tx) => !dateFrom || !tx.booking_date || tx.booking_date >= dateFrom,
+      );
       return reply(200, { transactions, continuation_key: null });
     }
     return reply(404, { code: 404, message: 'Not found' });

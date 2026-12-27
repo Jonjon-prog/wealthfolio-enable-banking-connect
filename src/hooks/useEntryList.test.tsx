@@ -180,6 +180,22 @@ describe('useEntryList: what is asked', () => {
     expect(page.list().alerts).toEqual([]);
     expect(page.list().limited).toBeDefined();
   });
+
+  it('shows the others when it cannot read a transaction, and says how many have no line', async () => {
+    getTransactions.mockImplementation(async (uid: string) =>
+      uid === 'a' ? [tx('1'), { ...tx('secret-reference'), transaction_amount: null }] : [null],
+    );
+    const page = open([bank('s1', [account('a', { name: 'JOINT' }), account('b', { name: 'CARD' })])]);
+    await page.settle();
+    expect(page.refs()).toEqual(['1']);
+    expect(page.list().alerts).toEqual([]);
+    expect(formatEnglish(page.list().unreadable!)).toBe(
+      '2 unreadable transactions, not shown: Bank A (JOINT and CARD).',
+    );
+    // An answer all the same: the account has nothing to show, and is not told as one that never loaded.
+    expect([...page.list().unloaded]).toEqual([]);
+    expect(page.warn).not.toHaveBeenCalled();
+  });
 });
 
 describe('useEntryList: answers in any order', () => {
@@ -233,22 +249,6 @@ describe('useEntryList: answers in any order', () => {
       expect(page.list().alerts).toEqual([]);
       cleanup();
     }
-  });
-
-  it('fails the one account whose answer cannot be shown, and names those with nothing loaded', async () => {
-    getTransactions.mockImplementation(async (uid: string) => [
-      uid === 'a' ? tx('1') : { ...tx('SECRET'), transaction_amount: undefined },
-    ]);
-    const page = open([bank('s1', [account('a'), account('b')])]);
-    await page.settle();
-    expect(page.refs()).toEqual(['1']);
-    const [alert, ...others] = page.list().alerts;
-    expect(others).toEqual([]);
-    expect(alert.uids).toEqual(['b']);
-    expect(formatEnglish(alert.sentence)).toContain('Enable Banking gave an unexpected answer.');
-    expect([...page.list().unloaded]).toEqual(['b']);
-    expect(page.warn).toHaveBeenCalledTimes(1);
-    expect(page.warn.mock.calls.flat().join()).not.toContain('SECRET');
   });
 
   it('says nothing of a failure while a later request is under way', async () => {

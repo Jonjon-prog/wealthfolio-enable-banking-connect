@@ -1,4 +1,3 @@
-import type { BankTransaction as Transaction } from './bank-transaction';
 import { API_HOST, unapprovedHost } from './host-approval';
 import { AddonError, msg, type Message } from './message';
 
@@ -198,8 +197,9 @@ export class EnableBankingClient {
     await this.call<unknown>('DELETE', `/sessions/${encodeURIComponent(sessionId)}`);
   }
 
-  async getTransactions(accountUid: string, { dateFrom, strategy }: TransactionsOptions): Promise<Transaction[]> {
-    const all: Transaction[] = [];
+  /** The transactions as the bank sent them, which nothing checked: `readAnswer` does. */
+  async getTransactions(accountUid: string, { dateFrom, strategy }: TransactionsOptions): Promise<unknown[]> {
+    const all: unknown[] = [];
     let continuationKey: string | null | undefined;
 
     for (let page = 0; page < MAX_PAGES; page++) {
@@ -208,7 +208,7 @@ export class EnableBankingClient {
       if (strategy) params.set('strategy', strategy);
       if (continuationKey) params.set('continuation_key', continuationKey);
 
-      const data = await this.call<{ transactions: Transaction[]; continuation_key?: string | null }>(
+      const data = await this.call<{ transactions: unknown[]; continuation_key?: string | null }>(
         'GET',
         `/accounts/${encodeURIComponent(accountUid)}/transactions?${params}`,
       );

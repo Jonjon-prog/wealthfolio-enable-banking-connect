@@ -28,7 +28,7 @@ export function endingOf(lines: readonly ImportLine[]): Ending {
   }));
   const total = accounts.reduce((sum, a) => sum + a.imported, 0);
   const done = lines.flatMap(({ progress }) => (progress.state === 'done' ? [progress] : []));
-  const known = !total && done.some((p) => p.duplicates > 0) && !done.some((p) => p.refused);
+  const known = !total && done.some((p) => p.duplicates > 0) && !done.some((p) => p.refused || p.unreadable);
   return { total, known, accounts };
 }
 

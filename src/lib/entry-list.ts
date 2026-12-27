@@ -1,8 +1,7 @@
 import type { ActivityDetails } from '@wealthfolio/addon-sdk';
-import { isRecord } from './activity-raw';
 import { accountTitle, accountWithCurrency } from './accounts';
 import { bankInitials, connectionColor, renewalMatches, sameBank } from './bank';
-import { bankText, bookedOn, type BankTransaction } from './bank-transaction';
+import { bankText, bookedOn, type BankTransaction, type ReadAnswer } from './bank-transaction';
 import { toEntryRows, type EntryRow, type EntryStatus } from './entries';
 import { dayAt, timeAt } from './formatting';
 import type { HostStatus } from './host-approval';
@@ -47,6 +46,8 @@ export interface LoadFailure extends Omit<StoredFailure, 'cause'> {
 
 interface Fetched {
   transactions: readonly BankTransaction[];
+  /** The day of each one that has no line, as the addon cannot read it: undefined when it has none. */
+  unreadable: ReadAnswer['unreadable'];
   /** The period held whole; 0 when none is known to be, or for a renewed account still to ask again. */
   days: number;
   /** The first day held with none missing after it: of the period asked, else of the first transaction given. */
@@ -81,8 +82,7 @@ interface Outcome {
   at: number;
   run: number;
 }
-interface Answered extends Outcome {
-  transactions: readonly BankTransaction[];
+interface Answered extends Outcome, ReadAnswer {
   /** The bank refused that period: it gave its default one. */
   limited?: true;
 }
@@ -124,7 +124,7 @@ const money = ({ credit_debit_indicator, transaction_amount: { amount, currency 
   JSON.stringify([credit_debit_indicator, Math.abs(Number(amount)), currency]);
 
 /** The day of a transaction, without the time some banks give with it. */
-const dayOf = (tx: BankTransaction) => (bookedOn(tx) || undefined)?.slice(0, 10);
+const dayOf = (tx: BankTransaction) => bookedOn(tx).slice(0, 10);
 
 /** What tells a transaction from another: its reference, else the bank's words, on its day. */
 function identity(tx: BankTransaction): string {
@@ -138,7 +138,7 @@ function givenOnce(transactions: readonly BankTransaction[]) {
   const once = new Map<string, BankTransaction | undefined>();
   for (const tx of transactions) {
     const { entry_reference: reference } = tx;
-    if (reference && bookedOn(tx)) once.set(reference, once.has(reference) ? undefined : tx);
+    if (reference) once.set(reference, once.has(reference) ? undefined : tx);
   }
   return once;
 }
@@ -146,7 +146,7 @@ function givenOnce(transactions: readonly BankTransaction[]) {
 /** What an account gave before for the days ahead of `start`, a day or a moment of it, but what the answer gives again. */
 function olderThan(start: string, held: Fetched, answer: readonly BankTransaction[]) {
   const again = new Map<string, number>();
-  for (const tx of answer) if (bookedOn(tx)) again.set(identity(tx), (again.get(identity(tx)) ?? 0) + 1);
+  for (const tx of answer) again.set(identity(tx), (again.get(identity(tx)) ?? 0) + 1);
   const [before, now] = [givenOnce(held.transactions), givenOnce(answer)];
   /** The same transaction, whose day the bank corrected: not a later one, which that list could not hold yet. */
   const corrected = (tx: BankTransaction) => {
@@ -155,16 +155,29 @@ function olderThan(start: string, held: Fetched, answer: readonly BankTransactio
     return (
       found !== undefined &&
       money(found) === money(tx) &&
-      dayOf(found)! <= isoDate(held.at) &&
+      dayOf(found) <= isoDate(held.at) &&
       (daysApart(bookedOn(found), bookedOn(tx)) ?? Infinity) <= CORRECTED_DAYS
     );
   };
   return held.transactions.filter((tx) => {
-    const day = bookedOn(tx);
-    if (!day || day >= start) return false;
+    if (bookedOn(tx) >= start) return false;
     const left = again.get(identity(tx)) ?? 0;
     if (left) again.set(identity(tx), left - 1);
     return !left && !corrected(tx);
+  });
+}
+
+/**
+ * The days of the transactions that had no line before, ahead of `start`, but those the answer gives again. One
+ * without a day comes from the last answer alone, which gives it again if the bank still does.
+ */
+function unreadBefore(start: string, held: Fetched['unreadable'], answer: Fetched['unreadable']) {
+  const again = [...answer];
+  return held.filter((day) => {
+    if (day === undefined || day >= start) return false;
+    const at = again.indexOf(day);
+    if (at >= 0) again.splice(at, 1);
+    return at < 0;
   });
 }
 
@@ -174,10 +187,10 @@ function olderThan(start: string, held: Fetched, answer: readonly BankTransactio
  * when it was asked for before the first day of the answer, unless less than a day ago: days are missing between the two.
  */
 function holding(held: Fetched | undefined, answer: Answered): Fetched {
-  const { transactions, days, at, run } = answer;
+  const { transactions, unreadable, days, at, run } = answer;
   // Nothing tells where a default period starts, but its first transaction.
   const first = answer.limited
-    ? transactions.reduce((first, tx) => ((bookedOn(tx) || first) < first ? bookedOn(tx)! : first), '9999')
+    ? transactions.reduce((first, tx) => (bookedOn(tx) < first ? bookedOn(tx) : first), '9999')
     : periodStart(days, at);
   // With its time, when the bank gives one: that day may have earlier transactions.
   const older = held ? olderThan(first, held, transactions) : [];
@@ -187,6 +200,7 @@ function holding(held: Fetched | undefined, answer: Answered): Fetched {
   const limited = answer.limited ? Math.min(days, held?.limited ?? days) : refused;
   return {
     transactions: older.length ? [...transactions, ...older] : transactions,
+    unreadable: [...unreadable, ...unreadBefore(start, held?.unreadable ?? [], unreadable)],
     days: Math.max(answer.limited ? 0 : days, joined ? held.days : 0),
     since: joined && held.since < start ? held.since : start,
     at,
@@ -244,8 +258,8 @@ export function followLoads(
     const load = from && loads.get(from.uid);
     if (load?.fetched) {
       const again = load.failed !== undefined || asking.has(from!.uid);
-      const { transactions, days, since, at, run } = load.fetched;
-      next.set(account.uid, { fetched: { transactions, since, at, run, days: again ? 0 : days } });
+      const { transactions, unreadable, days, since, at, run } = load.fetched;
+      next.set(account.uid, { fetched: { transactions, unreadable, since, at, run, days: again ? 0 : days } });
     }
   }
   return next;
@@ -279,33 +293,6 @@ export function toAsk(
       return now - load!.fetched!.at >= STALE_MS;
     });
 }
-
-const isText = (value: unknown) => value === undefined || value === null || typeof value === 'string';
-const isTexts = (value: unknown) => Array.isArray(value) && value.every(isText);
-
-/**
- * Whether the page can show what a bank sent, which nothing checked before: it is read as the page renders, where an
- * error would take every page of the addon down. A currency unknown shows as written, but none would show as dollars,
- * and the list sorts and compares the days, all ISO dates.
- */
-export const canShow = (transactions: readonly unknown[]): boolean =>
-  transactions.every((tx) => {
-    if (!isRecord(tx)) return false;
-    const day: unknown = bookedOn(tx);
-    // It has no line.
-    if (!day) return true;
-    const names = [tx.creditor, tx.debtor].map((party) => (isRecord(party) ? party.name : undefined));
-    return (
-      isRecord(tx.transaction_amount) &&
-      ['string', 'number'].includes(typeof tx.transaction_amount.amount) &&
-      typeof tx.transaction_amount.currency === 'string' &&
-      !!tx.transaction_amount.currency.trim() &&
-      typeof day === 'string' &&
-      /^\d{4}-\d{2}-\d{2}/.test(day) &&
-      [tx.entry_reference, ...names].every(isText) &&
-      isTexts(tx.remittance_information ?? [])
-    );
-  });
 
 /** Why a transaction is not in Wealthfolio. */
 export type EntryReason = 'new' | 'notLinked' | 'beforeStart';
@@ -601,6 +588,20 @@ export function limitedNote(
     return days >= limited && since > from;
   });
   return short.length ? msg('entries.limited', { accounts: namedByBank(short, names) }) : undefined;
+}
+
+/** The transactions of the period that have no line, as the addon cannot read them, and their accounts. */
+export function unreadableNote(
+  { connections, loads, names }: Pick<ListSources, 'connections' | 'loads' | 'names'>,
+  from: string,
+): Message | undefined {
+  const found = inScope(connections).flatMap((scoped) => {
+    const { unreadable = [] } = loads.get(scoped.account.uid)?.fetched ?? {};
+    const count = unreadable.filter((day) => day === undefined || day >= from).length;
+    return count ? [{ ...scoped, count }] : [];
+  });
+  const count = found.reduce((sum, one) => sum + one.count, 0);
+  return count ? msg('entries.unreadable', { count, accounts: namedByBank(found, names) }) : undefined;
 }
 
 /** When the list was last loaded, in whole or in part, given the loads as told (`withUnread`); worded otherwise when a later reload brought nothing. */

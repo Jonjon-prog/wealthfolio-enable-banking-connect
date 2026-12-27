@@ -37,6 +37,7 @@ export const ja = {
   sync: {
     imported_other: '新しい取引を {{count}} 件インポートしました',
     refused_other: 'Wealthfolio が取引を {{count}} 件拒否しました。',
+    unreadable_other: '読み取れない取引 {{count}} 件はインポートされませんでした。',
     errors: '{{errors}}',
   },
   log: {
@@ -546,6 +547,7 @@ export const ja = {
     beforeStartTag: '開始日より前',
     accountOption: '{{account}} · {{bank}}',
     limited: '選択した期間より履歴が短い口座: {{accounts}}。',
+    unreadable_other: '読み取れないため表示していない取引 {{count}} 件: {{accounts}}。',
     reloadedAt: '{{time}} に読み込み',
     reloadedOn: '{{date}} {{time}} に読み込み',
     listAt: '{{time}} 時点の一覧',

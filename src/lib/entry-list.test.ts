@@ -2,7 +2,6 @@ import type { ActivityDetails } from '@wealthfolio/addon-sdk';
 import { describe, expect, it } from 'vitest';
 import {
   accountOptions,
-  canShow,
   covers,
   entryItems,
   filterEntries,
@@ -16,6 +15,7 @@ import {
   STALE_MS,
   statusAlert,
   toAsk,
+  unreadableNote,
   withUnread,
   type AccountLoad,
   type LoadFailure,
@@ -53,7 +53,7 @@ const tx = (ref: string, date: string, more: Partial<BankTransaction> = {}): Ban
   ...more,
 });
 const fetched = (transactions: BankTransaction[] = [], more: Partial<NonNullable<AccountLoad['fetched']>> = {}) => ({
-  fetched: { transactions, days: 30, since: '2026-11-15', at: NOW, run: 1, ...more },
+  fetched: { transactions, unreadable: [], days: 30, since: '2026-11-15', at: NOW, run: 1, ...more },
 });
 const failed = (failure: LoadFailure, more: Partial<NonNullable<AccountLoad['failed']>> = {}) => ({
   failed: { days: 30 as Period, at: NOW, run: 2, failure, ...more },
@@ -74,7 +74,7 @@ const sources = (connections: Connection[], loads: Loads, activities: Record<str
 describe('recordLoads', () => {
   const answer = (run: number, more: object): LoadOutcome =>
     ({ uid: 'a', days: 30, at: run, run, ...more }) as LoadOutcome;
-  const success = (run: number) => answer(run, { transactions: [tx(`r${run}`, '2026-12-01')] });
+  const success = (run: number) => answer(run, { transactions: [tx(`r${run}`, '2026-12-01')], unreadable: [] });
   const failure = (run: number) => answer(run, { failure: { cause: 'bank' } });
   const read = (...outcomes: LoadOutcome[]) => {
     const { fetched, failed } = recordLoads(new Map(), outcomes).get('a')!;
@@ -98,7 +98,7 @@ describe('recordLoads', () => {
 
   it('keeps what a longer answer gave before the one of a refused period starts', () => {
     const outcome = (run: number, days: Period, refs: string[], more: object = {}): LoadOutcome => ({
-      ...{ uid: 'a', at: NOW, run, days },
+      ...{ uid: 'a', at: NOW, run, days, unreadable: [] },
       transactions: refs.map((day) => tx(day, day)),
       ...more,
     });
@@ -132,7 +132,7 @@ describe('recordLoads', () => {
 
   describe('beside a shorter period asked again', () => {
     const answered = (days: Period, transactions: BankTransaction[], at = NOW): LoadOutcome => ({
-      ...{ uid: 'a', at, run: at, days },
+      ...{ uid: 'a', at, run: at, days, unreadable: [] },
       transactions,
     });
     const plain = (date: string) => tx('', date);
@@ -174,13 +174,6 @@ describe('recordLoads', () => {
       const load = recordLoads(new Map(), [answered(90, [late, early], NOW - 1), cut]).get('a')!;
       expect(load.fetched!.transactions).toEqual([late, early]);
       expect(covers(load, 90)).toBe(true);
-    });
-
-    it('takes an answer whose transaction has a day that is none, which has no line', () => {
-      const undated = { ...tx('1', ''), booking_date: 0 } as unknown as BankTransaction;
-      expect(canShow([undated])).toBe(true);
-      const cut = { ...answered(365, [undated, tx('2', '2026-12-10')]), limited: true } as LoadOutcome;
-      expect(recordLoads(new Map(), [cut]).get('a')!.fetched!.since).toBe('2026-12-10');
     });
 
     it('drops nothing for an answer that goes further back than asked, and shows no line twice', () => {
@@ -625,46 +618,64 @@ describe('statusAlert', () => {
   });
 });
 
-describe('canShow', () => {
-  const good = tx('1', '2026-12-10');
-  it('takes what a bank may leave out', () => {
-    expect(canShow([good, { ...good, remittance_information: null, entry_reference: null, creditor: null }])).toBe(
-      true,
+describe('unreadableNote', () => {
+  const banks = [bank('Bank A', 's1', [account('a', { accountId: 'wf-1' }), account('b')])];
+  const note = (loads: Loads, days: Period = 30) => {
+    const found = unreadableNote(sources(banks, loads), periodStart(days, NOW));
+    return found && formatEnglish(found);
+  };
+
+  it('counts the transactions that have no line, and names their accounts', () => {
+    expect(note(new Map())).toBeUndefined();
+    expect(note(loadsOf({ a: fetched([tx('1', '2026-12-10')]) }))).toBeUndefined();
+    expect(note(loadsOf({ a: fetched([], { unreadable: ['2026-12-10'] }), b: fetched() }))).toBe(
+      '1 unreadable transaction, not shown: Bank A (Main).',
     );
-    expect(canShow([{ ...good, remittance_information: ['TEXT', null] }])).toBe(true);
-    // Without a day it has no line, whatever else it says.
-    const undated = { ...good, booking_date: '', transaction_amount: undefined };
-    expect(canShow([undated as unknown as BankTransaction])).toBe(true);
+    const both = {
+      a: fetched([], { unreadable: ['2026-12-10', undefined] }),
+      b: fetched([], { unreadable: [undefined] }),
+    };
+    expect(note(loadsOf(both))).toBe('3 unreadable transactions, not shown: Bank A (Main and B).');
   });
 
-  it('takes what shows as the bank wrote it', () => {
-    const as = (currency: string, booking_date = '2026-12-10') => ({
-      ...good,
-      booking_date,
-      transaction_amount: { amount: 'five', currency },
+  it('leaves out one before the period, never one without a day', () => {
+    const loads = loadsOf({ a: fetched([], { unreadable: ['2026-11-14', '2026-11-15', undefined] }) });
+    expect(note(loads)).toBe('2 unreadable transactions, not shown: Bank A (Main).');
+    expect(note(loads, 90)).toBe('3 unreadable transactions, not shown: Bank A (Main).');
+  });
+
+  it('keeps those of the days before a shorter period asked again, and counts none twice', () => {
+    const outcome = (days: Period, unreadable: Array<string | undefined>, run: number): LoadOutcome => ({
+      ...{ uid: 'a', at: NOW, run, days, transactions: [] },
+      unreadable,
     });
-    expect(canShow([as('EURO'), as('EUR '), as('EUR', '2026-12-10T08:00:00Z')])).toBe(true);
+    const long = outcome(90, ['2026-10-01', '2026-12-10', undefined], 1);
+    const loads = recordLoads(new Map(), [long, outcome(30, ['2026-12-10', undefined], 2)]);
+    expect(loads.get('a')!.fetched!.unreadable).toEqual(['2026-12-10', undefined, '2026-10-01']);
+    // Read at last: nothing is said of them any more.
+    expect(recordLoads(loads, [outcome(90, [], 3)]).get('a')!.fetched!.unreadable).toEqual([]);
   });
 
-  it('refuses what would break the page', () => {
-    const bad = [
-      null,
-      { ...good, transaction_amount: undefined },
-      { ...good, transaction_amount: { amount: '5.00', currency: {} } },
-      // The host would show dollars.
-      { ...good, transaction_amount: { amount: '5.00' } },
-      { ...good, transaction_amount: { amount: '5.00', currency: ' ' } },
-      // The list compares and sorts the days as they are.
-      { ...good, booking_date: '10/12/2026' },
-      { ...good, remittance_information: 'TEXT' },
-      { ...good, remittance_information: ['TEXT', { toString: null }] },
-      { ...good, transaction_amount: { amount: { toString: null }, currency: 'EUR' } },
-      { ...good, transaction_amount: { currency: 'EUR' } },
-      { ...good, creditor: { name: { first: 'JANE' } } },
-      { ...good, booking_date: 20261210 },
-      { ...good, entry_reference: {} },
-    ];
-    for (const one of bad) expect([one, canShow([good, one as unknown as BankTransaction])]).toEqual([one, false]);
+  it('counts one once, however often the list is asked again', () => {
+    const again = (outcome: (run: number) => LoadOutcome) =>
+      [1, 2, 3].reduce<Loads>((loads, run) => recordLoads(loads, [outcome(run)]), new Map()).get('a')!.fetched!;
+    const base = (run: number) => ({ uid: 'a', at: NOW + run, run });
+    // Before the first transaction the bank gives in place of a period it refuses.
+    const refused = again((run) => ({
+      ...{ ...base(run), days: 90, limited: true },
+      transactions: [tx('1', '2026-12-05')],
+      unreadable: ['2026-12-01', '2026-12-01', undefined],
+    }));
+    expect(refused.unreadable).toEqual(['2026-12-01', '2026-12-01', undefined]);
+    // From a bank that goes further back than asked.
+    const further = again((run) => ({ ...base(run), days: 30, transactions: [], unreadable: ['2026-10-01'] }));
+    expect(further.unreadable).toEqual(['2026-10-01']);
+  });
+
+  it('follows its account to the session of a renewal', () => {
+    const renewed = [bank('Bank A', 's2', [account('a2', { name: 'A', accountId: 'wf-1' })])];
+    const loads = followLoads(loadsOf({ a: fetched([], { unreadable: ['2026-12-10'] }) }), banks, renewed);
+    expect(loads.get('a2')!.fetched!.unreadable).toEqual(['2026-12-10']);
   });
 });
 
@@ -676,7 +687,7 @@ describe('limitedNote', () => {
     return found && formatEnglish(found);
   };
   const outcome = (days: Period, dates: string[], more: object = {}): LoadOutcome => ({
-    ...{ uid: 'a', days, at: NOW, run: 2 },
+    ...{ uid: 'a', days, at: NOW, run: 2, unreadable: [] },
     transactions: dates.map((date) => tx(date, date)),
     ...more,
   });
@@ -690,7 +701,6 @@ describe('limitedNote', () => {
     expect(note(read(refused(90, ['2026-12-01'])))).toBe(SHORT);
     expect(note(read(refused(90, [])))).toBe(SHORT);
     expect(note(read(outcome(90, ['2026-12-01'])))).toBeUndefined();
-    expect(note(read(refused(90, ['2026-12-01', ''])))).toBe(SHORT);
     expect(note(read(refused(90, ['2026-08-01'])))).toBeUndefined();
     expect(note(read(refused(90, ['2026-09-16T09:00:00Z'])))).toBeUndefined();
     expect(note(read(refused(90, ['2026-10-01'])), 30)).toBeUndefined();

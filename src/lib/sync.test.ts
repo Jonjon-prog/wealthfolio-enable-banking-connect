@@ -1,5 +1,6 @@
 import type { ActivityImport } from '@wealthfolio/addon-sdk';
 import { describe, expect, it, vi } from 'vitest';
+import type { BankTransaction } from './bank-transaction';
 import { ApiError, HostNotApprovedError, UnreachableError } from './client';
 import { AddonError, formatEnglish, msg } from './message';
 import { bandState, consentFailed, lineFailure } from './overview';
@@ -10,10 +11,9 @@ import {
   failureCause,
   failureLine,
   failureMessages,
+  leftOutLine,
   recordSyncs,
   refusedBank,
-  refusedCount,
-  refusedLine,
   storedFailure,
   syncConnection,
   unexplained,
@@ -95,8 +95,7 @@ describe('syncConnection', () => {
     it('are counted beside what it imported, apart from the duplicates', async () => {
       const { outcomes } = await syncConnection(connection, answered(1, 3, 5));
       expect(outcomes[0]).toMatchObject({ result: { imported: 1, refused: 2 }, lastSyncedOn: '2026-11-27' });
-      expect(refusedCount(outcomes)).toBe(2);
-      expect(refusedLine('Sync', 2)).toBe('Sync: Wealthfolio refused 2 transactions.');
+      expect(leftOutLine('Sync', outcomes)).toBe('Sync: Wealthfolio refused 2 transactions.');
     });
 
     it('are still told when nothing was new, as each sync meets them again', async () => {
@@ -108,7 +107,7 @@ describe('syncConnection', () => {
       const { outcomes } = await syncConnection(connection, answered(0, 0, 2));
       expect(outcomes[0].result).toMatchObject({ failure: { cause: 'rejected' } });
       expect(outcomes[0]).not.toHaveProperty('lastSyncedOn');
-      expect(refusedCount(outcomes)).toBe(0);
+      expect(leftOutLine('Sync', outcomes)).toBeUndefined();
     });
 
     it('do not fail an account whose transactions came under the former addon id', async () => {
@@ -121,6 +120,66 @@ describe('syncConnection', () => {
     it('leave no trace when only duplicates were skipped', async () => {
       const { outcomes } = await syncConnection(connection, answered(1, 1, 1));
       expect(outcomes[0].result).not.toHaveProperty('refused');
+    });
+  });
+
+  describe('transactions the addon cannot read', () => {
+    const run = async (answer: unknown[], more: Partial<SyncDeps> = {}, importFrom?: string) => {
+      const d = deps({ getTransactions: vi.fn(async () => answer as BankTransaction[]), ...more });
+      const accounts = [{ ...connection.accounts[0], importFrom }];
+      const { outcomes } = await syncConnection({ ...connection, accounts }, d);
+      const sent = vi.mocked(d.importActivities).mock.calls[0]?.[0];
+      return { outcomes, result: outcomes[0].result, sent: sent?.map((row) => row.sourceRecordId) };
+    };
+
+    it.each([
+      ['nothing at all', null],
+      ['no amount', { ...tx('bad'), transaction_amount: undefined }],
+      ['no currency', { ...tx('bad'), transaction_amount: { amount: '1.00' } }],
+      ['no direction', { ...tx('bad'), credit_debit_indicator: undefined }],
+      ['no day', { ...tx('bad'), booking_date: null }],
+      ['a day that is none', { ...tx('bad'), booking_date: '25/11/2026' }],
+      ['a text that is no list', { ...tx('bad'), remittance_information: 'TEXT' }],
+      ['a name that is no text', { ...tx('bad'), creditor: { name: {} } }],
+    ])('stop none of the others, and are counted: %s', async (_what, bad) => {
+      const { outcomes, result, sent } = await run([tx('a'), bad, tx('b')]);
+      expect(sent).toEqual(['a', 'b']);
+      expect(result).toMatchObject({ imported: 2, unreadable: 1 });
+      expect(outcomes[0].lastSyncedOn).toBe('2026-11-27');
+    });
+
+    it('are told alone when the bank gave nothing else, never as an account up to date', async () => {
+      const { result } = await run([null, null]);
+      expect(result).toMatchObject({ imported: 0, unreadable: 2 });
+    });
+
+    it('count neither before the start date of the account, nor while the bank does not call them booked', async () => {
+      const bad = { ...tx('bad'), transaction_amount: undefined };
+      const old = { ...bad, booking_date: '2026-11-01' };
+      const pending = { ...tx('later'), booking_date: null, status: 'PDNG' };
+      expect((await run([old, pending, tx('a')], {}, '2026-11-20')).result).not.toHaveProperty('unreadable');
+      expect((await run([old, bad, { ...bad, booking_date: '' }], {}, '2026-11-20')).result).toMatchObject({
+        unreadable: 2,
+      });
+    });
+
+    it('change no id of the others, and none is given to them', async () => {
+      const twice = [tx('a'), { ...tx('a'), transaction_amount: undefined }, tx('a')];
+      expect((await run(twice)).sent).toEqual(['a', 'a#1']);
+    });
+
+    it('reach the log of Wealthfolio as a number alone, after what it refused', async () => {
+      const importActivities = vi.fn(async () => ({
+        summary: { imported: 1, duplicates: 0, skipped: 1, success: true },
+      }));
+      const { outcomes } = await run([tx('a'), tx('b'), null], { importActivities });
+      expect(leftOutLine('Sync', outcomes)).toBe(
+        'Sync: Wealthfolio refused 1 transaction. 1 unreadable transaction was not imported.',
+      );
+      expect(leftOutLine('Sync', (await run([null, null])).outcomes)).toBe(
+        'Sync: 2 unreadable transactions were not imported.',
+      );
+      expect(leftOutLine('Sync', (await run([tx('a')])).outcomes)).toBeUndefined();
     });
   });
 

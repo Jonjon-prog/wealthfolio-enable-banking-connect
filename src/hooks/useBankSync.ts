@@ -134,10 +134,9 @@ import {
   checkRows,
   failureLine,
   failureMessages,
+  leftOutLine,
   recordSyncs,
   refusedBank,
-  refusedCount,
-  refusedLine,
   refusedRows,
   storedFailure,
   syncConnection,
@@ -2683,14 +2682,15 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
                   duplicates,
                   ...(limited ? { limited: true } : {}),
                   ...(result.refused ? { refused: result.refused } : {}),
+                  ...(result.unreadable ? { unreadable: result.unreadable } : {}),
                 }
               : { state: 'failed', failure: result.failure },
           );
         }
       }
 
-      const refused = refusedCount(outcomes);
-      if (refused) api.logger.warn(refusedLine('Sync', refused));
+      const leftOut = leftOutLine('Sync', outcomes);
+      if (leftOut) api.logger.warn(leftOut);
 
       // Not on the list it started from: a change made while the banks answered stays.
       const { list } = await updateConnections(api.storage, (current) => recordSyncs(current, outcomes));
@@ -2705,7 +2705,7 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
       if (toasted.length) api.toast.error(text(msg('sync.errors', { errors: failureMessages(toasted) })));
       else if (summary.ok && !steps) {
         api.toast.success(
-          text(totals.limited || refused ? summary.detail : msg('sync.imported', { count: totals.imported })),
+          text(totals.limited || leftOut ? summary.detail : msg('sync.imported', { count: totals.imported })),
         );
       }
       await loadStats(list);
