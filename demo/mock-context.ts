@@ -1,7 +1,7 @@
 import type { ActivityImport, AddonContext, RedirectFlowResult } from '@wealthfolio/addon-sdk';
 import { activityTypeFor, CREDIT_CARD } from '../src/lib/activity-type';
 import { ADDON_ID, SOURCE_PREFIX } from '../src/lib/addon-id';
-import { readAnswer } from '../src/lib/bank-transaction';
+import { bankText, readAnswer } from '../src/lib/bank-transaction';
 import { identify } from '../src/lib/record-id';
 import { CONTROL_PANEL_URL } from '../src/lib/navigation';
 import {
@@ -218,8 +218,9 @@ export async function createDemoContext(scenario: Scenario): Promise<AddonContex
     return fixtures.map((tx) => (tx.entry_reference ? { ...tx, entry_reference: `${tag}-${tx.entry_reference}` } : tx));
   };
 
-  /** What an import writes of the bank's words, absent from the activities a scenario starts with. */
   type Texts = Pick<ActivityImport, 'description' | 'payee' | 'comment'>;
+  /** A day as the host returns it. */
+  const hostDay = (date: unknown) => `${String(date).slice(0, 10)}T00:00:00+00:00`;
   const activities = world.connections.flatMap((c) =>
     c.accounts.flatMap((a) => {
       if (!a.accountId) return [];
@@ -234,11 +235,12 @@ export async function createDemoContext(scenario: Scenario): Promise<AddonContex
           activityType: activityTypeFor(tx.credit_debit_indicator === 'CRDT', accountType(a.accountId!)) as string,
           amount: tx.transaction_amount.amount,
           currency: tx.transaction_amount.currency,
-          date: new Date(tx.booking_date as string),
+          date: hostDay(tx.booking_date),
           sourceRecordId: `${SOURCE_PREFIX}${id}`,
           metadata: hostMetadata({ raw: tx }),
           importRunId: IMPORT_RUN_ID,
-          ...({} as Texts),
+          ...({ description: bankText(tx).remittance } as Texts),
+          ...world.changed?.[tx.entry_reference ?? ''],
         }));
     }),
   );
@@ -256,8 +258,25 @@ export async function createDemoContext(scenario: Scenario): Promise<AddonContex
   /** Past 200 characters, Wealthfolio refuses the row, and every other row of the import with it. */
   const payeeTooLong = (row: ActivityImport) => Array.from(row.payee?.trim() ?? '').length > MAX_PAYEE;
 
+  /** What Wealthfolio says of a row, the account a card or not. */
+  const checkRow = (row: ActivityImport): ActivityImport => {
+    const refused = (errors: ActivityImport['errors']) => ({ ...row, isValid: false, errors });
+    if (refusesType(row)) {
+      return refused({ activityType: [`${row.activityType} activities are not supported for credit card accounts`] });
+    }
+    if (payeeTooLong(row)) return refused({ payee: [`Payee must be ${MAX_PAYEE} characters or fewer`] });
+    const checked = world.rowChecks?.[row.sourceRecordId!];
+    if (checked === 'refused') return refused({ amount: ['Amount is above the limit of the account'] });
+    const sourceRecordId = `${SOURCE_PREFIX}${row.sourceRecordId}`;
+    const held = activities.find((a) => a.accountId === row.accountId && a.sourceRecordId === sourceRecordId);
+    const duplicateOfId = checked === 'duplicate' ? 'other-activity' : held?.id;
+    return duplicateOfId ? { ...row, duplicateOfId } : row;
+  };
+
   // Wealthfolio skips a row whose source id it already holds and counts it as a duplicate.
   const importActivities = async (rows: ActivityImport[]) => {
+    await delay(world.importDelayMs ?? 0);
+    if (rows.some((row) => world.failsImport?.includes(row.sourceRecordId!))) throw new Error('Database is locked');
     // Wealthfolio imports nothing once a row is invalid, and says it of an empty list too, without an error.
     if (rows.every((row) => row.accountId === world.refusesImport)) {
       return { summary: { imported: 0, duplicates: 0, skipped: rows.length, success: false } };
@@ -269,12 +288,13 @@ export async function createDemoContext(scenario: Scenario): Promise<AddonContex
     let refused = 0;
     for (const row of rows) {
       // Refused alone, the import still a success: only `skipped` counts it.
-      if (refusesType(row) || world.refusesAlone?.includes(row.sourceRecordId!)) {
+      const checked = world.rowChecks?.[row.sourceRecordId!];
+      if (refusesType(row) || checked === 'refused' || world.refusesAlone?.includes(row.sourceRecordId!)) {
         refused++;
         continue;
       }
       const sourceRecordId = `${SOURCE_PREFIX}${row.sourceRecordId}`;
-      if (activities.some((a) => a.sourceRecordId === sourceRecordId)) {
+      if (checked === 'duplicate' || activities.some((a) => a.sourceRecordId === sourceRecordId)) {
         duplicates++;
         continue;
       }
@@ -285,7 +305,7 @@ export async function createDemoContext(scenario: Scenario): Promise<AddonContex
         activityType: row.activityType,
         amount: String(row.amount),
         currency: row.currency ?? 'EUR',
-        date: new Date(String(row.date)),
+        date: hostDay(row.date),
         sourceRecordId,
         description: row.description,
         payee: row.payee,
@@ -462,18 +482,7 @@ export async function createDemoContext(scenario: Scenario): Promise<AddonContex
     activities: {
       getAll: async (accountId?: string) =>
         [...activities, ...others].filter((a) => !accountId || a.accountId === accountId),
-      checkImport: async (rows: ActivityImport[]) =>
-        rows.map((row) =>
-          refusesType(row)
-            ? {
-                ...row,
-                isValid: false,
-                errors: { activityType: [`${row.activityType} activities are not supported for credit card accounts`] },
-              }
-            : payeeTooLong(row)
-              ? { ...row, isValid: false, errors: { payee: [`Payee must be ${MAX_PAYEE} characters or fewer`] } }
-              : row,
-        ),
+      checkImport: async (rows: ActivityImport[]) => rows.map(checkRow),
       import: importActivities,
     },
     spending: {

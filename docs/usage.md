@@ -124,8 +124,18 @@ missed, as far as the bank's history goes. The doubles stay until you delete the
 | Tag                   | Why                                                   | What to do                                     |
 | --------------------- | ----------------------------------------------------- | ---------------------------------------------- |
 | Not imported yet      | No sync has imported it, or Wealthfolio refused it    | Sync, or open the line and import it alone     |
-| Account not linked    | Its bank account feeds no Wealthfolio account         | Link the account from the overview             |
+| Account not linked    | Its bank account feeds no Wealthfolio account         | Open the line, then **Link this account**      |
 | Before the start date | It was booked before the **Import from** date you set | Nothing, or move that date in **Edit account** |
+
+A band above the list counts those still to import or to link; **Show them** filters the
+list. Those before the start date do not count.
+
+Open a line to see what the bank gave beside what Wealthfolio holds. For a transaction not
+imported, the detail says whether the next sync will import it, and what is in the way: an
+account whose sync is paused, a consent that has ended, a refusal by Wealthfolio.
+**Import this transaction** imports that one at once, without a call to the bank; a later
+sync does not import it again. If you changed the activity in Wealthfolio since, the detail
+shows it as it is now. The bank's raw answer and the identifiers are folded at the bottom.
 
 Type in the search field, then press Enter: it looks in the name of the other party, the
 bank's text and the bank reference. The number on each tab follows the search and the
@@ -140,8 +150,9 @@ and an alert says that what shows as imported may be out of date. An account set
 A transaction [the addon cannot read](#transactions-the-addon-cannot-read) has no line: a
 sentence above the list says how many there are, and in which accounts.
 
-Some banks give the same reference to several transactions. This page does not import one of
-them alone, but the next sync does.
+Some banks give [the same reference to several transactions](#references-the-bank-repeats).
+One of them can be imported alone too, unless it could be one already imported whose day the
+bank corrected: the detail then says that only a sync can tell.
 
 ## Settings
 
