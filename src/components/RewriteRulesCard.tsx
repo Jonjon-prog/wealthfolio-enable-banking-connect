@@ -1,7 +1,8 @@
 import { Icons, useNumberFormatting } from '@wealthfolio/ui';
 import { useEffect, useId, useRef, useState } from 'react';
 import { useI18n } from '../i18n';
-import { importedTexts, type BankText } from '../lib/mapping';
+import type { BankText } from '../lib/bank-transaction';
+import { importedTexts } from '../lib/mapping';
 import { msg } from '../lib/message';
 import { isValidPattern, type Rewrite } from '../lib/rewrite';
 import { useCardEntry, type CardEntry } from './card-entry';

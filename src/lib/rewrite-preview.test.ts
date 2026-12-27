@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { SOURCE_PREFIX } from './addon-id';
-import type { BankTransaction } from './mapping';
+import type { BankTransaction } from './bank-transaction';
 import { recentBankTexts } from './rewrite-preview';
 
 const tx = (reference: string, text: string, more: Partial<BankTransaction> = {}): BankTransaction => ({

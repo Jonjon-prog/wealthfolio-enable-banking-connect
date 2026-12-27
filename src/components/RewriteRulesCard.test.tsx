@@ -2,7 +2,8 @@
 import { act, cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { mapTransactions, type BankText, type BankTransaction } from '../lib/mapping';
+import type { BankText, BankTransaction } from '../lib/bank-transaction';
+import { mapTransactions } from '../lib/mapping';
 import type { Rewrite } from '../lib/rewrite';
 import { installTestI18n } from '../test-utils/i18n';
 import { RewriteRulesCard } from './RewriteRulesCard';

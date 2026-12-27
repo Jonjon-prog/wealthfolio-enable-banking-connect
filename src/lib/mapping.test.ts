@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { mapEntry, mapTransactions, type BankTransaction } from './mapping';
+import type { BankTransaction } from './bank-transaction';
+import { mapEntry, mapTransactions } from './mapping';
 import { toEntryRows } from './entries';
 import type { Rewrite } from './rewrite';
 

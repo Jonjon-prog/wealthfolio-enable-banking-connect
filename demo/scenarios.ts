@@ -2,7 +2,7 @@ import { ApiError, HostNotApprovedError, TransactionsPeriodError, UnreachableErr
 import { CREDIT_CARD } from '../src/lib/activity-type';
 import type { LogEntry } from '../src/lib/log';
 import { formatEnglish, msg, type Message } from '../src/lib/message';
-import type { BankTransaction } from '../src/lib/mapping';
+import type { BankTransaction } from '../src/lib/bank-transaction';
 import type { PendingAspsp } from '../src/lib/pending';
 import type { Rewrite } from '../src/lib/rewrite';
 import { summarizeRun } from '../src/lib/run-summary';

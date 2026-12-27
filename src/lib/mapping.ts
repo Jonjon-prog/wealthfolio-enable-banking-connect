@@ -1,40 +1,8 @@
 import type { ActivityImport } from '@wealthfolio/addon-sdk';
 import { activityTypeFor } from './activity-type';
+import type { BankText, BankTransaction } from './bank-transaction';
+import { identify, type StoredActivity } from './record-id';
 import { applyRewrites, type Rewrite } from './rewrite';
-
-export interface BankTransaction {
-  entry_reference?: string | null;
-  transaction_id?: string | null;
-  transaction_amount: { amount: string; currency: string };
-  credit_debit_indicator: 'CRDT' | 'DBIT';
-  booking_date?: string | null;
-  value_date?: string | null;
-  transaction_date?: string | null;
-  creditor?: { name?: string } | null;
-  debtor?: { name?: string } | null;
-  remittance_information?: string[] | null;
-  merchant_category_code?: string | null;
-  creditor_account?: { iban?: string | null } | null;
-  debtor_account?: { iban?: string | null } | null;
-  bank_transaction_code?: { code?: string | null; description?: string | null } | null;
-  reference_number?: string | null;
-}
-
-export interface ResolvedEntry {
-  date: string;
-  isCredit: boolean;
-  counterparty: string;
-  remittance: string;
-  id: string;
-}
-
-/** The bank's own words for a transaction: who is on the other side, and the free text. */
-export type BankText = Pick<ResolvedEntry, 'counterparty' | 'remittance'>;
-
-export function bankText(tx: BankTransaction): BankText {
-  const counterparty = (tx.credit_debit_indicator === 'CRDT' ? tx.debtor?.name : tx.creditor?.name) ?? '';
-  return { counterparty, remittance: (tx.remittance_information ?? []).join(' ') };
-}
 
 /** The longest payee Wealthfolio takes, in characters: one longer refuses every row of the import. */
 const MAX_PAYEE = 200;
@@ -54,35 +22,20 @@ export function importedTexts(
   return { ...(payee && { payee }), ...(description && { description }) };
 }
 
-/** The day of a transaction; none when the bank gives no usable one, and nothing is then imported of it. */
-export const bookedOn = (tx: Pick<BankTransaction, 'booking_date' | 'value_date' | 'transaction_date'>) =>
-  tx.booking_date ?? tx.value_date ?? tx.transaction_date ?? undefined;
-
-/** Shared by the importer and the entries view so both derive the same record id. */
-export function resolveEntry(tx: BankTransaction, seen: Map<string, number>): ResolvedEntry | null {
-  const date = bookedOn(tx);
-  if (!date) return null;
-
-  const isCredit = tx.credit_debit_indicator === 'CRDT';
-  const { counterparty, remittance } = bankText(tx);
-  return { date, isCredit, counterparty, remittance, id: sourceRecordId(tx, date, counterparty, remittance, seen) };
-}
-
+/** Every transaction as an import sends it, each under its own id: see `identify`. */
 export function mapTransactions(
   accountId: string,
   transactions: BankTransaction[],
   rewrites: Rewrite[] = [],
   /** The type of the Wealthfolio account; absent when unknown. */
   accountType?: string,
+  /** What that account already holds, which tells the id of each transaction. */
+  activities: readonly StoredActivity[] = [],
+  syncedOn?: string,
 ): ActivityImport[] {
-  const seen = new Map<string, number>();
-  const rows: ActivityImport[] = [];
-
-  for (const tx of transactions) {
-    const entry = resolveEntry(tx, seen);
-    if (!entry) continue;
-
-    rows.push({
+  return identify(transactions, activities, syncedOn).map((entry) => {
+    const tx = entry.raw;
+    return {
       accountId,
       activityType: activityTypeFor(entry.isCredit, accountType),
       date: atNoonUtc(entry.date),
@@ -102,9 +55,8 @@ export function mapTransactions(
       },
       isValid: true,
       isDraft: false,
-    });
-  }
-  return rows;
+    };
+  });
 }
 
 /**
@@ -123,33 +75,4 @@ export function mapEntry(
 /** Banks give a day without a time; noon UTC keeps that day from UTC-11 to UTC+11, where midnight UTC moves it back in the Americas. */
 function atNoonUtc(day: string) {
   return /^\d{4}-\d{2}-\d{2}$/.test(day) ? `${day}T12:00:00Z` : day;
-}
-
-function sourceRecordId(
-  tx: BankTransaction,
-  date: string,
-  counterparty: string,
-  remittance: string,
-  seen: Map<string, number>,
-) {
-  // transaction_id is left out: Enable Banking documents that it can change between fetches.
-  // An entry_reference repeated in one fetch keeps a suffix, so a bank's duplicate never hides an entry.
-  const reference = tx.entry_reference;
-  if (reference) {
-    const occurrence = seen.get(`r:${reference}`) ?? 0;
-    seen.set(`r:${reference}`, occurrence + 1);
-    return occurrence ? `${reference}#${occurrence}` : reference;
-  }
-
-  const key = [
-    date,
-    tx.credit_debit_indicator,
-    tx.transaction_amount.amount,
-    tx.transaction_amount.currency,
-    counterparty,
-    remittance,
-  ].join('|');
-  const occurrence = seen.get(key) ?? 0;
-  seen.set(key, occurrence + 1);
-  return `h:${key}#${occurrence}`;
 }

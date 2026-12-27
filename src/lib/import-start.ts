@@ -1,5 +1,5 @@
 import { DONT_IMPORT, NEW_ACCOUNT, type AccountSettings } from './account-draft';
-import { importedRef } from './entries';
+import { importedRef } from './record-id';
 import { calendarDate, isStorable } from './formatting';
 
 export interface ImportStart {

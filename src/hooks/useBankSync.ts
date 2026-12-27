@@ -64,7 +64,7 @@ import {
   type NewCredentials,
   type SavedApplication,
 } from '../lib/credentials';
-import { importedRef } from '../lib/entries';
+import { importedRef } from '../lib/record-id';
 import type { EntryItem } from '../lib/entry-list';
 import { importStartSuggestion, type ImportStart } from '../lib/import-start';
 import { calendarDate } from '../lib/formatting';

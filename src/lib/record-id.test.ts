@@ -1,0 +1,493 @@
+import type { ActivityImport } from '@wealthfolio/addon-sdk';
+import { describe, expect, it } from 'vitest';
+import { LEGACY_SOURCE_PREFIX, SOURCE_PREFIX } from './addon-id';
+import type { BankTransaction } from './bank-transaction';
+import { legacyRefs } from './record-id';
+import type { Connection, LinkedAccount } from './state';
+import { recordSyncs, syncConnection } from './sync';
+
+interface Held {
+  id: string;
+  accountId: string;
+  sourceRecordId: string;
+  date: string;
+  amount: string;
+  activityType: string;
+  metadata?: Record<string, unknown>;
+}
+
+/** Wealthfolio as it stores activities: an id once per account, whatever the user then changes, and the newest first. */
+function wealthfolio() {
+  const held: Held[] = [];
+  let next = 0;
+  const importActivities = async (rows: ActivityImport[]) => {
+    const summary = { imported: 0, duplicates: 0, skipped: 0, success: rows.length > 0 };
+    for (const row of rows) {
+      const sourceRecordId = `${SOURCE_PREFIX}${row.sourceRecordId}`;
+      if (held.some((h) => h.accountId === row.accountId && h.sourceRecordId === sourceRecordId)) {
+        summary.duplicates++;
+        summary.skipped++;
+        continue;
+      }
+      held.push({
+        id: `act-${next++}`,
+        accountId: row.accountId!,
+        sourceRecordId,
+        date: String(row.date).replace('Z', '+00:00'),
+        amount: String(row.amount),
+        activityType: row.activityType,
+        metadata: { addons: { 'enable-banking-connect': row.metadata } },
+      });
+      summary.imported++;
+    }
+    return { summary };
+  };
+  const getActivities = async (accountId: string) =>
+    held.filter((h) => h.accountId === accountId).sort((a, b) => b.date.localeCompare(a.date));
+  return { held, importActivities, getActivities };
+}
+
+const tx = (ref: string | null, amount: string, day: string, more: Partial<BankTransaction> = {}): BankTransaction => ({
+  entry_reference: ref,
+  transaction_amount: { amount, currency: 'EUR' },
+  credit_debit_indicator: 'DBIT',
+  booking_date: day,
+  remittance_information: [`TEXT ${amount} ${day}`],
+  ...more,
+});
+
+function start(accounts: Array<Partial<LinkedAccount>> = [{}]) {
+  const host = wealthfolio();
+  let connection: Connection = {
+    sessionId: 's1',
+    aspsp: { name: 'Example Bank', country: 'FR' },
+    validUntil: '2027-06-01T00:00:00Z',
+    accounts: accounts.map((more, i) => ({
+      uid: `u${i + 1}`,
+      name: `Account ${i + 1}`,
+      currency: 'EUR',
+      accountId: 'wf-1',
+      ...more,
+    })),
+  };
+  let today = '2026-12-15';
+  /** A sync of the accounts that have an answer, on the day of `on`: the counts it reports. */
+  const sync = async (...answers: Array<BankTransaction[] | undefined>) => {
+    const asked = connection.accounts.map((a, i) => ({ ...a, syncEnabled: answers[i] !== undefined }));
+    const { reports, outcomes } = await syncConnection(
+      { ...connection, accounts: asked },
+      {
+        getTransactions: async (uid) => answers[Number(uid.slice(1)) - 1] ?? [],
+        getActivities: host.getActivities,
+        checkImport: async (rows) => rows,
+        importActivities: host.importActivities,
+        today: () => today,
+        now: () => Date.parse(`${today}T12:00:00Z`),
+      },
+    );
+    connection = recordSyncs([connection], outcomes)[0]!;
+    const failure = reports.find((r) => r.failure)?.failure;
+    if (failure) throw new Error(JSON.stringify(failure));
+    return reports.map((r) => [r.imported, r.duplicates]);
+  };
+  /** What Wealthfolio holds, by the text of the bank: each id, so a transaction held twice shows twice. */
+  const holds = () =>
+    host.held.map((h) => {
+      const own = (h.metadata?.addons as Record<string, { raw: BankTransaction }> | undefined)?.[
+        'enable-banking-connect'
+      ];
+      return [h.sourceRecordId.replace(SOURCE_PREFIX, ''), own?.raw.transaction_amount.amount ?? h.amount];
+    });
+  /** The day of the next syncs. */
+  const on = (day: string) => {
+    today = day;
+    return { sync };
+  };
+  /** The day of each activity, as Wealthfolio stores it. */
+  const daysHeld = () => host.held.map(({ date }) => date.slice(0, 10)).sort();
+  return { ...host, sync, on, holds, daysHeld };
+}
+
+const A = tx('R', '10.00', '2026-12-01');
+const B = tx('R', '20.00', '2026-12-05');
+const C = tx('R', '30.00', '2026-12-08');
+const D = tx('R', '40.00', '2026-12-09');
+
+describe('a reference the bank repeats, from one sync to the next', () => {
+  it('imports the new transaction the bank sends first, and not the former one again', async () => {
+    const { sync, holds } = start();
+    expect(await sync([A])).toEqual([[1, 0]]);
+    expect(await sync([B, A])).toEqual([[1, 1]]);
+    expect(holds()).toEqual([
+      ['R', '10.00'],
+      ['R#1', '20.00'],
+    ]);
+    expect(await sync([B, A])).toEqual([[0, 2]]);
+  });
+
+  it('imports the new transaction the bank sends alone', async () => {
+    const { sync, holds } = start();
+    await sync([A]);
+    expect(await sync([B])).toEqual([[1, 0]]);
+    expect(holds()).toEqual([
+      ['R', '10.00'],
+      ['R#1', '20.00'],
+    ]);
+  });
+
+  it.each([
+    ['the oldest first', [A], [A, B], [A, B, C, D]],
+    ['the newest first', [A], [B, A], [D, C, B, A]],
+    ['in an order that changes', [A, B], [B, C, A], [C, A, D, B]],
+    ['in part', [A, B], [C, B], [D]],
+  ])('holds each one once when the bank sends them %s', async (_order, ...answers) => {
+    const { sync, holds } = start();
+    for (const answer of answers) await sync(answer);
+    expect(
+      holds()
+        .map(([, amount]) => amount)
+        .sort(),
+    ).toEqual(['10.00', '20.00', '30.00', '40.00']);
+    expect(new Set(holds().map(([id]) => id)).size).toBe(4);
+    for (const answer of answers) expect(await sync(answer)).toEqual([[0, answer.length]]);
+  });
+
+  it('gives a first sync the ids it always had', async () => {
+    const { sync, holds } = start();
+    const bare = tx(null, '5.00', '2026-12-02');
+    await sync([C, bare, A, { ...bare }, B, tx('S', '6.00', '2026-12-03')]);
+    expect(holds()).toEqual([
+      ['R', '30.00'],
+      ['h:2026-12-02|DBIT|5.00|EUR||TEXT 5.00 2026-12-02#0', '5.00'],
+      ['R#1', '10.00'],
+      ['h:2026-12-02|DBIT|5.00|EUR||TEXT 5.00 2026-12-02#1', '5.00'],
+      ['R#2', '20.00'],
+      ['S', '6.00'],
+    ]);
+  });
+
+  it('applies the start date once each one has its id', async () => {
+    const { sync, holds } = start([{ importFrom: '2026-12-04' }]);
+    expect(await sync([A, B])).toEqual([[1, 0]]);
+    expect(holds()).toEqual([['R#1', '20.00']]);
+    expect(await sync([C, B, A])).toEqual([[1, 1]]);
+    expect(holds()).toHaveLength(2);
+  });
+
+  it('adds nothing more where an earlier version imported one twice, and brings back the one it lost', async () => {
+    const { sync, holds, held } = start();
+    await sync([A]);
+    // As versions up to 2.0 left it: A again under the second number, B taken for A.
+    held.push({ ...held[0], id: 'act-twice', sourceRecordId: `${SOURCE_PREFIX}R#1` });
+    expect(await sync([A])).toEqual([[0, 1]]);
+    expect(await sync([B, A])).toEqual([[1, 1]]);
+    expect(holds()).toEqual([
+      ['R', '10.00'],
+      ['R#1', '10.00'],
+      ['R#2', '20.00'],
+    ]);
+    expect(await sync([B, A])).toEqual([[0, 2]]);
+  });
+});
+
+describe('two purchases in the same shop on the same day', () => {
+  const shop = (ref: string | null, amount = '3.80') =>
+    tx(ref, amount, '2026-12-05', { remittance_information: ['CB BOULANGERIE'], creditor: { name: 'Boulangerie' } });
+
+  it.each([
+    ['under two references', shop('111'), shop('222')],
+    ['without a reference', shop(null), shop(null)],
+    ['without a reference, of two amounts', shop(null), shop(null, '4.20')],
+    ['under one reference', shop('111'), shop('111')],
+  ])('are both imported, once, %s', async (_name, one, two) => {
+    const together = start();
+    expect(await together.sync([one, two])).toEqual([[2, 0]]);
+    expect(await together.sync([two, one])).toEqual([[0, 2]]);
+
+    for (const both of [
+      [one, two],
+      [two, one],
+    ]) {
+      const { sync, holds } = start();
+      await sync([one]);
+      expect(await sync(both)).toEqual([[1, 1]]);
+      expect(await sync(both)).toEqual([[0, 2]]);
+      expect(holds()).toHaveLength(2);
+    }
+  });
+});
+
+describe('what the user did in Wealthfolio since', () => {
+  it('imports a deleted activity again, once and under its own id', async () => {
+    for (const answer of [
+      [A, B],
+      [B, A],
+    ]) {
+      const { sync, holds, held } = start();
+      await sync([A, B]);
+      held.splice(0, 1);
+      expect(await sync(answer)).toEqual([[1, 1]]);
+      expect(holds()).toEqual([
+        ['R#1', '20.00'],
+        ['R', '10.00'],
+      ]);
+      expect(await sync(answer)).toEqual([[0, 2]]);
+    }
+  });
+
+  it('knows an activity whose amount, date and type were changed', async () => {
+    const { sync, held } = start();
+    await sync([A, B]);
+    Object.assign(held[0], { amount: '99', date: '2026-01-01T12:00:00+00:00', activityType: 'FEE' });
+    expect(await sync([C, B, A])).toEqual([[1, 2]]);
+    expect(held).toHaveLength(3);
+  });
+
+  it('imports nothing more for a bank that never repeats a reference, whatever was changed', async () => {
+    const { sync, held } = start();
+    const all = [tx('1', '10.00', '2026-12-01'), tx('2', '10.00', '2026-12-01'), tx('3', '7.00', '2026-12-04')];
+    await sync(all);
+    Object.assign(held[0], { amount: '7', date: '2026-12-04T12:00:00+00:00' });
+    expect(await sync(all)).toEqual([[0, 3]]);
+    expect(await sync([...all].reverse())).toEqual([[0, 3]]);
+    expect(await sync([all[1]])).toEqual([[0, 1]]);
+  });
+});
+
+describe('a transaction the bank corrected', () => {
+  const later = (day: string, amount = A.transaction_amount.amount) => tx('R', amount, day);
+
+  it('is not imported again when its day alone moved, whether its reference is repeated or not', async () => {
+    const once = start();
+    await once.sync([A]);
+    expect(await once.sync([later('2026-12-03')])).toEqual([[0, 1]]);
+
+    const repeated = start();
+    await repeated.sync([tx('Z', '1.00', '2026-11-01'), A, B]);
+    expect(await repeated.sync([B, later('2026-12-03'), tx('Z', '1.00', '2026-11-01')])).toEqual([[0, 3]]);
+  });
+
+  it('is known again once the list no longer goes back to its former day, when a former sync saw it', async () => {
+    const { on } = start();
+    await on('2026-12-05').sync([A, B]);
+    // The oldest of the list, then with the former day out of it for good.
+    expect(await on('2026-12-06').sync([B, later('2026-12-03')])).toEqual([[0, 2]]);
+    expect(await on('2026-12-07').sync([tx('Z', '1.00', '2026-12-02'), later('2026-12-03'), B])).toEqual([[1, 2]]);
+    // A payment that comes back is of the day of the last sync at the earliest.
+    expect(await on('2026-12-08').sync([B, later('2026-12-07')])).toEqual([[1, 1]]);
+  });
+
+  it('is a new one after a long pause, whatever else was imported, as no former sync saw it', async () => {
+    const back = [later('2026-12-08'), later('2026-12-15')];
+    const alone = start();
+    await alone.on('2026-12-01').sync([A]);
+    expect(await alone.on('2026-12-20').sync(back)).toEqual([[2, 0]]);
+
+    // A transaction dated later than its sync.
+    const ahead = start();
+    await ahead.on('2026-12-01').sync([A, tx('S', '3.00', '2026-12-31')]);
+    expect(await ahead.on('2026-12-20').sync(back)).toEqual([[2, 0]]);
+
+    // Another bank account that feeds the same Wealthfolio account, and went on.
+    const beside = start([{}, {}]);
+    await beside.on('2026-12-01').sync([A], []);
+    await beside.on('2026-12-19').sync(undefined, [tx('S', '3.00', '2026-12-19')]);
+    expect(await beside.on('2026-12-20').sync(back)).toEqual([[2, 0]]);
+    expect(beside.daysHeld()).toEqual(['2026-12-01', '2026-12-08', '2026-12-15', '2026-12-19']);
+  });
+
+  it.each([
+    ['the nearest', '2026-12-03', '2026-12-09'],
+    ['the one the last sync saw, even farther', '2026-11-27', '2026-12-03'],
+  ])('is %s, whichever the bank sends first', async (_which, corrected, isNew) => {
+    const old = tx('Z', '1.00', '2026-11-20');
+    for (const list of [
+      [old, later(corrected), later(isNew)],
+      [later(isNew), later(corrected), old],
+    ]) {
+      const { on, daysHeld } = start();
+      await on('2026-12-01').sync([old, A]);
+      expect(await on(isNew).sync(list)).toEqual([[1, 2]]);
+      expect(daysHeld()).toEqual(['2026-11-20', '2026-12-01', isNew]);
+    }
+  });
+
+  it('is another one more than ten days away', async () => {
+    const { sync, holds } = start();
+    await sync([A]);
+    expect(await sync([later('2026-12-12')])).toEqual([[1, 0]]);
+    expect(holds()).toHaveLength(2);
+  });
+
+  it('is another one while the bank still gives the former one, as for a payment that comes back', async () => {
+    const { sync } = start();
+    await sync([A]);
+    expect(await sync([later('2026-12-03'), A])).toEqual([[1, 1]]);
+    expect(await sync([A, later('2026-12-03')])).toEqual([[0, 2]]);
+  });
+
+  it('is another one under a repeated reference when the list starts after the former one', async () => {
+    const { on } = start();
+    await on('2026-12-05').sync([A, B]);
+    expect(await on('2026-12-06').sync([B, later('2026-12-06')])).toEqual([[1, 1]]);
+  });
+
+  it('is imported beside the former one when its amount changed: a double shows, a loss does not', async () => {
+    const { sync, holds } = start();
+    await sync([A]);
+    expect(await sync([later('2026-12-01', '12.00')])).toEqual([[1, 0]]);
+    expect(holds()).toEqual([
+      ['R', '10.00'],
+      ['R#1', '12.00'],
+    ]);
+  });
+
+  it('is told apart by its direction and its currency too', async () => {
+    const { sync } = start();
+    await sync([A]);
+    const dollars = { ...A, transaction_amount: { amount: '10.00', currency: 'USD' } };
+    expect(await sync([{ ...A, credit_debit_indicator: 'CRDT' }, dollars, A])).toEqual([[2, 1]]);
+  });
+
+  it('is the same one however the bank writes its amount and its day', async () => {
+    const { sync } = start();
+    await sync([A, B]);
+    const written = (t: BankTransaction, amount: string): BankTransaction => ({
+      ...t,
+      transaction_amount: { amount, currency: 'EUR' },
+      booking_date: `${t.booking_date}T08:00:00Z`,
+    });
+    expect(await sync([written(B, '20'), written(A, '-10.0')])).toEqual([[0, 2]]);
+  });
+});
+
+describe('an activity that kept nothing of the bank', () => {
+  const former = (id: string, amount: string, day: string): Held => ({
+    id: `former-${id}`,
+    accountId: 'wf-1',
+    sourceRecordId: `${LEGACY_SOURCE_PREFIX}${id}`,
+    date: `${day}T00:00:00+00:00`,
+    amount,
+    activityType: 'WITHDRAWAL',
+  });
+
+  it('is known by its reference alone when the bank gives it once, changed by the user or not', async () => {
+    const { sync, held } = start();
+    held.push(former('R', '99', '2026-01-01'), former('ref:S|2026-12-02|-6.00', '6', '2026-12-02'));
+    expect(await sync([A, tx('S', '6.00', '2026-12-02')])).toEqual([[0, 2]]);
+  });
+
+  it('is told from the new ones under a repeated reference by its own day and amount', async () => {
+    for (const id of ['R', 'ref:R|2026-12-05|-20.00']) {
+      const { sync, holds, held } = start();
+      held.push(former(id, '20', '2026-12-05'));
+      expect(await sync([C, B, A])).toEqual([[2, 1]]);
+      expect(
+        holds()
+          .slice(1)
+          .map(([, amount]) => amount),
+      ).toEqual(['30.00', '10.00']);
+      expect(await sync([A, B, C])).toEqual([[0, 3]]);
+    }
+  });
+
+  it('is the oldest one left when the user changed it', async () => {
+    const { sync, holds, held } = start();
+    held.push(former('R', '99', '2026-01-01'));
+    expect(await sync([B, A])).toEqual([[1, 1]]);
+    expect(holds()[1]).toEqual(['R#1', '20.00']);
+  });
+
+  it('counts each activity of the other addon, which stores one id per transaction', async () => {
+    const { sync, held } = start();
+    held.push(former('ref:R|2026-12-01|-10.00', '10', '2026-12-01'));
+    held.push(former('ref:R|2026-12-05|-20.00', '20', '2026-12-05'));
+    expect(await sync([C, B, A])).toEqual([[1, 2]]);
+    expect(await sync([C, B, A])).toEqual([[0, 3]]);
+  });
+
+  it('is known by its id when what it kept cannot be read', async () => {
+    const { sync, held } = start();
+    await sync([A]);
+    held[0].metadata = { addons: { 'enable-banking-connect': { raw: { entry_reference: 'R' } } } };
+    expect(await sync([A])).toEqual([[0, 1]]);
+  });
+});
+
+describe('a reference the bank itself ends with a number', () => {
+  const OWN = tx('R#1', '50.00', '2026-12-02');
+
+  it('never shares an id with the second of a repeated one', async () => {
+    for (const answer of [
+      [A, B, OWN],
+      [OWN, B, A],
+      [A, OWN, B],
+    ]) {
+      const { sync, holds } = start();
+      expect(await sync(answer)).toEqual([[3, 0]]);
+      expect(new Set(holds().map(([id]) => id)).size).toBe(3);
+      expect(await sync([...answer].reverse())).toEqual([[0, 3]]);
+    }
+  });
+
+  it('is not taken for the second of a repeated one that is imported', async () => {
+    const { sync } = start();
+    await sync([A, B]);
+    expect(await sync([OWN])).toEqual([[1, 0]]);
+    expect(await sync([OWN, B, A])).toEqual([[0, 3]]);
+  });
+});
+
+describe('a reference that looks like an id computed by the addon', () => {
+  it('is known again like any other', async () => {
+    const { sync } = start();
+    const odd = [tx('h:12', '10.00', '2026-12-01'), tx('h:12#1', '20.00', '2026-12-02')];
+    expect(await sync(odd)).toEqual([[2, 0]]);
+    expect(await sync(odd)).toEqual([[0, 2]]);
+  });
+});
+
+describe('two bank accounts that feed one Wealthfolio account', () => {
+  it('each bring their own transaction under the same reference', async () => {
+    const { sync, holds } = start([{}, {}]);
+    expect(await sync([A], [B])).toEqual([
+      [1, 0],
+      [1, 0],
+    ]);
+    expect(holds()).toHaveLength(2);
+    expect(await sync([A], [B])).toEqual([
+      [0, 1],
+      [0, 1],
+    ]);
+  });
+
+  it('keep the reference of another Wealthfolio account out of it', async () => {
+    const { sync, holds } = start([{}, { accountId: 'wf-2' }]);
+    await sync([A], [B]);
+    expect(holds()).toEqual([
+      ['R', '10.00'],
+      ['R', '20.00'],
+    ]);
+  });
+});
+
+describe('legacyRefs', () => {
+  it('reads the references stored under the former id, in this addon’s format', () => {
+    const refs = legacyRefs([
+      { sourceRecordId: 'addon:enable-banking-sync:111' },
+      { sourceRecordId: 'addon:enable-banking-sync:h:2026-11-26|DBIT|5.00|EUR||COFFEE#0' },
+      { sourceRecordId: 'addon:enable-banking-connect:333' },
+      { sourceRecordId: 'addon:other-addon:444' },
+      {},
+    ]);
+    expect([...refs]).toEqual(['111', 'h:2026-11-26|DBIT|5.00|EUR||COFFEE#0']);
+  });
+
+  it('reads the bank reference out of the other Enable Banking Sync addon’s format', () => {
+    const refs = legacyRefs([
+      { sourceRecordId: 'addon:enable-banking-sync:ref:ABC123|2026-11-26|-5.00' },
+      { sourceRecordId: 'addon:enable-banking-sync:fp:0a1b2c:1' },
+    ]);
+    expect([...refs]).toEqual(['ABC123', 'fp:0a1b2c:1']);
+  });
+});

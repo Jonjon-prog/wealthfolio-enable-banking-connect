@@ -23,8 +23,9 @@ import {
   type Loads,
   type Period,
 } from './entry-list';
+import { SOURCE_PREFIX } from './addon-id';
 import { ApiError, UnreachableError } from './client';
-import type { BankTransaction } from './mapping';
+import type { BankTransaction } from './bank-transaction';
 import { AddonError, formatEnglish, msg } from './message';
 import type { Connection, LinkedAccount } from './state';
 import { MissingCredentialsError } from './token';
@@ -354,6 +355,24 @@ describe('entryItems', () => {
     const twin = (date: string) => tx('R', date);
     const loads = loadsOf({ b: fetched([twin('2026-10-01'), twin('2026-12-10')], { days: 90 }) });
     expect(entryItems(sources(banks, loads), '2026-11-15').map((i) => i.ref)).toEqual(['R#1']);
+  });
+
+  it('knows a corrected transaction as a sync does, by the last sync of its account', () => {
+    const kept = tx('R', '2026-11-10');
+    const activities = {
+      'wf-1': [{ id: 'act-1', sourceRecordId: `${SOURCE_PREFIX}R`, date: '2026-11-10', metadata: { raw: kept } }],
+    };
+    const loads = loadsOf({ a: fetched([tx('R', '2026-11-16'), tx('R', '2026-12-05')]) });
+    const status = (more: Partial<LinkedAccount>) =>
+      entryItems(
+        sources([bank('X', 's1', [account('a', { accountId: 'wf-1', ...more })])], loads, activities),
+        '2026-11-15',
+      ).map((i) => i.status);
+    expect(status({ lastSyncedOn: '2026-11-20' })).toEqual(['not-imported', 'imported']);
+    expect(status({ lastSyncedOn: '2026-11-12' })).toEqual(['not-imported', 'not-imported']);
+    // The last sync fed another Wealthfolio account.
+    const elsewhere = { at: NOW, accountId: 'wf-2', imported: 1 };
+    expect(status({ lastSyncedOn: '2026-11-20', lastResult: elsewhere })).toEqual(['not-imported', 'not-imported']);
   });
 });
 
