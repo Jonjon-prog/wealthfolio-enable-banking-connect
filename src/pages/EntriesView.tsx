@@ -41,6 +41,7 @@ export function EntriesView({ app }: { app: BankSync }) {
   const [query, setQuery] = useState('');
   const [limit, setLimit] = useState(PAGE);
   const [done, setDone] = useState<readonly Done[]>([]);
+  const notImported = useRef<HTMLButtonElement>(null);
   const search = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLUListElement>(null);
   /** The first line "Show more" adds, which takes the focus once shown: the button goes away with the last ones. */
@@ -144,6 +145,22 @@ export function EntriesView({ app }: { app: BankSync }) {
         {alerts.map((alert) => (
           <ReloadFailure key={alert.key} app={app} alert={alert} />
         ))}
+        {todo > 0 && !unknown && status !== 'not-imported' && (
+          <div className="ebs-tx-todo" role="status">
+            <Icons.AlertTriangle aria-hidden="true" />
+            <span>{t('entries.todo', { count: todo, number: number(todo) })}</span>
+            <button
+              className="ebs-link"
+              onClick={() => {
+                filtered(() => setStatus('not-imported'));
+                // The band goes away with its button.
+                notImported.current?.focus();
+              }}
+            >
+              {t('entries.showTodo', { count: todo })}
+            </button>
+          </div>
+        )}
 
         <div className="ebs-tx-top">
           <div className="ebs-tx-bar">
@@ -151,6 +168,7 @@ export function EntriesView({ app }: { app: BankSync }) {
               {tabs.map(([key, label]) => (
                 <button
                   key={key}
+                  ref={key === 'not-imported' ? notImported : undefined}
                   className={`ebs-tx-tab${key === 'not-imported' && todo ? ' todo' : ''}`}
                   aria-pressed={status === key}
                   onClick={() => filtered(() => setStatus(key))}

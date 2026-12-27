@@ -607,6 +607,10 @@ export const de = {
     showMore_other: 'Mehr anzeigen · {{number}} übrig',
     shownOf_one: '{{number}} von {{total}} Transaktionen angezeigt',
     shownOf_other: '{{number}} von {{total}} Transaktionen angezeigt',
+    todo_one: '{{number}} Transaktion ist noch zu importieren oder zu verknüpfen',
+    todo_other: '{{number}} Transaktionen sind noch zu importieren oder zu verknüpfen',
+    showTodo_one: 'Anzeigen',
+    showTodo_other: 'Anzeigen',
     detail: {
       label: 'Details der Transaktion {{words}} vom {{date}}',
       labelBare: 'Details der Transaktion vom {{date}}',

@@ -551,6 +551,8 @@ export const ja = {
     searchedOne_other: '過去 {{count}} 日間の {{account}} を対象に、説明と銀行の参照番号を検索しています。',
     showMore_other: 'さらに表示 · 残り {{number}} 件',
     shownOf_other: '{{total}} 件中 {{number}} 件の取引を表示',
+    todo_other: 'インポートまたは連携が必要な取引が {{number}} 件あります',
+    showTodo_other: '表示',
     detail: {
       label: '{{date}} の取引「{{words}}」の詳細',
       labelBare: '{{date}} の取引の詳細',

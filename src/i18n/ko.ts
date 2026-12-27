@@ -545,6 +545,8 @@ export const ko = {
     searchedOne_other: '최근 {{count}}일 동안 {{account}}의 설명과 은행 참조 번호를 검색합니다.',
     showMore_other: '더 보기 · {{number}}건 남음',
     shownOf_other: '거래 {{total}}건 중 {{number}}건 표시',
+    todo_other: '가져오거나 연결해야 할 거래가 {{number}}건 남아 있습니다',
+    showTodo_other: '표시',
     detail: {
       label: '{{date}} 거래 {{words}}의 세부 정보',
       labelBare: '{{date}} 거래의 세부 정보',
