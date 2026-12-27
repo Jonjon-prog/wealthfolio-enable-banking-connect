@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { activityTypeLabel, toEntryRows, wouldBeLabel } from './entries';
+import { activityTypeLabel, toEntryRows } from './entries';
 import { formatEnglish } from './message';
 import type { BankTransaction } from './bank-transaction';
 
@@ -9,23 +9,6 @@ const tx = (ref: string | undefined, amount: string, indicator: 'DBIT' | 'CRDT' 
   credit_debit_indicator: indicator,
   booking_date: '2026-11-26',
   remittance_information: ['CARD PAYMENT 1234 COFFEE SHOP'],
-});
-
-describe('wouldBeLabel', () => {
-  const label = (activityType: 'DEPOSIT' | 'WITHDRAWAL', linked: boolean, accountType?: string) => {
-    const wording = wouldBeLabel({ activityType, linked, accountType });
-    return wording && formatEnglish(wording);
-  };
-
-  it('says nothing of a credit whose linked account may be a card, its type unknown', () => {
-    expect(label('DEPOSIT', true)).toBeUndefined();
-  });
-
-  it('says it for a debit, a known account and an account not linked', () => {
-    expect(label('WITHDRAWAL', true)).toBe('Withdrawal');
-    expect(label('DEPOSIT', true, 'CASH')).toBe('Deposit');
-    expect(label('DEPOSIT', false)).toBe('Deposit');
-  });
 });
 
 describe('toEntryRows', () => {
@@ -73,7 +56,7 @@ const stored = (id: string, raw?: BankTransaction, addon = 'enable-banking-conne
 
 describe('toEntryRows: what Wealthfolio holds', () => {
   const read = (transactions: BankTransaction[], activities: ReturnType<typeof stored>[]) =>
-    toEntryRows('u1', transactions, activities).map((r) => [r.ref, r.activity?.id, r.repeated ?? false]);
+    toEntryRows('u1', transactions, activities).map((r) => [r.ref, r.activity?.id]);
 
   it('counts what this addon imported, under its id or its former one, and no other', () => {
     const activities = [
@@ -119,59 +102,77 @@ describe('toEntryRows: what Wealthfolio holds', () => {
   it('is not taken in by a reference the bank gave to an older transaction', () => {
     const older = { ...tx('R', '5.00'), booking_date: '2026-01-10' };
     const recent = tx('R', '9.00');
-    expect(read([recent], [stored('R', older)])).toEqual([['R#1', undefined, true]]);
-    expect(read([recent], [stored('R', older), stored('R#1', recent)])).toEqual([['R#1', 'act-R#1', true]]);
+    expect(read([recent], [stored('R', older)])).toEqual([['R#1', undefined]]);
+    expect(read([recent], [stored('R', older), stored('R#1', recent)])).toEqual([['R#1', 'act-R#1']]);
   });
 
   it('knows a transaction whose day the bank corrected, never another month’s nor one repeated', () => {
     const imported = tx('R', '5.00');
     const on = (booking_date: string) => ({ ...imported, booking_date });
-    expect(read([on('2026-12-06')], [stored('R', imported)])).toEqual([['R', 'act-R', false]]);
-    expect(read([on('2026-12-07')], [stored('R', imported)])).toEqual([['R#1', undefined, true]]);
+    expect(read([on('2026-12-06')], [stored('R', imported)])).toEqual([['R', 'act-R']]);
+    expect(read([on('2026-12-07')], [stored('R', imported)])).toEqual([['R#1', undefined]]);
     expect(
       read([{ ...on('2026-11-27'), transaction_amount: { amount: '6.00', currency: 'EUR' } }], [stored('R', imported)]),
-    ).toEqual([['R#1', undefined, true]]);
+    ).toEqual([['R#1', undefined]]);
     expect(read([on('2026-12-01')], [stored('R', imported), stored('R#1', on('2026-12-01'))])).toEqual([
-      ['R#1', 'act-R#1', true],
+      ['R#1', 'act-R#1'],
     ]);
     // The bank gives that reference twice: the day alone tells which one is in Wealthfolio.
     expect(read([on('2026-11-28'), imported], [stored('R', imported)])).toEqual([
-      ['R#1', undefined, true],
-      ['R', 'act-R', true],
+      ['R#1', undefined],
+      ['R', 'act-R'],
     ]);
+  });
+
+  it('doubts a transaction that may be one imported before the list starts, its day corrected since', () => {
+    const imported = { ...tx('R', '5.00'), booking_date: '2026-11-26' };
+    const other = { ...tx('R', '7.00'), booking_date: '2026-11-25' };
+    const corrected = { ...imported, booking_date: '2026-12-02' };
+    const held = [stored('R', imported), stored('R#1', other)];
+    const doubts = (transactions: BankTransaction[], activities = held) =>
+      toEntryRows('u1', transactions, activities).map((r) => [r.status, r.doubt ?? false]);
+
+    expect(doubts([corrected])).toEqual([['not-imported', true]]);
+    // A list that goes back to the former day tells: the bank gives it no more, or still does.
+    const before = { ...tx('S', '1.00'), booking_date: '2026-11-20' };
+    expect(doubts([corrected, before])[0]).toEqual(['imported', false]);
+    expect(doubts([corrected, imported])[0]).toEqual(['not-imported', false]);
+    // Another amount, or a day too far, is another transaction.
+    expect(doubts([{ ...corrected, transaction_amount: { amount: '6.00', currency: 'EUR' } }])).toEqual([
+      ['not-imported', false],
+    ]);
+    expect(doubts([{ ...corrected, booking_date: '2026-12-07' }])).toEqual([['not-imported', false]]);
   });
 
   it('takes a reference the bank ends with a number of its own for no other', () => {
     const own = tx('R#1', '5.00');
-    expect(read([own], [stored('R#1', own)])).toEqual([['R#1', 'act-R#1', false]]);
-    expect(read([tx('R', '5.00')], [stored('R#1', own)])).toEqual([['R', undefined, false]]);
+    expect(read([own], [stored('R#1', own)])).toEqual([['R#1', 'act-R#1']]);
+    expect(read([tx('R', '5.00')], [stored('R#1', own)])).toEqual([['R', undefined]]);
     // Numbered by the addon: the bank gave it as `R`.
-    expect(read([tx('R', '5.00')], [stored('R#1', tx('R', '5.00'))])).toEqual([['R#1', 'act-R#1', false]]);
+    expect(read([tx('R', '5.00')], [stored('R#1', tx('R', '5.00'))])).toEqual([['R#1', 'act-R#1']]);
   });
 
   it('gives each of two alike under one reference its own activity', () => {
     const twin = tx('R', '5.00');
     expect(read([twin, { ...twin }], [stored('R', twin), stored('R#1', twin)])).toEqual([
-      ['R', 'act-R', true],
-      ['R#1', 'act-R#1', true],
+      ['R', 'act-R'],
+      ['R#1', 'act-R#1'],
     ]);
     expect(read([twin, { ...twin }], [stored('R', twin)])).toEqual([
-      ['R', 'act-R', true],
-      ['R#1', undefined, true],
+      ['R', 'act-R'],
+      ['R#1', undefined],
     ]);
   });
 
   it('trusts the id alone where the activity kept nothing of the bank', () => {
-    expect(read([tx('R', '9.00')], [stored('R')])).toEqual([['R', 'act-R', false]]);
-    expect(read([tx('R', '9.00')], [{ ...stored('R'), metadata: 'not json' }])).toEqual([['R', 'act-R', false]]);
+    expect(read([tx('R', '9.00')], [stored('R')])).toEqual([['R', 'act-R']]);
+    expect(read([tx('R', '9.00')], [{ ...stored('R'), metadata: 'not json' }])).toEqual([['R', 'act-R']]);
   });
 
   it('tells the direction apart, and not how the amount is written', () => {
     const debit = tx('R', '9.00');
-    expect(read([{ ...debit, credit_debit_indicator: 'CRDT' }], [stored('R', debit)])).toEqual([
-      ['R#1', undefined, true],
-    ]);
-    expect(read([tx('R', '9')], [stored('R', debit)])).toEqual([['R', 'act-R', false]]);
+    expect(read([{ ...debit, credit_debit_indicator: 'CRDT' }], [stored('R', debit)])).toEqual([['R#1', undefined]]);
+    expect(read([tx('R', '9')], [stored('R', debit)])).toEqual([['R', 'act-R']]);
   });
 });
 
@@ -186,12 +187,24 @@ describe('activityTypeLabel', () => {
     expect(named('WITHDRAWAL')).toBe('Purchase');
     expect(named('TRANSFER_IN')).toBe('Payment');
     expect(named('CREDIT')).toBe('Refund');
-    expect(named('FEE')).toBe('FEE');
-    expect(formatEnglish(activityTypeLabel('DEPOSIT', 'CASH'))).toBe('Deposit');
-    expect(activityTypeLabel('CREDIT', 'CASH')).toBe('CREDIT');
+    expect(named('FEE')).toBe('Fee');
+  });
+
+  it('names those the user corrects an imported one to', () => {
+    const named = (type: string) => formatEnglish(activityTypeLabel(type, 'CASH'));
+    expect(['TRANSFER_IN', 'TRANSFER_OUT', 'INTEREST', 'DIVIDEND', 'FEE', 'TAX', 'CREDIT'].map(named)).toEqual([
+      'Transfer In',
+      'Transfer Out',
+      'Interest',
+      'Dividend',
+      'Fee',
+      'Tax',
+      'Credit',
+    ]);
   });
 
   it('shows any other type as Wealthfolio stores it', () => {
-    expect(activityTypeLabel('TRANSFER_IN')).toBe('TRANSFER_IN');
+    expect(activityTypeLabel('SPLIT')).toBe('SPLIT');
+    expect(activityTypeLabel('toString')).toBe('toString');
   });
 });

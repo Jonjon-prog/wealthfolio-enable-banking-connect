@@ -13,12 +13,20 @@ import { CopyButton } from '../components/CopyField';
 import { EntryLine } from '../components/EntryLine';
 import { Details } from '../components/ui';
 import type { BankSync } from '../hooks/useBankSync';
+import { useOpenEntry } from '../hooks/useOpenEntry';
 import { useI18n } from '../i18n';
-import { filterEntries, PAGE, PERIODS, type EntryFilter, type EntryItem, type ReloadAlert } from '../lib/entry-list';
+import {
+  filterEntries,
+  justImported,
+  PAGE,
+  PERIODS,
+  type Done,
+  type EntryFilter,
+  type ReloadAlert,
+} from '../lib/entry-list';
 
 const ALL = 'all';
 const SKELETON = Array.from({ length: 8 }, (_, i) => i);
-const keyOf = (e: EntryItem) => `${e.accountUid}:${e.ref}`;
 
 /** What the banks gave, beside what Wealthfolio holds: read from memory first, then from the banks. */
 export function EntriesView({ app }: { app: BankSync }) {
@@ -32,7 +40,7 @@ export function EntriesView({ app }: { app: BankSync }) {
   const [typed, setTyped] = useState('');
   const [query, setQuery] = useState('');
   const [limit, setLimit] = useState(PAGE);
-  const [open, setOpen] = useState<string>();
+  const [done, setDone] = useState<readonly Done[]>([]);
   const search = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLUListElement>(null);
   /** The first line "Show more" adds, which takes the focus once shown: the button goes away with the last ones. */
@@ -47,11 +55,15 @@ export function EntriesView({ app }: { app: BankSync }) {
   // filter then goes back to every account, rather than keep one that no longer shows.
   const chosen = entries.accounts.find((o) => o.uid === account);
   const uid = chosen ? account : undefined;
+  const just = useMemo(() => justImported(items, done), [items, done]);
   const { counts, todo, matching } = useMemo(
-    () => filterEntries(items, { status, account: uid, query }),
-    [items, status, uid, query],
+    () => filterEntries(items, { status, account: uid, query, just }),
+    [items, status, uid, query, just],
   );
-  const shown = matching.slice(0, limit);
+  const shown = useMemo(() => matching.slice(0, limit), [matching, limit]);
+  const title = useRef<HTMLHeadingElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const open = useOpenEntry(app, shown, just, (made) => setDone((all) => [...all, made]), heading, title);
   const left = matching.length - shown.length;
   const json = useMemo(
     () =>
@@ -73,7 +85,8 @@ export function EntriesView({ app }: { app: BankSync }) {
   const filtered = (change: () => void) => {
     change();
     setLimit(PAGE);
-    setOpen(undefined);
+    setDone([]);
+    open.show();
   };
   const runSearch = () => filtered(() => setQuery(typed.trim()));
   const clearSearch = () => {
@@ -110,15 +123,18 @@ export function EntriesView({ app }: { app: BankSync }) {
             <Icons.ArrowLeft />
           </button>
           <div>
-            <h1 tabIndex={-1} className="ebs-focus">
+            <h1 ref={title} tabIndex={-1} className="ebs-focus">
               {t('overview.allEntries')}
             </h1>
             <p className="ebs-muted">{t('overview.title')}</p>
           </div>
           <button
-            className="ebs-btn ebs-btn-primary ebs-btn-sm ebs-tx-reload"
+            className={`ebs-btn ebs-btn-sm ebs-tx-reload${open.note?.action ? '' : ' ebs-btn-primary'}`}
             disabled={busy || !entries.accounts.length}
-            onClick={() => void entries.reload()}
+            onClick={() => {
+              setDone([]);
+              void entries.reload();
+            }}
           >
             <Icons.RefreshCw className={busy ? 'ebs-spin' : undefined} aria-hidden="true" />
             {busy ? t('common.loading') : t('entries.reload')}
@@ -243,18 +259,17 @@ export function EntriesView({ app }: { app: BankSync }) {
               <span>{t('entries.field.amount')}</span>
             </div>
             <ul ref={list}>
-              {shown.map((item) => {
-                const key = keyOf(item);
-                return (
-                  <EntryLine
-                    key={key}
-                    app={app}
-                    item={item}
-                    open={open === key}
-                    onToggle={() => setOpen(open === key ? undefined : key)}
-                  />
-                );
-              })}
+              {shown.map((item) => (
+                <EntryLine
+                  key={item.key}
+                  app={app}
+                  item={item}
+                  just={just.has(item)}
+                  open={open.item === item ? open : undefined}
+                  heading={heading}
+                  onToggle={() => open.show(open.item === item ? undefined : item.key)}
+                />
+              ))}
             </ul>
           </div>
         )}

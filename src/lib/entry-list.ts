@@ -294,6 +294,10 @@ export function toAsk(
 export type EntryReason = 'new' | 'notLinked' | 'beforeStart';
 
 export interface EntryItem extends EntryRow<ActivityDetails> {
+  /** The same as long as the account gives the transaction: its `ref` may change once it, or another one, is imported. */
+  key: string;
+  /** All its account gave, which its id depends on. */
+  given: readonly BankTransaction[];
   sessionId: string;
   bank: string;
   /** The badge of its bank. */
@@ -303,12 +307,14 @@ export interface EntryItem extends EntryRow<ActivityDetails> {
   account: Wording;
   /** The bank account, with its currency. */
   bankAccount: Wording;
-  /** Its bank account is linked to a Wealthfolio account. */
-  linked: boolean;
+  /** The Wealthfolio account linked. */
+  accountId?: string;
   /** The type of the Wealthfolio account linked, when known. */
   accountType?: string;
   /** Absent once imported. */
   reason?: EntryReason;
+  /** What Wealthfolio holds of its account is not known: it could not be read again, or the account is archived. */
+  outdated?: true;
 }
 
 function reasonOf(account: LinkedAccount, row: EntryRow): EntryReason {
@@ -323,6 +329,8 @@ export interface ListSources {
   names: ReadonlyMap<string, string>;
   /** The types of the Wealthfolio accounts by id. */
   types: ReadonlyMap<string, string>;
+  /** The Wealthfolio accounts whose activities the last read could not give. */
+  unread: ReadonlyMap<string, unknown>;
 }
 
 /**
@@ -330,24 +338,38 @@ export interface ListSources {
  * the account gave, before the period cuts it. An account linked whose activities are still to read has no line yet:
  * nothing says which ones Wealthfolio holds.
  */
-export function entryItems({ connections, loads, activities, names, types }: ListSources, from: string): EntryItem[] {
+export function entryItems(
+  { connections, loads, activities, names, types, unread }: ListSources,
+  from: string,
+): EntryItem[] {
   const items = inScope(connections).flatMap(({ connection, account, index }) => {
     const fetched = loads.get(account.uid)?.fetched;
     const { accountId } = account;
     const stored = accountId ? activities.get(accountId) : [];
     if (!fetched || !stored) return [];
     const accountType = accountId ? types.get(accountId) : undefined;
+    const given = fetched.transactions;
     const rows = toEntryRows<ActivityDetails & StoredActivity>(
       account.uid,
-      fetched.transactions,
+      given,
       stored,
       accountType,
       lastSyncDay(account),
     );
+    const alike = new Map<string, number>();
+    const keyOf = (tx: BankTransaction) => {
+      // With its words: the bank may give one that differs by them alone before it next time.
+      const own = JSON.stringify([identity(tx), bankText(tx)]);
+      const rank = alike.get(own) ?? 0;
+      alike.set(own, rank + 1);
+      return `${account.uid}:${rank}:${own}`;
+    };
     return rows
+      .map((row) => ({ ...row, key: keyOf(row.raw) }))
       .filter((row) => row.date >= from)
       .map<EntryItem>((row) => ({
         ...row,
+        given,
         sessionId: connection.sessionId,
         bank: connection.aspsp.name,
         initials: bankInitials(connection.aspsp.name),
@@ -356,12 +378,36 @@ export function entryItems({ connections, loads, activities, names, types }: Lis
           ? accountTitle(account, connection.accounts, names)
           : accountWithCurrency(account, connection.accounts),
         bankAccount: accountWithCurrency(account, connection.accounts),
-        linked: accountId !== undefined,
+        ...(accountId && { accountId }),
         accountType,
         ...(row.status === 'not-imported' && { reason: reasonOf(account, row) }),
+        // Wealthfolio gives no activity of an archived account, which it leaves out of its accounts.
+        ...(accountId && (unread.has(accountId) || !names.has(accountId)) && { outdated: true }),
       }));
   });
   return items.sort((a, b) => (a.date === b.date ? 0 : a.date < b.date ? 1 : -1));
+}
+
+/** A transaction imported from the list since it was last filtered: its line then, and the id it went in under. */
+export interface Done {
+  uid: string;
+  key: string;
+  id: string;
+}
+
+/**
+ * The lines just imported: each is the one that holds the activity, which may be another one alike in everything, else,
+ * while Wealthfolio could not be read again, the one it was imported from.
+ */
+export function justImported(items: readonly EntryItem[], done: readonly Done[]): ReadonlySet<EntryItem> {
+  return new Set(
+    done.flatMap(
+      ({ uid, key, id }) =>
+        items.find((i) => i.activity && i.accountUid === uid && i.ref === id) ??
+        items.find((i) => i.key === key && !i.activity && i.outdated) ??
+        [],
+    ),
+  );
 }
 
 export interface EntryFilter {
@@ -369,23 +415,31 @@ export interface EntryFilter {
   /** The uid of one bank account; every one without. */
   account?: string;
   query: string;
+  /** Lines just imported: they count as such, and stay among those not imported until the next filter. */
+  just?: ReadonlySet<EntryItem>;
 }
 
+const NONE: ReadonlySet<EntryItem> = new Set();
+
 /** What the filters leave, and the number of each tab: over the whole period, whatever shows of it. */
-export function filterEntries(items: readonly EntryItem[], { status, account, query }: EntryFilter) {
+export function filterEntries(items: readonly EntryItem[], { status, account, query, just = NONE }: EntryFilter) {
   const matches = searching(query);
   const scoped = items.filter(
     (i) =>
       (account === undefined || i.accountUid === account) &&
       matches(`${i.counterparty} ${i.remittance} ${i.reference ?? ''}`),
   );
+  const statusOf = (i: EntryItem) => (just.has(i) ? 'imported' : i.status);
   const counts: Record<EntryFilter['status'], number> = { all: scoped.length, imported: 0, 'not-imported': 0 };
-  for (const item of scoped) counts[item.status]++;
+  for (const item of scoped) counts[statusOf(item)]++;
   return {
     counts,
     /** Transactions something can be done about: not those before the start of their account. */
-    todo: scoped.some((i) => i.reason !== undefined && i.reason !== 'beforeStart'),
-    matching: status === 'all' ? scoped : scoped.filter((i) => i.status === status),
+    todo: scoped.filter((i) => statusOf(i) !== 'imported' && i.reason !== 'beforeStart').length,
+    matching:
+      status === 'all'
+        ? scoped
+        : scoped.filter((i) => statusOf(i) === status || (status === 'not-imported' && just.has(i))),
   };
 }
 

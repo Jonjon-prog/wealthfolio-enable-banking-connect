@@ -188,8 +188,11 @@ export interface Identified<A> extends BankText {
   isCredit: boolean;
   id: string;
   activity?: A;
-  /** The bank gives, or gave, its reference to another transaction too. */
-  repeated?: true;
+  /**
+   * It may be one imported before the first day of the list, its day corrected since: the activity has the same
+   * reference, which the bank repeats, and the same money. Only a list that goes further back tells.
+   */
+  doubt?: true;
 }
 
 /**
@@ -218,6 +221,13 @@ export function identify<A extends StoredActivity>(
   const listFrom = found.reduce((first, { date }) => (date.slice(0, 10) < first ? date.slice(0, 10) : first), '9999');
   for (const [reference, sought] of groups) pair(sought, known.get(reference) ?? [], { listFrom, syncedOn });
 
+  const held = new Set(found.map(({ activity }) => activity));
+  const doubtful = ({ content }: Sought<A>, others: readonly Known<A>[]) =>
+    others.some(
+      ({ activity, kept }) =>
+        !held.has(activity) && kept?.money === content.money && apart(kept.day, content.day) <= CORRECTED_DAYS,
+    );
+
   const byId = new Map(activities.map((a) => [importedRef(a.sourceRecordId), a]));
   const taken = new Set(byId.keys());
   const next = new Map<string, number>();
@@ -232,15 +242,15 @@ export function identify<A extends StoredActivity>(
     return id;
   };
   const alike = new Map<string, number>();
-  return found.map(({ raw, date, activity }) => {
+  return found.map((one) => {
+    const { raw, date, activity } = one;
     const text = bankText(raw);
     const base = { raw, date, isCredit: raw.credit_debit_indicator === 'CRDT', ...text };
     const reference = raw.entry_reference;
     if (reference) {
-      const others = known.get(reference) ?? [];
-      const repeated = groups.get(reference)!.length > 1 || others.length > (activity ? 1 : 0);
-      const id = activity ? importedRef(activity.sourceRecordId)! : numbered(reference);
-      return { ...base, id, ...(activity && { activity }), ...(repeated && { repeated }) };
+      if (activity) return { ...base, id: importedRef(activity.sourceRecordId)!, activity };
+      const doubt = doubtful(one, known.get(reference) ?? []);
+      return { ...base, id: numbered(reference), ...(doubt && { doubt }) };
     }
     // transaction_id is left out: Enable Banking documents that it can change between fetches.
     const { amount, currency } = raw.transaction_amount;

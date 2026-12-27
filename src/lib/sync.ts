@@ -34,7 +34,8 @@ export interface SyncDeps {
   getTransactions(uid: string, options: TransactionsOptions): Promise<unknown[]>;
   getActivities(accountId: string): Promise<StoredActivity[]>;
   checkImport(rows: ActivityImport[]): Promise<ActivityImport[]>;
-  importActivities(rows: ActivityImport[]): Promise<{ summary: ImportSummary }>;
+  /** `activities`: the rows as Wealthfolio left them, each with its errors. */
+  importActivities(rows: ActivityImport[]): Promise<{ summary: ImportSummary; activities?: ActivityImport[] }>;
   today(): string;
   now?(): number;
   rewrites?: Rewrite[];

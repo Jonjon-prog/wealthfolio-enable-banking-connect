@@ -3,7 +3,10 @@ import type { ReactNode } from 'react';
 import type { Wording } from '../lib/message';
 import { Sentences } from './ui';
 
-/** What needs the user in a card: a title, why, then what to do. `boxed`: inside a form, rather than across a card. */
+/**
+ * What needs the user in a card: a title, why, then what to do. `calm`: nothing does. `boxed`: inside a form, rather
+ * than across a card.
+ */
 export function AlertBox({
   tone,
   title,
@@ -13,7 +16,7 @@ export function AlertBox({
   actions,
   children,
 }: {
-  tone: 'warn' | 'bad';
+  tone: 'warn' | 'bad' | 'calm';
   title: string;
   text?: Wording;
   role?: 'alert' | 'status';
@@ -21,7 +24,7 @@ export function AlertBox({
   actions?: ReactNode;
   children?: ReactNode;
 }) {
-  const Icon = tone === 'bad' ? Icons.XCircle : Icons.AlertTriangle;
+  const Icon = tone === 'bad' ? Icons.XCircle : tone === 'calm' ? Icons.Info : Icons.AlertTriangle;
   return (
     <div className={`ebs-lctl ${tone}${boxed ? ' boxed' : ''}`}>
       <div className="ebs-lctl-m" role={role}>

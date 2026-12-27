@@ -1,0 +1,234 @@
+import { Icons, useAmountFormatting } from '@wealthfolio/ui';
+import { useId, useRef, useState, type ReactNode, type RefObject } from 'react';
+import type { BankSync } from '../hooks/useBankSync';
+import type { OpenEntry } from '../hooks/useOpenEntry';
+import { useI18n } from '../i18n';
+import { activityTypeLabel } from '../lib/entries';
+import { bankDates, differs, entryWords, willCreate } from '../lib/entry-detail';
+import type { EntryItem } from '../lib/entry-list';
+import { calendarDate, signedAmount } from '../lib/formatting';
+import { AlertBox } from './AlertBox';
+import { CopyButton } from './CopyField';
+import { Details } from './ui';
+
+type Field = [name: string, value: ReactNode];
+
+const Fields = ({ fields, mono }: { fields: Field[]; mono?: boolean }) => (
+  <dl className="ebs-tx-fields">
+    {fields.map(([name, value]) => (
+      <div key={name}>
+        <dt>{name}</dt>
+        <dd className={mono ? 'ebs-mono' : undefined}>{value}</dd>
+      </div>
+    ))}
+  </dl>
+);
+
+/** The bank's words keep their own direction, in a right-to-left language too. */
+const Own = ({ children }: { children: string }) => <bdi>{children}</bdi>;
+
+/** The two sides of a transaction: what the bank gives, and what Wealthfolio holds of it, else why it does not. */
+export function EntryDetail({
+  id,
+  app,
+  item,
+  just,
+  open,
+  heading,
+}: {
+  id: string;
+  app: BankSync;
+  item: EntryItem;
+  /** Imported from here since the list was last filtered. */
+  just: boolean;
+  open: OpenEntry;
+  heading: RefObject<HTMLHeadingElement | null>;
+}) {
+  const { t, text } = useI18n();
+  const { formatAmount } = useAmountFormatting();
+  const { activity, counterparty, remittance, reference } = item;
+  const { note } = open;
+  const words = entryWords(item);
+  const date = text(calendarDate(item.date));
+
+  // As the Spending tracker button does: a refusal to open the page only goes to the log.
+  const openActivities = async () => {
+    try {
+      await app.api.navigation.navigate('/activities');
+    } catch (e) {
+      app.api.logger.warn(`Could not open the activities: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  };
+
+  const bank: Field[] = [
+    ...(remittance || !counterparty
+      ? [[t('entries.description'), remittance ? <Own>{remittance}</Own> : '—'] satisfies Field]
+      : []),
+    ...(counterparty ? [[t('entries.detail.otherParty'), <Own>{counterparty}</Own>] satisfies Field] : []),
+    [t('entries.field.amount'), signedAmount(item.amount, item.currency, formatAmount)],
+    ...bankDates(item.raw).map(({ name, value }): Field => [text(name), text(value)]),
+    [t('entries.field.account'), t('entries.accountOption', { account: text(item.bankAccount), bank: item.bank })],
+    [t('entries.reference'), reference ? <bdi className="ebs-mono">{reference}</bdi> : '—'],
+  ];
+
+  return (
+    <div
+      id={id}
+      className="ebs-tx-detail"
+      role="region"
+      aria-label={words ? t('entries.detail.label', { words, date }) : t('entries.detail.labelBare', { date })}
+    >
+      <div className="ebs-tx-cols">
+        <section className="ebs-tx-side">
+          <h2>{t('entries.detail.atBank')}</h2>
+          <Fields fields={bank} />
+        </section>
+        <section className={`ebs-tx-side${just ? ' just' : ''}`}>
+          <h2 ref={heading} tabIndex={-1} className="ebs-focus">
+            {t('entries.inWealthfolio')}
+          </h2>
+          {just && (
+            <p className="ebs-tx-done" role="status">
+              <Icons.Check aria-hidden="true" />
+              {t('entries.detail.justImported')}
+            </p>
+          )}
+          {activity && <Activity item={item} activity={activity} />}
+          {(activity || just) && (
+            <div className="ebs-tx-acts">
+              <button className="ebs-btn ebs-btn-sm" onClick={() => void openActivities()}>
+                {t('entries.openActivities')}
+                <Icons.ArrowRight className="ebs-flip" aria-hidden="true" />
+              </button>
+            </div>
+          )}
+          {note && <Missing item={item} open={open} note={note} />}
+        </section>
+      </div>
+      <Raw app={app} item={item} />
+    </div>
+  );
+}
+
+function Activity({ item, activity }: { item: EntryItem; activity: NonNullable<EntryItem['activity']> }) {
+  const { t, text } = useI18n();
+  const { formatAmount } = useAmountFormatting();
+  const { description, comment } = activity;
+  return (
+    <>
+      <Fields
+        fields={[
+          [t('entries.field.activityType'), text(activityTypeLabel(activity.activityType, item.accountType))],
+          ...(description
+            ? [[t('entries.detail.activityText'), <Own>{description}</Own>] satisfies Field]
+            : comment
+              ? [[t('entries.detail.note'), <Own>{comment}</Own>] satisfies Field]
+              : []),
+          [
+            t('entries.field.amount'),
+            activity.amount === null ? '—' : formatAmount(activity.amount, activity.currency),
+          ],
+          [t('entries.field.date'), text(calendarDate(activity.date))],
+          [t('entries.field.account'), activity.accountName],
+        ]}
+      />
+      {differs(item) && <p className="ebs-muted ebs-tx-will">{t('entries.detail.differs')}</p>}
+    </>
+  );
+}
+
+function Missing({ item, open, note }: { item: EntryItem; open: OpenEntry; note: NonNullable<OpenEntry['note']> }) {
+  const { t, text } = useI18n();
+  const { formatAmount } = useAmountFormatting();
+  const { action, failed } = note;
+  const importing = open.importing.has(item.key);
+  return (
+    <>
+      <AlertBox tone={note.tone} boxed role="status" title={text(note.title)} text={note.sentence}>
+        <Details details={note.errors} />
+      </AlertBox>
+      {action === 'import' && (
+        <p className="ebs-muted ebs-tx-will">
+          {text(willCreate(item, formatAmount(Math.abs(item.amount), item.currency), open.check))}
+        </p>
+      )}
+      {failed && <AlertBox tone="bad" boxed title={text(failed.title)} text={failed.text} />}
+      {action && (
+        <div className="ebs-tx-acts">
+          {action === 'link' ? (
+            <button className="ebs-btn ebs-btn-primary ebs-btn-sm" onClick={() => open.link(item)}>
+              {t('entries.detail.link')}
+            </button>
+          ) : (
+            <button
+              className="ebs-btn ebs-btn-primary ebs-btn-sm"
+              disabled={note.waits || importing}
+              onClick={() => void open.importIt(item)}
+            >
+              {importing && <Icons.Spinner className="ebs-spin" aria-hidden="true" />}
+              {importing ? t('entries.detail.importing') : t('entries.importEntry')}
+            </button>
+          )}
+        </div>
+      )}
+    </>
+  );
+}
+
+/** The bank's answer as it came, folded, with what identifies the activity made of it. */
+function Raw({ app, item }: { app: BankSync; item: EntryItem }) {
+  const { t } = useI18n();
+  const id = useId();
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLPreElement>(null);
+  const { activity } = item;
+  const json = open ? JSON.stringify(item.raw, null, 2) : '';
+  return (
+    <div className="ebs-tx-raw">
+      <button
+        className="ebs-tx-fold"
+        aria-expanded={open}
+        aria-controls={open ? id : undefined}
+        onClick={() => setOpen(!open)}
+      >
+        <Icons.ChevronRight className="ebs-caret" aria-hidden="true" />
+        {t('entries.detail.fold')}
+      </button>
+      {open && (
+        <div id={id} className="ebs-tx-cols">
+          <div className="ebs-tx-side">
+            <pre
+              ref={box}
+              className="ebs-pre"
+              tabIndex={0}
+              dir="ltr"
+              role="group"
+              aria-label={t('entries.detail.rawLabel')}
+            >
+              {json}
+            </pre>
+            <CopyButton
+              value={json}
+              label={t('entries.copyRaw')}
+              className="ebs-btn ebs-btn-sm"
+              onBlocked={() => {
+                if (box.current) getSelection()?.selectAllChildren(box.current);
+                app.api.toast.info(t('entries.copyBlocked'));
+              }}
+            />
+          </div>
+          {activity && (
+            <Fields
+              mono
+              fields={[
+                [t('entries.field.sourceRecordId'), activity.sourceRecordId ?? '—'],
+                [t('entries.field.activityId'), activity.id],
+                [t('entries.field.importRun'), activity.importRunId ?? '—'],
+              ]}
+            />
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

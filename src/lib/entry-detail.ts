@@ -1,0 +1,234 @@
+import type { ActivityDetails } from '@wealthfolio/addon-sdk';
+import { CREDIT_CARD } from './activity-type';
+import { consentEnded, lastResultOf, lastSync } from './bank';
+import { bookedOn, type BankTransaction } from './bank-transaction';
+import type { EntryCheck, ImportOutcome } from './entry-import';
+import { periodStart, type EntryItem, type EntryReason } from './entry-list';
+import { calendarDate, dayAt, isFormatted } from './formatting';
+import type { HostStatus } from './host-approval';
+import { msg, type Message, type Wording } from './message';
+import { consentFailed, sentences } from './overview';
+import { isSynced } from './setup';
+import type { Connection, LinkedAccount } from './state';
+
+/*
+ * The detail of a transaction, on the page of Transactions: why it is not in Wealthfolio and what can be done about it,
+ * what an import would create, and what the bank and Wealthfolio each say of it.
+ */
+
+/** What came of an import from the detail. */
+export type AloneOutcome = ImportOutcome | { state: 'failed'; problem: Wording };
+
+export const REASONS: Record<EntryReason, Message> = {
+  new: msg('entries.notImportedYet'),
+  notLinked: msg('entries.notLinked'),
+  beforeStart: msg('entries.beforeStartTag'),
+};
+
+export interface NoteContext {
+  item: EntryItem;
+  /** Its bank, as listed now. */
+  connection: Connection;
+  now: number;
+  /** Undefined until the credentials are read. */
+  configured?: boolean;
+  /** Undefined while the approvals are unknown. */
+  apiHost?: HostStatus;
+  /** A sync the user asked for covers its account. */
+  syncing?: boolean;
+  /** Undefined until Wealthfolio answered, or when it could not. */
+  check?: EntryCheck;
+  /** What the last import from this detail came to. */
+  outcome?: AloneOutcome;
+}
+
+export interface EntryNote {
+  title: Message;
+  tone: 'warn' | 'calm';
+  sentence: Message;
+  /** Wealthfolio's own words for a refusal. */
+  errors: readonly string[];
+  action?: 'import' | 'link';
+  /** The action is off until the sync under way ends. */
+  waits: boolean;
+  /** An import that did not go through, which says nothing of the transaction. */
+  failed?: { title: Message; text?: Wording };
+}
+
+/** What is known of the last sync of its account; nothing when none succeeded, which another sentence tells. */
+function lastSyncNote(account: LinkedAccount): Message | undefined {
+  const result = lastResultOf(account);
+  const failed = result !== undefined && 'failure' in result;
+  const last = isSynced(account) ? lastSync([account]) : null;
+  if (!last) return failed ? undefined : msg('entries.detail.neverSynced');
+  const date = 'at' in last ? dayAt(last.at) : calendarDate(last.on);
+  return failed ? msg('entries.detail.lastSuccess', { date }) : msg('entries.detail.lastSync', { date });
+}
+
+/** How long a bank surely gives a transaction again. */
+const GIVEN_DAYS = 90;
+
+/** Whether the next sync will see a transaction again: a sync asks the bank for the longest history it gives. */
+const seenAgain = (item: EntryItem, now: number): 'surely' | 'maybe' =>
+  item.date >= periodStart(GIVEN_DAYS, now) ? 'surely' : 'maybe';
+
+/** Why no sync will import it as things are, if so. */
+function stopped(context: NoteContext, account: LinkedAccount): Message | undefined {
+  const { item, connection, now, configured, apiHost, check } = context;
+  if (account.syncEnabled === false) return msg('entries.detail.paused');
+  if (apiHost?.approved === false) return msg('entries.detail.hostNotApproved');
+  if (configured === false) return msg('entries.detail.noCredentials');
+  if (consentEnded(connection, now) || consentFailed(connection, now)) {
+    return msg('entries.detail.consentEnded', { bank: connection.aspsp.name });
+  }
+  const result = lastResultOf(account);
+  if (!result || !('failure' in result)) return undefined;
+  const failed = msg('entries.detail.lastFailed');
+  if (check?.state !== 'ready') return failed;
+  const surely = seenAgain(item, now) === 'surely';
+  return sentences(failed, surely ? msg('entries.detail.nextSuccess') : msg('entries.detail.ifStillGiven'));
+}
+
+function newNote(context: NoteContext, account: LinkedAccount): Omit<EntryNote, 'title' | 'tone'> {
+  const { item, now, check, outcome } = context;
+  const last = lastSyncNote(account);
+  const say = (...told: Array<Message | undefined>) => {
+    const [first, ...rest] = [last, ...told].filter((one) => one !== undefined);
+    return sentences(first, ...rest);
+  };
+  const known = outcome?.state === 'refused' || outcome?.state === 'held' ? outcome : check;
+  if (known?.state === 'refused') {
+    // The import itself brings no words: those of the check that came before it still tell why.
+    const errors = known.errors.length || check?.state !== 'refused' ? known.errors : check.errors;
+    return { sentence: say(msg('entries.detail.refused')), errors, waits: false };
+  }
+  if (known?.state === 'held') return { sentence: say(msg('entries.detail.held')), errors: [], waits: false };
+
+  const failed: EntryNote['failed'] =
+    outcome?.state === 'failed'
+      ? { title: msg('entries.detail.failed'), text: outcome.problem }
+      : outcome?.state === 'changed'
+        ? { title: msg('entries.detail.linkChanged') }
+        : undefined;
+  const base = { errors: [], ...(failed && { failed }) };
+  const waits = !!context.syncing && account.syncEnabled !== false;
+  const why = waits ? msg('entries.detail.syncing') : stopped(context, account);
+  if (item.doubt || outcome?.state === 'doubt') {
+    return { ...base, sentence: say(msg('entries.detail.doubt'), why), waits: false };
+  }
+  const action = 'import' as const;
+  if (waits) return { ...base, sentence: say(why), action, waits };
+  const offer = msg('entries.detail.importNow');
+  if (why) return { ...base, sentence: say(why, offer), action, waits };
+  if (check?.state !== 'ready') return { ...base, sentence: say(offer), action, waits };
+  return {
+    ...base,
+    sentence:
+      seenAgain(item, now) === 'surely'
+        ? say(msg('entries.detail.nextSync'))
+        : say(msg('entries.detail.ifStillGiven'), offer),
+    action,
+    waits,
+  };
+}
+
+/** Why a transaction is not in Wealthfolio, when that will change, and what the user can do. */
+export function entryNote(context: NoteContext): EntryNote {
+  const { item, connection } = context;
+  const account = connection.accounts.find((a) => a.uid === item.accountUid);
+  const reason = item.reason ?? 'new';
+  const title = REASONS[reason];
+  if (reason === 'notLinked' || !account) {
+    return {
+      title,
+      tone: 'warn',
+      sentence: msg('entries.detail.notLinked'),
+      errors: [],
+      action: 'link',
+      waits: false,
+    };
+  }
+  if (reason === 'beforeStart') {
+    return {
+      title,
+      tone: 'calm',
+      sentence: msg('entries.beforeStart', { date: calendarDate(account.importFrom ?? item.date) }),
+      errors: [],
+      waits: false,
+    };
+  }
+  return { title, tone: 'warn', ...newNote(context, account) };
+}
+
+/** The activity an import would create, given its amount as shown. */
+export function willCreate(item: EntryItem, amount: string, check?: EntryCheck): Message {
+  const date = calendarDate(item.date);
+  // Wealthfolio told neither its name nor its type, as for an archived account.
+  if (item.accountType === undefined) return msg('entries.detail.will.activity', { amount, date });
+  const type = check?.state === 'ready' ? check.activityType : item.activityType;
+  const params = { amount, account: item.account, date };
+  if (item.accountType === CREDIT_CARD || type === 'TRANSFER_IN') {
+    return type === 'WITHDRAWAL'
+      ? msg('entries.detail.will.purchase', params)
+      : msg('entries.detail.will.payment', params);
+  }
+  return type === 'WITHDRAWAL'
+    ? msg('entries.detail.will.withdrawal', params)
+    : msg('entries.detail.will.deposit', params);
+}
+
+/** Each date the bank gives, by its name: the first is the one an import takes. */
+export function bankDates(raw: BankTransaction): Array<{ name: Message; value: Wording }> {
+  const dates: Array<[Message, unknown]> = [
+    [msg('entries.detail.bookingDate'), raw.booking_date],
+    [msg('entries.detail.valueDate'), raw.value_date],
+    [msg('entries.detail.transactionDate'), raw.transaction_date],
+  ];
+  return dates.flatMap(([name, date]) => {
+    // Only the first was checked (`isReadable`): another may hold anything, which no format could show.
+    if (typeof date !== 'string' || !date) return [];
+    const day = calendarDate(date);
+    return [{ name, value: isFormatted(day) ? day : date }];
+  });
+}
+
+/** The words that name a transaction in a sentence; empty when the bank gives none. */
+export const entryWords = ({ remittance, counterparty }: Pick<EntryItem, 'remittance' | 'counterparty'>) =>
+  remittance.trim() || counterparty.trim();
+
+/** What to say of an import once its detail is no longer on screen; nothing when Wealthfolio has the transaction. */
+export function importProblem(item: EntryItem, outcome: AloneOutcome): Message | undefined {
+  const words = entryWords(item);
+  const date = calendarDate(item.date);
+  const failed = words ? msg('entries.detail.failedOne', { words, date }) : msg('entries.detail.failedBare', { date });
+  switch (outcome.state) {
+    case 'failed':
+      return msg('common.twoSentences', { first: failed, next: outcome.problem });
+    case 'refused':
+      return sentences(failed, msg('entries.detail.refused'));
+    case 'doubt':
+      return sentences(failed, msg('entries.detail.doubt'));
+    case 'changed':
+      return sentences(failed, msg('entries.detail.linkChanged'));
+    default:
+      return undefined;
+  }
+}
+
+const dayIn = (activity: Pick<ActivityDetails, 'date'>) => activity.date.slice(0, 10);
+
+/**
+ * Whether the activity no longer says what the bank does: its amount, its currency or its day, changed in Wealthfolio,
+ * or by the bank since. Never its type, which the user corrects on purpose.
+ */
+export function differs({ activity, raw, amount, currency, date }: EntryItem): boolean {
+  if (!activity) return false;
+  // A day given with its time may be another one where Wealthfolio reads it.
+  const timed = bookedOn(raw).length > 10;
+  return (
+    activity.amount === null ||
+    Math.abs(Number(activity.amount)) !== Math.abs(amount) ||
+    activity.currency !== currency ||
+    (!timed && dayIn(activity) !== date)
+  );
+}

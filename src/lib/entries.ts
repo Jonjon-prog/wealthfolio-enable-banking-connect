@@ -1,36 +1,30 @@
 import { activityTypeFor, CREDIT_CARD, type ImportedType } from './activity-type';
 import { LEGACY_SOURCE_PREFIX } from './addon-id';
 import { amountOf, type BankTransaction } from './bank-transaction';
-import { msg, type Wording } from './message';
+import { msg, type Message, type Wording } from './message';
 import { identify, type StoredActivity } from './record-id';
 
-/**
- * Wealthfolio's activity type in words, for those this addon imports, and the refund a card's credit can be corrected
- * to; any other as stored. A credit card has words of its own.
- */
-export function activityTypeLabel(type: string, accountType?: string): Wording {
-  if (accountType === CREDIT_CARD) {
-    if (type === 'WITHDRAWAL') return msg('entries.type.purchase');
-    if (type === 'TRANSFER_IN') return msg('entries.type.payment');
-    if (type === 'CREDIT') return msg('entries.type.refund');
-  }
-  if (type === 'DEPOSIT') return msg('entries.type.deposit');
-  if (type === 'WITHDRAWAL') return msg('entries.type.withdrawal');
-  return type;
-}
+const TYPES: ReadonlyMap<string, Message> = new Map([
+  ['DEPOSIT', msg('entries.type.deposit')],
+  ['WITHDRAWAL', msg('entries.type.withdrawal')],
+  ['TRANSFER_IN', msg('entries.type.transferIn')],
+  ['TRANSFER_OUT', msg('entries.type.transferOut')],
+  ['INTEREST', msg('entries.type.interest')],
+  ['DIVIDEND', msg('entries.type.dividend')],
+  ['FEE', msg('entries.type.fee')],
+  ['TAX', msg('entries.type.tax')],
+  ['CREDIT', msg('entries.type.credit')],
+]);
+/** Those a credit card has words of its own for. */
+const CARD_TYPES: ReadonlyMap<string, Message> = new Map([
+  ['WITHDRAWAL', msg('entries.type.purchase')],
+  ['TRANSFER_IN', msg('entries.type.payment')],
+  ['CREDIT', msg('entries.type.refund')],
+]);
 
-/**
- * What an import would make of an entry, in words; undefined for a credit of an account linked whose type could not
- * be read: a card would take it as a payment, which only Wealthfolio's check tells at the import.
- */
-export function wouldBeLabel(entry: {
-  activityType: ImportedType;
-  linked?: boolean;
-  accountType?: string;
-}): Wording | undefined {
-  if (entry.activityType === 'DEPOSIT' && entry.linked && entry.accountType === undefined) return undefined;
-  return activityTypeLabel(entry.activityType, entry.accountType);
-}
+/** Wealthfolio's activity type in its words, for those a bank transaction can be; any other as stored. */
+export const activityTypeLabel = (type: string, accountType?: string): Wording =>
+  (accountType === CREDIT_CARD && CARD_TYPES.get(type)) || TYPES.get(type) || type;
 
 export type EntryStatus = 'imported' | 'not-imported';
 
@@ -51,11 +45,8 @@ export interface EntryRow<A = unknown> {
   activityType: ImportedType;
   /** The activity an import made of it. */
   activity?: A;
-  /**
-   * The bank gives this reference to another transaction too. Its number depends on every one the bank ever sent and
-   * on their order, so nothing here tells the id to import it under.
-   */
-  repeated?: true;
+  /** It may be one imported before the list starts: see `identify`. */
+  doubt?: true;
   raw: BankTransaction;
 }
 
@@ -68,7 +59,7 @@ export function toEntryRows<A extends StoredActivity>(
   syncedOn?: string,
 ): EntryRow<A>[] {
   return identify(transactions, activities, syncedOn).map(
-    ({ raw, id, date, isCredit, counterparty, remittance, activity, repeated }) => {
+    ({ raw, id, date, isCredit, counterparty, remittance, activity, doubt }) => {
       const amount = amountOf(raw);
       return {
         // The ids of the other addon all read as the bank's reference, which it may repeat.
@@ -83,7 +74,7 @@ export function toEntryRows<A extends StoredActivity>(
         status: activity ? 'imported' : 'not-imported',
         activityType: activityTypeFor(isCredit, accountType),
         ...(activity && { activity }),
-        ...(repeated && { repeated }),
+        ...(doubt && { doubt }),
         raw,
       };
     },
