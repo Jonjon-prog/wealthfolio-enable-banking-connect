@@ -1,51 +1,10 @@
-import type { ActivityImport } from '@wealthfolio/addon-sdk';
 import { describe, expect, it } from 'vitest';
 import { LEGACY_SOURCE_PREFIX, SOURCE_PREFIX } from './addon-id';
 import type { BankTransaction } from './bank-transaction';
 import { legacyRefs } from './record-id';
 import type { Connection, LinkedAccount } from './state';
 import { recordSyncs, syncConnection } from './sync';
-
-interface Held {
-  id: string;
-  accountId: string;
-  sourceRecordId: string;
-  date: string;
-  amount: string;
-  activityType: string;
-  metadata?: Record<string, unknown>;
-}
-
-/** Wealthfolio as it stores activities: an id once per account, whatever the user then changes, and the newest first. */
-function wealthfolio() {
-  const held: Held[] = [];
-  let next = 0;
-  const importActivities = async (rows: ActivityImport[]) => {
-    const summary = { imported: 0, duplicates: 0, skipped: 0, success: rows.length > 0 };
-    for (const row of rows) {
-      const sourceRecordId = `${SOURCE_PREFIX}${row.sourceRecordId}`;
-      if (held.some((h) => h.accountId === row.accountId && h.sourceRecordId === sourceRecordId)) {
-        summary.duplicates++;
-        summary.skipped++;
-        continue;
-      }
-      held.push({
-        id: `act-${next++}`,
-        accountId: row.accountId!,
-        sourceRecordId,
-        date: String(row.date).replace('Z', '+00:00'),
-        amount: String(row.amount),
-        activityType: row.activityType,
-        metadata: { addons: { 'enable-banking-connect': row.metadata } },
-      });
-      summary.imported++;
-    }
-    return { summary };
-  };
-  const getActivities = async (accountId: string) =>
-    held.filter((h) => h.accountId === accountId).sort((a, b) => b.date.localeCompare(a.date));
-  return { held, importActivities, getActivities };
-}
+import { wealthfolio, type Held } from '../test-utils/wealthfolio';
 
 const tx = (ref: string | null, amount: string, day: string, more: Partial<BankTransaction> = {}): BankTransaction => ({
   entry_reference: ref,
@@ -90,22 +49,21 @@ function start(accounts: Array<Partial<LinkedAccount>> = [{}]) {
     if (failure) throw new Error(JSON.stringify(failure));
     return reports.map((r) => [r.imported, r.duplicates]);
   };
+  const kept = (h: Held) =>
+    (h.metadata?.addons as Record<string, { raw: BankTransaction }> | undefined)?.['enable-banking-connect']?.raw;
   /** What Wealthfolio holds, by the text of the bank: each id, so a transaction held twice shows twice. */
   const holds = () =>
-    host.held.map((h) => {
-      const own = (h.metadata?.addons as Record<string, { raw: BankTransaction }> | undefined)?.[
-        'enable-banking-connect'
-      ];
-      return [h.sourceRecordId.replace(SOURCE_PREFIX, ''), own?.raw.transaction_amount.amount ?? h.amount];
-    });
+    host.held.map((h) => [h.sourceRecordId.replace(SOURCE_PREFIX, ''), kept(h)?.transaction_amount.amount ?? h.amount]);
   /** The day of the next syncs. */
   const on = (day: string) => {
     today = day;
     return { sync };
   };
+  /** The words of the bank each activity kept. */
+  const texts = () => host.held.flatMap((h) => kept(h)?.remittance_information ?? []);
   /** The day of each activity, as Wealthfolio stores it. */
   const daysHeld = () => host.held.map(({ date }) => date.slice(0, 10)).sort();
-  return { ...host, sync, on, holds, daysHeld };
+  return { ...host, sync, on, holds, texts, daysHeld };
 }
 
 const A = tx('R', '10.00', '2026-12-01');
@@ -226,6 +184,30 @@ describe('two purchases in the same shop on the same day', () => {
       expect(await sync(both)).toEqual([[0, 2]]);
       expect(holds()).toHaveLength(2);
     }
+  });
+});
+
+describe('two transactions of one reference, on one day and of one amount', () => {
+  const ticket = tx('R', '2.10', '2026-12-05', { remittance_information: ['CARD PAYMENT CITY TRANSIT'] });
+  const coffee = tx('R', '2.10', '2026-12-05', { remittance_information: ['CARD PAYMENT COFFEE CORNER'] });
+
+  it.each([
+    ['the newest first', [coffee, ticket]],
+    ['the oldest first', [ticket, coffee]],
+  ])('are told apart by the words of the bank when it sends %s', async (_name, both) => {
+    const { sync, texts } = start();
+    await sync([ticket]);
+    expect(await sync(both)).toEqual([[1, 1]]);
+    expect(await sync(both)).toEqual([[0, 2]]);
+    expect(texts()).toEqual(['CARD PAYMENT CITY TRANSIT', 'CARD PAYMENT COFFEE CORNER']);
+  });
+
+  it('are still the same ones when the bank words them otherwise later', async () => {
+    const { sync, holds } = start();
+    await sync([ticket, coffee]);
+    const reworded = [ticket, coffee].map((t) => ({ ...t, remittance_information: ['CARD PAYMENT'] }));
+    expect(await sync(reworded)).toEqual([[0, 2]]);
+    expect(holds()).toHaveLength(2);
   });
 });
 
