@@ -1,6 +1,6 @@
 import type { ActivityImport } from '@wealthfolio/addon-sdk';
 import { activityTypeFor, CREDIT_CARD } from './activity-type';
-import type { BankTransaction } from './bank-transaction';
+import { readAnswer } from './bank-transaction';
 import { mapTransactions } from './mapping';
 import { legacyRefs, type StoredActivity } from './record-id';
 import { accountLabel } from './accounts';
@@ -9,6 +9,7 @@ import { credentialsAccepted, credentialsVerdictOf, lastResultOf, sentAtOf } fro
 import { ApiError, TransactionsPeriodError, type TransactionsOptions } from './client';
 import { calendarDate } from './formatting';
 import { AddonError, formatEnglish, msg, type Message, type Wording } from './message';
+import { leftOutNote } from './overview';
 import type { Rewrite } from './rewrite';
 import { isSynced, lastSyncDay } from './setup';
 import {
@@ -28,7 +29,8 @@ export interface ImportSummary {
 }
 
 export interface SyncDeps {
-  getTransactions(uid: string, options: TransactionsOptions): Promise<BankTransaction[]>;
+  /** As the bank sent them: nothing checks them before `readAnswer`. */
+  getTransactions(uid: string, options: TransactionsOptions): Promise<unknown[]>;
   getActivities(accountId: string): Promise<StoredActivity[]>;
   checkImport(rows: ActivityImport[]): Promise<ActivityImport[]>;
   importActivities(rows: ActivityImport[]): Promise<{ summary: ImportSummary }>;
@@ -175,18 +177,18 @@ export function refusedBank(
   }));
 }
 
-/** The transactions of the period asked for, else, when the bank refuses it, of its default one: `limited`. */
+/** What the bank gives for the period asked for, else, when it refuses it, for its default one: `limited`. */
 export async function fetchHistory(
   getTransactions: SyncDeps['getTransactions'],
   uid: string,
   options: TransactionsOptions,
 ) {
   try {
-    return { transactions: await getTransactions(uid, options), limited: false };
+    return { ...readAnswer(await getTransactions(uid, options)), limited: false };
   } catch (error) {
     // Only a refused period: a shorter one cannot bring back a bank or a consent that failed.
     if (!(error instanceof TransactionsPeriodError)) throw error;
-    return { transactions: await getTransactions(uid, {}), limited: true };
+    return { ...readAnswer(await getTransactions(uid, {})), limited: true };
   }
 }
 
@@ -219,9 +221,10 @@ export async function syncConnection(connection: Connection, deps: SyncDeps, onl
   for (const account of syncable(connection, only)) {
     const sentAt = now();
     try {
-      const { transactions, limited } = await fetchHistory(deps.getTransactions, account.uid, {
+      const { transactions, unreadable, limited } = await fetchHistory(deps.getTransactions, account.uid, {
         strategy: 'longest',
       });
+      const { importFrom } = account;
       const accountType = deps.accountTypes?.get(account.accountId);
       const activities = await deps.getActivities(account.accountId);
       const mapped = mapTransactions(
@@ -233,7 +236,8 @@ export async function syncConnection(connection: Connection, deps: SyncDeps, onl
         lastSyncDay(account),
       );
       // Filter after mapping: transactions alike are numbered together, whatever the start date.
-      const rows = account.importFrom ? mapped.filter((r) => String(r.date) >= account.importFrom!) : mapped;
+      const rows = importFrom ? mapped.filter((r) => String(r.date) >= importFrom) : mapped;
+      const unread = unreadable.filter((day) => !importFrom || !day || day >= importFrom).length;
       const known = legacyRefs(activities);
       const fresh = known.size ? rows.filter((r) => !known.has(r.sourceRecordId!)) : rows;
       const checked = await checkRows(fresh, deps.checkImport);
@@ -245,7 +249,7 @@ export async function syncConnection(connection: Connection, deps: SyncDeps, onl
 
       reports.push({
         uid: account.uid,
-        fetched: transactions.length,
+        fetched: transactions.length + unreadable.length,
         imported: summary.imported,
         duplicates,
         ...(limited && { limited }),
@@ -259,6 +263,7 @@ export async function syncConnection(connection: Connection, deps: SyncDeps, onl
           accountId: account.accountId,
           imported: summary.imported,
           ...(refused > 0 && { refused }),
+          ...(unread > 0 && { unreadable: unread }),
         },
         lastSyncedOn: today,
       });
@@ -303,13 +308,15 @@ export function failureLine(run: string, { bank, account, error, call }: Account
   return `${run} failed for ${bank}, ${formatEnglish(account)}: ${formatEnglish(error)}${call ? ` [${call}]` : ''}`;
 }
 
-/** How many transactions Wealthfolio refused one by one, on the accounts that synced. */
-export const refusedCount = (outcomes: readonly AccountOutcome[]): number =>
-  outcomes.reduce((sum, { result }) => sum + ('imported' in result ? (result.refused ?? 0) : 0), 0);
+/** What a sync left out of the accounts it synced, if anything. */
+export const leftOutOf = (outcomes: readonly AccountOutcome[]): Message | undefined =>
+  leftOutNote(outcomes.flatMap(({ result }) => ('imported' in result ? [result] : [])));
 
-/** The English line for `logger.warn`: a number, and nothing of the transactions nor of their account. */
-export const refusedLine = (run: string, count: number): string =>
-  `${run}: ${formatEnglish(msg('sync.refused', { count }))}`;
+/** The same in English for `logger.warn`: numbers, and nothing of the transactions nor of their account. */
+export function leftOutLine(run: string, outcomes: readonly AccountOutcome[]): string | undefined {
+  const note = leftOutOf(outcomes);
+  return note && `${run}: ${formatEnglish(note)}`;
+}
 
 /**
  * What a result adds to what the account's syncs learned of the credentials, ordered by when the requests went out:

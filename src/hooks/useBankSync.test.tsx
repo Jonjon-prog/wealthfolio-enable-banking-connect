@@ -4381,6 +4381,35 @@ describe('useBankSync: an Enable Banking error during a manual sync', () => {
     expect(api.logger.warn).toHaveBeenCalledExactlyOnceWith('Sync: Wealthfolio refused 2 transactions.');
   });
 
+  it('tells the transactions the addon could not read in the log and in the toast, and imports the others', async () => {
+    const { ctx, api, data } = makeCtx();
+    data.set('eb-connections', JSON.stringify([BANK_A]));
+    const good = {
+      entry_reference: 'good',
+      transaction_amount: { amount: '1.00', currency: 'EUR' },
+      credit_debit_indicator: 'DBIT',
+      booking_date: '2026-12-10',
+    };
+    syncDeps = {
+      ...failingSync(),
+      getTransactions: vi.fn(async () => [{ entry_reference: 'secret-reference' }, good]) as never,
+      importActivities: vi.fn(async (rows: unknown[]) => ({
+        summary: { imported: rows.length, duplicates: 0, skipped: 0, success: true },
+      })),
+    };
+    const { result } = renderHook(() => useBankSync(ctx, ''));
+    await waitFor(() => expect(result.current.connections).toHaveLength(1));
+
+    await act(() => result.current.sync({}, 'manual'));
+
+    const told = '1 unreadable transaction was not imported. New: 1, already in Wealthfolio: 0';
+    expect(lastEntry(data)).toMatchObject({ ok: true, title: 'Manual sync', detail: told });
+    expect(api.toast.success).toHaveBeenCalledExactlyOnceWith(told);
+    expect(api.logger.warn).toHaveBeenCalledExactlyOnceWith('Sync: 1 unreadable transaction was not imported.');
+    expect(result.current.connections[0].accounts[0].lastResult).toMatchObject({ imported: 1, unreadable: 1 });
+    expect(JSON.stringify([...data.values()])).not.toContain('secret-reference');
+  });
+
   it('shows and logs no account id, no path and no pagination cursor', async () => {
     const { api, data } = await syncWith([BOTH_LINKED]);
 
@@ -9286,6 +9315,17 @@ describe("useBankSync: the setup guide's import", () => {
     expect(states(result)).toEqual([
       { state: 'done', imported: 79, duplicates: 0 },
       { state: 'done', imported: 49, duplicates: 0 },
+    ]);
+  });
+
+  it('keeps how many transactions of an account it could not read', async () => {
+    const { result, start, ended, getTransactions } = await importing();
+    getTransactions.mockImplementation(async (uid: string) => (uid === 'old-1' ? ([null, null] as never[]) : []));
+    await start();
+    await ended();
+    expect(states(result)).toEqual([
+      { state: 'done', imported: 0, duplicates: 0, unreadable: 2 },
+      { state: 'done', imported: 0, duplicates: 0 },
     ]);
   });
 

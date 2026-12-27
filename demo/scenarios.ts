@@ -1813,6 +1813,22 @@ export const SCENARIOS: Scenario[] = [
     },
   },
   {
+    id: 'sync-unreadable',
+    title: 'Transactions the addon cannot read',
+    description:
+      'The bank sends one transaction of Current account without an amount and one without a day. Sync imports the others: the line of the account and the log count those two, and the band says one item needs attention. All transactions says that two have no line.',
+    apply(world) {
+      threeAccounts(world);
+      const [first, ...rest] = world.transactions['uid-checking'];
+      const { transaction_amount: _none, ...noAmount } = { ...first, entry_reference: '92009001' };
+      const noDay = { ...first, entry_reference: '92009002', booking_date: null, value_date: null };
+      world.transactions['uid-checking'] = [first, noAmount as BankTransaction, noDay, ...rest];
+      world.notImported = { 'uid-checking': 2 };
+      const account = world.connections[0].accounts.find((a) => a.uid === 'uid-checking')!;
+      account.lastResult = { at: account.lastSyncedAt!, accountId: 'wf-checking', imported: 0, unreadable: 2 };
+    },
+  },
+  {
     id: 'sync-two-causes',
     title: 'Sync failed for two causes',
     description:

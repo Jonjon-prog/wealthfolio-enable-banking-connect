@@ -36,6 +36,7 @@ export const ko = {
   sync: {
     imported_other: '새 거래 {{count}}건을 가져왔습니다',
     refused_other: 'Wealthfolio가 거래 {{count}}건을 거부했습니다.',
+    unreadable_other: '읽을 수 없는 거래 {{count}}건을 가져오지 않았습니다.',
     errors: '{{errors}}',
   },
   log: {
@@ -540,6 +541,7 @@ export const ko = {
     beforeStartTag: '시작일 이전',
     accountOption: '{{account}} · {{bank}}',
     limited: '선택한 기간보다 기록이 짧은 계좌: {{accounts}}.',
+    unreadable_other: '읽을 수 없어 표시하지 않은 거래 {{count}}건: {{accounts}}.',
     reloadedAt: '{{time}}에 불러옴',
     reloadedOn: '{{date}} {{time}}에 불러옴',
     listAt: '{{time}} 기준 목록',

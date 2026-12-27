@@ -96,6 +96,7 @@ describe('what the import brought, as its end tells it', () => {
     expect(endingOf([line('a', done(3, { duplicates: 12 }))]).known).toBe(false);
     // Refused transactions are not in Wealthfolio, so not everything was there already.
     expect(endingOf([line('a', done(0, { duplicates: 12, refused: 1 }))]).known).toBe(false);
+    expect(endingOf([line('a', done(0, { duplicates: 12, unreadable: 1 }))]).known).toBe(false);
   });
 
   const ending = (total: number, known = false) => ({ total, known, accounts: [] });

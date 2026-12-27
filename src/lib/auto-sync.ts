@@ -6,10 +6,9 @@ import { isSyncDue, loadSettings } from './settings';
 import { loadConnections, updateConnections } from './state';
 import {
   failureLine,
+  leftOutLine,
   recordSyncs,
   refusedBank,
-  refusedCount,
-  refusedLine,
   syncConnection,
   type AccountOutcome,
   type SyncDeps,
@@ -136,8 +135,8 @@ export async function autoSyncIfDue({
       }
     }
 
-    const refused = refusedCount(outcomes);
-    if (refused) log(refusedLine('Auto sync', refused));
+    const leftOut = leftOutLine('Auto sync', outcomes);
+    if (leftOut) log(leftOut);
 
     // Not on the list read above: a change made while the banks answered stays.
     await updateConnections(storage, (list) => recordSyncs(list, outcomes));

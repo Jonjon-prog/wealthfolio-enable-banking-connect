@@ -92,6 +92,15 @@ as the new version loads.
 When Wealthfolio refuses some transactions, whatever the account, its line and the
 history count them, and each sync tries them again.
 
+### Transactions the addon cannot read
+
+A bank may send a transaction without a day, an amount or a currency. The addon never
+guesses: it imports the others, and counts that one on the line of its
+account, in the history and on [Transactions](#transactions). Each sync reads it again and
+imports it once the bank sends it whole. If the bank never does, add it by hand in
+Wealthfolio: it is counted until the bank's history leaves it out, or, when it has a day,
+until **Import from** is set after it.
+
 ### References the bank repeats
 
 Most banks give each transaction a reference of its own. Some give the same one to several:
@@ -127,6 +136,9 @@ banks**, choose a longer period, or come back more than an hour later: many bank
 few requests a day. When an account cannot be reloaded, an alert says why and that account
 keeps the transactions it had. When Wealthfolio itself cannot be read again, the lines stay
 and an alert says that what shows as imported may be out of date. An account set to **Don't import** is never read.
+
+A transaction [the addon cannot read](#transactions-the-addon-cannot-read) has no line: a
+sentence above the list says how many there are, and in which accounts.
 
 Some banks give the same reference to several transactions. This page does not import one of
 them alone, but the next sync does.

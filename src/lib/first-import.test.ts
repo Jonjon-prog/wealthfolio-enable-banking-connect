@@ -415,6 +415,13 @@ describe('nothingImported', () => {
     expect(said(with_([bank([JANE, CARD])], refused, done(0)))).toBe(`Wealthfolio refused 2 transactions. ${NEXT}`);
   });
 
+  it('tells what the addon could not read, never that the bank had nothing', () => {
+    const unread: ImportProgress = { state: 'done', imported: 0, duplicates: 0, unreadable: 1 };
+    expect(said(with_([bank([JANE, CARD])], unread, unread))).toBe(
+      `2 unreadable transactions were not imported. ${NEXT}`,
+    );
+  });
+
   it('names each bank once, and one account as one', () => {
     const two = [bank([JANE]), bank([{ ...CARD, uid: 'u4' }], { sessionId: 's2', aspsp: OTHER })];
     expect(said(with_(two, done(0), done(0)))).toContain('at Demo Bank and Example Savings.');

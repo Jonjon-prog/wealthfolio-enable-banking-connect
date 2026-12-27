@@ -376,6 +376,15 @@ describe('EntriesView: a reload that failed', () => {
     show({ items: [item('1')], limited: msg('entries.limited', { accounts: 'Demo Bank (Main)' }) });
     expect(screen.getByText('Shorter history than the period chosen: Demo Bank (Main).')).toBeTruthy();
   });
+
+  it('says which accounts have transactions it cannot show, and never that everything is in Wealthfolio then', async () => {
+    const unreadable = msg('entries.unreadable', { count: 2, accounts: 'Demo Bank (Main)' });
+    const { user } = show({ items: [item('1')], unreadable });
+    expect(screen.getByText('2 unreadable transactions, not shown: Demo Bank (Main).')).toBeTruthy();
+    await user.click(tab(/^Not imported/));
+    expect(screen.queryByText('Everything is in Wealthfolio')).toBeNull();
+    expect(screen.getByText('No transactions')).toBeTruthy();
+  });
 });
 
 describe('EntriesView: copying the list', () => {

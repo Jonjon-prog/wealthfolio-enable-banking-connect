@@ -547,19 +547,24 @@ describe('OverviewView: the history', () => {
   });
 });
 
-describe('OverviewView: transactions Wealthfolio refused', () => {
-  const REFUSED = 'Wealthfolio refused 2 transactions.';
+describe('OverviewView: transactions left out', () => {
+  const LEFT_OUT = 'Wealthfolio refused 2 transactions. 1 unreadable transaction was not imported.';
   const connections = [
     bank({
-      accounts: [account({ lastSyncedAt: NOW, lastResult: { at: NOW, accountId: 'wf1', imported: 3, refused: 2 } })],
+      accounts: [
+        account({
+          lastSyncedAt: NOW,
+          lastResult: { at: NOW, accountId: 'wf1', imported: 3, refused: 2, unreadable: 1 },
+        }),
+      ],
     }),
   ];
 
   it('are told on the line of their account, until it syncs again', () => {
     const { rerender } = render(<OverviewView app={appWith({ connections })} />);
-    expect(screen.getByText(REFUSED).closest('li')?.textContent).toContain('JANE DOE');
+    expect(screen.getByText(LEFT_OUT).closest('li')?.textContent).toContain('JANE DOE');
     rerender(<OverviewView app={appWith({ connections, busy: 'all' })} />);
-    expect(screen.queryByText(REFUSED)).toBeNull();
+    expect(screen.queryByText(LEFT_OUT)).toBeNull();
   });
 });
 

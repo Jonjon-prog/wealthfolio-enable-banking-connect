@@ -38,6 +38,8 @@ export const en = {
     imported_other: 'Imported {{count}} new transactions',
     refused_one: 'Wealthfolio refused {{count}} transaction.',
     refused_other: 'Wealthfolio refused {{count}} transactions.',
+    unreadable_one: '{{count}} unreadable transaction was not imported.',
+    unreadable_other: '{{count}} unreadable transactions were not imported.',
     errors: '{{errors}}',
   },
   log: {
@@ -577,6 +579,8 @@ export const en = {
     beforeStartTag: 'Before the start date',
     accountOption: '{{account}} · {{bank}}',
     limited: 'Shorter history than the period chosen: {{accounts}}.',
+    unreadable_one: '{{count}} unreadable transaction, not shown: {{accounts}}.',
+    unreadable_other: '{{count}} unreadable transactions, not shown: {{accounts}}.',
     reloadedAt: 'Loaded at {{time}}',
     reloadedOn: 'Loaded on {{date}} at {{time}}',
     listAt: 'List from {{time}}',

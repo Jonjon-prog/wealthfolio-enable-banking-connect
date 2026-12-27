@@ -36,6 +36,7 @@ export const zh = {
   sync: {
     imported_other: '已导入 {{count}} 笔新交易',
     refused_other: 'Wealthfolio 拒绝了 {{count}} 笔交易。',
+    unreadable_other: '有 {{count}} 笔无法读取的交易未导入。',
     errors: '{{errors}}',
   },
   log: {
@@ -528,6 +529,7 @@ export const zh = {
     beforeStartTag: '早于开始日期',
     accountOption: '{{account}} · {{bank}}',
     limited: '历史记录短于所选期间的账户：{{accounts}}。',
+    unreadable_other: '有 {{count}} 笔无法读取的交易未显示：{{accounts}}。',
     reloadedAt: '加载于 {{time}}',
     reloadedOn: '加载于 {{date}} {{time}}',
     listAt: '{{time}} 的列表',

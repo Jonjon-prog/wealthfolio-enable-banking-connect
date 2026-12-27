@@ -40,6 +40,8 @@ export const de = {
     imported_other: '{{count}} neue Transaktionen importiert',
     refused_one: 'Wealthfolio hat {{count}} Transaktion abgelehnt.',
     refused_other: 'Wealthfolio hat {{count}} Transaktionen abgelehnt.',
+    unreadable_one: '{{count}} unlesbare Transaktion wurde nicht importiert.',
+    unreadable_other: '{{count}} unlesbare Transaktionen wurden nicht importiert.',
     errors: '{{errors}}',
   },
   log: {
@@ -594,6 +596,8 @@ export const de = {
     beforeStartTag: 'Vor dem Startdatum',
     accountOption: '{{account}} · {{bank}}',
     limited: 'Kürzerer Verlauf als der gewählte Zeitraum: {{accounts}}.',
+    unreadable_one: '{{count}} unlesbare Transaktion, nicht angezeigt: {{accounts}}.',
+    unreadable_other: '{{count}} unlesbare Transaktionen, nicht angezeigt: {{accounts}}.',
     reloadedAt: 'Geladen um {{time}}',
     reloadedOn: 'Geladen am {{date}} um {{time}}',
     listAt: 'Liste von {{time}}',
