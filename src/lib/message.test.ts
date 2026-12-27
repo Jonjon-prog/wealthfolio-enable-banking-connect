@@ -241,6 +241,23 @@ describe('sentenceBlocks', () => {
     expect(result.map((b) => b.text).join('')).toBe(translate(resources, 'ja', 'overview.failure.sentence.rateLimit'));
   });
 
+  it('cuts between two whole sentences put together, even one that starts with a number', () => {
+    const leftOut = (first: Message) => twoSentences(first, msg('sync.unreadable', { count: 1 }));
+    const refused = msg('sync.refused', { count: 2 });
+    expect(blocks(leftOut(refused))).toEqual([
+      { text: 'Wealthfolio refused 2 transactions.', after: ' ' },
+      { text: '1 unreadable transaction was not imported.', after: '' },
+    ]);
+    expect(blocks(leftOut(leftOut(refused)), 'fr')).toHaveLength(3);
+    expect(blocks(leftOut(refused), 'ja').map((b) => b.after)).toEqual(['', '']);
+
+    const rtl: FormatSettings = { ...settings('ar'), isolate: (value) => `⁨${value}⁩` };
+    const t = withIsolatedValues(translated('ar'), 'rtl');
+    const parts = sentenceBlocks(leftOut(refused), t, rtl);
+    expect(parts).toHaveLength(2);
+    expect(parts.map((b) => b.text + b.after).join('')).toBe(render(leftOut(refused), t, rtl));
+  });
+
   it('gives back the rendered text, isolates included, when its blocks are put together', () => {
     const isolate = (value: string) => `⁨${value}⁩`;
     const rtl: FormatSettings = { ...settings('ar'), isolate };
@@ -322,7 +339,12 @@ describe('sentenceBlocks', () => {
   });
 
   it('keeps the characters it marks values with when a text holds them', () => {
-    for (const raw of ['Bank\uE000 notice. Next one.', 'Bank\uE001. \uE002 too', '\uE002\uE000\uE001']) {
+    for (const raw of [
+      'Bank\uE000 notice. Next one.',
+      'Bank\uE001. \uE002 too',
+      '\uE002\uE000\uE001',
+      'Bank\uE003. Next',
+    ]) {
       const wording = msg('errors.bankAccounts', { bank: raw, accounts: andList(['A\uE000']) });
       expect(
         blocks(raw)

@@ -228,7 +228,7 @@ function RunningLine({ line }: { line: ImportLine }) {
 
 /** Every account is imported, with or without a transaction. */
 function Imported({ app, lines, onFinish }: { app: BankSync; lines: ImportLine[]; onFinish: () => void }) {
-  const { t, text } = useI18n();
+  const { t } = useI18n();
   const number = useCount();
   const total = importedTotal(lines);
   const leftOut = importLeftOut(lines);
@@ -237,7 +237,11 @@ function Imported({ app, lines, onFinish }: { app: BankSync; lines: ImportLine[]
       {total ? (
         <div className="ebs-g-head">
           <StepTitle app={app}>{t('guide.import.imported', { count: total, number: number(total) })}</StepTitle>
-          {leftOut && <p className="ebs-g-lede">{text(leftOut)}</p>}
+          {leftOut && (
+            <p className="ebs-g-lede">
+              <Sentences wording={leftOut} />
+            </p>
+          )}
           {historyLimited(lines) && <p className="ebs-g-lede">{t('guide.import.limited')}</p>}
           <div>
             <button className="ebs-link ebs-g-see" onClick={() => app.setView('entries')}>
