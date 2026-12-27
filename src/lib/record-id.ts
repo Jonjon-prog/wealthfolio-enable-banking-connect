@@ -26,11 +26,16 @@ export interface StoredActivity extends WithMetadata {
 // The other addon that used the former id stores `ref:<entry_reference>|<date>|<amount>`.
 const OTHER_ADDON_REF = /^ref:([^|]+)\|/;
 
-function legacyRef(sourceRecordId: string | undefined): string | undefined {
-  if (!sourceRecordId?.startsWith(LEGACY_SOURCE_PREFIX)) return undefined;
-  const id = sourceRecordId.slice(LEGACY_SOURCE_PREFIX.length);
-  return OTHER_ADDON_REF.exec(id)?.[1] ?? id;
+function legacyId(sourceRecordId: string | undefined): string | undefined {
+  return sourceRecordId?.startsWith(LEGACY_SOURCE_PREFIX)
+    ? sourceRecordId.slice(LEGACY_SOURCE_PREFIX.length)
+    : undefined;
 }
+
+/** The reference of the bank, as it is, in an id of the other addon: that one never numbers it. */
+const otherAddonRef = (sourceRecordId: string | undefined) => OTHER_ADDON_REF.exec(legacyId(sourceRecordId) ?? '')?.[1];
+
+const legacyRef = (sourceRecordId: string | undefined) => otherAddonRef(sourceRecordId) ?? legacyId(sourceRecordId);
 
 /** The id of an activity this addon imported, without the addon's own, current or former. */
 export function importedRef(sourceRecordId: string | undefined): string | undefined {
@@ -97,8 +102,10 @@ function byReference<A extends StoredActivity>(activities: readonly A[], given: 
     const id = importedRef(activity.sourceRecordId);
     if (id === undefined) continue;
     const kept: unknown = keptTransaction(activity);
-    // Without the transaction, only the list tells whether the bank ends that reference with a number of its own.
-    const numbered = given.has(id) ? undefined : /^(.+)#\d+$/.exec(id)?.[1];
+    // Without the transaction, only the list tells whether the bank ends that reference with a number of its own. This
+    // addon numbered it under its former id too.
+    const asGiven = given.has(id) || otherAddonRef(activity.sourceRecordId) !== undefined;
+    const numbered = asGiven ? undefined : /^(.+)#\d+$/.exec(id)?.[1];
     const reference = (isReadable(kept) && kept.entry_reference) || (numbered ?? id);
     group(found, reference).push({
       activity,
@@ -209,10 +216,14 @@ export function identify<A extends StoredActivity>(
 
   const byId = new Map(activities.map((a) => [importedRef(a.sourceRecordId), a]));
   const taken = new Set(byId.keys());
+  const next = new Map<string, number>();
   // The first number free, in the order of the bank: `REF`, then `REF#1`.
   const numbered = (reference: string) => {
-    let id = reference;
-    for (let n = 1; taken.has(id); n++) id = `${reference}#${n}`;
+    let n = next.get(reference) ?? 0;
+    let id: string;
+    do id = n ? `${reference}#${n}` : reference;
+    while ((n++, taken.has(id)));
+    next.set(reference, n);
     taken.add(id);
     return id;
   };

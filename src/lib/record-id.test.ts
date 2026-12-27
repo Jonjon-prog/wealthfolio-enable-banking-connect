@@ -188,6 +188,18 @@ describe('a reference the bank repeats, from one sync to the next', () => {
     ]);
     expect(await sync([B, A])).toEqual([[0, 2]]);
   });
+
+  it('gives the new ones the numbers left free, in the order of the bank', async () => {
+    const { sync, holds, held } = start();
+    await sync([A]);
+    held.push({ ...held[0]!, id: 'act-3', sourceRecordId: `${SOURCE_PREFIX}R#2` });
+    await sync([D, C, B, A]);
+    expect(holds().slice(2)).toEqual([
+      ['R#1', '40.00'],
+      ['R#3', '30.00'],
+      ['R#4', '20.00'],
+    ]);
+  });
 });
 
 describe('two purchases in the same shop on the same day', () => {
@@ -404,6 +416,27 @@ describe('an activity that kept nothing of the bank', () => {
     held.push(former('ref:R|2026-12-05|-20.00', '20', '2026-12-05'));
     expect(await sync([C, B, A])).toEqual([[1, 2]]);
     expect(await sync([C, B, A])).toEqual([[0, 3]]);
+  });
+
+  it('of the other addon keeps the number the bank itself ends its reference with', async () => {
+    const { sync, held, holds } = start();
+    // Out of the history now, and no second transaction of `R`.
+    held.push(former('ref:R#1|2026-09-01|-99.00', '99', '2026-09-01'));
+    expect(await sync([A, B])).toEqual([[2, 0]]);
+    expect(holds().slice(1)).toEqual([
+      ['R', '10.00'],
+      ['R#2', '20.00'],
+    ]);
+    expect(await sync([B, A])).toEqual([[0, 2]]);
+  });
+
+  it('of this addon under its former id is still the second of a repeated reference', async () => {
+    const { sync, held } = start();
+    held.push(former('R', '10', '2026-12-01'), former('R#1', '20', '2026-12-05'));
+    expect(await sync([B, A])).toEqual([[0, 2]]);
+    expect(await sync([C, B, A])).toEqual([[1, 2]]);
+    // The first one has left the history.
+    expect(await sync([C, B])).toEqual([[0, 2]]);
   });
 
   it('is known by its id when what it kept cannot be read', async () => {
