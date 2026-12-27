@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, createEvent, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, createEvent, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { DirectionProvider } from '@wealthfolio/ui';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -7,6 +7,8 @@ import type { BankSync } from '../hooks/useBankSync';
 import { defaultBankColor } from '../lib/bank';
 import type { EntryItem, ReloadAlert } from '../lib/entry-list';
 import { msg } from '../lib/message';
+import type { AloneOutcome } from '../lib/entry-detail';
+import type { Connection } from '../lib/state';
 import { installTestI18n } from '../test-utils/i18n';
 import { EntriesView } from './EntriesView';
 
@@ -17,8 +19,23 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+const ACTIVITY = {
+  id: 'act-1',
+  accountId: 'wf-1',
+  activityType: 'WITHDRAWAL',
+  amount: '12',
+  currency: 'EUR',
+  date: '2026-12-10T00:00:00+00:00',
+  accountName: 'Main',
+};
+const RAW = {
+  transaction_amount: { amount: '12.00', currency: 'EUR' },
+  credit_debit_indicator: 'DBIT',
+  booking_date: '2026-12-10',
+};
 const item = (ref: string, more: Partial<EntryItem> = {}): EntryItem =>
   ({
+    key: `uid-1:${ref}`,
     ref,
     accountUid: 'uid-1',
     sessionId: 's1',
@@ -27,7 +44,7 @@ const item = (ref: string, more: Partial<EntryItem> = {}): EntryItem =>
     color: defaultBankColor(0),
     account: 'Main',
     bankAccount: 'JANE DOE · EUR',
-    linked: true,
+    accountId: 'wf-1',
     accountType: 'CASH',
     date: '2026-12-10',
     counterparty: '',
@@ -37,7 +54,9 @@ const item = (ref: string, more: Partial<EntryItem> = {}): EntryItem =>
     currency: 'EUR',
     status: 'imported',
     activityType: 'WITHDRAWAL',
-    raw: { entry_reference: ref },
+    raw: { ...RAW, entry_reference: ref },
+    given: [],
+    ...(more.status !== 'not-imported' && { activity: { ...ACTIVITY, id: `act-${ref}` } }),
     ...more,
   }) as unknown as EntryItem;
 const missing = (ref: string, more: Partial<EntryItem> = {}) =>
@@ -47,6 +66,25 @@ const ACCOUNTS = [
   { uid: 'uid-1', label: msg('entries.accountOption', { account: 'Main', bank: 'Demo Bank' }) },
   { uid: 'uid-2', label: msg('entries.accountOption', { account: 'Card', bank: 'Demo Bank' }) },
 ];
+
+const NOW = Date.parse('2026-12-15T12:00:00Z');
+const BANK: Connection = {
+  sessionId: 's1',
+  aspsp: { name: 'Demo Bank', country: 'FR' },
+  validUntil: '2027-03-01T00:00:00Z',
+  accounts: [
+    {
+      uid: 'uid-1',
+      name: 'JANE DOE',
+      currency: 'EUR',
+      accountId: 'wf-1',
+      // In the user's time zone, in which it shows.
+      lastSyncedAt: new Date(2026, 11, 14, 8).getTime(),
+      lastSyncedOn: '2026-12-14',
+    },
+    { uid: 'uid-2', name: 'CARD', currency: 'EUR' },
+  ],
+};
 
 type Entries = Partial<BankSync['entries']>;
 function appWith(entries: Entries = {}, more: object = {}) {
@@ -59,7 +97,14 @@ function appWith(entries: Entries = {}, more: object = {}) {
     setView: vi.fn(),
     renew: vi.fn(),
     openAddons: vi.fn(),
-    importEntry: vi.fn(async () => {}),
+    connections: [BANK],
+    now: NOW,
+    configured: true,
+    busy: null,
+    dialog: null,
+    setDialog: vi.fn(),
+    checkEntry: vi.fn(async () => ({ state: 'ready', activityType: 'WITHDRAWAL' })),
+    importEntry: vi.fn(async () => ({ state: 'held' })),
     entries: {
       items: [],
       days: 30,
@@ -158,7 +203,7 @@ describe('EntriesView: a line', () => {
       items: [
         item('1'),
         missing('2'),
-        missing('3', { reason: 'notLinked', linked: false }),
+        missing('3', { reason: 'notLinked', accountId: undefined }),
         missing('4', { reason: 'beforeStart' }),
       ],
     });
@@ -194,7 +239,7 @@ describe('EntriesView: the filters', () => {
   const items = [
     item('CB-1', { counterparty: 'Café' }),
     missing('CB-2'),
-    missing('VIR-3', { accountUid: 'uid-2', reason: 'notLinked', linked: false }),
+    missing('VIR-3', { accountUid: 'uid-2', reason: 'notLinked', accountId: undefined }),
   ];
   const numbers = () => screen.getByRole('group', { name: 'Filter by status' }).textContent;
 
@@ -404,26 +449,78 @@ describe('EntriesView: copying the list', () => {
   });
 });
 
+/** Renders the page again with other entries, as the hook does when a read ends. */
+type Shown = ReturnType<typeof show>;
+const again = ({ app, rerender }: Shown, entries: Entries, more: object = {}) =>
+  act(() => rerender(<EntriesView app={{ ...app, ...more, entries: { ...app.entries, ...entries } } as BankSync} />));
+const held = <T,>() => {
+  let release!: (value: T) => void;
+  const promise = new Promise<T>((resolve) => (release = resolve));
+  return { promise, release };
+};
+const button = (name: string) => screen.queryByRole<HTMLButtonElement>('button', { name });
+const filled = () => [...document.querySelectorAll('.ebs-btn-primary')].map((b) => b.textContent);
+const detail = () => screen.getByRole('region');
+const value = (name: string) =>
+  within(detail())
+    .getAllByText(name)
+    .map((term) => term.nextSibling?.textContent);
+
 describe('EntriesView: the detail of a transaction', () => {
   const open = async (more: Partial<EntryItem>, app: object = {}) => {
     const shown = show({ items: [item('ref-1', more)] }, app);
     await shown.user.click(rows()[0]);
     return shown;
   };
-  const value = (name: string) => screen.getByText(name).nextSibling?.textContent;
-  const activity = {
-    id: 'act-1',
-    activityType: 'WITHDRAWAL',
-    amount: '12',
-    currency: 'EUR',
-    date: '2026-12-10T12:00:00Z',
-    accountName: 'Main',
-  };
+
+  it('sets what the bank gives beside what Wealthfolio holds, each named', async () => {
+    await open({
+      counterparty: 'Example Shop',
+      remittance: 'CARD PAYMENT 1234',
+      raw: { ...RAW, entry_reference: 'ref-1', value_date: '2026-12-11' } as EntryItem['raw'],
+      activity: { ...ACTIVITY, description: 'Payment 1234' } as EntryItem['activity'],
+    });
+    expect(detail().getAttribute('aria-label')).toBe('Details of the transaction CARD PAYMENT 1234 of Dec 10, 2026');
+    expect(
+      within(detail())
+        .getAllByRole('heading')
+        .map((h) => h.textContent),
+    ).toEqual(['At the bank', 'In Wealthfolio']);
+    const terms = [...detail().querySelectorAll('dt')].map((dt) => [dt.textContent, dt.nextSibling?.textContent]);
+    expect(terms).toEqual([
+      ['Description', 'CARD PAYMENT 1234'],
+      ['Other party', 'Example Shop'],
+      ['Amount', '-€12.00'],
+      ['Booking date', 'Dec 10, 2026'],
+      ['Value date', 'Dec 11, 2026'],
+      ['Account', 'JANE DOE · EUR · Demo Bank'],
+      ['Reference', 'ref-1'],
+      ['Activity type', 'Withdrawal'],
+      ['Description', 'Payment 1234'],
+      ['Amount', '€12.00'],
+      ['Date', 'Dec 10, 2026'],
+      ['Account', 'Main'],
+    ]);
+  });
+
+  it('shows the note of an activity without a description, as older versions wrote it', async () => {
+    await open({ activity: { ...ACTIVITY, comment: 'CARD PAYMENT' } as EntryItem['activity'] });
+    expect(value('Note')).toEqual(['CARD PAYMENT']);
+  });
+
+  it('says that an activity changed since, and names the type it was corrected to', async () => {
+    const activity = { ...ACTIVITY, amount: '10', activityType: 'CREDIT' } as unknown as EntryItem['activity'];
+    await open({ activity, accountType: 'CREDIT_CARD' });
+    expect(value('Activity type')).toEqual(['Refund']);
+    expect(within(detail()).getByText(/^This activity no longer matches what the bank gives/)).toBeTruthy();
+  });
 
   it('opens the activities, and only logs a refusal to open them', async () => {
-    const { app, user } = await open({ activity } as unknown as Partial<EntryItem>);
+    const { app, user } = await open({});
+    // Reload stays the one filled button: nothing is to do here.
+    expect(filled()).toEqual(['Reload from banks']);
     vi.mocked(app.api.navigation.navigate).mockRejectedValue(new Error('Navigation failed'));
-    await user.click(screen.getByRole('button', { name: 'Open activities' }));
+    await user.click(button('Open activities')!);
     expect(app.api.navigation.navigate).toHaveBeenCalledWith('/activities');
     await waitFor(() =>
       expect(app.api.logger.warn).toHaveBeenCalledWith('Could not open the activities: Navigation failed'),
@@ -431,34 +528,374 @@ describe('EntriesView: the detail of a transaction', () => {
     expect(app.api.toast.error).not.toHaveBeenCalled();
   });
 
-  it('imports a transaction once for a double click', async () => {
-    let done = () => {};
-    const importEntry = vi.fn(() => new Promise<void>((resolve) => (done = resolve)));
-    const { user } = await open({ status: 'not-imported', reason: 'new' }, { importEntry });
-    const button = screen.getByRole('button', { name: 'Import this transaction' }) as HTMLButtonElement;
-    await user.dblClick(button);
-    expect(importEntry).toHaveBeenCalledTimes(1);
-    done();
-    await waitFor(() => expect(button.disabled).toBe(false));
+  it('folds the raw answer, with the identifiers of an activity alone', async () => {
+    const { user } = await open({
+      activity: { ...ACTIVITY, sourceRecordId: 'addon:enable-banking-connect:ref-1' } as EntryItem['activity'],
+    });
+    expect(screen.queryByText('Source record id')).toBeNull();
+    const fold = button('Raw data and identifiers')!;
+    expect(fold.getAttribute('aria-expanded')).toBe('false');
+    await user.click(fold);
+    expect(value('Source record id')).toEqual(['addon:enable-banking-connect:ref-1']);
+    expect(value('Activity id')).toEqual(['act-1']);
+    expect(screen.getByLabelText('Raw answer of the bank, in JSON').textContent).toContain(
+      '"entry_reference": "ref-1"',
+    );
+    cleanup();
+
+    const { user: other } = await open({ status: 'not-imported', reason: 'new' });
+    await other.click(button('Raw data and identifiers')!);
+    expect(screen.queryByText('Source record id')).toBeNull();
   });
 
-  it.each([
-    ['a credit of a credit card', { activityType: 'TRANSFER_IN', accountType: 'CREDIT_CARD' }, 'Payment'],
-    ['a credit of a cash account', { activityType: 'DEPOSIT', accountType: 'CASH' }, 'Deposit'],
-    ['a credit whose account type is unknown', { activityType: 'DEPOSIT', accountType: undefined }, '—'],
-  ] as const)('says what %s would be', async (_name, more, expected) => {
-    await open({ status: 'not-imported', reason: 'new', ...more });
-    expect(value('Would be')).toBe(expected);
+  it('selects the raw answer where the frame blocks the clipboard', async () => {
+    const { app, user } = await open({});
+    await user.click(button('Raw data and identifiers')!);
+    vi.spyOn(navigator.clipboard, 'writeText').mockRejectedValue(new Error('blocked'));
+    await user.click(button('Copy raw JSON')!);
+    await waitFor(() => expect(getSelection()!.toString()).toContain('"entry_reference": "ref-1"'));
+    expect(app.api.toast.info).toHaveBeenCalledWith('Copy is blocked here; select the text instead');
+  });
+});
+
+describe('EntriesView: a transaction not imported', () => {
+  const NEW = missing('ref-1');
+  const IMPORTED = item('ref-1');
+  const openNew = async (more: object = {}, entries: Entries = {}) => {
+    const shown = show({ items: [NEW], ...entries }, more);
+    await shown.user.click(rows()[0]);
+    return shown;
+  };
+
+  it('says why, what an import would create, and offers it as the one filled button', async () => {
+    const { app } = await openNew();
+    expect(app.checkEntry).toHaveBeenCalledExactlyOnceWith(NEW);
+    const said = within(detail()).getByRole('status');
+    await waitFor(() =>
+      expect(said.textContent).toBe(
+        'Not imported yetLast sync of this account: Dec 14, 2026. The next sync will import it; you can also import it now.',
+      ),
+    );
+    expect(screen.getByText('The import will create a withdrawal of €12.00 in Main, dated Dec 10, 2026.')).toBeTruthy();
+    expect(filled()).toEqual(['Import this transaction']);
   });
 
-  it('names the type a card transaction has in Wealthfolio, as corrected there', async () => {
-    const corrected = { activity: { ...activity, activityType: 'CREDIT' }, accountType: 'CREDIT_CARD' };
-    await open(corrected as unknown as Partial<EntryItem>);
-    expect(value('Activity type')).toBe('Refund');
+  it('gives the filled button back to Reload once the detail closes', async () => {
+    const { user } = await openNew();
+    await user.click(rows()[0]);
+    expect(filled()).toEqual(['Reload from banks']);
   });
 
-  it('gives no id for a reference the bank repeats: only a sync knows it', async () => {
-    await open({ status: 'not-imported', reason: 'new', repeated: true });
-    expect(value('Source record id')).toBe('—');
+  it('promises nothing while Wealthfolio checks it', async () => {
+    await openNew({ checkEntry: vi.fn(() => new Promise(() => {})) });
+    expect(within(detail()).getByRole('status').textContent).toMatch(/You can import it now\.$/);
+  });
+
+  it('shows the refusal of Wealthfolio, its words folded, with no button', async () => {
+    const { user } = await openNew({
+      checkEntry: vi.fn(async () => ({ state: 'refused', errors: ['Invalid symbol'] })),
+    });
+    await screen.findByText(/Wealthfolio refuses this transaction/);
+    expect(button('Import this transaction')).toBeNull();
+    expect(screen.queryByText(/The import will create/)).toBeNull();
+    expect(filled()).toEqual(['Reload from banks']);
+    await user.click(button('Details')!);
+    expect(screen.getByText('Invalid symbol')).toBeTruthy();
+  });
+
+  it('checks it again when Wealthfolio shows the page again, and keeps what it said meanwhile', async () => {
+    const shown = await openNew({ visit: 1 });
+    await screen.findByText(/The next sync will import it/);
+    const { promise, release } = held<object>();
+    const checkEntry = vi.fn(() => promise);
+    again(shown, {}, { visit: 2, checkEntry });
+    expect(checkEntry).toHaveBeenCalledTimes(1);
+    expect(screen.getByText(/The next sync will import it/)).toBeTruthy();
+    await act(async () => release({ state: 'refused', errors: [] }));
+    expect(screen.getByText(/Wealthfolio refuses this transaction/)).toBeTruthy();
+    // The same line read again is no reason to ask.
+    again(shown, { items: [{ ...NEW }] }, { visit: 2, checkEntry });
+    expect(checkEntry).toHaveBeenCalledTimes(1);
+  });
+
+  it('never shows the check of a line on another one', async () => {
+    const slow = held<object>();
+    const checkEntry = vi.fn((it: EntryItem) =>
+      it.ref === 'ref-1' ? slow.promise : Promise.resolve({ state: 'ready', activityType: 'WITHDRAWAL' }),
+    );
+    const { user } = await openNew({ checkEntry }, { items: [NEW, missing('ref-2')] });
+    await user.click(rows()[1]);
+    await screen.findByText(/The next sync will import it/);
+    await act(async () => slow.release({ state: 'refused', errors: [] }));
+    expect(screen.queryByText(/Wealthfolio refuses/)).toBeNull();
+  });
+
+  it('waits for the sync of its account', async () => {
+    await openNew({ busy: 's1' });
+    expect(within(detail()).getByRole('status').textContent).toMatch(/A sync is running\.$/);
+    expect(button('Import this transaction')!.disabled).toBe(true);
+    cleanup();
+    await openNew({ busy: 'another-bank' });
+    expect(button('Import this transaction')!.disabled).toBe(false);
+  });
+
+  it('imports once for a double click, and says so on the line and in the detail', async () => {
+    const { promise, release } = held<AloneOutcome>();
+    const importEntry = vi.fn(() => promise);
+    const shown = await openNew({ importEntry });
+    await shown.user.dblClick(button('Import this transaction')!);
+    expect(importEntry).toHaveBeenCalledExactlyOnceWith(NEW);
+    expect(button('Importing…')!.disabled).toBe(true);
+
+    again(shown, { items: [IMPORTED] });
+    await act(async () => release({ state: 'imported', id: 'ref-1' }));
+
+    expect(rows()[0].textContent).toContain('Imported just now');
+    expect(rows()[0].closest('li')!.className).not.toContain('todo');
+    expect(within(detail()).getByRole('status').textContent).toBe('Imported just now');
+    expect(value('Activity type')).toEqual(['Withdrawal']);
+    // The button that had the focus is gone.
+    expect(document.activeElement?.textContent).toBe('In Wealthfolio');
+    expect(shown.app.api.toast.success).not.toHaveBeenCalled();
+  });
+
+  it('keeps the line among those not imported until the next filter, and counts it as imported', async () => {
+    const shown = show(
+      { items: [NEW, missing('ref-2')] },
+      { importEntry: vi.fn(async () => ({ state: 'imported', id: 'ref-1' })) },
+    );
+    await shown.user.click(tab(/^Not imported/));
+    await shown.user.click(rows()[0]);
+    await shown.user.click(button('Import this transaction')!);
+    again(shown, { items: [IMPORTED, missing('ref-2')] });
+    expect(words()).toEqual(['TEXT ref-1', 'TEXT ref-2']);
+    expect(tab(/^Not imported/).textContent).toBe('Not imported 1');
+    expect(tab(/^Imported/).textContent).toBe('Imported 1');
+
+    await shown.user.click(tab(/^All/));
+    expect(rows()[0].textContent).not.toContain('Imported just now');
+    await shown.user.click(tab(/^Not imported/));
+    expect(words()).toEqual(['TEXT ref-2']);
+  });
+
+  it('forgets it at a reload', async () => {
+    const shown = await openNew({ importEntry: vi.fn(async () => ({ state: 'imported', id: 'ref-1' })) });
+    await shown.user.click(button('Import this transaction')!);
+    again(shown, { items: [IMPORTED] });
+    await shown.user.click(button('Reload from banks')!);
+    expect(rows()[0].textContent).not.toContain('Imported just now');
+    expect(detail()).toBeTruthy();
+  });
+
+  it('offers no second import of one that went in while Wealthfolio could not be read again', async () => {
+    const shown = await openNew(
+      { importEntry: vi.fn(async () => ({ state: 'imported', id: 'ref-1' })) },
+      { items: [missing('ref-1', { outdated: true })] },
+    );
+    await shown.user.click(button('Import this transaction')!);
+    expect(within(detail()).getByRole('status').textContent).toBe('Imported just now');
+    expect(button('Import this transaction')).toBeNull();
+    // Closed and opened again, it still says so.
+    await shown.user.click(rows()[0]);
+    await shown.user.click(rows()[0]);
+    expect(button('Import this transaction')).toBeNull();
+  });
+
+  it('offers the import again once the activity just made was deleted in Wealthfolio', async () => {
+    const shown = await openNew({ importEntry: vi.fn(async () => ({ state: 'imported', id: 'ref-1' })) });
+    await shown.user.click(button('Import this transaction')!);
+    again(shown, { items: [IMPORTED] });
+    expect(rows()[0].textContent).toContain('Imported just now');
+
+    again(shown, { items: [NEW] }, { visit: {} });
+    expect(rows()[0].textContent).toContain('Not imported yet');
+    expect(tab(/^Imported/).textContent).toBe('Imported 0');
+    expect(filled()).toEqual(['Import this transaction']);
+  });
+
+  it('stays on the line that holds the activity, when another one alike took it', async () => {
+    const twins = [missing('A', { key: 'k0' }), missing('A#1', { key: 'k1' })];
+    const shown = show({ items: twins }, { importEntry: vi.fn(async () => ({ state: 'imported', id: 'A#1' })) });
+    await shown.user.click(rows()[1]);
+    await shown.user.click(button('Import this transaction')!);
+    again(shown, { items: [item('A#1', { key: 'k0' }), missing('A', { key: 'k1' })] });
+    expect(rows().map((r) => r.getAttribute('aria-expanded'))).toEqual(['true', 'false']);
+    expect(rows()[0].textContent).toContain('Imported just now');
+    expect(rows()[1].textContent).toContain('Not imported yet');
+  });
+
+  it('tells a failure in the detail, with a new try, and no toast', async () => {
+    const importEntry = vi.fn(async () => ({ state: 'failed', problem: 'Offline' }));
+    const { app, user } = await openNew({ importEntry });
+    await user.click(button('Import this transaction')!);
+    expect(within(detail()).getByRole('alert').textContent).toBe('This transaction could not be imported.Offline');
+    expect(app.api.toast.error).not.toHaveBeenCalled();
+    await user.click(button('Import this transaction')!);
+    expect(importEntry).toHaveBeenCalledTimes(2);
+    // Closed and opened again: that try is over.
+    await user.click(rows()[0]);
+    await user.click(rows()[0]);
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(app.api.toast.error).not.toHaveBeenCalled();
+  });
+
+  const FAILED = 'The transaction TEXT ref-1 of Dec 10, 2026 could not be imported. Offline';
+
+  it('tells a failure by a toast once its detail is closed, or another one open', async () => {
+    const { promise, release } = held<AloneOutcome>();
+    const { app, user } = await openNew({ importEntry: vi.fn(() => promise) }, { items: [NEW, missing('ref-2')] });
+    await user.click(button('Import this transaction')!);
+    await user.click(rows()[1]);
+    // One import does not hold back that of another line.
+    expect(button('Import this transaction')!.disabled).toBe(false);
+    await act(async () => release({ state: 'failed', problem: 'Offline' }));
+    expect(app.api.toast.error).toHaveBeenCalledExactlyOnceWith(FAILED);
+    expect(within(detail()).queryByRole('alert')).toBeNull();
+  });
+
+  it('gives back the focus the button lost while it was off, and takes it from nothing else', async () => {
+    const first = held<AloneOutcome>();
+    const second = held<AloneOutcome>();
+    const importEntry = vi.fn().mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
+    const { user } = await openNew({ importEntry });
+    await user.click(button('Import this transaction')!);
+    // A browser takes the focus off a button that turns off, which jsdom does not.
+    (document.activeElement as HTMLElement).blur();
+    await act(async () => first.release({ state: 'failed', problem: 'Offline' }));
+    expect(document.activeElement?.textContent).toBe('In Wealthfolio');
+
+    await user.click(button('Import this transaction')!);
+    button('Raw data and identifiers')!.focus();
+    await act(async () => second.release({ state: 'failed', problem: 'Offline' }));
+    expect(document.activeElement?.textContent).toBe('Raw data and identifiers');
+  });
+
+  it('tells a failure by a toast once the page is left, and nothing of a success', async () => {
+    const { promise, release } = held<AloneOutcome>();
+    const { app, user, unmount } = await openNew({ importEntry: vi.fn(() => promise) });
+    await user.click(button('Import this transaction')!);
+    unmount();
+    await act(async () => release({ state: 'failed', problem: 'Offline' }));
+    expect(app.api.toast.error).toHaveBeenCalledExactlyOnceWith(FAILED);
+    cleanup();
+
+    const other = held<AloneOutcome>();
+    const next = await openNew({ importEntry: vi.fn(() => other.promise) });
+    await next.user.click(button('Import this transaction')!);
+    next.unmount();
+    await act(async () => other.release({ state: 'imported', id: 'ref-1' }));
+    expect(next.app.api.toast.error).not.toHaveBeenCalled();
+  });
+
+  it('tells by a toast that its line went away, as its account left the list meanwhile', async () => {
+    const { promise, release } = held<AloneOutcome>();
+    const shown = await openNew({ importEntry: vi.fn(() => promise) });
+    await shown.user.click(button('Import this transaction')!);
+    again(shown, { items: [] });
+    await act(async () => release({ state: 'changed' }));
+    expect(shown.app.api.toast.error).toHaveBeenCalledExactlyOnceWith(
+      'The transaction TEXT ref-1 of Dec 10, 2026 could not be imported. The link of this account changed meanwhile: this transaction was not imported.',
+    );
+  });
+
+  it('shows the activity once a sync imported it while its detail was open', async () => {
+    const shown = await openNew();
+    again(shown, { items: [IMPORTED] });
+    expect(value('Activity type')).toEqual(['Withdrawal']);
+    expect(rows()[0].textContent).not.toContain('Imported just now');
+    expect(filled()).toEqual(['Reload from banks']);
+  });
+
+  it('leaves Reload filled when the open line left the tab on its own', async () => {
+    const shown = show({ items: [IMPORTED] });
+    await shown.user.click(tab(/^Imported/));
+    await shown.user.click(rows()[0]);
+    // Its activity was deleted in Wealthfolio.
+    again(shown, { items: [NEW] });
+    expect(rows()).toHaveLength(0);
+    expect(filled()).toEqual(['Reload from banks']);
+  });
+
+  it('gives the start date of its account, with nothing to do', async () => {
+    const accounts = [{ ...BANK.accounts[0], importFrom: '2026-12-12' }];
+    const { app } = await openNew(
+      { connections: [{ ...BANK, accounts }] },
+      { items: [missing('ref-1', { reason: 'beforeStart' })] },
+    );
+    expect(within(detail()).getByRole('status').textContent).toBe(
+      'Before the start dateThis transaction is before the start date of the account (Dec 12, 2026), so it is not imported.',
+    );
+    expect(filled()).toEqual(['Reload from banks']);
+    expect(app.checkEntry).not.toHaveBeenCalled();
+  });
+});
+
+describe('EntriesView: a transaction of an account to link', () => {
+  const TO_LINK = missing('card-1', {
+    key: 'uid-2:card-1',
+    accountUid: 'uid-2',
+    accountId: undefined,
+    reason: 'notLinked',
+  });
+  const DIALOG = { kind: 'account', sessionId: 's1', uid: 'uid-2' } as const;
+  const openLink = async () => {
+    const shown = show({ items: [TO_LINK] });
+    await shown.user.click(rows()[0]);
+    expect(filled()).toEqual(['Link this account']);
+    await shown.user.click(button('Link this account')!);
+    expect(shown.app.setDialog).toHaveBeenCalledExactlyOnceWith(DIALOG);
+    again(shown, {}, { dialog: DIALOG });
+    return shown;
+  };
+  const linkedTo = (accountId?: string, more: object = {}): Connection => ({
+    ...BANK,
+    accounts: [BANK.accounts[0], { ...BANK.accounts[1], accountId, ...more }],
+  });
+
+  it('leaves the line open once linked, on what it became, with the focus there', async () => {
+    const shown = await openLink();
+    const connections = [linkedTo('wf-2')];
+    // Its activities are still to read: it has no line meanwhile.
+    again(shown, { items: [], pending: true }, { dialog: null, connections });
+    expect(document.activeElement).toBe(document.body);
+    again(shown, { items: [{ ...TO_LINK, accountId: 'wf-2', reason: 'new' }] }, { dialog: null, connections });
+    expect(document.activeElement?.textContent).toBe('In Wealthfolio');
+    expect(within(detail()).getByRole('status').textContent).toMatch(
+      /^Not imported yetThis account has not been synced yet\./,
+    );
+  });
+
+  it('takes the focus to the title of the page when its line went away', async () => {
+    const shown = await openLink();
+    again(shown, { items: [] }, { dialog: null, connections: [linkedTo(undefined, { ignored: true })] });
+    expect(document.activeElement?.tagName).toBe('H1');
+  });
+
+  it('does not wait for the dialog to fade: the focus still in it is lost', async () => {
+    const closing = document.createElement('div');
+    closing.append(document.createElement('button'));
+    document.body.append(closing);
+    try {
+      for (const [connections, items, focus] of [
+        [[linkedTo('wf-2')], [{ ...TO_LINK, accountId: 'wf-2', reason: 'new' }], 'In Wealthfolio'],
+        [[linkedTo(undefined, { ignored: true })], [], 'All transactions'],
+      ] as const) {
+        const shown = await openLink();
+        closing.querySelector('button')!.focus();
+        closing.setAttribute('inert', '');
+        again(shown, { items: [...items] }, { dialog: null, connections: [...connections] });
+        expect(document.activeElement?.textContent).toBe(focus);
+        cleanup();
+      }
+    } finally {
+      closing.remove();
+    }
+  });
+
+  it('leaves the focus where Wealthfolio puts it when the link was given up', async () => {
+    const shown = await openLink();
+    button('Link this account')!.focus();
+    again(shown, {}, { dialog: null });
+    expect(document.activeElement?.textContent).toBe('Link this account');
   });
 });

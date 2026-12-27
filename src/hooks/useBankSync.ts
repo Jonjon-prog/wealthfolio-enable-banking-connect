@@ -65,15 +65,15 @@ import {
   type SavedApplication,
 } from '../lib/credentials';
 import { importedRef } from '../lib/record-id';
+import type { AloneOutcome } from '../lib/entry-detail';
+import { checkAlone, importAlone, type EntryCheck } from '../lib/entry-import';
 import type { EntryItem } from '../lib/entry-list';
 import { importStartSuggestion, type ImportStart } from '../lib/import-start';
-import { calendarDate } from '../lib/formatting';
 import { API_HOST, approvedHostsOnce, hostStatus, type HostApprovals } from '../lib/host-approval';
 import { signJwt } from '../lib/jwt';
 import { countAsAutoRun, watchAutoSync } from '../lib/auto-sync';
 import { appendLog, loadLog, watchLog, type LogEntry, type NewLogEntry } from '../lib/log';
 import { summarizeRun, type Run } from '../lib/run-summary';
-import { mapEntry } from '../lib/mapping';
 import { AddonError, andList, msg, wordingOf, type Message, type Wording } from '../lib/message';
 import { sentences } from '../lib/overview';
 import { hostNavigation, openAuthPage, readHostRedirectUri, returnMode, type ReturnMode } from '../lib/navigation';
@@ -131,13 +131,11 @@ import {
 } from '../lib/state';
 import { recentBankTexts } from '../lib/rewrite-preview';
 import {
-  checkRows,
   failureLine,
   failureMessages,
   leftOutLine,
   recordSyncs,
   refusedBank,
-  refusedRows,
   storedFailure,
   syncConnection,
   unexplained,
@@ -2728,27 +2726,39 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
     onNoCredentials: useCallback(() => setConfigured(false), []),
   });
 
-  const importEntry = async (item: EntryItem) => {
-    const account = connectionsRef.current.flatMap((c) => c.accounts).find((a) => a.uid === item.accountUid);
-    if (!account?.accountId) return api.toast.error(text(msg('entries.linkFirst')));
-    if (account.importFrom && item.date < account.importFrom) {
-      return api.toast.error(text(msg('entries.beforeStart', { date: calendarDate(account.importFrom) })));
-    }
-    if (item.repeated) return api.toast.error(text(msg('entries.repeatedReference')));
+  /** What Wealthfolio would say of a transaction, which writes nothing; undefined when it cannot say. */
+  const checkEntry = async (item: EntryItem): Promise<EntryCheck | undefined> => {
+    const { accountId } = item;
+    if (!accountId) return undefined;
     try {
-      // Read now, as a sync does: the user may have changed the type of the account since the list was shown.
-      const accountTypes = await readAccountTypes(api.accounts, (message) => api.logger.warn(message));
-      const checked = await checkRows(
-        mapEntry(account.accountId, item, settings.rewrites, accountTypes.get(account.accountId)),
-        (rows) => api.activities.checkImport(rows),
-      );
-      const { summary } = await api.activities.import(checked);
-      if (refusedRows(checked, summary)) return api.toast.error(text(msg('entries.refused')));
-      api.toast.success(text(summary.imported ? msg('entries.entryImported') : msg('entries.alreadyImported')));
-      // Wealthfolio alone changed: the banks are not asked again for it.
-      await entries.readActivities([account.accountId]);
+      const check = await checkAlone(item, accountId, settings.rewrites, (rows) => api.activities.checkImport(rows));
+      // It may be this very transaction, which the auto sync imported since the activities were read.
+      if (check.state === 'held') await entries.readActivities([accountId]);
+      return check;
+    } catch {
+      // The host's text may name the transaction.
+      api.logger.warn('Wealthfolio could not check a transaction');
+      return undefined;
+    }
+  };
+
+  /** Imports one transaction, without a call to its bank. Its detail tells what came of it. */
+  const importEntry = async (item: EntryItem): Promise<AloneOutcome> => {
+    try {
+      // Another tab may have linked its account elsewhere, or changed the rules, since they were read here.
+      const [{ rewrites }] = await Promise.all([loadSettings(api.storage), refreshConnections(api.storage)]);
+      return await importAlone(item, {
+        account: () => connectionsRef.current.flatMap((c) => c.accounts).find((a) => a.uid === item.accountUid),
+        accountType: async (id) => (await readAccountTypes(api.accounts, (m) => api.logger.warn(m))).get(id),
+        getActivities: (id) => api.activities.getAll(id),
+        checkImport: (rows) => api.activities.checkImport(rows),
+        importActivities: (rows) => api.activities.import(rows),
+        rewrites,
+      });
     } catch (e) {
-      fail(e);
+      return { state: 'failed', problem: apiProblem(e, 'other') };
+    } finally {
+      if (item.accountId) await entries.readActivities([item.accountId]);
     }
   };
 
@@ -2774,6 +2784,7 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
 
   return {
     api,
+    visit,
     view,
     setView,
     flow,
@@ -2858,6 +2869,7 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
     submitReturnUrl,
     sync,
     entries,
+    checkEntry,
     importEntry,
     suggestImportStart,
     warningFor,

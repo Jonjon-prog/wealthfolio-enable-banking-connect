@@ -6,6 +6,7 @@ import {
   entryItems,
   filterEntries,
   followLoads,
+  justImported,
   limitedNote,
   loadedNote,
   loadFailure,
@@ -63,12 +64,18 @@ const NAMES = new Map([
   ['wf-1', 'Main'],
   ['wf-2', 'Card'],
 ]);
-const sources = (connections: Connection[], loads: Loads, activities: Record<string, object[]> = {}) => ({
+const sources = (
+  connections: Connection[],
+  loads: Loads,
+  activities: Record<string, object[]> = {},
+  unread: string[] = [],
+) => ({
   connections,
   loads,
   names: NAMES,
   types: new Map<string, string>(),
   activities: new Map(Object.entries(activities)) as unknown as Map<string, ActivityDetails[]>,
+  unread: new Map(unread.map((id) => [id, true])),
 });
 
 describe('recordLoads', () => {
@@ -334,8 +341,8 @@ describe('entryItems', () => {
   it('names an account as the overview does, and the bank account beside it', () => {
     const loads = loadsOf({ a: fetched([tx('1', '2026-12-10')]), b: fetched([tx('2', '2026-12-09')]) });
     const [first, second] = entryItems(sources(banks, loads, { 'wf-1': [] }), '2026-11-15');
-    expect([first.account, formatEnglish(first.bankAccount), first.linked]).toEqual(['Main', 'A · EUR', true]);
-    expect([formatEnglish(second.account), second.linked]).toEqual(['B · EUR', false]);
+    expect([first.account, formatEnglish(first.bankAccount), first.accountId]).toEqual(['Main', 'A · EUR', 'wf-1']);
+    expect([formatEnglish(second.account), second.accountId]).toEqual(['B · EUR', undefined]);
   });
 
   it('shows nothing of a linked account while its activities are unknown, nor of one left out', () => {
@@ -369,6 +376,93 @@ describe('entryItems', () => {
   });
 });
 
+describe('a line of the list', () => {
+  const banks = (accountId?: string) => [bank('Bank A', 's1', [account('a', { accountId }), account('b')])];
+  const line = (more: Partial<BankTransaction> = {}) => tx('R', '2026-12-10', more);
+  const keys = (transactions: BankTransaction[], activities: object[] = [], accountId = 'wf-1') =>
+    entryItems(
+      sources(banks(accountId), loadsOf({ a: fetched(transactions) }), { 'wf-1': activities, 'wf-2': [] }),
+      '2026-11-15',
+    ).map((i) => i.key);
+
+  it('keeps its key once linked, imported, or beside another imported meanwhile, when its id changes', () => {
+    const [one, two] = [
+      line({ transaction_amount: { amount: '1.00', currency: 'EUR' } }),
+      line({ transaction_amount: { amount: '2.00', currency: 'EUR' } }),
+    ];
+    const kept = (raw: BankTransaction, id: string) => ({
+      id,
+      sourceRecordId: `${SOURCE_PREFIX}${id}`,
+      metadata: { raw },
+    });
+    const before = keys([one, two]);
+    expect(new Set(before).size).toBe(2);
+    expect(keys([one, two], [kept(two, 'R')])).toEqual(before);
+    expect(keys([one, two], [], 'wf-2')).toEqual(before);
+    expect(keys([one, two], [], undefined)).toEqual(before);
+  });
+
+  it('keeps its key whatever the order of the bank, beside one that differs by its words alone', () => {
+    const [one, two] = ['ONE', 'TWO'].map((text) => line({ remittance_information: [text] }));
+    expect(keys([two, one])).toEqual(keys([one, two]).reverse());
+  });
+
+  it('has a key of its own beside one alike, whatever the period, and in another account', () => {
+    const twins = [tx('R', '2026-12-10'), tx('R', '2026-12-10')];
+    expect(new Set(keys(twins)).size).toBe(2);
+    const loads = loadsOf({ a: fetched(twins), b: fetched(twins) });
+    expect(
+      new Set(entryItems(sources(banks('wf-1'), loads, { 'wf-1': [] }), '2026-11-15').map((i) => i.key)).size,
+    ).toBe(4);
+    // The older one is cut out of the period: the other keeps the key it had beside it.
+    const words = [tx('', '2026-12-10'), tx('', '2026-12-10')];
+    expect(keys([tx('', '2026-10-01'), ...words])).toEqual(keys(words));
+  });
+
+  it('carries the whole list its account gave, the days before the period included', () => {
+    const list = [tx('1', '2026-12-10'), tx('2', '2026-10-01')];
+    const [item] = entryItems(sources(banks('wf-1'), loadsOf({ a: fetched(list) }), { 'wf-1': [] }), '2026-11-15');
+    expect(item.given).toBe(list);
+    expect(item.given).toContain(item.raw);
+  });
+});
+
+describe('justImported', () => {
+  const banks = [bank('Bank A', 's1', [account('a', { accountId: 'wf-1' })])];
+  const twins = [tx('R', '2026-12-10'), tx('R', '2026-12-10')];
+  const items = (activities: object[], unread?: string[]) =>
+    entryItems(sources(banks, loadsOf({ a: fetched(twins) }), { 'wf-1': activities }, unread), '2026-11-15');
+
+  it('is the line that holds the activity now, even where another one alike was imported', () => {
+    const [, second] = items([]);
+    const read = items([{ id: 'x', sourceRecordId: `${SOURCE_PREFIX}R`, metadata: { raw: twins[1] } }]);
+    const done = [{ uid: 'a', key: second.key, id: 'R' }];
+    expect([...justImported(read, done)]).toEqual([read[0]]);
+  });
+
+  it('is the line it was imported from until Wealthfolio could be read again', () => {
+    const read = items([], ['wf-1']);
+    const done = [{ uid: 'a', key: read[1].key, id: 'R' }];
+    expect([...justImported(read, done)]).toEqual([read[1]]);
+    expect(justImported([], done).size).toBe(0);
+    expect(justImported(read, [{ ...done[0], uid: 'b', key: 'other' }]).size).toBe(0);
+  });
+
+  it('is the line it was imported from in an archived account, whose activities Wealthfolio leaves out', () => {
+    const archived = [bank('Bank A', 's1', [account('a', { accountId: 'wf-archived' })])];
+    const loads = loadsOf({ a: fetched(twins) });
+    const read = entryItems(sources(archived, loads, { 'wf-archived': [] }), '2026-11-15');
+    expect([...justImported(read, [{ uid: 'a', key: read[0].key, id: 'R' }])]).toEqual([read[0]]);
+  });
+
+  it('is no line once Wealthfolio, read again, holds its activity no more', () => {
+    const read = items([]);
+    expect(justImported(read, [{ uid: 'a', key: read[1].key, id: 'R' }]).size).toBe(0);
+    const elsewhere = items([], ['wf-2']);
+    expect(justImported(elsewhere, [{ uid: 'a', key: read[1].key, id: 'R' }]).size).toBe(0);
+  });
+});
+
 describe('periodStart', () => {
   it('is the day the bank is asked from', () => {
     expect(periodStart(30, NOW)).toBe('2026-11-15');
@@ -395,7 +489,7 @@ describe('filterEntries', () => {
 
   it('counts every tab over the account and the search chosen, whatever the tab', () => {
     expect(refs({}).counts).toEqual([4, 1, 3]);
-    expect(refs({ status: 'imported' })).toEqual({ counts: [4, 1, 3], refs: ['CB-1'], todo: true });
+    expect(refs({ status: 'imported' })).toEqual({ counts: [4, 1, 3], refs: ['CB-1'], todo: 2 });
     expect(refs({ account: 'a' }).counts).toEqual([3, 1, 2]);
     expect(refs({ query: 'vir' }).counts).toEqual([1, 0, 1]);
   });
@@ -415,12 +509,31 @@ describe('filterEntries', () => {
     expect(filterEntries([plain], { status: 'all', query: 'DBIT' }).matching).toEqual([]);
   });
 
+  it('counts what is left to import or to link, over the account and the search chosen, whatever the tab', () => {
+    for (const status of ['all', 'imported', 'not-imported'] as const) expect(refs({ status }).todo).toBe(2);
+    expect(refs({ account: 'a' }).todo).toBe(1);
+    expect(refs({ query: 'vir' }).todo).toBe(1);
+    expect(refs({ query: 'cafe' }).todo).toBe(0);
+  });
+
   it('has nothing to do about what comes before the start of its account', () => {
     const { todo } = filterEntries(
       items.filter((i) => i.reason === 'beforeStart' || i.status === 'imported'),
       { status: 'all', query: '' },
     );
-    expect(todo).toBe(false);
+    expect(todo).toBe(0);
+  });
+
+  it('keeps a line just imported among those not imported, and counts it as imported', () => {
+    const shown = (just: Iterable<string>, status: 'all' | 'imported' | 'not-imported') => {
+      const chosen = new Set(items.filter((i) => [...just].includes(i.ref)));
+      const { counts, matching, todo } = filterEntries(items, { status, query: '', just: chosen });
+      return [Object.values(counts), matching.map((i) => i.ref), todo];
+    };
+    // Its activity read since, then not.
+    expect(shown(['CB-1'], 'not-imported')).toEqual([[4, 1, 3], ['CB-1', 'CB-2', 'VIR-4', 'CB-3'], 2]);
+    expect(shown(['CB-2'], 'not-imported')).toEqual([[4, 2, 2], ['CB-2', 'VIR-4', 'CB-3'], 1]);
+    expect(shown(['CB-2'], 'imported')).toEqual([[4, 2, 2], ['CB-1', 'CB-2'], 1]);
   });
 });
 

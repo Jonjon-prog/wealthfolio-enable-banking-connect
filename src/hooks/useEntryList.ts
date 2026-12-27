@@ -228,8 +228,8 @@ export function useEntryList({
   const types = useMemo(() => new Map(accounts.map((a) => [a.id, a.accountType as string])), [accounts]);
   const from = periodStart(days, now);
   const items = useMemo(
-    () => entryItems({ connections, loads, activities, names, types }, from),
-    [connections, loads, activities, names, types, from],
+    () => entryItems({ connections, loads, activities, names, types, unread }, from),
+    [connections, loads, activities, names, types, unread, from],
   );
   const told = useMemo(
     () => withUnread({ connections, loads, activities }, unread, days),

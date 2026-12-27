@@ -402,6 +402,8 @@ ul.ebs-lcard,.ebs-lrows{margin:0;padding:0;list-style:none}
 .ebs-lctl{display:flex;flex-direction:column;gap:.75rem;padding:.875rem 1.5rem}
 .ebs-lctl.warn{background-color:color-mix(in oklab,var(--warning-subtle) 60%,transparent);color:var(--warning-subtle-foreground)}
 .ebs-lctl.bad{background-color:color-mix(in oklab,var(--destructive-subtle) 60%,transparent);color:var(--destructive-subtle-foreground)}
+.ebs-lctl.calm{background-color:var(--muted)}
+.ebs-lctl.calm svg{color:var(--muted-foreground)}
 .ebs-lctl.boxed{padding:.75rem;border-radius:var(--radius)}
 .ebs-lctl-m{display:flex;align-items:flex-start;gap:.75rem;overflow-wrap:anywhere}
 .ebs-lctl-m>svg{flex:none;width:1.25rem;height:1.25rem}
@@ -721,10 +723,29 @@ button.ebs-adv-toggle{cursor:pointer}
 .ebs-tx-amount{grid-column:5;justify-self:end;font-variant-numeric:tabular-nums;white-space:nowrap}
 .ebs-tx-caret{grid-column:6}
 .ebs-tx-head,.ebs-tx-bank,.ebs-tx-ref,.ebs-tx-none{display:none}
-.ebs-tx-detail{display:grid;grid-template-columns:minmax(0,1fr);gap:1rem 2rem;padding:.875rem 1rem 1rem;border-block-start:1px dashed var(--border);background-color:color-mix(in oklab,var(--muted) 30%,transparent);animation:ebs-slide .22s ease-out backwards}
-.ebs-tx-fields>div{display:flex;justify-content:space-between;gap:.75rem;padding-block:.25rem}
-.ebs-tx-fields dt{flex:0 0 7.5rem;color:var(--muted-foreground)}
-.ebs-tx-fields dd{flex:1;min-width:0;margin:0;text-align:end;overflow-wrap:anywhere}
+.ebs-tx-detail{display:flex;flex-direction:column;gap:.875rem;padding:.875rem 1rem 1rem;border-block-start:1px dashed var(--border);background-color:color-mix(in oklab,var(--muted) 30%,transparent);animation:ebs-slide .22s ease-out backwards}
+.ebs-tx-cols{display:grid;grid-template-columns:minmax(0,1fr);align-items:start;gap:1rem 2rem}
+.ebs-tx-side{display:flex;flex-direction:column;gap:.5rem;min-width:0}
+.ebs-tx-side>h2{color:var(--muted-foreground);font-size:.75rem;line-height:1rem;font-weight:600}
+.ebs-tx-side.just{animation:ebs-fade .24s ease-out backwards}
+.ebs-tx-fields{display:grid;grid-template-columns:minmax(6.5rem,10rem) minmax(0,1fr);gap:.25rem 1rem;margin:0;font-size:.8125rem}
+.ebs-tx-fields>div{display:contents}
+.ebs-tx-fields dt{color:var(--muted-foreground);overflow-wrap:anywhere}
+.ebs-tx-fields dd{min-width:0;margin:0;overflow-wrap:anywhere}
+.ebs-tx-side>.ebs-lctl{font-size:.8125rem}
+.ebs-tx-will{font-size:.8125rem;overflow-wrap:anywhere}
+.ebs-tx-done{display:inline-flex;align-items:center;gap:.375rem;font-size:.8125rem;font-weight:500}
+.ebs-tx-done>svg{flex:none;width:1rem;height:1rem;color:var(--success);animation:ebs-tick .18s cubic-bezier(.2,.8,.2,1) .12s backwards}
+.ebs-tx-row .ebs-tx-done{font-size:.75rem}
+.ebs-tx-acts{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem .75rem;padding-block-start:.125rem}
+.ebs-tx-raw{padding-block-start:.5rem;border-block-start:1px solid var(--border)}
+.ebs-tx-fold{display:flex;align-items:center;gap:.5rem;padding:.25rem 0;border:0;border-radius:var(--control-radius);background:none;font:inherit;font-size:.8125rem;font-weight:500;text-align:start;cursor:pointer}
+.ebs .ebs-tx-fold{color:var(--muted-foreground)}
+.ebs .ebs-tx-fold:hover{color:var(--foreground)}
+.ebs-tx-fold:focus-visible{outline:2px solid var(--ring);outline-offset:2px}
+.ebs-tx-raw>.ebs-tx-cols{padding-block-start:.625rem;animation:ebs-slide .22s ease-out backwards}
+.ebs-tx-raw .ebs-pre{align-self:stretch;max-height:16rem;overflow:auto}
+.ebs-tx-raw .ebs-btn{align-self:flex-start}
 .ebs-tx-skel{display:grid;grid-template-columns:6.75rem 10rem minmax(0,1fr) 7.5rem;align-items:center;column-gap:.75rem;min-height:2.75rem;padding:.5rem 1rem}
 .ebs-tx-skel i{height:.75rem;width:4.5rem;border-radius:calc(var(--radius) - .25rem);background-color:var(--muted)}
 .ebs-tx-skel i:nth-child(2){width:7rem}
@@ -742,11 +763,13 @@ button.ebs-adv-toggle{cursor:pointer}
 .ebs-tx-foot>.ebs-small{flex:1 1 16rem}
 .ebs-tx-foot>.ebs-pre{flex:1 0 100%;min-width:0;max-height:16rem;overflow:auto}
 @container ebs-page (max-width:34rem){
-.ebs-tx .ebs-tx-reload,.ebs-tx-more>.ebs-btn,.ebs-tx-foot>.ebs-btn{flex:1 0 100%;width:100%;min-height:2.75rem}
+.ebs-tx .ebs-tx-reload,.ebs-tx-more>.ebs-btn,.ebs-tx-foot>.ebs-btn,.ebs-tx-acts>.ebs-btn{flex:1 0 100%;width:100%;min-height:2.75rem}
 .ebs-tx-tabs{gap:.25rem}
 .ebs-tx-tab{gap:.3125rem;padding-inline:.625rem .3125rem;font-size:.75rem}
 .ebs-tx-tab>span{min-width:1.25rem;padding-inline:.3125rem}
 .ebs-tx-menu{flex:1 1 8rem;min-width:0}
+.ebs-tx-acts>.ebs-btn{padding-block:.25rem}
+.ebs-tx-fields{grid-template-columns:minmax(0,2fr) minmax(0,3fr)}
 }
 @container ebs-page (width<56rem){
 .ebs-tx-row{grid-template-columns:minmax(0,1fr) auto;gap:.25rem .75rem;padding-block:.625rem;padding-inline:calc(.75rem - 3px) .75rem}
@@ -762,7 +785,11 @@ button.ebs-adv-toggle{cursor:pointer}
 .ebs-tx-skel{grid-template-columns:minmax(0,1fr) 4rem;padding:.75rem;min-height:3.75rem}
 .ebs-tx-skel i:nth-child(-n+2){display:none}
 }
-@container ebs-page (min-width:56rem){.ebs-tx-detail{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@container ebs-page (width<20rem){
+.ebs-tx-fields{grid-template-columns:minmax(0,1fr);row-gap:0}
+.ebs-tx-fields dd{margin-block-end:.375rem}
+}
+@container ebs-page (min-width:56rem){.ebs-tx-cols{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @container ebs-page (min-width:80rem){
 .ebs-tx .ebs-af-wrap{max-width:none;padding-inline:2.5rem}
 .ebs-tx-search{flex:0 1 28rem}
@@ -779,8 +806,8 @@ button.ebs-adv-toggle{cursor:pointer}
 .ebs-tx-why{grid-column:5}
 .ebs-tx-amount{grid-column:7}
 .ebs-tx-caret{grid-column:8}
-.ebs-tx-detail{grid-template-columns:repeat(2,minmax(0,35rem))}
+.ebs-tx-detail>*{max-width:70rem}
 }
 @container ebs-page (min-width:90rem){.ebs-tx-head,.ebs-tx-row{grid-template-columns:6.75rem 12rem 15rem minmax(12rem,1fr) auto 8rem minmax(8rem,auto) 1rem}}
-@media (prefers-reduced-motion:reduce){.ebs-tx-detail,.ebs-tx-alert{animation-name:ebs-fade;animation-duration:.2s}}
+@media (prefers-reduced-motion:reduce){.ebs-tx-detail,.ebs-tx-alert,.ebs-tx-side.just,.ebs-tx-raw>.ebs-tx-cols,.ebs-tx-done>svg{animation-name:ebs-fade;animation-duration:.2s;animation-delay:0s}}
 `;

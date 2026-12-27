@@ -4,7 +4,7 @@ import type { BankSync } from '../hooks/useBankSync';
 import { useI18n } from '../i18n';
 import { bankTint } from '../lib/bank';
 import { hostWarnings } from '../lib/host-approval';
-import type { Message, Wording } from '../lib/message';
+import type { Wording } from '../lib/message';
 
 /** A bank's tinted badge; the stylesheet picks the light or dark tint from the custom properties. */
 const bankVariables = (color: string) => {
@@ -102,8 +102,8 @@ export function FeedsLabel({ app, accountId }: { app: Pick<BankSync, 'wfAccountN
   return <>{account ? t('common.feeds', { account }) : t('common.feedsUnnamed')}</>;
 }
 
-/** A failure's details: what Enable Banking answered, folded under a button. */
-export function Details({ details }: { details: Message[] }) {
+/** A failure's details, folded under a button: what Enable Banking or Wealthfolio answered. */
+export function Details({ details }: { details: readonly Wording[] }) {
   const { t, text } = useI18n();
   const [open, setOpen] = useState(false);
   if (!details.length) return null;
