@@ -1,10 +1,15 @@
-import type { ActivityImport } from '@wealthfolio/addon-sdk';
+import type { ActivityDetails, ActivityImport } from '@wealthfolio/addon-sdk';
 import { describe, expect, it } from 'vitest';
 import { createClient, createSyncDeps } from '../src/lib/api-deps';
 import { renewConnection } from '../src/lib/bank';
+import { differs, entryNote } from '../src/lib/entry-detail';
+import { checkAlone } from '../src/lib/entry-import';
+import { entryItems, type AccountLoad } from '../src/lib/entry-list';
+import { mapEntry } from '../src/lib/mapping';
+import { formatEnglish } from '../src/lib/message';
 import { sessionAccounts, withAccountHashes } from '../src/lib/session-accounts';
 import { loadConnections } from '../src/lib/state';
-import { syncConnection } from '../src/lib/sync';
+import { fetchHistory, syncConnection } from '../src/lib/sync';
 import { createDemoContext } from './mock-context';
 import { baseUid, baseWorld, demoHash, sessionAccountsFor, SCENARIOS } from './scenarios';
 
@@ -117,5 +122,88 @@ describe('the demo host, on a renewal only the hashes tell', () => {
     expect(Object.values(settled(guessed.accounts))).toEqual([undefined, undefined, undefined, undefined]);
     expect(settled(renewed.accounts)).toEqual(settled(bank.accounts));
     expect(renewed.accounts.map((a) => baseUid(a.uid))).toEqual(bank.accounts.map((a) => a.uid).reverse());
+  });
+});
+
+describe('the scenario with each reason a transaction is not in Wealthfolio', () => {
+  const NOW = Date.now();
+
+  /** The lines of the list over a year, each with the note its detail gives once Wealthfolio checked it. */
+  async function notes() {
+    const api = await open('entries-reasons');
+    const deps = await createSyncDeps(api);
+    const connections = await loadConnections(api.storage);
+    const accounts = connections.flatMap((c) => c.accounts);
+    const loads = await Promise.all(
+      accounts.map(async ({ uid }): Promise<[string, AccountLoad]> => {
+        // Over a month, but for the account whose old transaction shows over a year alone.
+        const from = new Date(NOW - (uid === 'uid-checking' ? 365 : 30) * 86_400_000).toISOString().slice(0, 10);
+        const { transactions } = await fetchHistory(deps.getTransactions, uid, { dateFrom: from });
+        return [uid, { fetched: { transactions, unreadable: [], days: 365, since: from, at: NOW, run: 1 } }];
+      }),
+    );
+    const linked = accounts.flatMap((a) => a.accountId ?? []);
+    const activities = await Promise.all(
+      linked.map(async (id): Promise<[string, ActivityDetails[]]> => [id, await api.activities.getAll(id)]),
+    );
+    const wfAccounts = await api.accounts.getAll();
+    const items = entryItems(
+      {
+        connections,
+        loads: new Map(loads),
+        activities: new Map(activities),
+        names: new Map(wfAccounts.map((a) => [a.id, a.name])),
+        types: new Map(wfAccounts.map((a) => [a.id, a.accountType as string])),
+        unread: new Map(),
+      },
+      '',
+    );
+    const told = await Promise.all(
+      items
+        .filter((item) => !item.activity)
+        .map(async (item) => {
+          const connection = connections.find((c) => c.sessionId === item.sessionId)!;
+          const { accountId } = connection.accounts.find((a) => a.uid === item.accountUid)!;
+          const check = item.reason === 'new' ? await checkAlone(item, accountId!, [], deps.checkImport) : undefined;
+          const { sentence, action } = entryNote({ item, connection, now: NOW, configured: true, check });
+          return { ref: item.reference!, said: formatEnglish(sentence), action };
+        }),
+    );
+    return { api, items, told };
+  }
+
+  it('has a line for each of them', async () => {
+    const { told, items } = await notes();
+    const said = (ref: string) => {
+      const note = told.find((n) => n.ref === ref)!;
+      return [note.said.replace(/^Last (?:successful )?sync of this account: [\d-]+\. /, ''), note.action];
+    };
+    expect(said('97001000')).toEqual(['The next sync will import it; you can also import it now.', 'import']);
+    expect(said('97001002')).toEqual([expect.stringMatching(/^Wealthfolio refuses this/), undefined]);
+    expect(said('97001003')).toEqual([expect.stringMatching(/^Wealthfolio already holds/), undefined]);
+    expect(said('97001005')).toEqual([expect.stringMatching(/if the bank still gives it/), 'import']);
+    expect(said('97002000')).toEqual([
+      expect.stringMatching(/only a sync can import this one\. Sync is paused/),
+      undefined,
+    ]);
+    expect(said('97002001')).toEqual([expect.stringMatching(/^Sync is paused for this account/), 'import']);
+    expect(said('94001001')).toEqual([expect.stringMatching(/^The last sync of this account failed/), 'import']);
+    expect(said('97003000')).toEqual([expect.stringMatching(/^The consent for Demo Credit Union/), 'import']);
+    expect(said('97201000')).toEqual([expect.stringMatching(/^This account has not been synced yet/), 'import']);
+    expect(said('96001000')).toEqual([expect.stringMatching(/not linked to any Wealthfolio account/), 'link']);
+    expect(told.some((n) => /before the start date/.test(n.said) && !n.action)).toBe(true);
+    expect(items.filter(differs).map((i) => i.remittance)).toEqual(['CARD PAYMENT 1234 CITY TRANSIT']);
+  });
+
+  it('refuses the import that fails there, and takes the others', async () => {
+    const { api, items } = await notes();
+    const row = (reference: string) => {
+      const item = items.find((i) => i.reference === reference)!;
+      return mapEntry('wf-checking', item, [], 'CASH');
+    };
+    await expect(api.activities.import(row('97001004'))).rejects.toThrow('Database is locked');
+    expect((await api.activities.import(row('97001000'))).summary).toMatchObject({ imported: 1 });
+    expect((await api.activities.import(row('97001003'))).summary).toMatchObject({ imported: 0, duplicates: 1 });
+    expect((await api.activities.import(row('97001002'))).summary).toMatchObject({ imported: 0, skipped: 1 });
   });
 });

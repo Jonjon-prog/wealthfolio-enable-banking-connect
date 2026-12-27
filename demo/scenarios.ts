@@ -173,6 +173,14 @@ export interface DemoWorld {
   refusesImport?: string;
   /** The bank references Wealthfolio refuses one by one, for a reason of its own, while it imports the others. */
   refusesAlone?: string[];
+  /** Transactions Wealthfolio's check says something of before their import, by bank reference. */
+  rowChecks?: Record<string, 'refused' | 'duplicate'>;
+  /** The bank references whose import rejects, as when Wealthfolio does not answer. */
+  failsImport?: string[];
+  /** Imports take this many milliseconds. */
+  importDelayMs?: number;
+  /** What became of an imported activity since, by bank reference. */
+  changed?: Record<string, { amount?: string; activityType?: string; description?: undefined; comment?: string }>;
 }
 
 /** A bank as `GET /aspsps` lists it; `maximum_consent_validity` is in seconds. */
@@ -746,6 +754,101 @@ function manyTransactions(world: DemoWorld) {
   };
   world.notImported = { 'uid-checking': 2, 'uid-card': 3 };
   world.delayMs = (request) => (isTransactions(request) ? 900 : 0);
+}
+
+/**
+ * Each reason a transaction is not in Wealthfolio, and each state of its detail. The transactions still missing come
+ * first in the list of each account.
+ */
+function everyReason(world: DemoWorld) {
+  creditCard(world);
+  const now = Date.now();
+  const [bank] = world.connections;
+  const [checking, joint, card] = bank.accounts;
+  bank.accounts = [
+    checking,
+    { ...joint, syncEnabled: false, ...synced(now - 28 * DAY) },
+    {
+      ...card,
+      importFrom: isoDaysAgo(9),
+      ...synced(now - 2 * DAY),
+      lastResult: { at: now - HOUR, accountId: 'wf-card', failure: { cause: 'bank', status: 400 } },
+    },
+    pick(LIVRET),
+  ];
+  world.sessionAccounts = [CHECKING, JOINT, CARD, LIVRET];
+  world.connections.push({
+    sessionId: 'demo-session-dcu',
+    aspsp: { name: 'Demo Credit Union', country: 'DE' },
+    validUntil: new Date(now + 60 * DAY).toISOString(),
+    color: '#ab5fef',
+    accounts: [
+      {
+        uid: 'uid-dcu-1',
+        name: 'GIROKONTO',
+        currency: 'EUR',
+        accountId: 'wf-dcu-1',
+        ...synced(now - 3 * DAY),
+        lastResult: { at: now - HOUR, accountId: 'wf-dcu-1', failure: { cause: 'consent', status: 401 } },
+      },
+      { uid: 'uid-dcu-2', name: 'TAGESGELD', currency: 'EUR', accountId: 'wf-dcu-2' },
+    ],
+  });
+  world.wfAccounts.push(
+    { ...world.wfAccounts[0], id: 'wf-dcu-1', name: 'Travel account' },
+    { ...world.wfAccounts[0], id: 'wf-dcu-2', name: 'Rainy day savings' },
+  );
+  world.spending.accountIds.push('wf-dcu-1', 'wf-dcu-2');
+
+  const one = (
+    entry_reference: string,
+    daysAgo: number,
+    amount: string,
+    text: string,
+    more: Partial<BankTransaction> = {},
+  ): BankTransaction => ({
+    entry_reference,
+    transaction_amount: { amount, currency: 'EUR' },
+    credit_debit_indicator: 'DBIT',
+    booking_date: isoDaysAgo(daysAgo),
+    value_date: isoDaysAgo(daysAgo),
+    remittance_information: [text],
+    ...more,
+  });
+  world.transactions = {
+    ...world.transactions,
+    'uid-checking': [
+      one('97001000', 1, '18.50', 'CARD PAYMENT 1234 BOOKSHOP AVENUE', { transaction_date: isoDaysAgo(3) }),
+      one('97001001', 1, '150.00', 'TRANSFER SAVINGS CLUB REIMBURSEMENT', {
+        credit_debit_indicator: 'CRDT',
+        debtor: { name: 'Example Savings Club' },
+      }),
+      one('97001002', 2, '42.00', 'CARD PAYMENT 1234 GARDEN CENTER'),
+      one('97001003', 2, '28.47', 'CARD PAYMENT 1234 HARDWARE STORE'),
+      one('97001004', 3, '9.90', 'CARD PAYMENT 1234 CINEMA'),
+      one('97001005', 100, '64.00', 'CARD PAYMENT 1234 CAR RENTAL'),
+      ...world.transactions['uid-checking'],
+    ],
+    'uid-joint': [
+      one('97002000', 26, '36.00', 'CARD PAYMENT 1234 TRAIN TICKETS'),
+      one('97002001', 4, '11.99', 'CARD PAYMENT 1234 PHARMACY CENTRAL'),
+      one('97002000', 33, '36.00', 'CARD PAYMENT 1234 TRAIN TICKETS'),
+      one('97002000', 41, '12.00', 'CARD PAYMENT 1234 TRAIN SNACKS'),
+    ],
+    [LIVRET.uid]: fakeTransactions('9600', 3),
+    'uid-dcu-1': [one('97003000', 2, '23.40', 'KARTENZAHLUNG BUCHHANDLUNG'), ...fakeTransactions('9710', 4)],
+    'uid-dcu-2': fakeTransactions('9720', 2),
+  };
+  world.notImported = { 'uid-checking': 6, 'uid-joint': 2, 'uid-card': 2, 'uid-dcu-1': 1, 'uid-dcu-2': 2 };
+  world.rowChecks = { '97001002': 'refused', '97001003': 'duplicate' };
+  world.failsImport = ['97001004'];
+  world.importDelayMs = 900;
+  const [salary, transit, grocery] = world.transactions['uid-checking'].slice(6);
+  world.changed = {
+    [salary.entry_reference!]: { activityType: 'TRANSFER_IN' },
+    [transit.entry_reference!]: { amount: '1.05' },
+    [grocery.entry_reference!]: { description: undefined, comment: grocery.remittance_information![0] },
+  };
 }
 
 /** Answers a request for transactions with what `failures` holds for that account, from its second one on. */
@@ -2168,9 +2271,17 @@ export const SCENARIOS: Scenario[] = [
     id: 'entries',
     title: 'Transactions: the list',
     description:
-      'All transactions over four accounts, one to link: more than 25, so the rest shows by 25. Three reasons for a transaction not imported: to import, account not linked, before the start date of Joint account. On Card account, two CITY TRANSIT are alike in everything: each can be imported alone, under its own id. The two BOOKSHOP AVENUE share one reference: the one that is missing cannot be imported alone.',
+      'All transactions over four accounts, one to link: more than 25, so the rest shows by 25. Three reasons for a transaction not imported: to import, account not linked, before the start date of Joint account. On Card account, two CITY TRANSIT are alike in everything: each can be imported alone, under its own id. So can the BOOKSHOP AVENUE that is missing, which shares its reference with the other one.',
     entries: true,
     apply: manyTransactions,
+  },
+  {
+    id: 'entries-reasons',
+    title: 'Transactions: each reason, each state',
+    description:
+      'Open each line. Current account: BOOKSHOP AVENUE and SAVINGS CLUB can be imported; Wealthfolio refuses GARDEN CENTER and holds HARDWARE STORE from another import; the import of CINEMA fails, by a toast if its detail is closed first; over 365 days, the bank may no longer give CAR RENTAL. Among the imported ones, the salary was corrected to a transfer, the first CITY TRANSIT to another amount, and GROCERY MARKET has its text as a note. Joint account is paused, and only a sync can import its TRAIN TICKETS. Card account is a credit card whose last sync failed, with a start date. Livret A is to link: Link this account opens the dialog over the page. At Demo Credit Union, a consent revoked, and an account never synced.',
+    entries: true,
+    apply: everyReason,
   },
   {
     id: 'entries-failed',
