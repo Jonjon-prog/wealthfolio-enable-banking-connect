@@ -3,6 +3,7 @@ import { activityTypeFor, CREDIT_CARD } from './activity-type';
 import { readAnswer } from './bank-transaction';
 import { mapTransactions } from './mapping';
 import { legacyRefs, type StoredActivity } from './record-id';
+import { inAccountTurn } from './account-turn';
 import { accountLabel } from './accounts';
 import { apiProblem, problemCause, type FailureCause } from './api-problem';
 import { credentialsAccepted, credentialsVerdictOf, lastResultOf, sentAtOf } from './bank';
@@ -226,22 +227,25 @@ export async function syncConnection(connection: Connection, deps: SyncDeps, onl
       });
       const { importFrom } = account;
       const accountType = deps.accountTypes?.get(account.accountId);
-      const activities = await deps.getActivities(account.accountId);
-      const mapped = mapTransactions(
-        account.accountId,
-        transactions,
-        deps.rewrites,
-        accountType,
-        activities,
-        lastSyncDay(account),
-      );
-      // Filter after mapping: transactions alike are numbered together, whatever the start date.
-      const rows = importFrom ? mapped.filter((r) => String(r.date) >= importFrom) : mapped;
+      const { mapped, rows, fresh, checked, summary } = await inAccountTurn(account.accountId, async () => {
+        const activities = await deps.getActivities(account.accountId);
+        const mapped = mapTransactions(
+          account.accountId,
+          transactions,
+          deps.rewrites,
+          accountType,
+          activities,
+          lastSyncDay(account),
+        );
+        // Filter after mapping: transactions alike are numbered together, whatever the start date.
+        const rows = importFrom ? mapped.filter((r) => String(r.date) >= importFrom) : mapped;
+        const known = legacyRefs(activities);
+        const fresh = known.size ? rows.filter((r) => !known.has(r.sourceRecordId!)) : rows;
+        const checked = await checkRows(fresh, deps.checkImport);
+        const { summary } = await deps.importActivities(checked);
+        return { mapped, rows, fresh, checked, summary };
+      });
       const unread = unreadable.filter((day) => !importFrom || !day || day >= importFrom).length;
-      const known = legacyRefs(activities);
-      const fresh = known.size ? rows.filter((r) => !known.has(r.sourceRecordId!)) : rows;
-      const checked = await checkRows(fresh, deps.checkImport);
-      const { summary } = await deps.importActivities(checked);
       const refused = refusedRows(checked, summary);
       const duplicates = summary.duplicates + rows.length - fresh.length;
       // Nothing came in and nothing was there: the account did not sync, even if Wealthfolio calls it a success.
