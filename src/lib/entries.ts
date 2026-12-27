@@ -1,6 +1,6 @@
 import { activityTypeFor, CREDIT_CARD, type ImportedType } from './activity-type';
 import { LEGACY_SOURCE_PREFIX } from './addon-id';
-import type { BankTransaction } from './bank-transaction';
+import { amountOf, type BankTransaction } from './bank-transaction';
 import { msg, type Wording } from './message';
 import { identify, type StoredActivity } from './record-id';
 
@@ -69,7 +69,7 @@ export function toEntryRows<A extends StoredActivity>(
 ): EntryRow<A>[] {
   return identify(transactions, activities, syncedOn).map(
     ({ raw, id, date, isCredit, counterparty, remittance, activity, repeated }) => {
-      const amount = Math.abs(Number(raw.transaction_amount.amount));
+      const amount = amountOf(raw);
       return {
         // The ids of the other addon all read as the bank's reference, which it may repeat.
         ref: activity?.sourceRecordId?.startsWith(LEGACY_SOURCE_PREFIX) ? activity.sourceRecordId : id,

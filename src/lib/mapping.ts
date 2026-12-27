@@ -1,6 +1,6 @@
 import type { ActivityImport } from '@wealthfolio/addon-sdk';
 import { activityTypeFor } from './activity-type';
-import type { BankText, BankTransaction } from './bank-transaction';
+import { amountOf, type BankText, type BankTransaction } from './bank-transaction';
 import { identify, type StoredActivity } from './record-id';
 import { applyRewrites, type Rewrite } from './rewrite';
 
@@ -40,7 +40,7 @@ export function mapTransactions(
       activityType: activityTypeFor(entry.isCredit, accountType),
       date: atNoonUtc(entry.date),
       symbol: '',
-      amount: Math.abs(Number(tx.transaction_amount.amount)),
+      amount: amountOf(tx),
       currency: tx.transaction_amount.currency,
       ...importedTexts(entry, rewrites),
       sourceRecordId: entry.id,

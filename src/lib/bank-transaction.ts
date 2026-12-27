@@ -38,6 +38,22 @@ const firstDay = (tx: { booking_date?: unknown; value_date?: unknown; transactio
 /** The day of a transaction, with its time when the bank gives one. */
 export const bookedOn = (tx: BankTransaction) => firstDay(tx) as string;
 
+/**
+ * An amount without its sign, as the direction is told apart. Undefined when it is no number, an empty one included, or
+ * could be read two ways, as `1,500`: Wealthfolio would keep it without an amount, or as zero.
+ */
+export function readAmount(amount: unknown): number | undefined {
+  if (typeof amount === 'string' ? !amount.trim() : typeof amount !== 'number') return undefined;
+  const read = Math.abs(Number(amount));
+  return Number.isFinite(read) ? read : undefined;
+}
+
+export const amountOf = (tx: BankTransaction) => readAmount(tx.transaction_amount.amount) as number;
+
+/** The money a transaction moved: its direction, amount and currency, however the bank writes the amount. */
+export const moneyOf = (tx: BankTransaction) =>
+  JSON.stringify([tx.credit_debit_indicator, amountOf(tx), tx.transaction_amount.currency]);
+
 const DAY = /^(\d{4}-\d{2}-\d{2})(?:T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2}))?$/;
 
 /** The day of a date Wealthfolio takes: a real one since 1970, alone or with a time and its zone. Any other stops a whole import. */
@@ -62,7 +78,7 @@ export function isReadable(tx: unknown): tx is BankTransaction {
   const texts = tx.remittance_information ?? [];
   return (
     dayOf(firstDay(tx)) !== undefined &&
-    ['string', 'number'].includes(typeof amount) &&
+    readAmount(amount) !== undefined &&
     typeof currency === 'string' &&
     /^[A-Za-z]{3}$/.test(currency) &&
     (tx.credit_debit_indicator === 'CRDT' || tx.credit_debit_indicator === 'DBIT') &&

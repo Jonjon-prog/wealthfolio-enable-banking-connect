@@ -1,7 +1,7 @@
 import type { ActivityDetails } from '@wealthfolio/addon-sdk';
 import { accountTitle, accountWithCurrency } from './accounts';
 import { bankInitials, connectionColor, renewalMatches, sameBank } from './bank';
-import { bankText, bookedOn, type BankTransaction, type ReadAnswer } from './bank-transaction';
+import { bankText, bookedOn, moneyOf, type BankTransaction, type ReadAnswer } from './bank-transaction';
 import { toEntryRows, type EntryRow, type EntryStatus } from './entries';
 import { dayAt, timeAt } from './formatting';
 import type { HostStatus } from './host-approval';
@@ -119,10 +119,6 @@ export const covers = (load: AccountLoad | undefined, days: Period) => {
   return days <= held || days >= limited;
 };
 
-/** The direction, amount and currency of a transaction, however the bank writes the amount. */
-const money = ({ credit_debit_indicator, transaction_amount: { amount, currency } }: BankTransaction) =>
-  JSON.stringify([credit_debit_indicator, Math.abs(Number(amount)), currency]);
-
 /** The day of a transaction, without the time some banks give with it. */
 const dayOf = (tx: BankTransaction) => bookedOn(tx).slice(0, 10);
 
@@ -130,7 +126,7 @@ const dayOf = (tx: BankTransaction) => bookedOn(tx).slice(0, 10);
 function identity(tx: BankTransaction): string {
   const { counterparty, remittance } = bankText(tx);
   const words = tx.entry_reference ? [tx.entry_reference] : ['', counterparty, remittance];
-  return JSON.stringify([bookedOn(tx), money(tx), ...words]);
+  return JSON.stringify([bookedOn(tx), moneyOf(tx), ...words]);
 }
 
 /** The transactions whose reference the bank gives once in a list, by that reference. */
@@ -154,7 +150,7 @@ function olderThan(start: string, held: Fetched, answer: readonly BankTransactio
     const found = reference && before.get(reference) ? now.get(reference) : undefined;
     return (
       found !== undefined &&
-      money(found) === money(tx) &&
+      moneyOf(found) === moneyOf(tx) &&
       dayOf(found) <= isoDate(held.at) &&
       (daysApart(bookedOn(found), bookedOn(tx)) ?? Infinity) <= CORRECTED_DAYS
     );

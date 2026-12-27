@@ -181,6 +181,21 @@ describe('useEntryList: what is asked', () => {
     expect(page.list().limited).toBeDefined();
   });
 
+  it('never shows an amount that is no number, nor zero in its place', async () => {
+    const as = (ref: string, amount: string) => ({ ...tx(ref), transaction_amount: { amount, currency: 'EUR' } });
+    getTransactions.mockResolvedValue([
+      as('1', 'five'),
+      as('2', ''),
+      as('3', '1,50'),
+      as('4', '0.00'),
+      as('5', '1.50'),
+    ]);
+    const page = open([bank('s1', [account('a', { name: 'JOINT' })])]);
+    await page.settle();
+    expect(page.list().items.map((i) => i.amount)).toEqual([-0, -1.5]);
+    expect(formatEnglish(page.list().unreadable!)).toBe('3 unreadable transactions, not shown: Bank A (JOINT).');
+  });
+
   it('shows the others when it cannot read a transaction, and says how many have no line', async () => {
     getTransactions.mockImplementation(async (uid: string) =>
       uid === 'a' ? [tx('1'), { ...tx('secret-reference'), transaction_amount: null }] : [null],

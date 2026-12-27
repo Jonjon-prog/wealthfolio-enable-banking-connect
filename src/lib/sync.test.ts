@@ -148,6 +148,20 @@ describe('syncConnection', () => {
       expect(outcomes[0].lastSyncedOn).toBe('2026-11-27');
     });
 
+    it.each(['five', '', ' ', '1,50'])(
+      'send no amount Wealthfolio would hold as none or as zero: %j',
+      async (amount) => {
+        const bad = { ...tx('bad'), transaction_amount: { amount, currency: 'EUR' } };
+        const importActivities = vi.fn(async (rows: ActivityImport[]) => ({
+          summary: { imported: rows.length, duplicates: 0, skipped: 0 },
+        }));
+        const { result, sent } = await run([bad, tx('a')], { importActivities });
+        expect(sent).toEqual(['a']);
+        expect(importActivities.mock.calls[0][0].map((row) => row.amount)).toEqual([1]);
+        expect(result).toMatchObject({ imported: 1, unreadable: 1 });
+      },
+    );
+
     it('are told alone when the bank gave nothing else, never as an account up to date', async () => {
       const { result } = await run([null, null]);
       expect(result).toMatchObject({ imported: 0, unreadable: 2 });

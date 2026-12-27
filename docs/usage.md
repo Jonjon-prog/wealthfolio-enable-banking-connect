@@ -94,8 +94,8 @@ history count them, and each sync tries them again.
 
 ### Transactions the addon cannot read
 
-A bank may send a transaction without a day, an amount or a currency. The addon never
-guesses: it imports the others, and counts that one on the line of its
+A bank may send a transaction without a day, an amount or a currency, or with an amount
+that is no number. The addon never guesses: it imports the others, and counts that one on the line of its
 account, in the history and on [Transactions](#transactions). Each sync reads it again and
 imports it once the bank sends it whole. If the bank never does, add it by hand in
 Wealthfolio: it is counted until the bank's history leaves it out, or, when it has a day,
