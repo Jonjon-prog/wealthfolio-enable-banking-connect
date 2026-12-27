@@ -72,6 +72,7 @@ interface Content {
 }
 
 const contentOf = (tx: BankTransaction): Content => ({ money: moneyOf(tx), day: bookedOn(tx).slice(0, 10) });
+const wordsOf = (tx: BankTransaction) => JSON.stringify(bankText(tx));
 
 const apart = (a: string | undefined, b: string | undefined) => daysApart(a, b) ?? Infinity;
 
@@ -86,6 +87,7 @@ interface Sought<A> {
 interface Known<A> {
   activity: A;
   kept?: Content;
+  words?: string;
   own: { amount?: number; day: string };
 }
 
@@ -109,7 +111,7 @@ function byReference<A extends StoredActivity>(activities: readonly A[], given: 
     const reference = (isReadable(kept) && kept.entry_reference) || (numbered ?? id);
     group(found, reference).push({
       activity,
-      kept: isReadable(kept) ? contentOf(kept) : undefined,
+      ...(isReadable(kept) && { kept: contentOf(kept), words: wordsOf(kept) }),
       own: {
         amount: readAmount(activity.amount),
         day: (activity.date instanceof Date ? activity.date.toISOString() : (activity.date ?? '')).slice(0, 10),
@@ -149,9 +151,11 @@ function pair<A>(
   const sameDay = (days: number) => (days === 0 ? 0 : undefined);
   const corrected = (days: number) => (days <= CORRECTED_DAYS ? days : undefined);
 
-  // What the bank gave then, on the same day: two alike take one activity each.
+  // What the bank gave then, on the same day: two alike take one activity each. The same words first, or of two that
+  // differ by them alone, one imported before the other, the new one would take the activity of the former.
   const days = ({ content }: Sought<A>, { kept }: Known<A>) =>
     kept?.money === content.money ? apart(kept.day, content.day) : Infinity;
+  take((one, k) => (wordsOf(one.raw) === k.words ? sameDay(days(one, k)) : undefined));
   take((one, k) => sameDay(days(one, k)));
   // On a day the bank corrected. A reference given once each time tells it; under a repeated one, the bank must give
   // the former day no more, in a list that goes back to it. Past that, only for a transaction the last sync of the
