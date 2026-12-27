@@ -1,7 +1,7 @@
 import type { ActivityImport, AddonContext, RedirectFlowResult } from '@wealthfolio/addon-sdk';
 import { activityTypeFor, CREDIT_CARD } from '../src/lib/activity-type';
 import { ADDON_ID, SOURCE_PREFIX } from '../src/lib/addon-id';
-import { resolveEntry } from '../src/lib/mapping';
+import { identify } from '../src/lib/record-id';
 import { CONTROL_PANEL_URL } from '../src/lib/navigation';
 import {
   baseWorld,
@@ -222,13 +222,11 @@ export async function createDemoContext(scenario: Scenario): Promise<AddonContex
   const activities = world.connections.flatMap((c) =>
     c.accounts.flatMap((a) => {
       if (!a.accountId) return [];
-      const seen = new Map<string, number>();
       // Under the id a sync gives each one, whether the bank gives a reference, repeats it or gives none.
-      return bankTransactions(a.uid)
-        .map((tx) => ({ tx, entry: resolveEntry(tx, seen) }))
+      return identify(bankTransactions(a.uid))
         .slice(world.notImported[a.uid] ?? 0)
-        .filter(({ entry }) => entry && (!a.importFrom || entry.date >= a.importFrom))
-        .map(({ tx, entry }, i) => ({
+        .filter(({ date }) => !a.importFrom || date >= a.importFrom)
+        .map(({ raw: tx, id }, i) => ({
           id: `${a.uid}-activity-${i}`,
           accountId: a.accountId!,
           accountName: accountName(a.accountId!),
@@ -236,7 +234,7 @@ export async function createDemoContext(scenario: Scenario): Promise<AddonContex
           amount: tx.transaction_amount.amount,
           currency: tx.transaction_amount.currency,
           date: new Date(tx.booking_date as string),
-          sourceRecordId: `${SOURCE_PREFIX}${entry!.id}`,
+          sourceRecordId: `${SOURCE_PREFIX}${id}`,
           metadata: hostMetadata({ raw: tx }),
           importRunId: IMPORT_RUN_ID,
           ...({} as Texts),

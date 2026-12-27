@@ -1,4 +1,4 @@
-import type { BankTransaction as Transaction } from './mapping';
+import type { BankTransaction as Transaction } from './bank-transaction';
 import { API_HOST, unapprovedHost } from './host-approval';
 import { AddonError, msg, type Message } from './message';
 

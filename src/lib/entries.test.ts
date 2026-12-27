@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { activityTypeLabel, legacyRefs, toEntryRows, wouldBeLabel } from './entries';
+import { activityTypeLabel, toEntryRows, wouldBeLabel } from './entries';
 import { formatEnglish } from './message';
-import type { BankTransaction } from './mapping';
+import type { BankTransaction } from './bank-transaction';
 
 const tx = (ref: string | undefined, amount: string, indicator: 'DBIT' | 'CRDT' = 'DBIT'): BankTransaction => ({
   entry_reference: ref,
@@ -25,27 +25,6 @@ describe('wouldBeLabel', () => {
     expect(label('WITHDRAWAL', true)).toBe('Withdrawal');
     expect(label('DEPOSIT', true, 'CASH')).toBe('Deposit');
     expect(label('DEPOSIT', false)).toBe('Deposit');
-  });
-});
-
-describe('legacyRefs', () => {
-  it('reads the references stored under the former id, in this addon’s format', () => {
-    const refs = legacyRefs([
-      { sourceRecordId: 'addon:enable-banking-sync:111' },
-      { sourceRecordId: 'addon:enable-banking-sync:h:2026-11-26|DBIT|5.00|EUR||COFFEE#0' },
-      { sourceRecordId: 'addon:enable-banking-connect:333' },
-      { sourceRecordId: 'addon:other-addon:444' },
-      {},
-    ]);
-    expect([...refs]).toEqual(['111', 'h:2026-11-26|DBIT|5.00|EUR||COFFEE#0']);
-  });
-
-  it('reads the bank reference out of the other Enable Banking Sync addon’s format', () => {
-    const refs = legacyRefs([
-      { sourceRecordId: 'addon:enable-banking-sync:ref:ABC123|2026-11-26|-5.00' },
-      { sourceRecordId: 'addon:enable-banking-sync:fp:0a1b2c:1' },
-    ]);
-    expect([...refs]).toEqual(['ABC123', 'fp:0a1b2c:1']);
   });
 });
 
@@ -119,6 +98,21 @@ describe('toEntryRows: what Wealthfolio holds', () => {
     ]);
   });
 
+  it('gives each line a ref of its own, even where the other addon’s ids name one reference', () => {
+    const [first, second] = [tx('R', '1.00'), { ...tx('R', '2.00'), booking_date: '2026-11-20' }];
+    const activities = [
+      stored('ref:R|2026-11-26|-1.00', undefined, 'enable-banking-sync'),
+      stored('ref:R|2026-11-20|-2.00', undefined, 'enable-banking-sync'),
+    ];
+    const rows = toEntryRows('u1', [first, second, tx('R', '3.00')], activities);
+    expect(rows.map((r) => r.status)).toEqual(['imported', 'imported', 'not-imported']);
+    expect(new Set(rows.map((r) => r.ref)).size).toBe(3);
+    // The line stays the same once its transaction is imported, or it would close.
+    const [before] = toEntryRows('u1', [first], []);
+    const [after] = toEntryRows('u1', [first], [stored('R', first)]);
+    expect(after.ref).toBe(before.ref);
+  });
+
   it('gives the reference of the bank alone, never the id computed in its place', () => {
     const [with_, without] = toEntryRows('u1', [tx('111', '1.00'), tx(undefined, '2.00')], []);
     expect(with_.reference).toBe('111');
@@ -129,25 +123,25 @@ describe('toEntryRows: what Wealthfolio holds', () => {
   it('is not taken in by a reference the bank gave to an older transaction', () => {
     const older = { ...tx('R', '5.00'), booking_date: '2026-01-10' };
     const recent = tx('R', '9.00');
-    expect(read([recent], [stored('R', older)])).toEqual([['R', undefined, true]]);
-    expect(read([recent], [stored('R', older), stored('R#1', recent)])).toEqual([['R', 'act-R#1', true]]);
+    expect(read([recent], [stored('R', older)])).toEqual([['R#1', undefined, true]]);
+    expect(read([recent], [stored('R', older), stored('R#1', recent)])).toEqual([['R#1', 'act-R#1', true]]);
   });
 
   it('knows a transaction whose day the bank corrected, never another month’s nor one repeated', () => {
     const imported = tx('R', '5.00');
     const on = (booking_date: string) => ({ ...imported, booking_date });
     expect(read([on('2026-12-06')], [stored('R', imported)])).toEqual([['R', 'act-R', false]]);
-    expect(read([on('2026-12-07')], [stored('R', imported)])).toEqual([['R', undefined, true]]);
+    expect(read([on('2026-12-07')], [stored('R', imported)])).toEqual([['R#1', undefined, true]]);
     expect(
       read([{ ...on('2026-11-27'), transaction_amount: { amount: '6.00', currency: 'EUR' } }], [stored('R', imported)]),
-    ).toEqual([['R', undefined, true]]);
+    ).toEqual([['R#1', undefined, true]]);
     expect(read([on('2026-12-01')], [stored('R', imported), stored('R#1', on('2026-12-01'))])).toEqual([
-      ['R', 'act-R#1', true],
+      ['R#1', 'act-R#1', true],
     ]);
     // The bank gives that reference twice: the day alone tells which one is in Wealthfolio.
     expect(read([on('2026-11-28'), imported], [stored('R', imported)])).toEqual([
-      ['R', undefined, true],
-      ['R#1', 'act-R', true],
+      ['R#1', undefined, true],
+      ['R', 'act-R', true],
     ]);
   });
 
@@ -156,7 +150,7 @@ describe('toEntryRows: what Wealthfolio holds', () => {
     expect(read([own], [stored('R#1', own)])).toEqual([['R#1', 'act-R#1', false]]);
     expect(read([tx('R', '5.00')], [stored('R#1', own)])).toEqual([['R', undefined, false]]);
     // Numbered by the addon: the bank gave it as `R`.
-    expect(read([tx('R', '5.00')], [stored('R#1', tx('R', '5.00'))])).toEqual([['R', 'act-R#1', false]]);
+    expect(read([tx('R', '5.00')], [stored('R#1', tx('R', '5.00'))])).toEqual([['R#1', 'act-R#1', false]]);
   });
 
   it('gives each of two alike under one reference its own activity', () => {
@@ -179,7 +173,7 @@ describe('toEntryRows: what Wealthfolio holds', () => {
   it('tells the direction apart, and not how the amount is written', () => {
     const debit = tx('R', '9.00');
     expect(read([{ ...debit, credit_debit_indicator: 'CRDT' }], [stored('R', debit)])).toEqual([
-      ['R', undefined, true],
+      ['R#1', undefined, true],
     ]);
     expect(read([tx('R', '9')], [stored('R', debit)])).toEqual([['R', 'act-R', false]]);
   });

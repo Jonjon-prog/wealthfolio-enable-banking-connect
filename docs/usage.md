@@ -50,7 +50,8 @@ Every activity carries:
 - **A stable id**, the bank's `entry_reference` (else a deterministic hash),
   stored by Wealthfolio as `addon:enable-banking-connect:<id>`. That is what
   makes a second sync a no-op. The bank's `transaction_id` is never used, as
-  Enable Banking says it can change from one fetch to the next.
+  Enable Banking says it can change from one fetch to the next. See
+  [References the bank repeats](#references-the-bank-repeats).
 - **A description**, the bank's text for the transaction. When the bank sends none,
   it is the name of the other party.
 - **A payee**, the name of the other party, when the bank gives it on its own. Some
@@ -91,6 +92,21 @@ as the new version loads.
 When Wealthfolio refuses some transactions, whatever the account, its line and the
 history count them, and each sync tries them again.
 
+### References the bank repeats
+
+Most banks give each transaction a reference of its own. Some give the same one to several:
+the addon then numbers them, and knows each one again by its amount, direction and day, in
+whatever order the bank sends them. Changing the activity in Wealthfolio does not matter.
+
+When the bank corrects the day of a transaction it already gave, by ten days at most,
+nothing is imported again. After a long time without a sync, one whose reference is repeated
+may still come twice, as nothing tells it from a new one. When the bank corrects the amount,
+the transaction is imported beside the former one. You can delete the double in Wealthfolio.
+
+Versions up to 2.0 could take a new transaction for a former one with the same reference,
+and import the former one twice. The first sync after the update brings back the ones they
+missed, as far as the bank's history goes. The doubles stay until you delete them.
+
 ## Transactions
 
 **All transactions**, on the overview, lists what each bank returned over the last 30,
@@ -112,8 +128,8 @@ few requests a day. When an account cannot be reloaded, an alert says why and th
 keeps the transactions it had. When Wealthfolio itself cannot be read again, the lines stay
 and an alert says that what shows as imported may be out of date. An account set to **Don't import** is never read.
 
-Some banks give the same reference to several transactions. The page cannot tell under which
-number to import one of them, so it does not import it alone.
+Some banks give the same reference to several transactions. This page does not import one of
+them alone, but the next sync does.
 
 ## Settings
 

@@ -1,6 +1,6 @@
 import { isRecord, keptTransaction, type WithMetadata } from './activity-raw';
-import { importedRef } from './entries';
-import { bankText, type BankText, type BankTransaction } from './mapping';
+import { bankText, type BankText, type BankTransaction } from './bank-transaction';
+import { importedRef } from './record-id';
 
 /** What the preview needs of an activity of the host, whose date is a Date on an older one. */
 interface ImportedActivity extends WithMetadata {

@@ -62,6 +62,9 @@ export const isSynced = (a: LinkedAccount) =>
   (a.lastSyncedAt !== undefined || a.lastSyncedOn !== undefined) &&
   (a.lastResult?.accountId ?? a.accountId) === a.accountId;
 
+/** The day of the last sync of this account into the Wealthfolio account linked now, when one succeeded. */
+export const lastSyncDay = (a: LinkedAccount) => (isSynced(a) ? a.lastSyncedOn : undefined);
+
 /** Whether a linked account synced at least once, a sync that imported nothing included: the setup is done. */
 export const hasSynced = (connections: readonly Connection[]): boolean =>
   connections.some((c) => c.accounts.some((a) => isLinked(a) && isSynced(a)));

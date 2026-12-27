@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { mapTransactions, type BankTransaction } from './mapping';
+import type { BankTransaction } from './bank-transaction';
+import { mapTransactions } from './mapping';
 
 const tx = (remittance: string): BankTransaction => ({
   entry_reference: 'ref-1',

@@ -1,7 +1,8 @@
 import type { ActivityImport } from '@wealthfolio/addon-sdk';
-import { legacyRefs } from './entries';
 import { activityTypeFor, CREDIT_CARD } from './activity-type';
-import { mapTransactions, type BankTransaction } from './mapping';
+import type { BankTransaction } from './bank-transaction';
+import { mapTransactions } from './mapping';
+import { legacyRefs, type StoredActivity } from './record-id';
 import { accountLabel } from './accounts';
 import { apiProblem, problemCause, type FailureCause } from './api-problem';
 import { credentialsAccepted, credentialsVerdictOf, lastResultOf, sentAtOf } from './bank';
@@ -9,7 +10,7 @@ import { ApiError, TransactionsPeriodError, type TransactionsOptions } from './c
 import { calendarDate } from './formatting';
 import { AddonError, formatEnglish, msg, type Message, type Wording } from './message';
 import type { Rewrite } from './rewrite';
-import { isSynced } from './setup';
+import { isSynced, lastSyncDay } from './setup';
 import {
   accountState,
   type AccountResult,
@@ -28,7 +29,7 @@ export interface ImportSummary {
 
 export interface SyncDeps {
   getTransactions(uid: string, options: TransactionsOptions): Promise<BankTransaction[]>;
-  getActivities(accountId: string): Promise<Array<{ sourceRecordId?: string }>>;
+  getActivities(accountId: string): Promise<StoredActivity[]>;
   checkImport(rows: ActivityImport[]): Promise<ActivityImport[]>;
   importActivities(rows: ActivityImport[]): Promise<{ summary: ImportSummary }>;
   today(): string;
@@ -222,10 +223,18 @@ export async function syncConnection(connection: Connection, deps: SyncDeps, onl
         strategy: 'longest',
       });
       const accountType = deps.accountTypes?.get(account.accountId);
-      const mapped = mapTransactions(account.accountId, transactions, deps.rewrites, accountType);
-      // Filter after mapping, so ids that count repeated entries stay the same whatever the start date.
+      const activities = await deps.getActivities(account.accountId);
+      const mapped = mapTransactions(
+        account.accountId,
+        transactions,
+        deps.rewrites,
+        accountType,
+        activities,
+        lastSyncDay(account),
+      );
+      // Filter after mapping: transactions alike are numbered together, whatever the start date.
       const rows = account.importFrom ? mapped.filter((r) => String(r.date) >= account.importFrom!) : mapped;
-      const known = legacyRefs(await deps.getActivities(account.accountId));
+      const known = legacyRefs(activities);
       const fresh = known.size ? rows.filter((r) => !known.has(r.sourceRecordId!)) : rows;
       const checked = await checkRows(fresh, deps.checkImport);
       const { summary } = await deps.importActivities(checked);

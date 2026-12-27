@@ -2,17 +2,10 @@ import type { ActivityDetails } from '@wealthfolio/addon-sdk';
 import { isRecord } from './activity-raw';
 import { accountTitle, accountWithCurrency } from './accounts';
 import { bankInitials, connectionColor, renewalMatches, sameBank } from './bank';
-import {
-  CORRECTED_DAYS,
-  daysApart,
-  toEntryRows,
-  type EntryRow,
-  type EntryStatus,
-  type StoredActivity,
-} from './entries';
+import { bankText, bookedOn, type BankTransaction } from './bank-transaction';
+import { toEntryRows, type EntryRow, type EntryStatus } from './entries';
 import { dayAt, timeAt } from './formatting';
 import type { HostStatus } from './host-approval';
-import { bankText, bookedOn, type BankTransaction } from './mapping';
 import { msg, wordingOf, type Message, type Wording } from './message';
 import {
   apiAnswer,
@@ -25,7 +18,9 @@ import {
   type BandCause,
   type FailureAction,
 } from './overview';
+import { CORRECTED_DAYS, daysApart, type StoredActivity } from './record-id';
 import { searching } from './search';
+import { lastSyncDay } from './setup';
 import { accountState, type Connection, type LinkedAccount, type StoredFailure } from './state';
 import { storedFailure, unexplained } from './sync';
 import { MissingCredentialsError } from './token';
@@ -359,7 +354,14 @@ export function entryItems({ connections, loads, activities, names, types }: Lis
     const stored = accountId ? activities.get(accountId) : [];
     if (!fetched || !stored) return [];
     const accountType = accountId ? types.get(accountId) : undefined;
-    return toEntryRows<ActivityDetails & StoredActivity>(account.uid, fetched.transactions, stored, accountType)
+    const rows = toEntryRows<ActivityDetails & StoredActivity>(
+      account.uid,
+      fetched.transactions,
+      stored,
+      accountType,
+      lastSyncDay(account),
+    );
+    return rows
       .filter((row) => row.date >= from)
       .map<EntryItem>((row) => ({
         ...row,
