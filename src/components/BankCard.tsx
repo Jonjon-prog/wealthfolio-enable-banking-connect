@@ -261,7 +261,11 @@ function AccountLine({
         <div>
           <strong>{title}</strong>
           <span>{failure ? text(failure.reason) : line}</span>
-          {leftOut && <span>{text(leftOut)}</span>}
+          {leftOut && (
+            <span>
+              <Sentences wording={leftOut} />
+            </span>
+          )}
           {failure?.details && <Details details={[failure.details]} />}
         </div>
       </div>

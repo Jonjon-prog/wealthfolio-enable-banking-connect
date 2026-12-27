@@ -316,9 +316,11 @@ describe('GuideView: transactions Wealthfolio refused', () => {
   it('are told as well when the addon could not read them', () => {
     const unread: ImportProgress = { state: 'done', imported: 4, duplicates: 0, unreadable: 1 };
     show({ firstImport: imports('over', unread, refused(5, 2)) });
-    expect(
-      screen.getByText('Wealthfolio refused 2 transactions. 1 unreadable transaction was not imported.'),
-    ).toBeDefined();
+    const lede = screen.getByText('Wealthfolio refused 2 transactions.').closest('p')!;
+    expect([...lede.querySelectorAll('.ebs-sentence')].map((s) => s.textContent)).toEqual([
+      'Wealthfolio refused 2 transactions.',
+      '1 unreadable transaction was not imported.',
+    ]);
   });
 });
 

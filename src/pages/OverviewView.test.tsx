@@ -548,7 +548,7 @@ describe('OverviewView: the history', () => {
 });
 
 describe('OverviewView: transactions left out', () => {
-  const LEFT_OUT = 'Wealthfolio refused 2 transactions. 1 unreadable transaction was not imported.';
+  const LEFT_OUT = ['Wealthfolio refused 2 transactions.', '1 unreadable transaction was not imported.'];
   const connections = [
     bank({
       accounts: [
@@ -560,11 +560,13 @@ describe('OverviewView: transactions left out', () => {
     }),
   ];
 
-  it('are told on the line of their account, until it syncs again', () => {
+  it('are told on the line of their account, a block for each sentence, until it syncs again', () => {
     const { rerender } = render(<OverviewView app={appWith({ connections })} />);
-    expect(screen.getByText(LEFT_OUT).closest('li')?.textContent).toContain('JANE DOE');
+    const line = screen.getByText(LEFT_OUT[0]!).closest('li')!;
+    expect(line.textContent).toContain('JANE DOE');
+    expect([...line.querySelectorAll('.ebs-sentence')].map((s) => s.textContent)).toEqual(LEFT_OUT);
     rerender(<OverviewView app={appWith({ connections, busy: 'all' })} />);
-    expect(screen.queryByText(LEFT_OUT)).toBeNull();
+    for (const sentence of LEFT_OUT) expect(screen.queryByText(sentence)).toBeNull();
   });
 });
 
