@@ -746,6 +746,10 @@ button.ebs-adv-toggle{cursor:pointer}
 .ebs-tx-raw>.ebs-tx-cols{padding-block-start:.625rem;animation:ebs-slide .22s ease-out backwards}
 .ebs-tx-raw .ebs-pre{align-self:stretch;max-height:16rem;overflow:auto}
 .ebs-tx-raw .ebs-btn{align-self:flex-start}
+.ebs-tx-todo{display:flex;flex-wrap:wrap;align-items:center;gap:.25rem .75rem;padding:.625rem 1rem;border-radius:var(--card-radius);background-color:color-mix(in oklab,var(--warning-subtle) 60%,transparent);color:var(--warning-subtle-foreground);animation:ebs-fade .24s ease-out backwards}
+.ebs-tx-todo>svg{flex:none;width:1.25rem;height:1.25rem}
+.ebs-tx-todo>span{max-width:calc(100% - 2rem)}
+.ebs .ebs-tx-todo>.ebs-link{color:inherit;font-weight:500}
 .ebs-tx-skel{display:grid;grid-template-columns:6.75rem 10rem minmax(0,1fr) 7.5rem;align-items:center;column-gap:.75rem;min-height:2.75rem;padding:.5rem 1rem}
 .ebs-tx-skel i{height:.75rem;width:4.5rem;border-radius:calc(var(--radius) - .25rem);background-color:var(--muted)}
 .ebs-tx-skel i:nth-child(2){width:7rem}
@@ -809,5 +813,5 @@ button.ebs-adv-toggle{cursor:pointer}
 .ebs-tx-detail>*{max-width:70rem}
 }
 @container ebs-page (min-width:90rem){.ebs-tx-head,.ebs-tx-row{grid-template-columns:6.75rem 12rem 15rem minmax(12rem,1fr) auto 8rem minmax(8rem,auto) 1rem}}
-@media (prefers-reduced-motion:reduce){.ebs-tx-detail,.ebs-tx-alert,.ebs-tx-side.just,.ebs-tx-raw>.ebs-tx-cols,.ebs-tx-done>svg{animation-name:ebs-fade;animation-duration:.2s;animation-delay:0s}}
+@media (prefers-reduced-motion:reduce){.ebs-tx-detail,.ebs-tx-alert,.ebs-tx-todo,.ebs-tx-side.just,.ebs-tx-raw>.ebs-tx-cols,.ebs-tx-done>svg{animation-name:ebs-fade;animation-duration:.2s;animation-delay:0s}}
 `;

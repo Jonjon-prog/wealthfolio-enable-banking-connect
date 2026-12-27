@@ -590,6 +590,10 @@ export const en = {
     showMore_other: 'Show more · {{number}} left',
     shownOf_one: '{{number}} transaction shown out of {{total}}',
     shownOf_other: '{{number}} transactions shown out of {{total}}',
+    todo_one: '{{number}} transaction is still to import or to link',
+    todo_other: '{{number}} transactions are still to import or to link',
+    showTodo_one: 'Show it',
+    showTodo_other: 'Show them',
     detail: {
       label: 'Details of the transaction {{words}} of {{date}}',
       labelBare: 'Details of the transaction of {{date}}',

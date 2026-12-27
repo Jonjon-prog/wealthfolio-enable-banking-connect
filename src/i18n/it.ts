@@ -652,6 +652,12 @@ export const it = {
     shownOf_one: '{{number}} transazione mostrata su {{total}}',
     shownOf_many: '{{number}} di transazioni mostrate su {{total}}',
     shownOf_other: '{{number}} transazioni mostrate su {{total}}',
+    todo_one: 'Resta {{number}} transazione da importare o collegare',
+    todo_many: 'Restano {{number}} di transazioni da importare o collegare',
+    todo_other: 'Restano {{number}} transazioni da importare o collegare',
+    showTodo_one: 'Mostrala',
+    showTodo_many: 'Mostrale',
+    showTodo_other: 'Mostrale',
     detail: {
       label: 'Dettagli della transazione {{words}} del {{date}}',
       labelBare: 'Dettagli della transazione del {{date}}',

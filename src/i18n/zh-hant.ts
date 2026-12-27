@@ -534,6 +534,8 @@ export const zhHant = {
     searchedOne_other: '搜尋範圍為過去 {{count}} 天內 {{account}} 的描述和銀行參考編號。',
     showMore_other: '顯示更多 · 剩餘 {{number}} 筆',
     shownOf_other: '已顯示 {{total}} 筆交易中的 {{number}} 筆',
+    todo_other: '還有 {{number}} 筆交易待匯入或待連結',
+    showTodo_other: '顯示',
     detail: {
       label: '{{date}} 交易「{{words}}」的詳細資料',
       labelBare: '{{date}} 交易的詳細資料',

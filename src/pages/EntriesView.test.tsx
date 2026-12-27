@@ -899,3 +899,38 @@ describe('EntriesView: a transaction of an account to link', () => {
     expect(document.activeElement?.textContent).toBe('Link this account');
   });
 });
+
+describe('EntriesView: what is left to do', () => {
+  const items = [
+    item('1'),
+    missing('2'),
+    missing('3', { reason: 'notLinked' }),
+    missing('4', { reason: 'beforeStart' }),
+  ];
+  const band = () => document.querySelector('.ebs-tx-todo');
+
+  it('counts what is to import or to link, not what the start date leaves out, and shows it', async () => {
+    const { user } = show({ items });
+    expect(band()!.textContent).toBe('2 transactions are still to import or to linkShow them');
+    await user.click(button('Show them')!);
+    expect(words()).toEqual(['TEXT 2', 'TEXT 3', 'TEXT 4']);
+    expect(band()).toBeNull();
+    expect(document.activeElement).toBe(tab(/^Not imported/));
+  });
+
+  it('says one alone in the singular', () => {
+    show({ items: items.slice(0, 2) });
+    expect(band()!.textContent).toBe('1 transaction is still to import or to linkShow it');
+  });
+
+  it('is not there with nothing to do, nor while the number is not known', () => {
+    show({ items: [items[0], items[3]] });
+    expect(band()).toBeNull();
+    cleanup();
+    show({ items, pending: true });
+    expect(band()).toBeNull();
+    cleanup();
+    show({ items, accounts: ACCOUNTS.slice(0, 1), unloaded: new Set(['uid-1']) });
+    expect(band()).toBeNull();
+  });
+});

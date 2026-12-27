@@ -533,6 +533,8 @@ export const zh = {
     searchedOne_other: '搜索范围为过去 {{count}} 天内 {{account}} 的描述和银行参考号。',
     showMore_other: '显示更多 · 剩余 {{number}} 笔',
     shownOf_other: '已显示 {{total}} 笔交易中的 {{number}} 笔',
+    todo_other: '还有 {{number}} 笔交易待导入或待关联',
+    showTodo_other: '显示',
     detail: {
       label: '{{date}} 交易“{{words}}”的详情',
       labelBare: '{{date}} 交易的详情',
