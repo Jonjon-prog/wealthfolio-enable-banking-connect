@@ -34,19 +34,29 @@ const IBAN_WHOLE = /(^|[^A-Za-z0-9])([A-Z]{2}\d{2}[A-Z0-9]{11,30})(?![A-Za-z0-9]
 // In groups of four, each past the first with a digit, or the words after a full last group would pass for its end.
 const IBAN_GROUPS =
   /(^|[^A-Za-z0-9])([A-Z]{2}\d{2}\s{1,2}[A-Z0-9]{4}(?:\s{1,2}(?=[A-Z]*\d)[A-Z0-9]{4}){1,6}(?:\s{1,2}(?=[A-Z]*\d)[A-Z0-9]{1,3})?)(?![A-Za-z0-9])/g;
-// Seven digits in a row, nine in groups, or groups of four, which only years are allowed to be.
-const LONG_NUMBER =
-  /(?:\d[\s./\u2010-\u2015\u2212-]{0,2}){8,}\d|\d{7,}|(?!(?:(?:19|20)\d{2}[\s./\u2010-\u2015\u2212-]{1,3})+(?:19|20)\d{2}(?![\s./\u2010-\u2015\u2212-]{0,3}\d{4}))\d{4}(?:[\s./\u2010-\u2015\u2212-]{1,3}\d{4})+(?:[\s./\u2010-\u2015\u2212-]{1,3}\d{1,3}(?!\d))?/g;
+// What a bank writes between the groups of a number: spaces, dots, slashes, and dashes of any kind.
+const GAP = '[\\s./\\u2010-\\u2015\\u2212-]';
+const YEARS = `(?:19|20)\\d{2}(?:${GAP}{1,3}(?:19|20)\\d{2})+`;
+// Years alone, kept, else seven digits in a row, nine in groups, or groups of four, two years and a digit apart.
+const LONG_NUMBER = new RegExp(
+  [
+    `(${YEARS})(?!${GAP}{0,3}\\d)`,
+    `(?:\\d${GAP}{0,2}){8,}\\d`,
+    '\\d{7,}',
+    `(?!${YEARS}(?!${GAP}{0,3}\\d{4}))\\d{4}(?:${GAP}{1,3}\\d{4})+(?:${GAP}{1,3}\\d{1,3}(?!\\d))?`,
+  ].join('|'),
+  'g',
+);
 const IBAN_MASKED = /([A-Z]{2}\d{2} •••• •••• [A-Z0-9]{4})/;
 const DATE =
-  /(^|\D)((?:0?[1-9]|[12]\d|3[01])([./-])(?:0?[1-9]|1[0-2])\3(?:19|20)\d{2}|(?:19|20)\d{2}([./-])(?:0[1-9]|1[0-2])\4(?:0[1-9]|[12]\d|3[01]))(?!\d)/g;
+  /(^|\D)((?:0?[1-9]|[12]\d|3[01])([./\u2010-\u2015\u2212-])(?:0?[1-9]|1[0-2])\3(?:19|20)\d{2}|(?:19|20)\d{2}([./\u2010-\u2015\u2212-])(?:0[1-9]|1[0-2])\4(?:0[1-9]|[12]\d|3[01]))(?!\d)/g;
 
 // Around the IBANs already masked: with digits after it, the end of one would pass for the start of a number.
 const maskLong = (text: string) =>
   text
     .split(IBAN_MASKED)
     .map((part, i) =>
-      i % 2 ? part : part.replace(LONG_NUMBER, (found) => `•••• ${found.replace(/\D/g, '').slice(-4)}`),
+      i % 2 ? part : part.replace(LONG_NUMBER, (found, years) => years ?? `•••• ${found.replace(/\D/g, '').slice(-4)}`),
     )
     .join('');
 
