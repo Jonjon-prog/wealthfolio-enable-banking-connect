@@ -689,6 +689,24 @@ describe('EntriesView: a transaction not imported', () => {
     expect(button('Import this transaction')).toBeTruthy();
   });
 
+  it('keeps the refusal of the open line when the import of another line fails after it', async () => {
+    const other = held<AloneOutcome>();
+    const importEntry = vi.fn((it: EntryItem) =>
+      it.ref === 'ref-2' ? other.promise : Promise.resolve<AloneOutcome>({ state: 'refused', errors: [] }),
+    );
+    const { app, user } = await openNew({ importEntry }, { items: [NEW, missing('ref-2')] });
+    await user.click(rows()[1]);
+    await user.click(button('Import this transaction')!);
+    await user.click(rows()[0]);
+    await user.click(button('Import this transaction')!);
+    await act(async () => other.release({ state: 'failed', problem: 'Offline' }));
+    expect(screen.getByText(/Wealthfolio refuses this transaction/)).toBeTruthy();
+    expect(button('Import this transaction')).toBeNull();
+    expect(app.api.toast.error).toHaveBeenCalledExactlyOnceWith(
+      'The transaction TEXT ref-2 of Dec 10, 2026 could not be imported. Offline',
+    );
+  });
+
   it('never tells the refusal of one account on the line of the account linked in its place', async () => {
     const { promise, release } = held<AloneOutcome>();
     const importEntry = vi.fn(() => promise);

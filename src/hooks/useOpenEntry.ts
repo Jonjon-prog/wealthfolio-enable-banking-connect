@@ -66,9 +66,9 @@ export function useOpenEntry(
     missing?.reason === 'new'
       ? JSON.stringify([missing.key, missing.ref, missing.accountId, missing.accountType])
       : undefined;
-  const latest = useRef({ app, missing });
+  const latest = useRef({ app, missing, open });
   useEffect(() => {
-    latest.current = { app, missing };
+    latest.current = { app, missing, open };
   });
   useEffect(() => {
     if (subject === undefined || !latest.current.missing) return;
@@ -124,7 +124,7 @@ export function useOpenEntry(
       const done = { uid: target.accountUid, accountId: target.accountId, key, id: result.id };
       onImported(done);
       setOpen((now) => (now?.key === key ? { ...now, done } : now));
-    } else if (mounted.current) {
+    } else if (mounted.current && latest.current.open?.key === key) {
       setOutcome({ item: target, result, turn: ++turns.current });
     } else {
       const problem = importProblem(target, result);
