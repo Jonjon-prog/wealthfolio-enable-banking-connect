@@ -19,6 +19,14 @@ export const ja = {
     unnamedAccount: '名称未設定の口座',
     unnamedAccountNumbered: '名称未設定の口座 {{number}}',
     accountWithCurrency: '{{account}} · {{currency}}',
+    accountNumbered: '{{account}} {{number}}',
+    twoFacts: '{{first}} · {{second}}',
+    kind: {
+      checking: '普通預金',
+      savings: '貯蓄',
+      card: 'カード',
+      loan: 'ローン',
+    },
     twoSentences: '{{first}}{{next}}',
   },
   time: {
@@ -318,8 +326,8 @@ export const ja = {
       historyHint: '「すべての履歴」は銀行が提供するすべての履歴で、直近 90 日分のみの場合もあります。',
       link_other: '{{count}} 口座を連携して同期',
       atLeastOne: '続行するには、少なくとも 1 つの口座を連携してください。',
-      unnamed:
-        '{{bank}} は一部の口座に名前を付けていないため、銀行が一覧に並べた順に番号が振られています。区別できない場合は、ひとまず 1 つを未連携のままにしてください。その取引は「すべての取引」に表示され、あとで連携できます。',
+      alike:
+        '{{bank}} からの情報だけでは一部の口座を区別できないため、銀行が一覧に並べた順に番号が振られています。どれがどれか分からない場合は、ひとまず 1 つを未連携のままにしてください。その取引は「すべての取引」に表示され、あとで連携できます。',
     },
     noAccounts: {
       title: '{{bank}} から口座が送られてきませんでした',

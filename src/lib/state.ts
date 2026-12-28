@@ -65,6 +65,16 @@ export interface LinkedAccount {
   currency: string;
   iban?: string;
   /**
+   * What the bank says of the account beside `name`, for the user to tell it apart, never for a renewal to match it:
+   * its description, its product and its type, as `sessionAccounts` keeps them. Absent when the bank gave none, and on
+   * an account linked before they were kept, until its bank is renewed.
+   */
+  details?: string;
+  product?: string;
+  kind?: string;
+  /** The last four characters of its number of another scheme, without an IBAN. The rest is never kept. */
+  otherId?: string;
+  /**
    * What Enable Banking identifies the account by across consents (`identification_hash`), kept as sent. As sensitive as
    * an account id: never shown nor logged. Absent on an account linked before it was kept, until it is asked for.
    */

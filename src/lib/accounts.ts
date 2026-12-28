@@ -1,4 +1,4 @@
-import { msg, type Wording } from './message';
+import { formatEnglish, msg, type Message, type Wording } from './message';
 import type { LinkedAccount } from './state';
 
 /** Some banks, Boursorama among them, send no currency or XXX, the ISO code for none; EUR is then assumed. */
@@ -17,6 +17,8 @@ export function currencyLabel(code: string | undefined): Wording {
  */
 export const isUnnamed = ({ uid, name }: Pick<LinkedAccount, 'uid' | 'name'>) =>
   typeof name !== 'string' || !name.trim() || name === uid;
+
+type Named = Pick<LinkedAccount, 'uid' | 'name'>;
 
 const compactOf = (text: string | undefined) => (text ?? '').replace(/\s+/g, '');
 
@@ -52,13 +54,9 @@ export function maskNumbers(text: string): string {
 const isNamedByIban = ({ name, iban }: Pick<LinkedAccount, 'name' | 'iban'>) =>
   !!compactOf(iban) && compactOf(name) === compactOf(iban);
 
-type Named = Pick<LinkedAccount, 'uid' | 'name'>;
-
-/** Whether a bank numbers its accounts without a name: two of them or more would otherwise read the same. */
-export const numbersUnnamed = (accounts: readonly Named[]) => accounts.filter(isUnnamed).length > 1;
-
 /**
- * What to show for a bank account: its name, never its id, nor a whole number (`maskNumbers`). Given the accounts of its bank, one of several without
+ * What the log and `logger.warn` call a bank account: its name, never its id, nor a whole number (`maskNumbers`).
+ * The screens say more (`accountWithCurrency`). Given the accounts of its bank, one of several without
  * a name gets its rank among them, in the order the bank listed them. Neither the label nor the number is stored:
  * the language can change, and so can the accounts of a renewed consent.
  */
@@ -83,19 +81,143 @@ export function accountTitle(
   return (account.accountId && names.get(account.accountId)) || accountLabel(account, bankAccounts);
 }
 
-/** A bank account as its bank gives it, with its currency: "JANE DOE · EUR". */
-export const accountWithCurrency = (
-  account: Named & Pick<LinkedAccount, 'currency'>,
-  bankAccounts: readonly Named[],
-): Wording =>
-  msg('common.accountWithCurrency', {
-    account: accountLabel(account, bankAccounts),
+// Nothing for OTHR, nor for CASH, "used for the payment of cash", which Wealthfolio's word for a bank account would
+// turn into something else. A card does not say whether it is a credit one.
+const KINDS = {
+  CACC: msg('common.kind.checking'),
+  SVGS: msg('common.kind.savings'),
+  CARD: msg('common.kind.card'),
+  LOAN: msg('common.kind.loan'),
+};
+
+/** Whether the bank's `cash_account_type` tells the user something of the account. */
+export const isAccountKind = (kind: unknown): kind is keyof typeof KINDS =>
+  typeof kind === 'string' && Object.hasOwn(KINDS, kind);
+
+type Described = Named & Pick<LinkedAccount, 'currency' | 'iban' | 'details' | 'product' | 'kind' | 'otherId'>;
+
+/** What the bank calls the account: its description, else its product, else its holder. Undefined when none. */
+function calledBy(account: Described): string | undefined {
+  const called = account.details || account.product;
+  if (called) return maskNumbers(called);
+  return isUnnamed(account) || isNamedByIban(account) ? undefined : maskNumbers(account.name).trim();
+}
+
+const titleOf = (account: Described, bankAccounts: readonly Described[]): Wording =>
+  calledBy(account) ?? maskIban(account.iban) ?? accountLabel(account, bankAccounts);
+
+const same = (a: Wording | undefined, b: Wording | undefined) =>
+  a !== undefined && b !== undefined && formatEnglish(a).toLowerCase() === formatEnglish(b).toLowerCase();
+
+/** The end of the account's number, unless it is what the account is called by. */
+export function accountNumber(account: Described): string | undefined {
+  const iban = maskIban(account.iban);
+  if (iban) return calledBy(account) === undefined ? undefined : iban;
+  return account.otherId && `•••• ${account.otherId}`;
+}
+
+const kindOf = ({ kind }: Described) => (isAccountKind(kind) ? KINDS[kind] : undefined);
+
+/** Who holds the account, unless that is what it is called by. */
+function holderOf(account: Described): string | undefined {
+  if (isUnnamed(account) || isNamedByIban(account)) return undefined;
+  const holder = maskNumbers(account.name).trim();
+  return same(holder, calledBy(account)) ? undefined : holder;
+}
+
+const productOf = (account: Described) =>
+  account.details && account.product && !same(account.product, account.details)
+    ? maskNumbers(account.product)
+    : undefined;
+
+/** What may tell an account from a namesake, the surest first. */
+const FACETS: ReadonlyArray<(account: Described) => Wording | undefined> = [accountNumber, productOf, holderOf, kindOf];
+
+/** What tells an account from those of its bank called the same in the same currency: a fact, else a rank, else nothing. */
+function apart(account: Described, bankAccounts: readonly Described[]): { fact?: Wording; rank?: number } {
+  const called = calledBy(account);
+  if (called === undefined) return {};
+  const { code } = accountCurrency(account.currency);
+  const alike = bankAccounts.filter((a) => same(calledBy(a), called) && accountCurrency(a.currency).code === code);
+  const factOf = (a: Described) =>
+    FACETS.map((facet) => ({ facet, fact: facet(a) })).find(
+      ({ facet, fact }) =>
+        fact !== undefined && !alike.some((other) => other.uid !== a.uid && same(facet(other), fact)),
+    )?.fact;
+  if (alike.length < 2) return {};
+  const fact = factOf(account);
+  if (fact !== undefined) return { fact };
+  const untold = alike.filter((a) => factOf(a) === undefined);
+  return untold.length > 1 ? { rank: untold.findIndex((a) => a.uid === account.uid) + 1 } : {};
+}
+
+/**
+ * Whether a bank numbers some of its accounts, in the order it lists them: those it gives no name, or those nothing
+ * it gives tells apart.
+ */
+export const numbersAlike = (accounts: readonly Described[]) =>
+  accounts.some((a) => apart(a, accounts).rank !== undefined) ||
+  (accounts.filter(isUnnamed).length > 1 && accounts.some((a) => isUnnamed(a) && calledBy(a) === undefined));
+
+/**
+ * The title of a bank account where `accountFacts` and `accountNumber` show under it: what the bank calls it, with its
+ * currency, and its rank when nothing tells it from another: "Livret A · EUR".
+ */
+export function accountHeading(account: Described, bankAccounts: readonly Described[]): Message {
+  const title = titleOf(account, bankAccounts);
+  const { rank } = apart(account, bankAccounts);
+  return msg('common.accountWithCurrency', {
+    account: rank === undefined ? title : msg('common.accountNumbered', { account: title, number: rank }),
     currency: currencyLabel(account.currency),
   });
+}
 
-/** The name proposed for a Wealthfolio account created for a bank account: the bank, then the account's name. */
-export const defaultAccountName = (bankName: string, source: Named & Pick<LinkedAccount, 'iban'>) =>
-  isUnnamed(source) || isNamedByIban(source) ? bankName : `${bankName} ${maskNumbers(source.name)}`;
+/**
+ * A bank account on screen where its title stands alone, or is read aloud: with what tells it from another of its bank
+ * called the same, only then: "JANE DOE · EUR · FR76 •••• •••• 0189".
+ */
+export function accountWithCurrency(account: Described, bankAccounts: readonly Described[]): Message {
+  const heading = accountHeading(account, bankAccounts);
+  const { fact } = apart(account, bankAccounts);
+  return fact === undefined ? heading : msg('common.twoFacts', { first: heading, second: fact });
+}
+
+/** What the bank says of the account under its title: its type, its product when it takes that, and its holder. */
+export function accountFacts(account: Described, bankAccounts: readonly Described[]): Wording | undefined {
+  const product = productOf(account);
+  const facts = [
+    kindOf(account),
+    same(apart(account, bankAccounts).fact, product) ? product : undefined,
+    holderOf(account),
+  ].filter((fact) => fact !== undefined);
+  return facts.length ? facts.reduceRight((second, first) => msg('common.twoFacts', { first, second })) : undefined;
+}
+
+/** The longest name Wealthfolio's own account form takes: a longer one could not be edited there. */
+const MAX_ACCOUNT_NAME = 50;
+
+const cut = (text: string, length: number) => [...text].slice(0, length).join('').trim();
+
+/**
+ * The name proposed for a Wealthfolio account created for a bank account: the bank, then what it calls the account.
+ * Two of the bank that would be the same end with the last four characters of their number, else with their currency.
+ */
+export function defaultAccountName(
+  bankName: string,
+  source: Described,
+  bankAccounts: readonly Described[] = [],
+): string {
+  const base = (a: Described) => `${bankName} ${calledBy(a) ?? ''}`.trim();
+  const named = (a: Described, end = '') =>
+    end ? `${cut(base(a), MAX_ACCOUNT_NAME - end.length - 1)} ${end}` : cut(base(a), MAX_ACCOUNT_NAME);
+  const numberOf = (a: Described) => (maskIban(a.iban) ? compactOf(a.iban).slice(-4) : (a.otherId ?? ''));
+  const alike = (nameOf: (a: Described) => string) =>
+    bankAccounts.some((a) => a.uid !== source.uid && nameOf(a) === nameOf(source));
+  if (!alike(named)) return named(source);
+  const numbered = (a: Described) => named(a, numberOf(a));
+  if (!alike(numbered)) return numbered(source);
+  return named(source, `${numberOf(source)} ${accountCurrency(source.currency).code}`.trim());
+}
 
 /**
  * The Wealthfolio accounts a menu offers a bank account: the active ones, then the one it is linked to once that one
@@ -120,11 +242,12 @@ export function maskIban(iban: string | undefined): string | undefined {
 /** A cash account for `source`, named `name` when the user typed one. */
 export function buildAccountPayload(
   bankName: string,
-  source: Pick<LinkedAccount, 'uid' | 'name' | 'currency' | 'iban'>,
+  source: Described,
   name?: string,
+  bankAccounts: readonly Described[] = [],
 ) {
   return {
-    name: name?.trim() || defaultAccountName(bankName, source),
+    name: name?.trim() || defaultAccountName(bankName, source, bankAccounts),
     accountType: 'CASH',
     currency: accountCurrency(source.currency).code,
     isDefault: false,

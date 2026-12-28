@@ -18,6 +18,14 @@ export const ko = {
     unnamedAccount: '이름 없는 계좌',
     unnamedAccountNumbered: '이름 없는 계좌 {{number}}',
     accountWithCurrency: '{{account}} · {{currency}}',
+    accountNumbered: '{{account}} {{number}}',
+    twoFacts: '{{first}} · {{second}}',
+    kind: {
+      checking: '입출금 계좌',
+      savings: '저축',
+      card: '카드',
+      loan: '대출',
+    },
     twoSentences: '{{first}} {{next}}',
   },
   time: {
@@ -315,8 +323,8 @@ export const ko = {
       historyHint: '“전체 거래 기록”은 은행이 제공하는 모든 기록이며, 최근 90일만 제공되는 경우도 있습니다.',
       link_other: '계좌 {{count}}개 연결 후 동기화',
       atLeastOne: '계속하려면 계좌를 하나 이상 연결하세요.',
-      unnamed:
-        '{{bank}}은(는) 일부 계좌에 이름을 붙이지 않아, 은행이 나열한 순서대로 번호가 매겨집니다. 구분할 수 없다면 지금은 하나를 연결하지 않은 채로 두세요. 그 거래는 전체 거래에 표시되며, 나중에 연결할 수 있습니다.',
+      alike:
+        '{{bank}}이(가) 보낸 정보만으로는 일부 계좌를 구분할 수 없어, 은행이 나열한 순서대로 번호가 매겨집니다. 어느 것이 어느 것인지 모르겠다면 지금은 하나를 연결하지 않은 채로 두세요. 그 거래는 전체 거래에 표시되며, 나중에 연결할 수 있습니다.',
     },
     noAccounts: {
       title: '{{bank}}에서 보낸 계좌가 없습니다',

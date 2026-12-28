@@ -1,4 +1,4 @@
-import { accountCurrency, accountLabel, isUnnamed } from './accounts';
+import { accountCurrency, accountWithCurrency, isUnnamed } from './accounts';
 import { FAILURE_CAUSES, type FailureCause } from './api-problem';
 import { calendarDate, span } from './formatting';
 import { msg, type Wording } from './message';
@@ -501,7 +501,7 @@ export function goneNotice(
   // `successor` finds none when several could be it, its link changed or it has no name: it is gone only if
   // nothing there may be it.
   if (account && !next.account && goneAccounts(gone, next.connection).includes(account))
-    return msg('changedElsewhere.accountGone', { account: accountLabel(account, gone.accounts), bank });
+    return msg('changedElsewhere.accountGone', { account: accountWithCurrency(account, gone.accounts), bank });
   return msg('changedElsewhere.renewed', { bank });
 }
 

@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
   accountCurrency,
+  accountFacts,
+  accountHeading,
   accountLabel,
+  accountNumber,
   accountTitle,
   accountWithCurrency,
   buildAccountPayload,
@@ -9,7 +12,7 @@ import {
   defaultAccountName,
   maskIban,
   maskNumbers,
-  numbersUnnamed,
+  numbersAlike,
   offeredAccounts,
 } from './accounts';
 import { formatEnglish, msg } from './message';
@@ -66,9 +69,11 @@ describe('buildAccountPayload', () => {
 
 describe('the name of a Wealthfolio account created for a bank account', () => {
   it('proposes the bank and the account, or the bank alone for an account without a name', () => {
-    expect(defaultAccountName('Example Bank', { uid: 'u1', name: 'JANE DOE' })).toBe('Example Bank JANE DOE');
-    expect(defaultAccountName('Example Bank', { uid: 'u1', name: ' ' })).toBe('Example Bank');
-    expect(defaultAccountName('Example Bank', { uid: 'acc-1', name: 'acc-1' })).toBe('Example Bank');
+    expect(defaultAccountName('Example Bank', { uid: 'u1', name: 'JANE DOE', currency: 'EUR' })).toBe(
+      'Example Bank JANE DOE',
+    );
+    expect(defaultAccountName('Example Bank', { uid: 'u1', name: ' ', currency: 'EUR' })).toBe('Example Bank');
+    expect(defaultAccountName('Example Bank', { uid: 'acc-1', name: 'acc-1', currency: 'EUR' })).toBe('Example Bank');
   });
 
   it('takes the name the user typed, without its outer spaces', () => {
@@ -138,24 +143,6 @@ describe('accountLabel', () => {
   });
 });
 
-describe('numbersUnnamed', () => {
-  it('tells whether a bank numbers its accounts: two of them or more without a name', () => {
-    expect(
-      numbersUnnamed([
-        { uid: 'u1', name: '' },
-        { uid: 'u2', name: 'u2' },
-      ]),
-    ).toBe(true);
-    expect(
-      numbersUnnamed([
-        { uid: 'u1', name: '' },
-        { uid: 'u2', name: 'JANE DOE' },
-      ]),
-    ).toBe(false);
-    expect(numbersUnnamed([])).toBe(false);
-  });
-});
-
 describe('maskNumbers', () => {
   it.each([
     ['FR7630006000011234567890189', 'FR76 •••• •••• 0189'],
@@ -209,6 +196,153 @@ describe('an account whose only name is its number', () => {
     expect(accountLabel(account)).toBe('FR76 •••• •••• 0189');
     expect(formatEnglish(accountWithCurrency(account, [account]))).toBe('FR76 •••• •••• 0189 · EUR');
     expect(defaultAccountName('Example Bank', account)).toBe('Example Bank');
+  });
+
+  it('does not repeat it under itself', () => {
+    expect(accountNumber(account)).toBeUndefined();
+    expect(accountFacts(account, [account])).toBeUndefined();
+  });
+});
+
+describe('what tells the accounts of a bank apart', () => {
+  const holder = { name: 'JANE DOE', currency: 'EUR' };
+  const heading = (a: Parameters<typeof accountHeading>[0], bank = [a]) => formatEnglish(accountHeading(a, bank));
+  const alone = (a: Parameters<typeof accountHeading>[0], bank = [a]) => formatEnglish(accountWithCurrency(a, bank));
+  const facts = (a: Parameters<typeof accountHeading>[0], bank = [a]) => {
+    const found = accountFacts(a, bank);
+    return found && formatEnglish(found);
+  };
+
+  it('calls it by its description, else its product, else its holder', () => {
+    expect(heading({ ...holder, uid: 'u1', details: 'Livret A', product: 'Savings plan' })).toBe('Livret A · EUR');
+    expect(heading({ ...holder, uid: 'u1', product: 'LDDS' })).toBe('LDDS · EUR');
+    expect(heading({ ...holder, uid: 'u1' })).toBe('JANE DOE · EUR');
+    expect(heading({ uid: 'u1', name: '', currency: 'EUR' })).toBe('Unnamed account · EUR');
+  });
+
+  it.each(['', ' ', 'FR76'])('is unnamed without a name when its IBAN is "%s"', (iban) => {
+    expect(heading({ uid: 'u1', name: '', currency: 'EUR', iban })).toBe('Unnamed account · EUR');
+  });
+
+  it('hides a number the bank wrote in the description or the name', () => {
+    expect(heading({ ...holder, uid: 'u1', details: 'Compte 00012345678' })).toBe('Compte •••• 5678 · EUR');
+    expect(facts({ uid: 'u1', name: 'DOE 00012345678', currency: 'EUR', details: 'Livret A' })).toBe('DOE •••• 5678');
+  });
+
+  it('says the type, then the holder, under it', () => {
+    expect(facts({ ...holder, uid: 'u1', details: 'Livret A', kind: 'SVGS' })).toBe('Savings · JANE DOE');
+    expect(facts({ ...holder, uid: 'u1', details: 'Visa', kind: 'CARD' })).toBe('Card · JANE DOE');
+    expect(facts({ ...holder, uid: 'u1', kind: 'CACC' })).toBe('Checking account');
+    expect(facts({ ...holder, uid: 'u1', kind: 'LOAN' })).toBe('Loan');
+    expect(facts({ ...holder, uid: 'u1', details: 'Livret A' })).toBe('JANE DOE');
+  });
+
+  it('says nothing it does not know: no type, no holder, a type of another version, a name that repeats', () => {
+    expect(facts({ ...holder, uid: 'u1' })).toBeUndefined();
+    expect(facts({ ...holder, uid: 'u1', kind: 'NEW' })).toBeUndefined();
+    expect(facts({ ...holder, uid: 'u1', details: 'Jane Doe' })).toBeUndefined();
+    expect(facts({ uid: 'acc-7', name: 'acc-7', currency: 'EUR', details: 'Livret A' })).toBeUndefined();
+  });
+
+  it('shows the end of the number: the IBAN, else the other identifier', () => {
+    expect(accountNumber({ ...holder, uid: 'u1', iban: 'FR7630006000011234567890189' })).toBe('FR76 •••• •••• 0189');
+    expect(accountNumber({ ...holder, uid: 'u1', otherId: '4821' })).toBe('•••• 4821');
+    expect(accountNumber({ ...holder, uid: 'u1' })).toBeUndefined();
+  });
+
+  it('adds to its name alone, where nothing else shows, what tells it from a namesake', () => {
+    const bank = [
+      { ...holder, uid: 'u1', iban: 'FR7630006000011234567890189' },
+      { ...holder, uid: 'u2', kind: 'SVGS' },
+      { ...holder, uid: 'u3' },
+      { ...holder, uid: 'u4', currency: 'USD' },
+    ];
+    expect(bank.map((a) => alone(a, bank))).toEqual([
+      'JANE DOE · EUR · FR76 •••• •••• 0189',
+      'JANE DOE · EUR · Savings',
+      'JANE DOE · EUR',
+      'JANE DOE · USD',
+    ]);
+    expect(bank.map((a) => heading(a, bank))).toEqual([
+      'JANE DOE · EUR',
+      'JANE DOE · EUR',
+      'JANE DOE · EUR',
+      'JANE DOE · USD',
+    ]);
+  });
+
+  it('tells by the holder, or the product, two accounts of one description', () => {
+    const holders = [
+      { uid: 'u1', name: 'JANE DOE', currency: 'EUR', details: 'Livret A' },
+      { uid: 'u2', name: 'JOHN DOE', currency: 'EUR', details: 'Livret A' },
+    ];
+    expect(holders.map((a) => alone(a, holders))).toEqual(['Livret A · EUR · JANE DOE', 'Livret A · EUR · JOHN DOE']);
+    const products = [
+      { ...holder, uid: 'u1', details: 'Savings', product: 'LDDS' },
+      { ...holder, uid: 'u2', details: 'Savings', product: 'PEL' },
+    ];
+    expect(products.map((a) => alone(a, products))).toEqual(['Savings · EUR · LDDS', 'Savings · EUR · PEL']);
+    expect(products.map((a) => facts(a, products))).toEqual(['LDDS · JANE DOE', 'PEL · JANE DOE']);
+  });
+
+  it('numbers those nothing tells apart, in the order of the bank, everywhere', () => {
+    const bank = [
+      { ...holder, uid: 'u1', kind: 'SVGS' },
+      { ...holder, uid: 'u2', iban: 'FR7630006000011234567890189' },
+      { ...holder, uid: 'u3', kind: 'SVGS' },
+    ];
+    const told = ['JANE DOE 1 · EUR', 'JANE DOE · EUR · FR76 •••• •••• 0189', 'JANE DOE 2 · EUR'];
+    expect(bank.map((a) => alone(a, bank))).toEqual(told);
+    expect(bank.map((a) => heading(a, bank))).toEqual(['JANE DOE 1 · EUR', 'JANE DOE · EUR', 'JANE DOE 2 · EUR']);
+    expect(numbersAlike(bank)).toBe(true);
+    expect(numbersAlike(bank.slice(0, 2))).toBe(false);
+    expect(numbersAlike([])).toBe(false);
+  });
+
+  it('gives an account without any name the number the log gives it', () => {
+    const bank = [
+      { uid: 'u1', name: '', currency: 'EUR', details: 'Livret A' },
+      { uid: 'u2', name: 'u2', currency: 'EUR' },
+    ];
+    expect(alone(bank[1], bank)).toBe('Unnamed account 2 · EUR');
+    expect(formatEnglish(accountLabel(bank[1], bank))).toBe('Unnamed account 2');
+    expect(numbersAlike(bank)).toBe(true);
+    expect(numbersAlike([bank[0], { ...bank[1], name: 'JANE' }])).toBe(false);
+  });
+});
+
+describe('the name proposed for a new Wealthfolio account', () => {
+  const holder = { name: 'JANE DOE', currency: 'EUR' };
+  const proposed = (bank: Array<typeof holder & { uid: string }>) =>
+    bank.map((a) => defaultAccountName('Bank', a, bank));
+
+  it('is the bank and what the account is called', () => {
+    expect(proposed([{ ...holder, uid: 'u1', details: 'Livret A' } as never])).toEqual(['Bank Livret A']);
+  });
+
+  it('ends with the last digits, else the currency, of two that would be the same', () => {
+    const iban = 'FR7630006000011234567890189';
+    expect(
+      proposed([
+        { ...holder, uid: 'u1', iban } as never,
+        { ...holder, uid: 'u2', otherId: '4821' } as never,
+        { ...holder, uid: 'u3' },
+      ]),
+    ).toEqual(['Bank JANE DOE 0189', 'Bank JANE DOE 4821', 'Bank JANE DOE']);
+    expect(
+      proposed([{ ...holder, uid: 'u1', iban } as never, { ...holder, uid: 'u2', iban, currency: 'USD' } as never]),
+    ).toEqual(['Bank JANE DOE 0189 EUR', 'Bank JANE DOE 0189 USD']);
+  });
+
+  it('fits the 50 characters Wealthfolio allows, its last digits kept', () => {
+    const details = 'Joint account for the house and the holidays of the whole family';
+    const bank = [
+      { ...holder, uid: 'u1', details, otherId: '4821' },
+      { ...holder, uid: 'u2', details, otherId: '9999' },
+    ];
+    const [first] = proposed(bank);
+    expect(first).toBe('Bank Joint account for the house and the holi 4821');
+    expect(first).toHaveLength(50);
   });
 });
 

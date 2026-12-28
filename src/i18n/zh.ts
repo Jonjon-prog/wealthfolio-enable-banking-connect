@@ -18,6 +18,14 @@ export const zh = {
     unnamedAccount: '未命名账户',
     unnamedAccountNumbered: '未命名账户 {{number}}',
     accountWithCurrency: '{{account}} · {{currency}}',
+    accountNumbered: '{{account}} {{number}}',
+    twoFacts: '{{first}} · {{second}}',
+    kind: {
+      checking: '活期账户',
+      savings: '储蓄',
+      card: '卡',
+      loan: '贷款',
+    },
     twoSentences: '{{first}}{{next}}',
   },
   time: {
@@ -314,8 +322,8 @@ export const zh = {
       historyHint: '“全部历史记录”指银行愿意提供的全部记录，有时仅限最近 90 天。',
       link_other: '关联 {{count}} 个账户并同步',
       atLeastOne: '请至少关联一个账户以继续。',
-      unnamed:
-        '{{bank}} 没有为部分账户命名，因此按银行列出的顺序为它们编号。如果无法区分，可以先保留一个不关联：它的交易会显示在“全部交易”中，之后再关联即可。',
+      alike:
+        '{{bank}} 提供的信息不足以区分部分账户，因此按银行列出的顺序为它们编号。如果不确定哪个是哪个，可以先保留一个不关联：它的交易会显示在“全部交易”中，之后再关联即可。',
     },
     noAccounts: {
       title: '{{bank}} 没有发送任何账户',

@@ -1412,6 +1412,24 @@ describe('Manage bank dialog: colors, accounts and the sign-in under way', () =>
     expect(rows[1].querySelector('.ebs-mono')).toBeNull();
   });
 
+  it('says what the bank says of each account, and names the button of each namesake apart', async () => {
+    const app = ibans();
+    const holder = { name: 'JANE DOE', currency: 'EUR', details: 'Livret A', kind: 'SVGS' };
+    app.connections[0].accounts = [
+      { ...holder, uid: 'uid-1', otherId: '4821' },
+      { ...holder, uid: 'uid-2', otherId: '9999' },
+    ];
+    const { user, dialog } = await open(BANK, app);
+    const rows = within(dialog).getAllByRole('listitem');
+    expect(rows[0].querySelector('.ebs-bkl-t')!.textContent).toBe('Livret A · EURSavings · JANE DOE•••• 4821');
+    await user.click(
+      within(rows[1]).getByRole('button', { name: 'Link Livret A · EUR · •••• 9999 to a Wealthfolio account' }),
+    );
+    const editor = await screen.findByRole('dialog', { name: 'Link account' });
+    expect(within(editor).getByText(/^Livret A · EUR · •••• 9999, at Demo Bank\./)).toBeTruthy();
+    expect(within(editor).getByText('Savings · JANE DOE')).toBeTruthy();
+  });
+
   it('offers the eight colors of the palette, in its order', async () => {
     await open(BANK);
     const swatches = within(screen.getByRole('group', { name: 'Bank color' })).getAllByRole('button');

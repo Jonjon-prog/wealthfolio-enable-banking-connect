@@ -664,7 +664,9 @@ describe('Add a bank: the accounts found', () => {
     const suggestImportStart = vi.fn(async () => ({ suggested: '2026-12-01', last: '2026-11-30', count: 3 }));
     renderIn(<AddBankView app={found({ connections: [twins], suggestImportStart })} />);
 
-    const menus = screen.getAllByRole('combobox', { name: 'Wealthfolio account for JANE DOE · EUR' });
+    const menus = ['0189', '0422'].map((end) =>
+      screen.getByRole('combobox', { name: `Wealthfolio account for JANE DOE · EUR · FR76 •••• •••• ${end}` }),
+    );
     const described = (element: Element) =>
       (element.getAttribute('aria-describedby') ?? '')
         .split(' ')
@@ -682,6 +684,35 @@ describe('Add a bank: the accounts found', () => {
       'JANE DOE · EURFR76 •••• •••• 0189',
       'JANE DOE · EURFR76 •••• •••• 0422',
     ]);
+  });
+
+  it('shows what the bank says of each account, and names every menu apart', () => {
+    const holder = { name: 'JANE DOE', currency: 'EUR' };
+    const described: Connection = {
+      ...FOUND,
+      accounts: [
+        { ...holder, uid: 'u1', details: 'Livret A', kind: 'SVGS' },
+        { ...holder, uid: 'u2', name: 'JOHN DOE', details: 'Livret A', kind: 'SVGS' },
+        { ...holder, uid: 'u3', details: 'Visa', kind: 'CARD', otherId: '4821' },
+        { ...holder, uid: 'u4' },
+        { ...holder, uid: 'u5', kind: 'NEW' },
+      ],
+    };
+    renderIn(<AddBankView app={found({ connections: [described] })} />);
+
+    expect(
+      screen.getAllByRole('listitem').map((row) => row.querySelector('.ebs-found-who > div')!.textContent),
+    ).toEqual([
+      'Livret A · EURSavings · JANE DOE',
+      'Livret A · EURSavings · JOHN DOE',
+      'Visa · EURCard · JANE DOE•••• 4821',
+      'JANE DOE 1 · EUR',
+      'JANE DOE 2 · EUR',
+    ]);
+    const names = screen.getAllByRole('combobox').map((menu) => menu.getAttribute('aria-label'));
+    expect(names[1]).toBe('Wealthfolio account for Livret A · EUR · JOHN DOE');
+    expect(new Set(names).size).toBe(5);
+    expect(screen.getByText(/^Demo Bank does not say enough to tell some of its accounts apart/)).toBeTruthy();
   });
 
   it('asks again for an account chosen that Wealthfolio no longer offers', async () => {
@@ -1273,7 +1304,7 @@ describe('Add a bank: the accounts found', () => {
 
     expect(screen.getByText('Unnamed account 1 · EUR')).toBeTruthy();
     expect(screen.getByText('Unnamed account 2 · EUR')).toBeTruthy();
-    expect(screen.getByText(/^Demo Bank gives no name to some of its accounts/)).toBeTruthy();
+    expect(screen.getByText(/^Demo Bank does not say enough to tell some of its accounts apart/)).toBeTruthy();
     expect(document.body.textContent).not.toContain('acc-7f3e');
   });
 });

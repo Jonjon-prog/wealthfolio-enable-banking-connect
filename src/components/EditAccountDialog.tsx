@@ -19,6 +19,7 @@ import { calendarDate, isoDay } from '../lib/formatting';
 import { ownStart, readsStart, startRead, type ImportStart, type OwnStarts } from '../lib/import-start';
 import { msg } from '../lib/message';
 import { sentences } from '../lib/overview';
+import { AccountFacts } from './AccountFacts';
 import { HostDialog, Note, Switch } from './ui';
 
 /** What the user changed, not saved yet. A field left out follows what is saved. */
@@ -103,7 +104,7 @@ export function EditAccountDialog({
   }
   const draft: Draft = stale ? {} : kept;
   const linked = saved.target !== '' && saved.target !== DONT_IMPORT;
-  const proposedName = defaultAccountName(connection.aspsp.name, account);
+  const proposedName = defaultAccountName(connection.aspsp.name, account, connection.accounts);
   const options = [
     ...offeredAccounts(app.accounts, linked ? saved.target : undefined).map((a) => ({
       value: a.id,
@@ -229,6 +230,7 @@ export function EditAccountDialog({
             ),
           )}
         </DialogDescription>
+        <AccountFacts account={account} bankAccounts={connection.accounts} />
       </DialogHeader>
       {dropped && (
         <div role="status">

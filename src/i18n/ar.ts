@@ -19,6 +19,14 @@ export const ar = {
     unnamedAccount: 'حساب بلا اسم',
     unnamedAccountNumbered: 'حساب بلا اسم {{number}}',
     accountWithCurrency: '{{account}} · {{currency}}',
+    accountNumbered: '{{account}} {{number}}',
+    twoFacts: '{{first}} · {{second}}',
+    kind: {
+      checking: 'حساب جارٍ',
+      savings: 'ادخار',
+      card: 'بطاقة',
+      loan: 'قرض',
+    },
     twoSentences: '{{first}} {{next}}',
   },
   time: {
@@ -455,8 +463,8 @@ export const ar = {
       link_many: 'ربط {{count}} حسابًا والمزامنة',
       link_other: 'ربط {{count}} حساب والمزامنة',
       atLeastOne: 'اربط حسابًا واحدًا على الأقل للمتابعة.',
-      unnamed:
-        'لا يعطي {{bank}} اسمًا لبعض حساباته، لذا تُرقَّم بالترتيب الذي يسردها به البنك. إن لم تستطع التمييز بينها، فاترك أحدها غير مربوط الآن: تظهر معاملاته في كل المعاملات، ويمكنك ربطه لاحقًا.',
+      alike:
+        'لا يقدّم {{bank}} ما يكفي للتمييز بين بعض حساباته، لذا تُرقَّم بالترتيب الذي يسردها به البنك. إن لم تعرف أيّها هو أيّ، فاترك أحدها غير مربوط الآن: تظهر معاملاته في كل المعاملات، ويمكنك ربطه لاحقًا.',
     },
     noAccounts: {
       title: 'لم يرسل {{bank}} أي حساب',

@@ -46,7 +46,7 @@ export const STYLES = `
 .ebs-bkl>li{display:flex;flex-wrap:wrap;align-items:center;gap:.375rem .75rem;min-block-size:3.25rem;padding:.5rem .75rem}
 .ebs-bkl>li+li{border-block-start:1px solid var(--border)}
 .ebs-bkl-t{flex:1 1 8.5rem;min-width:0;display:grid;overflow-wrap:anywhere}
-.ebs-bkl-t>.ebs-mono{color:var(--muted-foreground)}
+.ebs-facts{display:flex;flex-direction:column;min-width:0;color:var(--muted-foreground);font-size:.75rem;line-height:1.25rem;font-weight:400;overflow-wrap:anywhere}
 .ebs-bkl-e{display:inline-flex;align-items:center;gap:.5rem;margin-inline-start:auto;overflow-wrap:anywhere}
 .ebs-bkl .ebs-ib{flex:none;width:2.25rem;min-height:2.25rem;padding:0}
 .ebs-list{margin:0;padding-inline-start:1.25rem;display:flex;flex-direction:column;gap:.25rem;list-style:disc}

@@ -2,10 +2,11 @@ import { DialogTitle, Icons } from '@wealthfolio/ui';
 import { useId } from 'react';
 import type { BankSync } from '../hooks/useBankSync';
 import { useI18n } from '../i18n';
-import { accountWithCurrency, maskIban } from '../lib/accounts';
+import { accountHeading, accountWithCurrency } from '../lib/accounts';
 import { BANK_COLORS, bankInitials, colorName, connectionColor } from '../lib/bank';
 import { bankMeta, countryName } from '../lib/overview';
 import { accountState } from '../lib/state';
+import { AccountFacts } from './AccountFacts';
 import { BankMark, HostDialog } from './ui';
 
 /** A bank's color and accounts, and its removal. Its renewal has a page of its own, which shows its sign-in. */
@@ -61,15 +62,14 @@ export function ManageBankDialog({ app, sessionId, closing }: { app: BankSync; s
         <ul className="ebs-bkl" aria-labelledby={accountsLabel}>
           {connection.accounts.map((a) => {
             const name = text(accountWithCurrency(a, connection.accounts));
-            const iban = maskIban(a.iban);
             const state = accountState(a);
             const edit = () => app.setDialog({ kind: 'account', sessionId, uid: a.uid, from: 'bank' });
             const feeds = a.accountId && app.wfAccountName(a.accountId);
             return (
               <li key={a.uid}>
                 <div className="ebs-bkl-t">
-                  <strong>{name}</strong>
-                  {iban && <span className="ebs-mono">{iban}</span>}
+                  <strong>{text(accountHeading(a, connection.accounts))}</strong>
+                  <AccountFacts account={a} bankAccounts={connection.accounts} />
                 </div>
                 {state === 'linked' ? (
                   <span className="ebs-bkl-e">

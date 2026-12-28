@@ -1340,7 +1340,7 @@ describe('useBankSync: a change on a bank another tab renewed or removed', () =>
     expect(result.current.dialog).toBeNull();
     expect(api.toast.warning).toHaveBeenCalledTimes(1);
     expect(api.toast.warning).toHaveBeenCalledWith(
-      'Savings is not part of the renewed consent for Bank A, so nothing was changed.',
+      'Savings · EUR is not part of the renewed consent for Bank A, so nothing was changed.',
     );
   });
 
@@ -6049,6 +6049,22 @@ describe('useBankSync: Add a bank, from the bank answer to what comes next', () 
     await act(() => result.current.submitReturnUrl('?code=d&state=t'));
     expect(deleteSession).toHaveBeenCalledWith('sess-2');
     expect(stored(data).map((c) => c.sessionId)).toEqual(['sess-1']);
+  });
+
+  it('proposes for a new Wealthfolio account what the bank calls the account, told from its namesake', async () => {
+    const { ctx, api, data } = makeCtx();
+    const twin = { name: 'JANE DOE', currency: 'EUR', details: 'Livret A' };
+    const accounts = [
+      { ...twin, uid: 'a-1', otherId: '4821' },
+      { ...twin, uid: 'a-2', otherId: '9999' },
+    ];
+    data.set('eb-connections', JSON.stringify([{ ...BANK_A, accounts }]));
+    const { result } = renderHook(() => useBankSync(ctx, ''));
+    await waitFor(() => expect(result.current.connections).toHaveLength(1));
+
+    await act(() => result.current.saveAccount(BANK_A.sessionId, 'a-2', { accountId: 'new' }));
+
+    expect(api.accounts.create).toHaveBeenCalledWith(expect.objectContaining({ name: 'Bank A Livret A 9999' }));
   });
 
   it('keeps the consent of a renewal that brings no account, its links with it', async () => {

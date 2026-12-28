@@ -2250,7 +2250,7 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
           }
           const create = () => {
             const creating = api.accounts
-              .create(buildAccountPayload(connection.aspsp.name, source, name))
+              .create(buildAccountPayload(connection.aspsp.name, source, name, connection.accounts))
               .finally(() => creatingRef.current.delete(key));
             creatingRef.current.set(key, creating);
             return creating;

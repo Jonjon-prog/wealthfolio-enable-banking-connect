@@ -19,6 +19,14 @@ export const pt = {
     unnamedAccount: 'Conta sem nome',
     unnamedAccountNumbered: 'Conta sem nome {{number}}',
     accountWithCurrency: '{{account}} · {{currency}}',
+    accountNumbered: '{{account}} {{number}}',
+    twoFacts: '{{first}} · {{second}}',
+    kind: {
+      checking: 'Conta corrente',
+      savings: 'Poupança',
+      card: 'Cartão',
+      loan: 'Empréstimo',
+    },
     twoSentences: '{{first}} {{next}}',
   },
   time: {
@@ -374,8 +382,8 @@ export const pt = {
       link_many: 'Vincular {{count}} de contas e sincronizar',
       link_other: 'Vincular {{count}} contas e sincronizar',
       atLeastOne: 'Vincule pelo menos uma conta para continuar.',
-      unnamed:
-        '{{bank}} não dá nome a algumas de suas contas, então elas são numeradas na ordem em que o banco as lista. Se não conseguir distingui-las, deixe uma sem vínculo por enquanto: as transações dela aparecem em Todas as transações, e você poderá vinculá-la depois.',
+      alike:
+        '{{bank}} não informa o suficiente para distinguir algumas de suas contas, então elas são numeradas na ordem em que o banco as lista. Se não souber qual é qual, deixe uma sem vínculo por enquanto: as transações dela aparecem em Todas as transações, e você poderá vinculá-la depois.',
     },
     noAccounts: {
       title: '{{bank}} não enviou nenhuma conta',

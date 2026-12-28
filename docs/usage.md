@@ -67,6 +67,17 @@ Every activity carries:
 The addon creates cash accounts when you ask it to, and you can link a bank
 account to any account you already have.
 
+### Which account is which
+
+When a bank sends several accounts, each one shows what the bank says of it: its
+description or product, its type (checking, savings, card or loan), its holder, and
+the end of its number. Banks do not all fill these in. Two accounts that nothing tells
+apart are numbered in the order the bank lists them. A card is only called a card, as
+the bank does not say whether it is a credit card, so the addon still creates a cash
+account for it.
+
+A bank connected with version 2.0 or earlier shows this once you renew it.
+
 Versions up to 2.0 wrote the name and the text together in the note, as
 "name — text". Transactions imported by them stay as they are and are not imported
 again. Spending rules test the note, the description and the payee each on its own, so

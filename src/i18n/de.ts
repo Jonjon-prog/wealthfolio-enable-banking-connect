@@ -18,6 +18,14 @@ export const de = {
     unnamedAccount: 'Unbenanntes Konto',
     unnamedAccountNumbered: 'Unbenanntes Konto {{number}}',
     accountWithCurrency: '{{account}} · {{currency}}',
+    accountNumbered: '{{account}} {{number}}',
+    twoFacts: '{{first}} · {{second}}',
+    kind: {
+      checking: 'Girokonto',
+      savings: 'Sparkonto',
+      card: 'Karte',
+      loan: 'Kredit',
+    },
     twoSentences: '{{first}} {{next}}',
   },
   time: {
@@ -353,8 +361,8 @@ export const de = {
       link_one: '{{count}} Konto verknüpfen und synchronisieren',
       link_other: '{{count}} Konten verknüpfen und synchronisieren',
       atLeastOne: 'Verknüpfen Sie mindestens ein Konto, um fortzufahren.',
-      unnamed:
-        '{{bank}} gibt einigen seiner Konten keinen Namen, daher werden sie in der Reihenfolge nummeriert, in der die Bank sie auflistet. Wenn Sie sie nicht unterscheiden können, lassen Sie eines vorerst unverknüpft: Seine Transaktionen erscheinen unter Alle Transaktionen, und Sie können es später verknüpfen.',
+      alike:
+        '{{bank}} teilt zu wenig mit, um einige seiner Konten zu unterscheiden, daher werden sie in der Reihenfolge nummeriert, in der die Bank sie auflistet. Wenn Sie nicht wissen, welches welches ist, lassen Sie eines vorerst unverknüpft: Seine Transaktionen erscheinen unter Alle Transaktionen, und Sie können es später verknüpfen.',
     },
     noAccounts: {
       title: '{{bank}} hat kein Konto gesendet',

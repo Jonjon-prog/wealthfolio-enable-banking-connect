@@ -400,13 +400,15 @@ export async function createDemoContext(scenario: Scenario): Promise<AddonContex
       const { code } = JSON.parse(body ?? '{}');
       const signIn = signIns.get().find((s) => codeFor(s) === code);
       if (!signIn) return reply(400, { code: 400, message: 'Unknown authorization code' });
-      const accounts = sessionAccountsFor(world, signIn.bank).map((a) => ({ ...a, uid: `${a.uid}-s${signIn.n}` }));
-      accounts.forEach((a) => bankOfAccount.set(a.uid, signIn.bank));
+      const accounts = sessionAccountsFor(world, signIn.bank).map((a) =>
+        a.uid ? { ...a, uid: `${a.uid}-s${signIn.n}` } : a,
+      );
+      accounts.forEach((a) => a.uid && bankOfAccount.set(a.uid, signIn.bank));
       return reply(200, {
         session_id: `demo-session-${signIn.n}`,
         aspsp: { name: signIn.bank, country: signIn.country ?? 'FR' },
         access: { valid_until: signIn.validUntil ?? new Date(Date.now() + 90 * DAY).toISOString() },
-        accounts: accounts.map((a) => ({ ...a, identification_hash: demoHash(a.uid) })),
+        accounts: accounts.map((a, i) => ({ ...a, identification_hash: demoHash(a.uid ?? `unreadable-${i}`) })),
       });
     }
     if (method === 'DELETE' && path.startsWith('/sessions/')) return reply(200);
