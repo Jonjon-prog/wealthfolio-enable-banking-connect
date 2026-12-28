@@ -107,11 +107,22 @@ interface Scoped {
   index: number;
 }
 
-/** The accounts the page reads and shows: never one left out of imports. */
-export const inScope = (connections: readonly Connection[]): Scoped[] =>
+/** The accounts whose answers are kept: never one left out of imports. */
+export const listed = (connections: readonly Connection[]): Scoped[] =>
   connections.flatMap((connection, index) =>
     connection.accounts.filter((a) => accountState(a) !== 'ignored').map((account) => ({ connection, account, index })),
   );
+
+/** Linked to a Wealthfolio account archived, or not found: Wealthfolio says nothing of what it holds. */
+const isHidden = ({ account: { accountId, absent } }: Scoped) => accountId !== undefined && absent !== undefined;
+
+/** The accounts the page reads and shows, which a hidden one joins again once its Wealthfolio account is restored. */
+export const inScope = (connections: readonly Connection[]): Scoped[] =>
+  listed(connections).filter((scoped) => !isHidden(scoped));
+
+/** The Wealthfolio accounts whose activities cannot be read: an archived one answers as if it had none. */
+export const hiddenIds = (connections: readonly Connection[]): ReadonlySet<string> =>
+  new Set(listed(connections).flatMap((scoped) => (isHidden(scoped) ? scoped.account.accountId! : [])));
 
 /** Whether what an account gave is all it has for a period, held whole or refused: no call can add to it. */
 export const covers = (load: AccountLoad | undefined, days: Period) => {
@@ -228,7 +239,8 @@ export function recordLoads(loads: Loads, outcomes: readonly LoadOutcome[]): Loa
 }
 
 /**
- * What is kept once the bank list changed: nothing of an account removed or left out of imports. An account renewed
+ * What is kept once the bank list changed: nothing of an account removed or left out of imports, and all of one whose
+ * Wealthfolio account is archived, so that a restored one asks its bank for nothing. An account renewed
  * takes over what its former consent gave, when the renewal knows it for the same one; its failure was of that consent.
  * After a failure, or with a request still under way (`asking`), it is asked again: that answer was the former one's.
  * So is a period the bank refused: many give the whole history again for an hour after a sign-in.
@@ -240,10 +252,10 @@ export function followLoads(
   asking: ReadonlySet<string> = new Set(),
 ): Loads {
   const next = new Map<string, AccountLoad>();
-  for (const { connection, account } of inScope(after)) {
-    const kept = loads.get(account.uid);
-    if (kept) {
-      next.set(account.uid, kept);
+  for (const { connection, account } of listed(after)) {
+    const held = loads.get(account.uid);
+    if (held) {
+      next.set(account.uid, held);
       continue;
     }
     if (before.some((c) => c.sessionId === connection.sessionId)) continue;
@@ -313,7 +325,7 @@ export interface EntryItem extends EntryRow<ActivityDetails> {
   accountType?: string;
   /** Absent once imported. */
   reason?: EntryReason;
-  /** What Wealthfolio holds of its account is not known: it could not be read again, or the account is archived. */
+  /** What Wealthfolio holds of its account is not known: it could not be read again, or its accounts could not. */
   outdated?: true;
 }
 
@@ -381,7 +393,7 @@ export function entryItems(
         ...(accountId && { accountId }),
         accountType,
         ...(row.status === 'not-imported' && { reason: reasonOf(account, row) }),
-        // Wealthfolio gives no activity of an archived account, which it leaves out of its accounts.
+        // An account that Wealthfolio did not name may be archived: it then gives none of its activities.
         ...(accountId && (unread.has(accountId) || !names.has(accountId)) && { outdated: true }),
       }));
   });
@@ -656,6 +668,19 @@ export function unreadableNote(
   });
   const count = found.reduce((sum, one) => sum + one.count, 0);
   return count ? msg('entries.unreadable', { count, accounts: namedByBank(found, names) }) : undefined;
+}
+
+/** The accounts whose transactions do not show, as Wealthfolio says nothing of an archived account. */
+export function absentNote({ connections, names }: Pick<ListSources, 'connections' | 'names'>): Message | undefined {
+  const hidden = listed(connections).filter(isHidden);
+  const archived = hidden.filter(({ account }) => account.absent === 'archived');
+  const lost = hidden.filter(({ account }) => account.absent !== 'archived');
+  const about = (group: Scoped[]) => ({ count: group.length, accounts: namedByBank(group, names) });
+  const [first, ...rest] = [
+    ...(archived.length ? [msg('entries.archived', about(archived))] : []),
+    ...(lost.length ? [msg('entries.notFound', about(lost))] : []),
+  ];
+  return first && sentences(first, ...rest);
 }
 
 /** When the list was last loaded, in whole or in part, given the loads as told (`withUnread`); worded otherwise when a later reload brought nothing. */

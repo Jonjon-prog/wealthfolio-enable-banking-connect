@@ -7,7 +7,7 @@ import { resources } from '../i18n';
 import { translate } from '../i18n/format';
 import { autoSyncIfDue } from '../lib/auto-sync';
 import { ApiError, TransactionsPeriodError, UnreachableError } from '../lib/client';
-import { msg } from '../lib/message';
+import { formatEnglish, msg } from '../lib/message';
 import { bandState, consentGauge } from '../lib/overview';
 import { banksIn } from '../lib/countries';
 import type { AloneOutcome } from '../lib/entry-detail';
@@ -4726,7 +4726,7 @@ describe('useBankSync: a transaction imported alone', () => {
     expect(importActivities.mock.calls[0][0]).toMatchObject([{ activityType: expected, sourceRecordId: 'ref-1' }]);
   });
 
-  it('imports a credit of an archived card as a payment once Wealthfolio refused its type at the check', async () => {
+  it('imports a credit of a card whose type is unknown as a payment once Wealthfolio refused its type at the check', async () => {
     const { checkImport, importActivities, items, importEntry } = await openPage([
       { ...RAW, credit_debit_indicator: 'CRDT' },
     ]);
@@ -4735,6 +4735,42 @@ describe('useBankSync: a transaction imported alone', () => {
 
     expect(await importEntry(items[0])).toEqual({ state: 'imported', id: 'ref-1' });
     expect(importActivities.mock.calls[0][0]).toMatchObject([{ activityType: 'TRANSFER_IN' }]);
+  });
+
+  it('imports nothing into an account archived since the page read it, which leaves the list, named', async () => {
+    const { api, result, importActivities, items, importEntry } = await openPage([RAW], { accountType: 'CASH' });
+    api.accounts.getAll.mockResolvedValue([{ id: 'wf-1', name: 'Main', accountType: 'CASH', isArchived: true }]);
+
+    expect(await importEntry(items[0])).toEqual({ state: 'absent', absent: 'archived' });
+
+    expect(importActivities).not.toHaveBeenCalled();
+    expect(api.accounts.getAll.mock.lastCall).toEqual([true]);
+    expect(result.current.entries.items).toEqual([]);
+    expect(formatEnglish(result.current.entries.absent!)).toBe(
+      'Transactions not shown, account archived in Wealthfolio: Bank A (Main).',
+    );
+  });
+
+  it('offers to link the account again once the one it fed was deleted', async () => {
+    const { api, result, importActivities, checkImport, items, importEntry } = await openPage([RAW]);
+    api.accounts.getAll.mockResolvedValue([{ id: 'wf-9', name: 'Other', accountType: 'CASH' }]);
+    checkImport.mockImplementation((async (rows: Array<{ accountId: string }>) =>
+      rows.map((r) =>
+        r.accountId === 'wf-9' ? r : { ...r, isValid: false, errors: { general: ['Validation failed: Not found'] } },
+      )) as never);
+
+    expect(await importEntry(items[0])).toEqual({ state: 'changed' });
+
+    expect(importActivities).not.toHaveBeenCalled();
+    expect(result.current.entries.items.map((i) => i.reason)).toEqual(['notLinked']);
+    expect(result.current.entries.absent).toBeUndefined();
+  });
+
+  it('imports nothing while Wealthfolio cannot give its accounts', async () => {
+    const { api, importActivities, items, importEntry } = await openPage([RAW]);
+    api.accounts.getAll.mockRejectedValue(new Error('Database is locked'));
+    expect(await importEntry(items[0])).toMatchObject({ state: 'failed' });
+    expect(importActivities).not.toHaveBeenCalled();
   });
 
   it('imports one whose reference the bank gives to another, under the id a sync would give it', async () => {

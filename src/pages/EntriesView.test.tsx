@@ -432,6 +432,27 @@ describe('EntriesView: a reload that failed', () => {
   });
 });
 
+describe('EntriesView: an account archived in Wealthfolio', () => {
+  const absent = msg('entries.archived', { count: 1, accounts: 'Demo Bank (Main)' });
+  const TOLD = 'Transactions not shown, account archived in Wealthfolio: Demo Bank (Main).';
+
+  it('is named, and nothing says that everything is in Wealthfolio', async () => {
+    const { user } = show({ items: [item('1')], absent });
+    expect(screen.getByText(TOLD)).toBeTruthy();
+    expect(tab(/^All /).textContent).toBe('All 1');
+    await user.click(tab(/^Not imported/));
+    expect(screen.queryByText('Everything is in Wealthfolio')).toBeNull();
+    expect(screen.getByText('No transactions')).toBeTruthy();
+  });
+
+  it('speaks alone when no other account is left: neither a zero nor an empty list', () => {
+    show({ items: [], accounts: [], absent, loaded: undefined });
+    expect(screen.getByText(TOLD)).toBeTruthy();
+    expect(tab(/^All /).textContent).toBe('All –');
+    expect(screen.queryByText('No transactions')).toBeNull();
+  });
+});
+
 describe('EntriesView: copying the list', () => {
   it('copies every transaction of the filter, those not shown yet included', async () => {
     const { user } = show({ items: many(30) });
@@ -917,6 +938,19 @@ describe('EntriesView: a transaction not imported', () => {
     await act(async () => release({ state: 'changed' }));
     expect(shown.app.api.toast.error).toHaveBeenCalledExactlyOnceWith(
       'The transaction TEXT ref-1 of Dec 10, 2026 could not be imported. The link of this account changed meanwhile: this transaction was not imported.',
+    );
+  });
+
+  it('gives the focus to the title of the page when the line went away with its button', async () => {
+    const { promise, release } = held<AloneOutcome>();
+    const shown = await openNew({ importEntry: vi.fn(() => promise) });
+    await shown.user.click(button('Import this transaction')!);
+    again(shown, { items: [], accounts: [] });
+    expect(document.activeElement).toBe(document.body);
+    await act(async () => release({ state: 'absent', absent: 'archived' }));
+    expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1 }));
+    expect(shown.app.api.toast.error).toHaveBeenCalledExactlyOnceWith(
+      'The transaction TEXT ref-1 of Dec 10, 2026 could not be imported. This account is archived in Wealthfolio: nothing more is imported into it. Restore it, or choose another account.',
     );
   });
 
