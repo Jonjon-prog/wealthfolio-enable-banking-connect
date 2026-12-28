@@ -170,6 +170,20 @@ describe('maskNumbers', () => {
     ['4970-1012-3456-4821', '•••• 4821'],
     ['99/99/2024 1234', '•••• 1234'],
     ['(FR7630006000011234567890189)', '(FR76 •••• •••• 0189)'],
+    // Eight digits in two groups, which only two years are allowed to be.
+    ['Account 1234 5678', 'Account •••• 5678'],
+    ['Account 1234-5678', 'Account •••• 5678'],
+    ['PEL 2019 5678', 'PEL •••• 5678'],
+    ['Account 1234 - 5678', 'Account •••• 5678'],
+    ['4970 - 1012 - 3456 - 4821', '•••• 4821'],
+    ['4970–1012–3456–4821', '•••• 4821'],
+    ['Account 1234 – 5678', 'Account •••• 5678'],
+    ['2024 2025 5678', '•••• 5678'],
+    ['1234 – 5678 – 9012 – 34', '•••• 1234'],
+    ['2024 - 2025 - 5678', '•••• 5678'],
+    // What follows an IBAN never takes the place of its end.
+    ['Compte FR7630006000011234567890189 2026', 'Compte FR76 •••• •••• 0189 2026'],
+    ['FR7630006000011234567890189 / 1234 5678', 'FR76 •••• •••• 0189 / •••• 5678'],
   ])('hides the number in %s', (sent, shown) => expect(maskNumbers(sent)).toBe(shown));
 
   it.each([
@@ -181,6 +195,15 @@ describe('maskNumbers', () => {
     '01/01/2026 - 31/12/2026',
     'LDDS',
     '497010XXXXXX4821',
+    'Plan 2024 2025',
+    'Plan 2024-2025',
+    'Plan 2024 - 2025',
+    'Plan 2024 – 2025',
+    'Plan 2024 - 2025 - 2026',
+    'Plan 2024 - 2025 2',
+    'PEA 10 000 - 50 000',
+    'Plan 1999/2000',
+    'Up to 1 000 000',
   ])('leaves %s as it is', (sent) => expect(maskNumbers(sent)).toBe(sent));
 });
 
@@ -299,6 +322,18 @@ describe('what tells the accounts of a bank apart', () => {
     expect(numbersAlike([])).toBe(false);
   });
 
+  it('leaves out a number that would give an account the title of another one', () => {
+    const bank = ['JANE DOE', 'JANE DOE 1', 'JANE DOE'].map((name, n) => ({ uid: `u${n}`, name, currency: 'EUR' }));
+    expect(bank.map((a) => alone(a, bank))).toEqual(['JANE DOE 2 · EUR', 'JANE DOE 1 · EUR', 'JANE DOE 3 · EUR']);
+    const abroad = bank.map((a, n) => (n === 1 ? { ...a, currency: 'USD' } : a));
+    expect(abroad.map((a) => defaultAccountName('Bank', a, abroad))).toEqual([
+      'Bank JANE DOE 2',
+      'Bank JANE DOE 1',
+      'Bank JANE DOE 3',
+    ]);
+    expect(alone(abroad[0], abroad)).toBe('JANE DOE 2 · EUR');
+  });
+
   it('gives an account without any name the number the log gives it', () => {
     const bank = [
       { uid: 'u1', name: '', currency: 'EUR', details: 'Livret A' },
@@ -308,6 +343,14 @@ describe('what tells the accounts of a bank apart', () => {
     expect(formatEnglish(accountLabel(bank[1], bank))).toBe('Unnamed account 2');
     expect(numbersAlike(bank)).toBe(true);
     expect(numbersAlike([bank[0], { ...bank[1], name: 'JANE' }])).toBe(false);
+  });
+
+  it('never tells an account by what another one shows too, be it of another kind', () => {
+    const bank = [
+      { uid: 'u1', name: 'JANE', currency: 'EUR', details: 'Savings', product: 'Premium' },
+      { uid: 'u2', name: 'Premium', currency: 'EUR', details: 'Savings' },
+    ];
+    expect(bank.map((a) => alone(a, bank))).toEqual(['Savings · EUR · JANE', 'Savings · EUR']);
   });
 });
 
@@ -332,6 +375,86 @@ describe('the name proposed for a new Wealthfolio account', () => {
     expect(
       proposed([{ ...holder, uid: 'u1', iban } as never, { ...holder, uid: 'u2', iban, currency: 'USD' } as never]),
     ).toEqual(['Bank JANE DOE 0189 EUR', 'Bank JANE DOE 0189 USD']);
+  });
+
+  it('ends with a number for those nothing else would tell apart', () => {
+    expect(proposed([1, 2].map((n) => ({ ...holder, uid: `u${n}` })))).toEqual(['Bank JANE DOE 1', 'Bank JANE DOE 2']);
+    expect(proposed([1, 2].map((n) => ({ uid: `u${n}`, name: '', currency: 'EUR' })))).toEqual(['Bank 1', 'Bank 2']);
+    expect(
+      proposed([
+        { ...holder, uid: 'u1' },
+        { ...holder, uid: 'u2' },
+        { ...holder, uid: 'u3', currency: 'USD' },
+      ]),
+    ).toEqual(['Bank JANE DOE EUR 1', 'Bank JANE DOE EUR 2', 'Bank JANE DOE USD']);
+  });
+
+  it('never gives one account the name another one ends up with', () => {
+    expect(
+      proposed([
+        { ...holder, uid: 'u1', otherId: '1234' } as never,
+        { ...holder, uid: 'u2', otherId: '1234', currency: 'USD' } as never,
+        { uid: 'u3', name: 'JANE DOE 1234 EUR', currency: 'EUR' },
+      ]),
+    ).toEqual(['Bank JANE DOE 1234 EUR', 'Bank JANE DOE 1234 USD', 'Bank JANE DOE 1234 EUR 2']);
+    expect(
+      proposed([
+        { ...holder, uid: 'u1' },
+        { uid: 'u2', name: 'JANE DOE 1', currency: 'EUR' },
+        { ...holder, uid: 'u3' },
+      ]),
+    ).toEqual(['Bank JANE DOE 2', 'Bank JANE DOE 1', 'Bank JANE DOE 3']);
+  });
+
+  it('gives an account the number the screen gives it', () => {
+    const bank = [
+      { ...holder, uid: 'u1', kind: 'SVGS' },
+      { ...holder, uid: 'u2' },
+      { ...holder, uid: 'u3' },
+    ];
+    expect(bank.map((a) => formatEnglish(accountHeading(a, bank)))).toEqual([
+      'JANE DOE · EUR',
+      'JANE DOE 1 · EUR',
+      'JANE DOE 2 · EUR',
+    ]);
+    expect(proposed(bank)).toEqual(['Bank JANE DOE', 'Bank JANE DOE 1', 'Bank JANE DOE 2']);
+    const unnamed = ['USD', 'EUR', 'EUR'].map((currency, n) => ({ uid: `u${n}`, name: '', currency }));
+    expect(formatEnglish(accountHeading(unnamed[1], unnamed))).toBe('Unnamed account 2 · EUR');
+    expect(proposed(unnamed)).toEqual(['Bank USD', 'Bank EUR 2', 'Bank EUR 3']);
+  });
+
+  it('reads the texts of a bank once, however many accounts ask for their name', () => {
+    let reads = 0;
+    const bank = Array.from({ length: 20 }, (_, n) => ({
+      ...holder,
+      uid: `u${n}`,
+      get details() {
+        reads++;
+        return 'Livret A';
+      },
+    }));
+    expect(new Set(proposed(bank)).size).toBe(20);
+    const once = reads;
+    proposed(bank);
+    expect(reads).toBe(once);
+    expect(defaultAccountName('Other', bank[0], bank)).toBe('Other Livret A 1');
+  });
+
+  it('numbers two long names that only differ past the 50 characters', () => {
+    const details = 'Joint account for the house and the holidays of the ';
+    expect(proposed(['whole', 'other'].map((end, n) => ({ ...holder, uid: `u${n}`, details: details + end })))).toEqual(
+      ['Bank Joint account for the house and the holidays', 'Bank Joint account for the house and the holiday 2'],
+    );
+  });
+
+  it('keeps the number that ends a long name within the 50 characters', () => {
+    const details = 'Joint account for the house and the holidays of the whole family';
+    const names = proposed([1, 2].map((n) => ({ ...holder, uid: `u${n}`, details })));
+    expect(names).toEqual([
+      'Bank Joint account for the house and the holiday 1',
+      'Bank Joint account for the house and the holiday 2',
+    ]);
+    expect(names[0]).toHaveLength(50);
   });
 
   it('fits the 50 characters Wealthfolio allows, its last digits kept', () => {

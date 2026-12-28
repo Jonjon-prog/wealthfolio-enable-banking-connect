@@ -20,6 +20,13 @@ export const isUnnamed = ({ uid, name }: Pick<LinkedAccount, 'uid' | 'name'>) =>
 
 type Named = Pick<LinkedAccount, 'uid' | 'name'>;
 
+/** The rank of an account without a name among those of its bank, when there are several. */
+function unnamedRank(account: Named, bankAccounts: readonly Named[]): number | undefined {
+  const unnamed = bankAccounts.filter(isUnnamed);
+  const rank = unnamed.findIndex((a) => a.uid === account.uid);
+  return unnamed.length > 1 && rank >= 0 ? rank + 1 : undefined;
+}
+
 const compactOf = (text: string | undefined) => (text ?? '').replace(/\s+/g, '');
 
 // No lookbehind here: WebKit before Safari 16.4 has none, and the whole addon would not load.
@@ -27,12 +34,21 @@ const IBAN_WHOLE = /(^|[^A-Za-z0-9])([A-Z]{2}\d{2}[A-Z0-9]{11,30})(?![A-Za-z0-9]
 // In groups of four, each past the first with a digit, or the words after a full last group would pass for its end.
 const IBAN_GROUPS =
   /(^|[^A-Za-z0-9])([A-Z]{2}\d{2}\s{1,2}[A-Z0-9]{4}(?:\s{1,2}(?=[A-Z]*\d)[A-Z0-9]{4}){1,6}(?:\s{1,2}(?=[A-Z]*\d)[A-Z0-9]{1,3})?)(?![A-Za-z0-9])/g;
-// Seven digits in a row, or nine in groups.
-const LONG_NUMBER = /(?:\d[\s./-]{0,2}){8,}\d|\d{7,}/g;
+// Seven digits in a row, nine in groups, or groups of four, which only years are allowed to be.
+const LONG_NUMBER =
+  /(?:\d[\s./\u2010-\u2015\u2212-]{0,2}){8,}\d|\d{7,}|(?!(?:(?:19|20)\d{2}[\s./\u2010-\u2015\u2212-]{1,3})+(?:19|20)\d{2}(?![\s./\u2010-\u2015\u2212-]{0,3}\d{4}))\d{4}(?:[\s./\u2010-\u2015\u2212-]{1,3}\d{4})+(?:[\s./\u2010-\u2015\u2212-]{1,3}\d{1,3}(?!\d))?/g;
+const IBAN_MASKED = /([A-Z]{2}\d{2} •••• •••• [A-Z0-9]{4})/;
 const DATE =
   /(^|\D)((?:0?[1-9]|[12]\d|3[01])([./-])(?:0?[1-9]|1[0-2])\3(?:19|20)\d{2}|(?:19|20)\d{2}([./-])(?:0[1-9]|1[0-2])\4(?:0[1-9]|[12]\d|3[01]))(?!\d)/g;
 
-const maskLong = (text: string) => text.replace(LONG_NUMBER, (found) => `•••• ${found.replace(/\D/g, '').slice(-4)}`);
+// Around the IBANs already masked: with digits after it, the end of one would pass for the start of a number.
+const maskLong = (text: string) =>
+  text
+    .split(IBAN_MASKED)
+    .map((part, i) =>
+      i % 2 ? part : part.replace(LONG_NUMBER, (found) => `•••• ${found.replace(/\D/g, '').slice(-4)}`),
+    )
+    .join('');
 
 /** A text of the bank as the screen and the log may show it: only the end of an account or card number in it. */
 export function maskNumbers(text: string): string {
@@ -62,11 +78,8 @@ const isNamedByIban = ({ name, iban }: Pick<LinkedAccount, 'name' | 'iban'>) =>
  */
 export function accountLabel(account: Named, bankAccounts: readonly Named[] = []): Wording {
   if (!isUnnamed(account)) return maskNumbers(account.name);
-  const unnamed = bankAccounts.filter(isUnnamed);
-  const rank = unnamed.findIndex((a) => a.uid === account.uid);
-  return unnamed.length > 1 && rank >= 0
-    ? msg('common.unnamedAccountNumbered', { number: rank + 1 })
-    : msg('common.unnamedAccount');
+  const number = unnamedRank(account, bankAccounts);
+  return number === undefined ? msg('common.unnamedAccount') : msg('common.unnamedAccountNumbered', { number });
 }
 
 /**
@@ -138,17 +151,31 @@ function apart(account: Described, bankAccounts: readonly Described[]): { fact?:
   const called = calledBy(account);
   if (called === undefined) return {};
   const { code } = accountCurrency(account.currency);
-  const alike = bankAccounts.filter((a) => same(calledBy(a), called) && accountCurrency(a.currency).code === code);
-  const factOf = (a: Described) =>
-    FACETS.map((facet) => ({ facet, fact: facet(a) })).find(
-      ({ facet, fact }) =>
-        fact !== undefined && !alike.some((other) => other.uid !== a.uid && same(facet(other), fact)),
-    )?.fact;
+  const titles = bankAccounts.map(calledBy);
+  const alike = bankAccounts
+    .filter((a, i) => same(titles[i], called) && accountCurrency(a.currency).code === code)
+    .map((a) => ({ uid: a.uid, shown: FACETS.map((facet) => facet(a)) }));
   if (alike.length < 2) return {};
-  const fact = factOf(account);
+  // Not one that another shows as something else either, such as a product named as its holder.
+  const factOf = ({ uid, shown }: (typeof alike)[number]) =>
+    shown.find(
+      (fact) =>
+        fact !== undefined && !alike.some((other) => other.uid !== uid && other.shown.some((one) => same(one, fact))),
+    );
+  const mine = alike.find((a) => a.uid === account.uid);
+  const fact = mine && factOf(mine);
   if (fact !== undefined) return { fact };
   const untold = alike.filter((a) => factOf(a) === undefined);
-  return untold.length > 1 ? { rank: untold.findIndex((a) => a.uid === account.uid) + 1 } : {};
+  const place = untold.findIndex((a) => a.uid === account.uid);
+  if (untold.length < 2 || place < 0) return {};
+  // Never a number that would give it the title of another, such as "Livret 2".
+  const free = (rank: number) => !titles.some((title) => same(title, `${called} ${rank}`));
+  let rank = 0;
+  for (let left = place; left >= 0; left--) {
+    rank++;
+    while (!free(rank)) rank++;
+  }
+  return { rank };
 }
 
 /**
@@ -198,25 +225,72 @@ const MAX_ACCOUNT_NAME = 50;
 
 const cut = (text: string, length: number) => [...text].slice(0, length).join('').trim();
 
+/** How many times each text comes back. */
+function counted(texts: readonly string[]): (text: string) => number {
+  const counts = new Map<string, number>();
+  texts.forEach((text) => counts.set(text, (counts.get(text) ?? 0) + 1));
+  return (text) => counts.get(text) ?? 0;
+}
+
+function proposedNames(bankName: string, bankAccounts: readonly Described[]): ReadonlyMap<string, string> {
+  const rows = bankAccounts.map((account) => {
+    const called = calledBy(account);
+    const base = `${bankName} ${called ?? ''}`.trim();
+    const named = (end = '') =>
+      end ? `${cut(base, MAX_ACCOUNT_NAME - end.length - 1)} ${end}` : cut(base, MAX_ACCOUNT_NAME);
+    const number = maskIban(account.iban) ? compactOf(account.iban).slice(-4) : (account.otherId ?? '');
+    const { code } = accountCurrency(account.currency);
+    // The number the screen gives it.
+    const rank = () => (called === undefined ? unnamedRank(account, bankAccounts) : apart(account, bankAccounts).rank);
+    return { uid: account.uid, named, number, code, rank };
+  });
+  const alike = counted(rows.map((row) => row.named()));
+  const alikeByNumber = counted(rows.map((row) => row.named(row.number)));
+  const alikeByCode = counted(rows.map((row) => `${row.code} ${row.named(row.number)}`));
+  const ended = rows.map((row) => {
+    const name = row.named(row.number);
+    const others = alikeByNumber(name) > alikeByCode(`${row.code} ${name}`);
+    const end = alike(row.named()) < 2 ? '' : others ? `${row.number} ${row.code}`.trim() : row.number;
+    return { ...row, end, name: row.named(end) };
+  });
+
+  const alikeAtLast = counted(ended.map(({ name }) => name));
+  const names = new Map(ended.filter(({ name }) => alikeAtLast(name) < 2).map(({ uid, name }) => [uid, name]));
+  const taken = new Set(names.values());
+  const tied = ended.filter(({ uid }) => !names.has(uid)).map((row) => ({ ...row, rank: row.rank() }));
+  // Those the screen numbers go first, so both give the same number.
+  for (const { uid, named, end, name, rank } of [...tied.filter((a) => a.rank), ...tied.filter((a) => !a.rank)]) {
+    let number = rank;
+    let proposed = number ? named(`${end} ${number}`.trim()) : name;
+    while (taken.has(proposed)) {
+      number = (number ?? 1) + 1;
+      proposed = named(`${end} ${number}`.trim());
+    }
+    names.set(uid, proposed);
+    taken.add(proposed);
+  }
+  return names;
+}
+
+// Each account of a bank asks for its name at each render, and each name depends on all the others.
+const namesOf = new WeakMap<readonly Described[], { bankName: string; names: ReadonlyMap<string, string> }>();
+
 /**
  * The name proposed for a Wealthfolio account created for a bank account: the bank, then what it calls the account.
- * Two of the bank that would be the same end with the last four characters of their number, else with their currency.
+ * Two of the bank that would be the same end with the last four characters of their number, then with their currency if
+ * it differs, else with a number: the addon cannot rename an account once created. The list is never changed in place.
  */
 export function defaultAccountName(
   bankName: string,
   source: Described,
   bankAccounts: readonly Described[] = [],
 ): string {
-  const base = (a: Described) => `${bankName} ${calledBy(a) ?? ''}`.trim();
-  const named = (a: Described, end = '') =>
-    end ? `${cut(base(a), MAX_ACCOUNT_NAME - end.length - 1)} ${end}` : cut(base(a), MAX_ACCOUNT_NAME);
-  const numberOf = (a: Described) => (maskIban(a.iban) ? compactOf(a.iban).slice(-4) : (a.otherId ?? ''));
-  const alike = (nameOf: (a: Described) => string) =>
-    bankAccounts.some((a) => a.uid !== source.uid && nameOf(a) === nameOf(source));
-  if (!alike(named)) return named(source);
-  const numbered = (a: Described) => named(a, numberOf(a));
-  if (!alike(numbered)) return numbered(source);
-  return named(source, `${numberOf(source)} ${accountCurrency(source.currency).code}`.trim());
+  let held = namesOf.get(bankAccounts);
+  if (held?.bankName !== bankName) {
+    held = { bankName, names: proposedNames(bankName, bankAccounts) };
+    namesOf.set(bankAccounts, held);
+  }
+  return held.names.get(source.uid) ?? proposedNames(bankName, [source]).get(source.uid)!;
 }
 
 /**
