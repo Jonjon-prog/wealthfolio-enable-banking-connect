@@ -24,7 +24,7 @@ import {
 import { calendarDate, isoDay } from '../lib/formatting';
 import { ownStart, readsStart, startRead, type ImportStart, type OwnStarts } from '../lib/import-start';
 import { msg } from '../lib/message';
-import { sentences } from '../lib/overview';
+import { absenceHint, sentences } from '../lib/overview';
 import { AccountFacts } from './AccountFacts';
 import { HostDialog, Note, Switch } from './ui';
 
@@ -137,6 +137,7 @@ export function EditAccountDialog({
   // The Wealthfolio account chosen in the menu, whose Spending tracking the dialog tells.
   const chosen = target && !ignoring && !creating ? target : undefined;
   const warning = app.warningFor(chosen);
+  const absence = absenceHint(account, target);
   const edited = !sameSettings({ target, syncEnabled, importFrom }, saved);
   const ready = target !== '' && !looking && (!creating || name.trim() !== '');
 
@@ -219,6 +220,12 @@ export function EditAccountDialog({
     void app.openSpending();
   };
 
+  // Leaves for Wealthfolio's accounts. A change not saved stays in the dialog, which is there on return.
+  const openAccounts = () => {
+    if (!edited) app.leaveDialog({ kind: 'account', sessionId, uid, ...(from && { from }) });
+    void app.openAccounts();
+  };
+
   const title = linked ? t('common.editAccount') : t('editAccount.link');
 
   return (
@@ -269,6 +276,12 @@ export function EditAccountDialog({
             ))}
           </SelectContent>
         </Select>
+        {absence && <Note tone="warn">{text(absence)}</Note>}
+        {absence && account.absent === 'archived' && (
+          <button className="ebs-btn ebs-btn-sm" style={{ alignSelf: 'flex-start' }} onClick={openAccounts}>
+            {t('editAccount.openAccounts')}
+          </button>
+        )}
         {creating && (
           <>
             <label className="ebs-label" htmlFor={nameId}>
@@ -310,7 +323,7 @@ export function EditAccountDialog({
             </button>
           </>
         )}
-        {chosen && !warning && app.spending && (
+        {chosen && !absence && !warning && app.spending && (
           <span className="ebs-small ebs-muted">{t('editAccount.spendingOn')}</span>
         )}
       </div>
@@ -326,9 +339,11 @@ export function EditAccountDialog({
               />
               {t('common.syncThisAccount')}
             </label>
-            <span className="ebs-small ebs-muted">
-              {syncEnabled ? t('editAccount.syncOn') : t('editAccount.syncPaused')}
-            </span>
+            {!(chosen && absence) && (
+              <span className="ebs-small ebs-muted">
+                {syncEnabled ? t('editAccount.syncOn') : t('editAccount.syncPaused')}
+              </span>
+            )}
           </div>
           <div className="ebs-col">
             <span className="ebs-label">{t('editAccount.importFromShort')}</span>

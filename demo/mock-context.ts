@@ -19,6 +19,7 @@ import {
   WEB_RETURN,
   type DemoWorld,
   type Scenario,
+  type WfAccount,
 } from './scenarios';
 import { createStore } from './store';
 import { hostNotice, toastApi } from './toasts';
@@ -48,6 +49,9 @@ export interface DemoSignIn {
 
 /** Every sign-in the addon started in this page, newest last. */
 export const signIns = createStore<DemoSignIn[]>([]);
+
+/** The accounts of the mocked Wealthfolio, which its panel archives, restores and deletes. */
+export const hostAccounts = createStore<WfAccount[]>([]);
 
 export const codeFor = (signIn: DemoSignIn) => `demo-code-${signIn.n}`;
 
@@ -203,9 +207,10 @@ export async function createDemoContext(scenario: Scenario): Promise<AddonContex
   if (world.lastAutoSync) storage.set('eb-last-auto-sync', String(world.lastAutoSync));
   if (world.log.length) storage.set('eb-sync-log', JSON.stringify(world.log));
 
-  const wfAccounts = [...world.wfAccounts];
-  const accountType = (id: string) => wfAccounts.find((a) => a.id === id)?.accountType;
-  const accountName = (id: string) => wfAccounts.find((a) => a.id === id)?.name ?? id;
+  hostAccounts.set([...world.wfAccounts]);
+  const accountIn = (id: string | undefined) => hostAccounts.get().find((a) => a.id === id);
+  const accountType = (id: string) => accountIn(id)?.accountType;
+  const accountName = (id: string) => accountIn(id)?.name ?? id;
   /** The bank behind each account, stored or returned by a session. */
   const bankOfAccount = new Map(world.connections.flatMap((c) => c.accounts.map((a) => [a.uid, c.aspsp.name])));
   // Every bank reads the same fixtures. Other banks tag the references with their name, so two banks never
@@ -261,6 +266,8 @@ export async function createDemoContext(scenario: Scenario): Promise<AddonContex
   /** What Wealthfolio says of a row, the account a card or not. */
   const checkRow = (row: ActivityImport): ActivityImport => {
     const refused = (errors: ActivityImport['errors']) => ({ ...row, isValid: false, errors });
+    // An archived account is still one Wealthfolio opens; one deleted is an error of the whole row.
+    if (!accountIn(row.accountId)) return refused({ general: ['Validation failed: Record not found'] });
     if (refusesType(row)) {
       return refused({ activityType: [`${row.activityType} activities are not supported for credit card accounts`] });
     }
@@ -276,6 +283,7 @@ export async function createDemoContext(scenario: Scenario): Promise<AddonContex
   // Wealthfolio skips a row whose source id it already holds and counts it as a duplicate.
   const importActivities = async (rows: ActivityImport[]) => {
     await delay(world.importDelayMs ?? 0);
+    if (rows.some((row) => !accountIn(row.accountId))) throw new Error('Record not found');
     if (rows.some((row) => world.failsImport?.includes(row.sourceRecordId!))) throw new Error('Database is locked');
     // Wealthfolio imports nothing once a row is invalid, and says it of an empty list too, without an error.
     if (rows.every((row) => row.accountId === world.refusesImport)) {
@@ -467,23 +475,28 @@ export async function createDemoContext(scenario: Scenario): Promise<AddonContex
       delete: async (k: string) => void secrets.delete(k),
     },
     accounts: {
-      getAll: async () => [...wfAccounts],
+      getAll: async (includeArchived?: boolean) => hostAccounts.get().filter((a) => includeArchived || !a.isArchived),
       create: async (payload: { name: string; currency?: string }) => {
         const created = {
-          id: `wf-created-${wfAccounts.length}`,
+          id: `wf-created-${hostAccounts.get().length}`,
           name: payload.name,
           accountType: 'CASH',
           currency: payload.currency ?? 'EUR',
           isActive: true,
           isArchived: false,
         };
-        wfAccounts.push(created);
+        hostAccounts.set([...hostAccounts.get(), created]);
         return created;
       },
     },
     activities: {
       getAll: async (accountId?: string) =>
-        [...activities, ...others].filter((a) => !accountId || a.accountId === accountId),
+        [...activities, ...others].filter(
+          (a) =>
+            (!accountId || a.accountId === accountId) &&
+            // Wealthfolio says nothing of what an archived account holds, as if it were empty.
+            accountIn(a.accountId)?.isArchived === false,
+        ),
       checkImport: async (rows: ActivityImport[]) => rows.map(checkRow),
       import: importActivities,
     },

@@ -9,6 +9,8 @@ export const es = {
     loading: 'Cargando…',
     toLink: 'Por vincular',
     notImported: 'No importada',
+    archived: 'Archivada',
+    notFound: 'No encontrada',
     dontImport: 'No importar',
     feeds: 'alimenta {{account}}',
     feedsUnnamed: 'alimenta una cuenta de Wealthfolio',
@@ -214,6 +216,9 @@ export const es = {
       sync: 'Sincronizar {{account}}',
       openSpending: 'Abrir Control de gastos de Wealthfolio, para {{account}}',
       edit: 'Editar {{account}}',
+      archived: 'Sin sincronizar: cuenta archivada en Wealthfolio',
+      notFound: 'Sin sincronizar: cuenta no encontrada en Wealthfolio',
+      deleted: 'Su cuenta de Wealthfolio se eliminó · sus transacciones no se importan',
       unlinked: 'Sin cuenta de Wealthfolio · sus transacciones no se importan',
       link: 'Vincular',
       linkLabel: 'Vincular {{account}} a una cuenta de Wealthfolio',
@@ -489,6 +494,12 @@ export const es = {
     applies: 'Estos ajustes se aplican a esta cuenta, a partir de la próxima sincronización.',
     feeds: 'Alimenta esta cuenta de Wealthfolio',
     choose: 'Elegir una cuenta',
+    archived:
+      'Esta cuenta está archivada en Wealthfolio: ya no se importa nada en ella. Restáurala o elige otra cuenta.',
+    notFound:
+      'No se encuentra esta cuenta en Wealthfolio: por ahora no se importa nada en ella. Si ya no existe, elige otra.',
+    deleted: 'La cuenta de Wealthfolio vinculada se eliminó. Elige otra.',
+    openAccounts: 'Abrir las cuentas',
     createCash: 'Crear una cuenta de Wealthfolio',
     newAccount: 'Cuenta nueva',
     newName: 'Nombre de la cuenta nueva',
@@ -870,6 +881,12 @@ export const es = {
       neverSynced_one: '{{count}} cuenta vinculada nunca se ha sincronizado, porque está en pausa.',
       neverSynced_many: '{{count}} de cuentas vinculadas nunca se han sincronizado, porque están en pausa.',
       neverSynced_other: '{{count}} cuentas vinculadas nunca se han sincronizado, porque están en pausa.',
+      out_one:
+        '{{count}} cuenta vinculada no se importa: su cuenta de Wealthfolio está archivada o no se encuentra. Restáurala o vincula otra.',
+      out_many:
+        '{{count}} de cuentas vinculadas no se importan: sus cuentas de Wealthfolio están archivadas o no se encuentran. Restáuralas o vincula otras.',
+      out_other:
+        '{{count}} cuentas vinculadas no se importan: sus cuentas de Wealthfolio están archivadas o no se encuentran. Restáuralas o vincula otras.',
       allDone: 'Ya está todo importado',
       allSynced_one: 'Tu cuenta vinculada ya se ha sincronizado: la guía no tiene nada que importar.',
       allSynced_many: 'Tus {{count}} de cuentas vinculadas ya se han sincronizado: la guía no tiene nada que importar.',

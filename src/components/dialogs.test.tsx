@@ -218,6 +218,70 @@ describe('Edit account: a Wealthfolio account archived meanwhile', () => {
   });
 });
 
+describe('Account dialog: a Wealthfolio account archived, not found or deleted', () => {
+  const gone = (absent: 'archived' | 'unknown' | 'deleted', over: Partial<BankSync> = {}) => {
+    const app = fakeApp({ spending: { enabled: true, accountIds: ['wf-1'] }, ...over } as Partial<BankSync>);
+    const [bank] = app.connections;
+    const accountId = absent === 'deleted' ? undefined : 'wf-1';
+    return {
+      ...app,
+      connections: [{ ...bank, accounts: [{ ...bank.accounts[0], accountId, absent }] }],
+      accounts: absent === 'archived' ? [{ ...app.accounts[0], isArchived: true }, app.accounts[1]] : [app.accounts[1]],
+      openAccounts: vi.fn(async () => {}),
+    } as BankSync;
+  };
+  const ARCHIVED = en.editAccount.archived;
+  const openAccounts = () => screen.queryByRole('button', { name: 'Open Accounts' });
+
+  it('says that an archived one takes no import, and opens the accounts of Wealthfolio, where it is restored', async () => {
+    const app = gone('archived');
+    const { user, dialog } = await open(ACCOUNT, app);
+    expect(menuText()).toBe('Checking');
+    expect(dialog.textContent).toContain(ARCHIVED);
+    expect(dialog.textContent).not.toContain(en.editAccount.syncOn);
+    expect(dialog.textContent).not.toContain(en.editAccount.spendingOn);
+    expect(openAccounts()!.className).toBe('ebs-btn ebs-btn-sm');
+    await user.click(openAccounts()!);
+    expect(app.openAccounts).toHaveBeenCalledOnce();
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it('keeps a change not saved while the user is on that page', async () => {
+    const app = gone('archived');
+    const { user } = await open(ACCOUNT, app);
+    await user.click(screen.getByRole('switch'));
+    await user.click(openAccounts()!);
+    expect(app.openAccounts).toHaveBeenCalledOnce();
+    expect(screen.getByRole('dialog', { name: 'Edit account' })).toBeTruthy();
+    expect(screen.getByRole('switch').getAttribute('aria-checked')).toBe('false');
+    expect(app.saveAccount).not.toHaveBeenCalled();
+  });
+
+  it('says nothing of it any more once another account is chosen', async () => {
+    const { user, dialog } = await open(ACCOUNT, gone('archived'));
+    await pick(user, 'Savings');
+    expect(dialog.textContent).not.toContain(ARCHIVED);
+    expect(openAccounts()).toBeNull();
+    expect(dialog.textContent).toContain(en.editAccount.syncOn);
+  });
+
+  it('says that one cannot be found, without a page to open', async () => {
+    const { dialog } = await open(ACCOUNT, gone('unknown'));
+    expect(dialog.textContent).toContain(en.editAccount.notFound);
+    expect(openAccounts()).toBeNull();
+  });
+
+  it('asks for another account once it was deleted, which is no choice any more', async () => {
+    const { user, dialog } = await open(ACCOUNT, gone('deleted'));
+    expect(dialog.textContent).toContain(en.editAccount.deleted);
+    expect(openAccounts()).toBeNull();
+    expect(menuText()).toBe(en.editAccount.choose);
+    expect(await optionsOf(user)).toEqual(['Savings', en.editAccount.createCash, en.common.dontImport]);
+    await pick(user, 'Savings');
+    expect(dialog.textContent).not.toContain(en.editAccount.deleted);
+  });
+});
+
 describe('Account dialog: the Spending tracker', () => {
   const untracked = (id?: string) => (id === 'wf-2' ? msg('spending.untracked') : null);
 
@@ -1106,6 +1170,22 @@ describe('Manage bank dialog: the state of each account', () => {
     expect(
       within(rows[2]).getByRole('button', { name: 'Link SHARES · EUR to a Wealthfolio account' }).textContent,
     ).toBe('Link');
+  });
+
+  it('tags the Wealthfolio account of one archived or not found, and offers to link one whose account was deleted', async () => {
+    const app = three();
+    const [bank] = app.connections;
+    const accounts = [
+      { ...bank.accounts[0], absent: 'archived' as const },
+      { ...bank.accounts[0], uid: 'uid-4', absent: 'unknown' as const },
+      { ...bank.accounts[1], absent: 'deleted' as const },
+    ];
+    const { dialog } = await open(BANK, { ...app, connections: [{ ...bank, accounts }] } as BankSync);
+    const rows = within(dialog).getAllByRole('listitem');
+    expect(rows[0].textContent).toContain('CheckingArchived');
+    expect(within(rows[0]).getByRole('button', { name: /^Edit / })).toBeTruthy();
+    expect(rows[1].textContent).toContain('CheckingNot found');
+    expect(rows[2].textContent).toContain('To link');
   });
 
   it('opens the account dialog from Link', async () => {

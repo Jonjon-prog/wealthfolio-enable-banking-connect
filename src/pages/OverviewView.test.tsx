@@ -126,6 +126,45 @@ describe('OverviewView: the accounts', () => {
     expect(app.setDialog).toHaveBeenCalledWith({ kind: 'account', sessionId: 'session-1', uid: 'u1' });
   });
 
+  it.each([
+    ['archived', 'Archived', 'Not synced: account archived in Wealthfolio'],
+    ['unknown', 'Not found', 'Not synced: account not found in Wealthfolio'],
+  ] as const)('tells an account %s in Wealthfolio, without a total, its pause nor a sync', (absent, tag, why) => {
+    const lastResult = { at: NOW, accountId: 'wf1', imported: 3, refused: 1 };
+    const connections = [bank({ accounts: [account({ absent, syncEnabled: false, lastSyncedAt: NOW, lastResult })] })];
+    const app = appWith({
+      connections,
+      stats: { u1: { imported: 79, recent: 3 } },
+    });
+    render(<OverviewView app={app} />);
+
+    const line = screen.getByText('Current account').closest('li')!;
+    expect(line.className).toContain('warn');
+    expect(line.textContent).toBe(`Current account${why}${tag}`);
+    expect(line.querySelectorAll('.ebs-badge')).toHaveLength(1);
+    expect(screen.getByRole('button', { name: 'Sync Current account' })).toHaveProperty('disabled', true);
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Current account' }));
+    expect(app.setDialog).toHaveBeenCalledWith({ kind: 'account', sessionId: 'session-1', uid: 'u1' });
+  });
+
+  it('does not spin on an account archived while the others sync', () => {
+    render(
+      <OverviewView
+        app={appWith({ busy: 'all', connections: [bank({ accounts: [account({ absent: 'archived' })] })] })}
+      />,
+    );
+    expect(document.querySelector('.ebs-acct .ebs-spin')).toBeNull();
+  });
+
+  it('says that the Wealthfolio account of one to link was deleted', () => {
+    const accounts = [account({ accountId: undefined, absent: 'deleted' })];
+    render(<OverviewView app={appWith({ connections: [bank({ accounts })] })} />);
+    const line = screen.getByText('JANE DOE · EUR').closest('li')!;
+    expect(line.textContent).toContain('Its Wealthfolio account was deleted · its transactions are not imported');
+    expect(line.textContent).toContain('To link');
+    expect(screen.getByRole('button', { name: 'Link JANE DOE · EUR to a Wealthfolio account' })).toBeTruthy();
+  });
+
   it('leaves out an account the user left out of imports, and says how many of all the bank accounts it shows', () => {
     const left = (uid: string, name: string) => account({ uid, name, accountId: undefined, ignored: true });
     const connections = [

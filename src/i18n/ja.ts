@@ -10,6 +10,8 @@ export const ja = {
     loading: '読み込み中…',
     toLink: '要連携',
     notImported: 'インポート対象外',
+    archived: 'アーカイブ',
+    notFound: '見つかりません',
     dontImport: 'インポートしない',
     feeds: '連携先: {{account}}',
     feedsUnnamed: '連携先: Wealthfolio の口座',
@@ -176,6 +178,9 @@ export const ja = {
       sync: '{{account}} を同期',
       openSpending: 'Wealthfolio の支出管理を開く（{{account}}）',
       edit: '{{account}} を編集',
+      archived: '同期されません: Wealthfolio で口座がアーカイブされています',
+      notFound: '同期されません: Wealthfolio で口座が見つかりません',
+      deleted: '連携先の Wealthfolio 口座は削除されました · 取引はインポートされません',
       unlinked: 'Wealthfolio の口座なし · 取引はインポートされません',
       link: '連携',
       linkLabel: '{{account}} を Wealthfolio の口座に連携',
@@ -420,6 +425,12 @@ export const ja = {
     applies: '設定はこの口座に、次回の同期から適用されます。',
     feeds: '連携先の Wealthfolio 口座',
     choose: '口座を選択',
+    archived:
+      'この口座は Wealthfolio でアーカイブされているため、何もインポートされません。復元するか、別の口座を選択してください。',
+    notFound:
+      'この口座は Wealthfolio で見つからないため、今は何もインポートされません。口座がもう存在しない場合は、別の口座を選択してください。',
+    deleted: '連携していた Wealthfolio 口座は削除されました。別の口座を選択してください。',
+    openAccounts: '口座を開く',
     createCash: 'Wealthfolio 口座を作成',
     newAccount: '新しい口座',
     newName: '新しい口座の名前',
@@ -743,6 +754,8 @@ export const ja = {
       left_other: '{{banks}} の連携済みの口座のうち、{{count}} 口座のインポートが残っています。',
       nothingNow: '今はインポートするものがありません',
       neverSynced_other: '連携済みの {{count}} 口座は、一時停止中のため一度も同期していません。',
+      out_other:
+        '連携済みの {{count}} 口座はインポートされません。Wealthfolio の口座がアーカイブされているか、見つかりません。復元するか、別の口座を連携してください。',
       allDone: 'すべてインポート済みです',
       allSynced_other: '連携済みの {{count}} 口座はすでに同期済みです。このガイドでインポートするものはありません。',
       fullHistory:

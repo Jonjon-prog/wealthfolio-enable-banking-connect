@@ -9,6 +9,7 @@ import {
   type Connection,
   type CredentialsVerdict,
   isSyncing,
+  takesImports,
   type LinkedAccount,
   type StoredFailure,
 } from './state';
@@ -122,7 +123,8 @@ export const connectionColor = (connection: Pick<Connection, 'color'>, index: nu
 
 /**
  * What removing a bank keeps and stops: the transactions imported into the accounts the addon reads, and its
- * linked accounts, paused ones included. An account left out of imports counts in neither.
+ * linked accounts, paused ones included. An account left out of imports counts in neither. Nothing is counted as kept
+ * while the Wealthfolio account of one is archived or not found, as it hides what it holds.
  */
 export function removalSummary(
   connection: Connection,
@@ -130,7 +132,7 @@ export function removalSummary(
 ): { kept: number; syncing: number } {
   const read = connection.accounts.filter((a) => accountState(a) !== 'ignored');
   return {
-    kept: read.reduce((n, a) => n + (stats[a.uid]?.imported ?? 0), 0),
+    kept: read.some((a) => a.accountId && a.absent) ? 0 : read.reduce((n, a) => n + (stats[a.uid]?.imported ?? 0), 0),
     syncing: read.filter((a) => accountState(a) === 'linked').length,
   };
 }
@@ -162,21 +164,18 @@ export function updateAccount(
   });
 }
 
-const linkedAccounts = (connections: readonly Connection[]) =>
-  connections.flatMap((c) => c.accounts).filter((a) => accountState(a) === 'linked');
-
-/** Whether accounts are linked and the user paused every one of them: no sync has anything to do. */
+/** Whether accounts could sync and the user paused every one of them: no sync has anything to do. */
 export function allPaused(connections: readonly Connection[]): boolean {
-  const linked = linkedAccounts(connections);
-  return linked.length > 0 && linked.every((a) => a.syncEnabled === false);
+  const ready = connections.flatMap((c) => c.accounts).filter(takesImports);
+  return ready.length > 0 && ready.every((a) => a.syncEnabled === false);
 }
 
-/** Lifts the pause of every linked account, only while all are paused: another tab may have resumed the one to sync. */
+/** Lifts the pause of every account that could sync, only while all are paused: another tab may have resumed the one to sync. */
 export function resumeAll(connections: Connection[]): Connection[] {
   if (!allPaused(connections)) return connections;
   return connections.map((c) => ({
     ...c,
-    accounts: c.accounts.map((a) => (accountState(a) === 'linked' ? { ...a, syncEnabled: true } : a)),
+    accounts: c.accounts.map((a) => (takesImports(a) ? { ...a, syncEnabled: true } : a)),
   }));
 }
 

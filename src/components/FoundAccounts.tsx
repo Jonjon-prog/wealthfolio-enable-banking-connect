@@ -26,6 +26,7 @@ import { bankInitials, connectionColor } from '../lib/bank';
 import { calendarDate, isoDay } from '../lib/formatting';
 import { ownStart, readsStart, startRead, type ImportStart, type OwnStarts } from '../lib/import-start';
 import { msg } from '../lib/message';
+import { absenceHint } from '../lib/overview';
 import { linkedBanks } from '../lib/setup-guide';
 import { accountState, type Connection, type LinkedAccount } from '../lib/state';
 import { AccountFacts } from './AccountFacts';
@@ -274,6 +275,7 @@ export function FoundAccounts({
             const options = optionsFor(account);
             const existing = links(d) && d.target !== NEW_ACCOUNT ? d.target : undefined;
             const warning = app.warningFor(existing, { button: true });
+            const absence = absenceHint(account, d.target);
             const described = !!accountFacts(account, accounts, text) || !!accountNumber(account, accounts);
             const linked = links(d);
             const dated = linked && starts(d);
@@ -370,8 +372,9 @@ export function FoundAccounts({
                     )}
                   </div>
                 )}
-                {(d.target === NEW_ACCOUNT || proposal || warning) && (
+                {(d.target === NEW_ACCOUNT || absence || proposal || warning) && (
                   <div className="ebs-col ebs-found-more">
+                    {absence && <Note tone="warn">{text(absence)}</Note>}
                     {d.target === NEW_ACCOUNT && (
                       <div className="ebs-col">
                         <label className="ebs-label" htmlFor={`${id}-${account.uid}-name`}>

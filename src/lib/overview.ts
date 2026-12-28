@@ -10,6 +10,7 @@ import { hasSynced } from './setup';
 import {
   accountState,
   isSyncing,
+  takesImports,
   type Connection,
   type LeftOut,
   type LinkedAccount,
@@ -72,8 +73,9 @@ export interface BandContext {
 export interface Band {
   kind: 'none' | 'busy' | 'ok' | 'unsynced' | 'warn' | 'fail';
   /**
-   * What the user has to see to: each consent expired or ending within 14 days, each bank account not linked, each one
-   * of whose transactions Wealthfolio refused some at the last sync.
+   * What the user has to see to: each consent expired or ending within 14 days, each bank account not linked, or whose
+   * Wealthfolio account is archived or not found, each one of whose transactions Wealthfolio refused some at the last
+   * sync.
    */
   points: number;
   /** A consent expired: a renewal is then the one filled button of the page. */
@@ -341,10 +343,11 @@ export function lineLeftOut(connection: Connection, account: LinkedAccount, now:
 /**
  * When a linked account that is not up to date last synced, under its name: on a failure, its last success; paused
  * or on a consent that has ended, its last sync, as nothing is tried any more. Nothing on an account up to date or
- * never synced. Short words, as the line has little room: "Last success 7 hr. ago".
+ * never synced, nor on one whose Wealthfolio account is archived, which its line tells. Short words, as the line has
+ * little room: "Last success 7 hr. ago".
  */
 export function lastSuccess(connection: Connection, account: LinkedAccount, now: number): Message | undefined {
-  if (accountState(account) !== 'linked') return undefined;
+  if (!takesImports(account)) return undefined;
   const last = lastSync([account]);
   if (!last) return undefined;
   const failed = lastFailure(connection, account, now) !== undefined;
@@ -358,6 +361,25 @@ export function lastSuccess(connection: Connection, account: LinkedAccount, now:
     return failed ? msg('overview.account.lastSuccessJustNow') : msg('overview.account.syncedJustNow');
   const when = shortSpan(last.at - now);
   return failed ? msg('overview.account.lastSuccessAgo', { when }) : msg('overview.account.syncedAgo', { when });
+}
+
+const isOut = ({ accountId, absent }: LinkedAccount) => accountId !== undefined && absent !== undefined;
+
+/** Why nothing is imported into an account whose Wealthfolio account is archived, deleted or not found, if it is. */
+export function absenceNote({ absent }: LinkedAccount): Message | undefined {
+  if (!absent) return undefined;
+  if (absent === 'deleted') return msg('overview.account.deleted');
+  return absent === 'archived' ? msg('overview.account.archived') : msg('overview.account.notFound');
+}
+
+/**
+ * What a menu of the Wealthfolio accounts says under it, while it shows what is saved (`target`): that account is
+ * archived or not found, or it was deleted and there is another one to choose.
+ */
+export function absenceHint({ accountId, absent }: LinkedAccount, target: string): Message | undefined {
+  if (!absent || target !== (accountId ?? '')) return undefined;
+  if (absent === 'deleted') return msg('editAccount.deleted');
+  return absent === 'archived' ? msg('editAccount.archived') : msg('editAccount.notFound');
 }
 
 /** Whether a sync found the consent expired or revoked before its end date: its line then says so. */
@@ -420,7 +442,7 @@ export function bandState(connections: Connection[], now: number, busy: boolean,
   const accounts = connections.flatMap((c) => c.accounts);
   const points =
     connections.filter((c) => consentTone(daysLeft(c.validUntil, now)) !== 'ok').length +
-    accounts.filter((a) => accountState(a) === 'toLink').length +
+    accounts.filter((a) => accountState(a) === 'toLink' || isOut(a)).length +
     connections.reduce((n, c) => n + c.accounts.filter((a) => lineLeftOut(c, a, now)).length, 0);
   const failed = bandFailure(connections, now, context);
   const linked = accounts.filter((a) => accountState(a) === 'linked').length;

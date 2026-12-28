@@ -75,6 +75,11 @@ export function ManageBankDialog({ app, sessionId, closing }: { app: BankSync; s
                 {state === 'linked' ? (
                   <span className="ebs-bkl-e">
                     <span className="ebs-muted">{feeds || t('common.feedsUnnamed')}</span>
+                    {a.absent && (
+                      <span className="ebs-badge warn">
+                        {a.absent === 'archived' ? t('common.archived') : t('common.notFound')}
+                      </span>
+                    )}
                     <button
                       className="ebs-btn ebs-btn-ghost ebs-ib"
                       aria-label={t('overview.account.edit', { account: name })}

@@ -69,7 +69,17 @@ import type { AloneOutcome } from '../lib/entry-detail';
 import { checkAlone, importAlone, type EntryCheck } from '../lib/entry-import';
 import type { EntryItem } from '../lib/entry-list';
 import { importStartSuggestion, type ImportStart } from '../lib/import-start';
-import { withAbsent } from '../lib/host-accounts';
+import {
+  hostAccountsApi,
+  linkedAccountIds,
+  readHostAccounts,
+  resumed,
+  sameAbsent,
+  unseen,
+  withAbsent,
+  withoutDeadLink,
+  type HostAccounts,
+} from '../lib/host-accounts';
 import { API_HOST, approvedHostsOnce, hostStatus, type HostApprovals } from '../lib/host-approval';
 import { signJwt } from '../lib/jwt';
 import { countAsAutoRun, watchAutoSync } from '../lib/auto-sync';
@@ -162,6 +172,7 @@ export type { Arrival, AuthStatus, Dialog, Flow, FlowBank, View };
 /** The two pages of a bank sign-in: a sign-in belongs to the one it started on. */
 type FlowPage = 'add' | 'renew';
 const NONE = new Set<string>();
+const NO_HOST: HostAccounts<Account> = { accounts: [], absent: new Map() };
 /** What became of a change: made, not made since another tab renewed or removed the bank first, or failed. */
 export type ChangeOutcome = 'saved' | 'gone' | 'failed';
 /** An application Enable Banking accepted, and the saved one it would replace, for the user to confirm. */
@@ -351,8 +362,16 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
     (expected: Exclude<Dialog, null>) => setDialog(closedAll(dialogRef.current, expected)),
     [setDialog],
   );
-  const [connections, setConnections] = useState<Connection[]>([]);
-  const [accounts, setAccounts] = useState<Account[]>([]);
+  /** The bank list as storage holds it. */
+  const [savedList, setSavedList] = useState<Connection[]>([]);
+  /** The accounts of Wealthfolio, the archived ones included, and the linked ones that are gone, once read. */
+  const [host, showHost] = useState<HostAccounts<Account>>(NO_HOST);
+  const hostRef = useRef(host);
+  const { accounts, absent } = host;
+  /** That list as the screens read it: what became of the Wealthfolio accounts linked, never written. */
+  const connections = useMemo(() => withAbsent(savedList, absent), [savedList, absent]);
+  /** A bank list just read, as the screens read it, outside React's renders. */
+  const seen = useCallback((list: Connection[]) => withAbsent(list, hostRef.current.absent), []);
   /** The names of the Wealthfolio accounts by id: an account linked to one is named after it. */
   const accountNames = useMemo(() => new Map(accounts.map((a) => [a.id, a.name])), [accounts]);
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
@@ -415,6 +434,7 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
   /** The bank of the sign-in whose link and status show, which a sign-in still starting has not replaced yet. */
   const [authShown, setAuthShown] = useState<FlowBank>();
   const [now, setNow] = useState(() => Date.now());
+  /** The list as storage holds it: what a sync, a change or a renewal starts from. `seen` for what the user is shown. */
   const connectionsRef = useRef<Connection[]>([]);
   const attemptRef = useRef(0);
   const authAspspRef = useRef<FlowBank>(undefined);
@@ -455,11 +475,11 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
   /** Where the guide goes on from `from`: back to its own import, even once an account of it synced. */
   const nextInGuide = useCallback(
     (from: GuideScreen) =>
-      guideNext(from, connectionsRef.current, {
+      guideNext(from, seen(connectionsRef.current), {
         importing: firstImportRef.current !== undefined,
         reopened: reopenedRef.current,
       }),
-    [],
+    [seen],
   );
   /** Renew has nothing left to show: back to the overview, or to the choice of a bank in the setup guide. */
   const leaveRenew = useCallback(() => setView(guideOpenRef.current ? 'add' : 'overview'), [setView]);
@@ -557,12 +577,12 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
         answerLanding(renewed ? { kind: 'renewed' } : { kind: 'connected', sessionId: arrived.sessionId }, screen()),
       );
       // Counted again: an account linked or left out while the log was written changes what is left to link.
-      const told = arrivalNow(arrived, connectionsRef.current);
+      const told = arrivalNow(arrived, seen(connectionsRef.current));
       if (!told) return;
       if (guideOpenRef.current && (renewed || !moved)) api.toast.success(text(arrivalNote(told)));
       if (renewed) setArrival(told);
     },
-    [api, text, endStarting, land, screen, setArrival],
+    [api, text, endStarting, land, screen, seen, setArrival],
   );
 
   // Our own errors show translated, an answer of Enable Banking explained; anything else, such as a host or
@@ -580,8 +600,9 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
       const next: Record<string, AccountStats> = {};
       for (const c of list) {
         for (const a of c.accounts) {
-          // Only a linked account has totals: one left out of imports has no link.
-          if (!a.accountId) continue;
+          // Only a linked account has totals: one left out of imports has no link. Wealthfolio hides what an archived
+          // one holds, and no total says more than a false zero.
+          if (!a.accountId || hostRef.current.absent.has(a.accountId)) continue;
           const imported = (await api.activities.getAll(a.accountId)).filter(
             (x) => importedRef(x.sourceRecordId) !== undefined,
           );
@@ -624,15 +645,28 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
   }, [api]);
 
   // A read shows unless a later one already did, so a later read that fails leaves the list read after a creation.
+  /** What the guide and the arrival make of a change of the Wealthfolio accounts (`followSeen`). */
+  const followHostRef = useRef(() => {});
   const accountsRead = useRef(0);
   const accountsShown = useRef(0);
   const readAccounts = useCallback(async () => {
     const read = ++accountsRead.current;
-    const list = await api.accounts.getAll();
+    const next = await readHostAccounts(hostAccountsApi(api), linkedAccountIds(connectionsRef.current));
     if (read < accountsShown.current) return;
+    const first = accountsShown.current === 0;
     accountsShown.current = read;
-    setAccounts(list);
-  }, [api]);
+    const before = hostRef.current.absent;
+    hostRef.current = next;
+    showHost(next);
+    // An account archived, restored or deleted since: its totals go or come back, and so does what is left to link.
+    if (sameAbsent(before, next.absent)) return;
+    if (!first) {
+      void loadStats(connectionsRef.current).catch(() =>
+        api.logger.warn('The totals could not be read again after a change of the Wealthfolio accounts'),
+      );
+    }
+    followHostRef.current();
+  }, [api, loadStats]);
   /** On a return, where a read that fails keeps what is shown. */
   const readAccountsBack = useCallback(
     () => readAccounts().catch(() => api.logger.warn('The Wealthfolio accounts could not be read again')),
@@ -833,13 +867,14 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
     if (guideFirst) {
       const { address, credentials } = await readSaved();
       // Neither ever fails: unknown approvals say nothing, and step 1 asks the host for its address again.
-      const [hosts] = await Promise.all([approvedHostsOnce(api.network), hostRedirectUriOnce()]);
+      // The accounts tell a bank whose Wealthfolio account is gone, to link again.
+      const [hosts] = await Promise.all([approvedHostsOnce(api.network), hostRedirectUriOnce(), attempt(readAccounts)]);
       const { application, refusal } = credentials ?? {};
       const start = guideScreen({
         configured: credentials?.configured,
         application,
         redirectUrl: address,
-        connections: connectionsRef.current,
+        connections: seen(connectionsRef.current),
         apiHost: hostStatus(hosts, API_HOST),
         refusedAt: credentialsRefusedAt({ application, refusal, connections: connectionsRef.current }),
       });
@@ -847,7 +882,7 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
       guideStartRef.current = start;
       resumeGuide();
     }
-    await attempt(readAccounts);
+    if (!guideFirst) await attempt(readAccounts);
     await attempt(readSettings);
     await attempt(readLog);
     await attempt(async () => {
@@ -874,6 +909,7 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
     readCredentials,
     readRedirectUrl,
     readSettings,
+    seen,
     setView,
   ]);
 
@@ -965,17 +1001,28 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
           else api.toast.warning(text(notice));
         }
       }
-      const told = arrivalRef.current;
-      const now = told && arrivalNow(told, list);
-      if (now !== told) setArrival(now);
-      // The import has nothing left to bring: back to the bank, whose accounts are to link again. One under way, or
-      // whose results show, stays until the user leaves it.
-      const importing = firstImportRef.current;
-      const held = importing !== undefined && importing.stage !== 'ready';
-      if (viewRef.current === 'guide' && guideRef.current === 4 && !held && !linkedBanks(list).length) openGuide(3);
     },
-    [api, text, setFlow, setArrival, openGuide],
+    [api, text, setFlow],
   );
+
+  /**
+   * Keeps what the last sign-in brought and the guide's import on the list as the user sees it, which changes with the
+   * bank list and with the accounts of Wealthfolio.
+   */
+  const followSeen = useCallback(() => {
+    const list = seen(connectionsRef.current);
+    const told = arrivalRef.current;
+    const now = told && arrivalNow(told, list);
+    if (now !== told) setArrival(now);
+    // The import has nothing left to bring: back to the bank, whose accounts are to link again. One under way, or
+    // whose results show, stays until the user leaves it.
+    const importing = firstImportRef.current;
+    const held = importing !== undefined && importing.stage !== 'ready';
+    if (viewRef.current === 'guide' && guideRef.current === 4 && !held && !linkedBanks(list).length) openGuide(3);
+  }, [seen, setArrival, openGuide]);
+  useEffect(() => {
+    followHostRef.current = followSeen;
+  }, [followSeen]);
 
   /**
    * Asks Enable Banking what the addon did not keep of a bank connected before: when its consent started, unless it
@@ -1055,30 +1102,36 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
   // included, and every read that no change overtook. The open dialog follows it.
   useEffect(
     () =>
-      watchConnections((list, stored) => {
+      watchConnections((list, before) => {
         const shown = connectionsRef.current;
         connectionsRef.current = list;
-        setConnections(list);
+        setSavedList(list);
         if (reopenedRef.current) setStarts(importedStarts(startsRef.current, shown, list));
         // The tick can be far behind, after a sleep for instance, and a new consent is measured against now.
         setNow(Date.now());
-        follow(shown, list, stored);
-        followFlow(shown, list, stored);
+        follow(shown, list, before);
+        followFlow(shown, list, before);
+        followSeen();
         askSessions(list);
       }),
-    [follow, followFlow, askSessions, setStarts],
+    [follow, followFlow, followSeen, askSessions, setStarts],
   );
+
+  // An account linked in another tab, or on another device, to one the last read did not look for.
+  useEffect(() => {
+    if (host !== NO_HOST && unseen(host, linkedAccountIds(savedList))) void readAccountsBack();
+  }, [host, savedList, readAccountsBack]);
 
   // The guide never opens on its own again once a linked account synced, even with every bank removed since.
   useEffect(() => {
-    if (setupDoneRef.current || !hasSynced(connections)) return;
+    if (setupDoneRef.current || !hasSynced(savedList)) return;
     setupDoneRef.current = true;
     setSetupUnfinished(false);
     keepSetupDone(api.storage).catch(() => {
       setupDoneRef.current = false;
       api.logger.warn('The end of the setup could not be recorded');
     });
-  }, [api, connections]);
+  }, [api, savedList]);
 
   // The screen shows the log as this module wrote it last, the auto sync's entries included, without reading it
   // again.
@@ -1108,8 +1161,10 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
         setLastAutoRun(last ? Number(last) : undefined);
       });
       void readBack(() => loadStats(connectionsRef.current));
+      // The pass may have left out an account archived or deleted since.
+      void readAccountsBack();
     });
-  }, [api, loadStats, setArrival]);
+  }, [api, loadStats, readAccountsBack, setArrival]);
 
   useEffect(() => {
     void hostRedirectUriOnce();
@@ -1141,6 +1196,15 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
       await api.navigation.navigate('/settings/spending');
     } catch (e) {
       api.logger.warn(`Could not open the Spending tracker settings: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  }, [api]);
+
+  /** Wealthfolio's accounts, where the user restores an archived one: the addon cannot. */
+  const openAccounts = useCallback(async () => {
+    try {
+      await api.navigation.navigate('/settings/accounts');
+    } catch (e) {
+      api.logger.warn(`Could not open the accounts page: ${e instanceof Error ? e.message : String(e)}`);
     }
   }, [api]);
 
@@ -1348,10 +1412,13 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
     ): Promise<Wording> => {
       const open = revokeFailed ? msg('log.previousConsentOpen', { bank, error: revokeFailed }) : null;
       if (!renewal) return open ?? bank;
-      const names = await api.accounts.getAll().then(
-        (all) => new Map(all.map((a) => [a.id, a.name])),
-        () => new Map<string, string>(),
-      );
+      // The archived ones too, whose name the user knows.
+      const names = await hostAccountsApi(api)
+        .getAll(true)
+        .then(
+          (all) => new Map(all.map((a) => [a.id, a.name])),
+          () => new Map<string, string>(),
+        );
       const accounts = andList(renewal.lost.map((a) => accountTitle(a, renewal.replaced.accounts, names)));
       const count = renewal.lost.length;
       return open
@@ -1519,7 +1586,7 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
       }
       started.delete(state);
       const replaced = previous.find((c) => sameBank(c.aspsp, pending) && c.sessionId !== session.session_id);
-      const arrived = arrivalOf(previous, list, session.session_id);
+      const arrived = arrivalOf(seen(previous), seen(list), session.session_id);
       // A renewal opens a new session; close the old one rather than leave it open until it expires.
       const revokeFailed = replaced ? await revokeSession(replaced.sessionId).then(() => null, wordingOf) : null;
       const lost = arrived?.kind === 'renewed' ? arrived.lost : [];
@@ -1556,6 +1623,7 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
       land,
       landArrival,
       screen,
+      seen,
       setFlow,
       setView,
     ],
@@ -2062,7 +2130,7 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
     // The same destination as when the answer comes back here. Removed there meanwhile: the sign-in is over all
     // the same, with nothing to show.
     const fresh = stored.find((c) => sameBank(c.aspsp, bank));
-    const arrived = fresh && arrivalOf(shownList, stored, fresh.sessionId, renewal);
+    const arrived = fresh && arrivalOf(seen(shownList), seen(stored), fresh.sessionId, renewal);
     if (arrived) landArrival(bank, arrived);
     // Removed there meanwhile: the sign-in is over all the same, with nothing to show.
     else leaveSignIn();
@@ -2082,6 +2150,7 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
     land,
     landArrival,
     screen,
+    seen,
     text,
   ]);
 
@@ -2266,7 +2335,13 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
         const { previous, list } = await updateConnections(api.storage, (current) =>
           ignore
             ? ignoreAccount(current, sessionId, uid)
-            : updateAccount(current, sessionId, uid, { ...settings, ...(accountId && { accountId }) }),
+            : updateAccount(
+                // A pause of the link to a deleted account does not hold back the new one.
+                accountId ? withoutDeadLink(current, sessionId, uid, hostRef.current.absent) : current,
+                sessionId,
+                uid,
+                { ...settings, ...(accountId && { accountId }) },
+              ),
         );
         createdRef.current.delete(key);
         if (!previous.some((c) => c.sessionId === sessionId && c.accounts.some((a) => a.uid === uid))) {
@@ -2352,7 +2427,7 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
       openGuide(next);
       return true;
     }
-    const arrived = linkedArrival(connection);
+    const arrived = linkedArrival(seen([connection])[0]);
     setArrival(arrived);
     // The user may have left Add a bank while the choices were saved: they stay where they went.
     if (viewRef.current === 'add') setView('overview');
@@ -2371,7 +2446,8 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
     const held = firstImportRef.current;
     // A sync under way asks the bank for the same accounts.
     if (held?.stage === 'running' || busy !== null) return;
-    const list = connectionsRef.current;
+    const stored = connectionsRef.current;
+    const list = seen(stored);
     if (!linkedBanks(list).length) return openGuide(3);
     const lines = importLines(list, held?.lines, {
       reopened: reopenedRef.current,
@@ -2388,7 +2464,7 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
       for (const line of lines) if (uids.includes(line.uid)) setStarts(startImported(startsRef.current, line));
     };
     const left = lines.filter((l) => l.progress.state === 'waiting');
-    const jobs = left.map((l) => ({ connection: list.find((c) => c.sessionId === l.sessionId)!, uid: l.uid }));
+    const jobs = left.map((l) => ({ connection: stored.find((c) => c.sessionId === l.sessionId)!, uid: l.uid }));
     const drop = (uid: string) => {
       const shown = firstImportRef.current;
       if (shown) setFirstImport({ ...shown, lines: shown.lines.filter((l) => l.uid !== uid) });
@@ -2409,7 +2485,9 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
     setResuming(true);
     try {
       await updateConnections(api.storage, (list) =>
-        reopenedRef.current ? resumeLeft(list, startsRef.current) : resumeAll(list),
+        resumed(list, hostRef.current.absent, (read) =>
+          reopenedRef.current ? resumeLeft(read, startsRef.current) : resumeAll(read),
+        ),
       );
     } catch (e) {
       fail(e);
@@ -2424,7 +2502,7 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
   /** Back to the import's way in, after a failure; to the bank once nothing is linked any more. */
   const leaveImport = () => {
     settleImport();
-    if (!linkedBanks(connectionsRef.current).length) openGuide(3);
+    if (!linkedBanks(seen(connectionsRef.current)).length) openGuide(3);
   };
 
   /**
@@ -2439,7 +2517,7 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
       if (lines.some((l) => l.progress.state === 'done')) setArrival({ kind: 'imported', ending: endingOf(lines) });
       return;
     }
-    const last = linkedBanks(connectionsRef.current).at(-1);
+    const last = linkedBanks(seen(connectionsRef.current)).at(-1);
     const ending = end === 'told' && firstImportRef.current && endingOf(firstImportRef.current.lines);
     setView('overview');
     if (ending) setArrival({ kind: 'ready', ending });
@@ -2453,7 +2531,7 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
    */
   const turnAutoSync = async (on: boolean) => {
     const held = firstImportRef.current;
-    const counts = held && (!reopenedRef.current || coversEvery(held.lines, connectionsRef.current));
+    const counts = held && (!reopenedRef.current || coversEvery(held.lines, seen(connectionsRef.current)));
     const endedAt = counts ? held.endedAt : undefined;
     // Stored first: a pass that reads the auto sync on must find the import counted.
     const count = async (at: number) => {
@@ -2467,7 +2545,7 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
   /** Back to the overview from the found accounts: the bank stays, its accounts to link, as the overview tells. */
   const leaveFoundAccounts = (sessionId: string) => {
     const connection = connectionsRef.current.find((c) => c.sessionId === sessionId);
-    if (connection) setArrival(linkedArrival(connection));
+    if (connection) setArrival(linkedArrival(seen([connection])[0]));
     setView('overview');
     setFlow({ step: 'choose' });
   };
@@ -2642,6 +2720,8 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
         ? [...new Set(steps.jobs.map((job) => job.connection))]
         : connectionsRef.current.filter((x) => !scope.sessionId || x.sessionId === scope.sessionId);
       const synced = withAbsent(asked, deps.absent ?? new Map());
+      // An account archived, restored or deleted since the screen read them, before this sync or as the bank answered.
+      let gone = !sameAbsent(deps.absent ?? new Map(), hostRef.current.absent);
       const jobs = steps
         ? steps.jobs.map((job) => ({ connection: synced[asked.indexOf(job.connection)], uid: job.uid }))
         : synced.map((connection) => ({ connection, uid: scope.uid }));
@@ -2659,6 +2739,7 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
         try {
           const result = await syncConnection(c, deps, only);
           outcomes.push(...result.outcomes);
+          gone ||= result.stopped.length > 0;
           result.reports.forEach((r) => {
             totals.imported += r.imported ?? 0;
             totals.duplicates += r.duplicates ?? 0;
@@ -2699,6 +2780,7 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
         }
         if (only !== undefined && tried === outcomes.length) steps?.drop(only);
       }
+      if (gone) void readAccountsBack();
       // Each account asked for is archived or deleted in Wealthfolio, which the screen tells: nothing synced nor failed.
       if (!outcomes.length) return;
 
@@ -2779,8 +2861,8 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
 
   /** When Enable Banking last refused the saved credentials, in Settings or in a sync, unless it accepted them since. */
   const refusedAt = useMemo(
-    () => credentialsRefusedAt({ application, refusal, connections }),
-    [application, refusal, connections],
+    () => credentialsRefusedAt({ application, refusal, connections: savedList }),
+    [application, refusal, savedList],
   );
   // A refusal kept by Settings that a later sync outdated is over for good: removing that bank must not bring it back.
   useEffect(() => {
@@ -2794,7 +2876,7 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
   }, [refusal, refusedAt, api]);
 
   const warningFor = (accountId?: string, options?: { button?: boolean }) =>
-    accountId ? spendingWarning(spending, accountId, options) : null;
+    accountId && !absent.has(accountId) ? spendingWarning(spending, accountId, options) : null;
   const wfAccountName = (accountId?: string) => accounts.find((a) => a.id === accountId)?.name;
 
   return {
@@ -2851,6 +2933,7 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
     apiHost,
     openAddons,
     openSpending,
+    openAccounts,
     stats,
     busy,
     authUrl,

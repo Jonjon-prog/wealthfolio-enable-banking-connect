@@ -6,6 +6,8 @@ export const en = {
     loading: 'Loading…',
     toLink: 'To link',
     notImported: 'Not imported',
+    archived: 'Archived',
+    notFound: 'Not found',
     dontImport: "Don't import",
     feeds: 'feeds {{account}}',
     feedsUnnamed: 'feeds a Wealthfolio account',
@@ -191,6 +193,9 @@ export const en = {
       sync: 'Sync {{account}}',
       openSpending: "Open Wealthfolio's Spending tracker, for {{account}}",
       edit: 'Edit {{account}}',
+      archived: 'Not synced: account archived in Wealthfolio',
+      notFound: 'Not synced: account not found in Wealthfolio',
+      deleted: 'Its Wealthfolio account was deleted · its transactions are not imported',
       unlinked: 'No Wealthfolio account · its transactions are not imported',
       link: 'Link',
       linkLabel: 'Link {{account}} to a Wealthfolio account',
@@ -448,6 +453,12 @@ export const en = {
     applies: 'These settings apply to this account, from the next sync.',
     feeds: 'Feeds this Wealthfolio account',
     choose: 'Choose an account',
+    archived:
+      'This account is archived in Wealthfolio: nothing more is imported into it. Restore it, or choose another account.',
+    notFound:
+      'This account cannot be found in Wealthfolio: nothing is imported into it for now. If it no longer exists, choose another account.',
+    deleted: 'The Wealthfolio account linked to it was deleted. Choose another one.',
+    openAccounts: 'Open Accounts',
     createCash: 'Create a Wealthfolio account',
     newAccount: 'New account',
     newName: 'Name of the new account',
@@ -796,6 +807,10 @@ export const en = {
       nothingNow: 'Nothing to import for now',
       neverSynced_one: '{{count}} linked account has never synced, as it is paused.',
       neverSynced_other: '{{count}} linked accounts have never synced, as they are paused.',
+      out_one:
+        '{{count}} linked account is not imported: its Wealthfolio account is archived or not found. Restore it, or link another one.',
+      out_other:
+        '{{count}} linked accounts are not imported: their Wealthfolio accounts are archived or not found. Restore them, or link other ones.',
       allDone: 'Everything is already imported',
       allSynced_one: 'Your linked account has already synced: the guide has nothing to import.',
       allSynced_other: 'Your {{count}} linked accounts have already synced: the guide has nothing to import.',

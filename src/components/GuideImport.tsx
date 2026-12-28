@@ -13,6 +13,7 @@ import {
   importLeftOut,
   lineReason,
   nothingImported,
+  outNote,
   reopenedImport,
   resumeLeft,
   spendingRows,
@@ -26,7 +27,7 @@ import { sentences } from '../lib/overview';
 import { MIN_INTERVAL_HOURS } from '../lib/settings';
 import { historyAtStake } from '../lib/history-window';
 import { linkedBanks } from '../lib/setup-guide';
-import { accountState, type Connection } from '../lib/state';
+import { takesImports, type Connection } from '../lib/state';
 import { GuideActions } from './GuideActions';
 import { StepHead, StepTitle } from './StepHead';
 import { Details, Note, Sentences, Switch } from './ui';
@@ -82,16 +83,21 @@ export function GuideImport({ app, onBack, onFinish }: { app: BankSync; onBack: 
  */
 function readyView(app: BankSync, connections: Connection[]): ReturnType<typeof reopenedImport> {
   if (app.reopened) return reopenedImport(connections, app.starts);
-  const banks = linkedBanks(connections);
-  const count = banks.flatMap((c) => c.accounts).filter((a) => accountState(a) === 'linked').length;
+  const banks = linkedBanks(connections).filter((c) => c.accounts.some(takesImports));
+  const count = banks.flatMap((c) => c.accounts).filter(takesImports).length;
+  const out = outNote(connections);
+  if (!count && out) return { kind: 'none', title: msg('guide.import.nothingNow'), intro: out };
   // Still true while they are resumed, and what the import would then bring counts.
   const paused = app.resuming || allPaused(connections);
   return {
     kind: paused ? 'paused' : 'ready',
     title: msg('guide.titles.import'),
-    intro: paused
-      ? msg('guide.import.paused', { count })
-      : msg('guide.import.ready', { count, banks: andList(banks.map((c) => c.aspsp.name)) }),
+    intro: sentences(
+      paused
+        ? msg('guide.import.paused', { count })
+        : msg('guide.import.ready', { count, banks: andList(banks.map((c) => c.aspsp.name)) }),
+      out,
+    ),
   };
 }
 

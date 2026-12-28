@@ -652,6 +652,23 @@ describe('Add a bank: the accounts found', () => {
     ]);
   });
 
+  it('says under its menu that an account linked before is archived, or that its account was deleted', async () => {
+    const user = userEvent.setup();
+    const accounts = [
+      { ...FOUND.accounts[0], accountId: 'wf-old', absent: 'archived' as const },
+      { ...FOUND.accounts[1], absent: 'deleted' as const },
+    ];
+    renderIn(<AddBankView app={found({ connections: [{ ...FOUND, accounts }] })} />);
+
+    expect(menuOf('JANE DOE').textContent).toBe('Closed');
+    expect(screen.getByText(/^This account is archived in Wealthfolio/)).toBeTruthy();
+    expect(screen.getByText(/^The Wealthfolio account linked to it was deleted/)).toBeTruthy();
+    await pick(user, 'JANE DOE', 'Checking');
+    expect(screen.queryByText(/^This account is archived in Wealthfolio/)).toBeNull();
+    await pick(user, 'JANE DOE CARD', "Don't import");
+    expect(screen.queryByText(/^The Wealthfolio account linked to it was deleted/)).toBeNull();
+  });
+
   it('tells two accounts of the same name apart by their IBAN, in their menu and their date alike', async () => {
     const user = userEvent.setup();
     const twins: Connection = {
