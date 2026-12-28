@@ -335,7 +335,7 @@ describe('syncConnection', () => {
     expect(d.getTransactions).toHaveBeenCalledWith('u1', expect.anything());
   });
 
-  it('always asks the bank for its longest history, on the first sync and on every later one', async () => {
+  it('asks the bank for its longest history, on the first sync and on every later one the user asks for', async () => {
     const d = deps();
     const fresh = { ...connection, accounts: [{ ...connection.accounts[0], lastSyncedOn: undefined }] };
     await syncConnection(fresh, d);
@@ -379,6 +379,7 @@ describe('syncConnection', () => {
         uid: 'u1',
         lastSyncedOn: '2026-11-27',
         result: { at: 1_800_000_000_000, accountId: 'wf-1', imported: 2 },
+        read: { on: '2026-11-27', whole: true, since: '2026-11-25' },
       },
     ]);
     expect(result.reports).toEqual([{ uid: 'u1', fetched: 2, imported: 2, duplicates: 0 }]);

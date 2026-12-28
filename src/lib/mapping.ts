@@ -1,7 +1,7 @@
 import type { ActivityImport } from '@wealthfolio/addon-sdk';
 import { activityTypeFor } from './activity-type';
 import { amountOf, type BankText, type BankTransaction } from './bank-transaction';
-import { identify, type StoredActivity } from './record-id';
+import { identify, type Identified, type StoredActivity } from './record-id';
 import { applyRewrites, type Rewrite } from './rewrite';
 
 /** The longest payee Wealthfolio takes, in characters: one longer refuses every row of the import. */
@@ -22,18 +22,25 @@ export function importedTexts(
   return { ...(payee && { payee }), ...(description && { description }) };
 }
 
-/** Every transaction as an import sends it, each under its own id: see `identify`. */
+/** Every transaction as a first import sends it, each under its own id: see `identify`. */
 export function mapTransactions(
   accountId: string,
   transactions: BankTransaction[],
   rewrites: Rewrite[] = [],
+  accountType?: string,
+): ActivityImport[] {
+  return mapIdentified(accountId, identify(transactions), rewrites, accountType);
+}
+
+/** The same, once `identify` gave the ids from what the Wealthfolio account already holds. */
+export function mapIdentified(
+  accountId: string,
+  entries: readonly Identified<StoredActivity>[],
+  rewrites: Rewrite[] = [],
   /** The type of the Wealthfolio account; absent when unknown. */
   accountType?: string,
-  /** What that account already holds, which tells the id of each transaction. */
-  activities: readonly StoredActivity[] = [],
-  syncedOn?: string,
 ): ActivityImport[] {
-  return identify(transactions, activities, syncedOn).map((entry) => {
+  return entries.map((entry) => {
     const tx = entry.raw;
     return {
       accountId,

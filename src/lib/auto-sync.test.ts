@@ -63,6 +63,31 @@ describe('autoSyncIfDue', () => {
     expect(saved[0].accounts[0].lastSyncedOn).toBe('2026-11-27');
   });
 
+  it('asks for the recent transactions alone from its second pass on, once the bank gave the whole history', async () => {
+    const { deps, store, syncDeps } = setup();
+    const tx = (entry_reference: string, booking_date: string) => ({
+      entry_reference,
+      transaction_amount: { amount: '1', currency: 'EUR' },
+      credit_debit_indicator: 'DBIT',
+      booking_date,
+    });
+    syncDeps.getTransactions.mockResolvedValue([tx('a', '2026-01-05'), tx('b', '2026-11-25')] as never);
+
+    await autoSyncIfDue(deps);
+    await autoSyncIfDue({ ...deps, now: () => Date.parse('2026-11-27T18:30:00Z') });
+
+    expect(syncDeps.getTransactions.mock.calls).toEqual([
+      ['a-u', { strategy: 'longest' }],
+      ['a-u', { strategy: 'default', dateFrom: '2026-09-28' }],
+    ]);
+    const saved = JSON.parse(store.get('eb-connections')!) as Connection[];
+    expect(saved[0].accounts[0].wholeRead).toEqual({
+      on: '2026-11-27',
+      at: saved[0].accounts[0].lastSyncedAt,
+      since: '2026-01-05',
+    });
+  });
+
   it('tells the transactions Wealthfolio refused, in the log and by their number alone to the host', async () => {
     const { deps, store, syncDeps } = setup();
     syncDeps.importActivities.mockResolvedValue({

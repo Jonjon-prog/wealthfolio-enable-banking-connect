@@ -2,6 +2,7 @@ import { accountTitle, accountWithCurrency } from './accounts';
 import type { FailureCause } from './api-problem';
 import { renewalMatches, sameBank, successor } from './bank';
 import type { HostStatus } from './host-approval';
+import { isEarlier } from './import-start';
 import { andList, msg, type ListParam, type Message, type Wording } from './message';
 import {
   apiAnswer,
@@ -98,10 +99,6 @@ export function importedStarts(
 /** The guide's import brought the account of `line`, from the start it had then. */
 export const startImported = (held: ImportedStarts, line: ImportLine): ImportedStarts =>
   new Map(held).set(startKey(line.sessionId, line.uid), line.importFrom);
-
-/** Whether an import from `now` brings days that one from `from` left out; no day is the whole history. */
-const isEarlier = (now: string | undefined, from: string | undefined): boolean =>
-  from !== undefined && (now === undefined || now < from);
 
 /** Whether an account that synced starts earlier now: what lies between was never imported. */
 export function startsEarlier(starts: ImportedStarts, c: Connection, a: LinkedAccount): boolean {

@@ -155,6 +155,7 @@ export function updateAccount(
     if (patch.accountId && patch.accountId !== a.accountId) {
       delete next.lastSyncedOn;
       delete next.lastSyncedAt;
+      delete next.wholeRead;
     }
     return next;
   });
@@ -186,9 +187,17 @@ export function resumeAll(connections: Connection[]): Connection[] {
 export function ignoreAccount(connections: Connection[], sessionId: string, uid: string): Connection[] {
   return changeAccount(connections, sessionId, uid, (a) => {
     const next: LinkedAccount = { ...a, ignored: true };
-    (['accountId', 'syncEnabled', 'lastSyncedOn', 'lastSyncedAt', 'lastResult', 'credentialsVerdict'] as const).forEach(
-      (key) => delete next[key],
-    );
+    (
+      [
+        'accountId',
+        'syncEnabled',
+        'lastSyncedOn',
+        'lastSyncedAt',
+        'lastResult',
+        'credentialsVerdict',
+        'wholeRead',
+      ] as const
+    ).forEach((key) => delete next[key]);
     return next;
   });
 }
@@ -239,7 +248,8 @@ export function timeAgo(timestamp: number | undefined, now: number): Wording {
 const isObject = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object';
 
 // Being left out of imports goes over like a link: only when the match is sure, else the account comes to link.
-// What the syncs learned of the credentials goes over too: they do not depend on the consent.
+// What the syncs learned of the credentials goes over too: they do not depend on the consent. The whole history read
+// (`wholeRead`) does not: many banks give more of it just after a renewal.
 const CARRIED = [
   'accountId',
   'syncEnabled',

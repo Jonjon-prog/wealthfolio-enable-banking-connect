@@ -121,7 +121,7 @@ export async function autoSyncIfDue({
     for (const connection of connections) {
       const sentAt = now();
       try {
-        const result = await syncConnection(connection, syncDeps);
+        const result = await syncConnection(connection, syncDeps, undefined, true);
         result.reports.forEach((r) => {
           totals.imported += r.imported ?? 0;
           totals.duplicates += r.duplicates ?? 0;

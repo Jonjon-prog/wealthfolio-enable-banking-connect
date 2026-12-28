@@ -123,6 +123,38 @@ describe('the note of a transaction not imported', () => {
     expect(note(linked(), { raw: recent }).said).toMatch(/you can also import it now\.$/);
   });
 
+  describe('once the auto sync asks for the recent transactions alone', () => {
+    const at = SYNCED.lastSyncedAt;
+    const short = (more: Partial<LinkedAccount> = {}) =>
+      linked({
+        lastResult: { at, accountId: 'wf', imported: 0 },
+        wholeRead: { on: '2026-12-14', at, since: '2025-12-15' },
+        ...more,
+      });
+    const said = (booking_date: string, account = short()) => note(account, { raw: tx({ booking_date }) }).said;
+    const MANUAL = `A manual sync will import it if the bank still gives it. ${NOW_TOO}`;
+
+    it('promises a manual sync alone for one older than that', () => {
+      expect(said('2026-10-15')).toBe(`${LAST} The next sync will import it; you can also import it now.`);
+      expect(said('2026-10-14')).toBe(`${LAST} ${MANUAL}`);
+      expect(said('2026-01-14')).toBe(`${LAST} ${MANUAL}`);
+    });
+
+    it('says so after a failure too, unless the next sync reads the whole history', () => {
+      const failed = { lastResult: result({ failure: { cause: 'rateLimit' } }) };
+      const last = 'Last successful sync of this account: 2026-12-14. The last sync of this account failed.';
+      expect(said('2026-10-14', short(failed))).toBe(`${last} ${MANUAL}`);
+      expect(said('2026-10-14', short({ ...failed, wholeRead: undefined }))).toBe(
+        `${last} The next one that succeeds will import it. ${NOW_TOO}`,
+      );
+    });
+
+    it('promises the next sync again once it reads the whole history', () => {
+      const due = short({ wholeRead: { on: '2026-12-08', at, since: '2025-12-15' } });
+      expect(said('2026-10-14', due)).toMatch(/The next sync will import it;/);
+    });
+  });
+
   it('tells what stops its account from syncing, and still offers the import', () => {
     const cases: Array<[string, ReturnType<typeof note>]> = [
       ['Sync is paused for this account: it will not import this transaction.', note(linked({ syncEnabled: false }))],

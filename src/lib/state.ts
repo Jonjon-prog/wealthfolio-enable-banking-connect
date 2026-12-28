@@ -39,6 +39,23 @@ export interface CredentialsVerdict {
   refusedAt?: number;
 }
 
+/**
+ * The last sync that read the whole history of an account, which lets the auto sync ask for the recent transactions
+ * alone. Kept only while nothing is left to read again: see `recentStart` (`recent-period.ts`).
+ */
+export interface WholeRead {
+  /** The day it started. */
+  on: string;
+  /** `lastSyncedAt` as the last sync of a version that keeps this left it: another one synced since if they differ. */
+  at: number;
+  /** The latest start date a sync used from then on; absent when each one took everything. */
+  from?: string;
+  /** The day of the oldest transaction the bank gave; absent when it gave none. */
+  since?: string;
+  /** The day a request for the recent transactions alone last gave way to one for the whole history. */
+  vain?: string;
+}
+
 export interface LinkedAccount {
   uid: string;
   name: string;
@@ -62,6 +79,7 @@ export interface LinkedAccount {
    * acceptance. Read through `credentialsVerdictOf`.
    */
   credentialsVerdict?: CredentialsVerdict;
+  wholeRead?: WholeRead;
   /**
    * Left out of imports by the user ("Don't import"): the addon reads nothing of it. Set only without a link, so an
    * older version sees an account to link and imports nothing; read through `accountState`.

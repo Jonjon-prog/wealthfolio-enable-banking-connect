@@ -1318,7 +1318,7 @@ describe('Account dialog: link or edit in one dialog', () => {
     await user.click(more);
     expect(screen.getByRole('button', { name: 'Less' }).getAttribute('aria-expanded')).toBe('true');
     expect(document.body.textContent).toContain(
-      'Without a date, each sync goes as far back as the bank allows. Changing the Wealthfolio account does not move the transactions already imported.',
+      'Without a date, the addon goes as far back as the bank allows. Changing the Wealthfolio account does not move the transactions already imported.',
     );
   });
 

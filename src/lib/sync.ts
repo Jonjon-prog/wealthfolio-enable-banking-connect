@@ -1,8 +1,9 @@
 import type { ActivityImport } from '@wealthfolio/addon-sdk';
 import { activityTypeFor, CREDIT_CARD } from './activity-type';
-import { readAnswer } from './bank-transaction';
-import { mapTransactions } from './mapping';
-import { legacyRefs, type StoredActivity } from './record-id';
+import { bookedOn, readAnswer, type BankTransaction } from './bank-transaction';
+import { mapIdentified } from './mapping';
+import { identify, legacyRefs, type StoredActivity } from './record-id';
+import { needsWholeAfter, needsWholeHistory, recentStart, wholeReadAfter, type HistoryRead } from './recent-period';
 import { inAccountTurn } from './account-turn';
 import { accountLabel } from './accounts';
 import { apiProblem, problemCause, type FailureCause } from './api-problem';
@@ -75,6 +76,10 @@ export interface AccountOutcome {
   result: AccountResult;
   /** Set on a success only: a failure leaves the last successful sync as it was. */
   lastSyncedOn?: string;
+  /** Set on a success that left no transaction out: see `wholeReadAfter`. */
+  read?: HistoryRead;
+  /** The sync asked for the recent transactions alone first, in vain. */
+  gaveWay?: boolean;
 }
 
 export interface SyncResult {
@@ -204,11 +209,70 @@ export function accountFailure(connection: Connection, account: LinkedAccount, e
   };
 }
 
+type Linked = LinkedAccount & { accountId: string };
+
+/**
+ * Imports what the bank gave into the Wealthfolio account. With the transactions since the day `from` alone, nothing at
+ * all, and undefined, when only the whole history tells whether one of them is new.
+ */
+const importHistory = (account: Linked, transactions: readonly BankTransaction[], deps: SyncDeps, from?: string) =>
+  inAccountTurn(account.accountId, async () => {
+    const { accountId, importFrom } = account;
+    const activities = await deps.getActivities(accountId);
+    const found = identify(transactions, activities, lastSyncDay(account));
+    // One the start date leaves out is never imported: its doubt would last.
+    const isKept = (date: string) => !importFrom || date >= importFrom;
+    if (from && found.some((one) => isKept(one.date) && needsWholeHistory(one, from))) return undefined;
+
+    const mapped = mapIdentified(accountId, found, deps.rewrites, deps.accountTypes?.get(accountId));
+    // Filter after mapping: transactions alike are numbered together, whatever the start date.
+    const rows = mapped.filter((r) => isKept(String(r.date)));
+    const known = legacyRefs(activities);
+    const fresh = known.size ? rows.filter((r) => !known.has(r.sourceRecordId!)) : rows;
+    const checked = await checkRows(fresh, deps.checkImport);
+    const { summary } = await deps.importActivities(checked);
+    return { mapped, rows, fresh, checked, summary };
+  });
+
+/**
+ * Asks the bank for the transactions of an account since the day `from`, and imports them. Undefined, with nothing
+ * imported, when only the whole history will do: after an error that period may explain, or when they leave a doubt.
+ */
+async function bringRecent(account: Linked, deps: SyncDeps, from: string) {
+  let recent;
+  try {
+    recent = readAnswer(await deps.getTransactions(account.uid, { strategy: 'default', dateFrom: from }));
+  } catch (error) {
+    if (needsWholeAfter(failureCause(error))) return undefined;
+    throw error;
+  }
+  const done = await importHistory(account, recent.transactions, deps, from);
+  return done && { ...recent, ...done, limited: false, whole: false };
+}
+
+/** Asks the bank for the whole history of an account, never inside a turn of its Wealthfolio account, and imports it. */
+async function bringWhole(account: Linked, deps: SyncDeps) {
+  const history = await fetchHistory(deps.getTransactions, account.uid, { strategy: 'longest' });
+  const done = await importHistory(account, history.transactions, deps);
+  return { ...history, ...done!, whole: true };
+}
+
+const firstDay = (transactions: readonly BankTransaction[]) =>
+  transactions
+    .map((tx) => bookedOn(tx).slice(0, 10))
+    .reduce<string | undefined>((first, day) => (first && first <= day ? first : day), undefined);
+
 /**
  * Syncs the accounts of a bank, or only the account `only`. The whole bank is given either way, so that a failure
- * names an account without a name by its rank among those of its bank.
+ * names an account without a name by its rank among those of its bank. `recent`: each account that allows it asks for
+ * its recent transactions alone (`recentStart`); the auto sync does, never a sync the user asked for.
  */
-export async function syncConnection(connection: Connection, deps: SyncDeps, only?: string): Promise<SyncResult> {
+export async function syncConnection(
+  connection: Connection,
+  deps: SyncDeps,
+  only?: string,
+  recent = false,
+): Promise<SyncResult> {
   const today = deps.today();
   if (Date.parse(connection.validUntil) < Date.parse(today)) {
     throw new ExpiredConsentError(
@@ -222,30 +286,14 @@ export async function syncConnection(connection: Connection, deps: SyncDeps, onl
 
   for (const account of syncable(connection, only)) {
     const sentAt = now();
+    const from = recent ? recentStart(account, today) : undefined;
+    let gaveWay = false;
     try {
-      const { transactions, unreadable, limited } = await fetchHistory(deps.getTransactions, account.uid, {
-        strategy: 'longest',
-      });
       const { importFrom } = account;
-      const accountType = deps.accountTypes?.get(account.accountId);
-      const { mapped, rows, fresh, checked, summary } = await inAccountTurn(account.accountId, async () => {
-        const activities = await deps.getActivities(account.accountId);
-        const mapped = mapTransactions(
-          account.accountId,
-          transactions,
-          deps.rewrites,
-          accountType,
-          activities,
-          lastSyncDay(account),
-        );
-        // Filter after mapping: transactions alike are numbered together, whatever the start date.
-        const rows = importFrom ? mapped.filter((r) => String(r.date) >= importFrom) : mapped;
-        const known = legacyRefs(activities);
-        const fresh = known.size ? rows.filter((r) => !known.has(r.sourceRecordId!)) : rows;
-        const checked = await checkRows(fresh, deps.checkImport);
-        const { summary } = await deps.importActivities(checked);
-        return { mapped, rows, fresh, checked, summary };
-      });
+      const recentOnly = from && (await bringRecent(account, deps, from));
+      gaveWay = !!from && !recentOnly;
+      const { transactions, unreadable, limited, whole, mapped, rows, fresh, checked, summary } =
+        recentOnly || (await bringWhole(account, deps));
       const unread = unreadable.filter((day) => !importFrom || !day || day >= importFrom).length;
       const refused = refusedRows(checked, summary);
       const duplicates = summary.duplicates + rows.length - fresh.length;
@@ -271,6 +319,8 @@ export async function syncConnection(connection: Connection, deps: SyncDeps, onl
           ...(unread > 0 && { unreadable: unread }),
         },
         lastSyncedOn: today,
+        ...(gaveWay && { gaveWay }),
+        ...(!refused && !unread && { read: { on: today, whole, importFrom, since: firstDay(transactions) } }),
       });
     } catch (error) {
       reports.push({ uid: account.uid, failure: accountFailure(connection, account, error) });
@@ -278,6 +328,7 @@ export async function syncConnection(connection: Connection, deps: SyncDeps, onl
         sessionId: connection.sessionId,
         uid: account.uid,
         result: { ...resultTimes(sentAt, now()), accountId: account.accountId, failure: storedFailure(error) },
+        ...(gaveWay && { gaveWay }),
       });
     }
   }
@@ -360,9 +411,20 @@ export function recordSyncs(connections: Connection[], outcomes: AccountOutcome[
       const synced = 'imported' in done.result && { lastSyncedOn: done.lastSyncedOn, lastSyncedAt: done.result.at };
       const credentialsVerdict = learned(a, done.result);
       const recorded = { ...a, ...synced, lastResult, ...(credentialsVerdict && { credentialsVerdict }) };
-      if (!synced && !isSynced(a)) {
-        delete recorded.lastSyncedOn;
-        delete recorded.lastSyncedAt;
+      if (synced) {
+        const wholeRead = wholeReadAfter(a, done, done.result.at);
+        if (wholeRead) recorded.wholeRead = wholeRead;
+        else delete recorded.wholeRead;
+      } else {
+        // After a request in vain, whatever stopped the other one: sent again, it would be in vain again.
+        if (done.gaveWay || ('failure' in done.result && needsWholeAfter(done.result.failure.cause))) {
+          delete recorded.wholeRead;
+        }
+        if (!isSynced(a)) {
+          delete recorded.lastSyncedOn;
+          delete recorded.lastSyncedAt;
+          delete recorded.wholeRead;
+        }
       }
       return recorded;
     }),
