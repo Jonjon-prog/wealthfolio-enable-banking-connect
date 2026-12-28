@@ -15,6 +15,10 @@ type Activity = { date: string | Date; sourceRecordId?: string };
 
 const DAY_MS = 86_400_000;
 
+/** Whether an import from `now` brings days that one from `from` left out; no day is the whole history. */
+export const isEarlier = (now: string | undefined, from: string | undefined): boolean =>
+  from !== undefined && (now === undefined || now < from);
+
 // The host returns a UTC timestamp, and stores a bare date at an instant that falls on that day in UTC
 // (`calendar_day_instant`), so the UTC day is the day of the activity.
 function dayOf(date: string | Date): string | undefined {

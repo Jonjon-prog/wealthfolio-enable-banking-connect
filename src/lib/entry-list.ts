@@ -30,7 +30,7 @@ import { MissingCredentialsError } from './token';
  */
 
 const DAY_MS = 86_400_000;
-const isoDate = (at: number) => new Date(at).toISOString().slice(0, 10);
+export const isoDate = (at: number) => new Date(at).toISOString().slice(0, 10);
 export const PERIODS = [30, 90, 365] as const;
 export type Period = (typeof PERIODS)[number];
 /** How many lines show, then how many more at each click. */

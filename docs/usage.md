@@ -29,7 +29,8 @@ addon fetches booked transactions, turns each one into a deposit or a
 withdrawal (a payment or a purchase on a credit card account), and skips anything
 it has already imported.
 
-Every sync asks the bank for its longest history, and every transaction has a
+**Sync** asks the bank for its longest history, and an auto sync mostly for the recent
+transactions alone ([details](#what-a-sync-asks-the-bank-for)). Every transaction has a
 stable id, so running it twice does nothing the second time.
 
 ## How transactions are imported
@@ -131,11 +132,12 @@ A band above the list counts those still to import or to link; **Show them** fil
 list. Those before the start date do not count.
 
 Open a line to see what the bank gave beside what Wealthfolio holds. For a transaction not
-imported, the detail says whether the next sync will import it, and what is in the way: an
-account whose sync is paused, a consent that has ended, a refusal by Wealthfolio.
-**Import this transaction** imports that one at once, without a call to the bank; a later
-sync does not import it again. If you changed the activity in Wealthfolio since, the detail
-shows it as it is now. The bank's raw answer and the identifiers are folded at the bottom.
+imported, the detail says whether the next sync, or a manual one alone, will import it, and
+what is in the way: an account whose sync is paused, a consent that has ended, a refusal by
+Wealthfolio. **Import this transaction** imports that one at once, without a call to the bank;
+a later sync does not import it again. If you changed the activity in Wealthfolio since, the
+detail shows it as it is now. The bank's raw answer and the identifiers are folded at the
+bottom.
 
 Type in the search field, then press Enter: it looks in the name of the other party, the
 bank's text and the bank reference. The number on each tab follows the search and the
@@ -165,10 +167,26 @@ bank corrected: the detail then says that only a sync can tell.
 | Bank color          | Manage bank  | by position | The badge that marks a bank in the overview                                                   |
 | Description rewrite | Settings     | no rule     | Find and replace in each transaction's description before import                              |
 
-Every sync asks the bank for its longest history; there is no date to choose and
-nothing to re-import. Transactions already in Wealthfolio are skipped, so repeating a
-sync is safe. **Settings** holds your Enable Banking credentials, the return address
-and the description rewrite.
+There is no period to choose and nothing to re-import. Transactions already in Wealthfolio
+are skipped, so repeating a sync is safe. **Settings** holds your Enable Banking
+credentials, the return address and the description rewrite.
+
+### What a sync asks the bank for
+
+**Sync** always asks the bank for its longest history. An auto sync does so too the first
+time, then asks only for the transactions since 60 days before the last sync, as many banks
+allow few reads a day while you are away. It goes back to the longest history:
+
+- once a week, and at the first sync after a renewal of the consent;
+- while transactions are [refused](#credit-card-accounts) or
+  [cannot be read](#transactions-the-addon-cannot-read), to try them again;
+- after **Import from** was moved to an earlier date, or removed;
+- when the shorter period brings an error or no answer, or when only older transactions tell
+  whether one is new: at once, then for a week.
+
+A transaction the bank gives more than 60 days after its date, or an old one whose activity
+you deleted, therefore comes with the next of these syncs, within a week while Wealthfolio is
+open, as long as the bank still gives it then. **Sync** brings it at once.
 
 ## Rewrite descriptions
 
@@ -213,7 +231,8 @@ duplicates does not change, so editing a rule never imports anything twice.
   amounts. Crédit Agricole is one of them.
 - **How much history you get** is the bank's decision and varies a lot. Some
   banks only go back about 90 days unless you re-authenticate, others go back
-  more than a year. The addon always asks for the longest, and uses whatever the bank returns.
+  more than a year. The addon asks for the longest, at each manual sync and at least once a
+  week in auto sync, and uses whatever the bank returns.
   If the bank refuses a requested period (`Wrong transactions period requested`), the addon retries with the longest period the bank allows, then with the bank's own default, and the sync log says the history was limited.
 - **Wealthfolio 3.14 or newer** is needed. On the desktop app, the bank returns
   to a page you host, and Wealthfolio brings its answer back to the addon. If

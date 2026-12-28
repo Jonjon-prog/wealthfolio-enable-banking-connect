@@ -418,7 +418,7 @@ export const ko = {
     less: '간단히',
     moreDate:
       '이 계좌에 다른 방법(예: CSV 파일)으로 가져온 이전 거래가 있으면 날짜를 입력해 두 번 가져오지 않도록 하세요.',
-    moreNoDate: '날짜가 없으면 동기화할 때마다 은행이 허용하는 만큼 과거로 거슬러 올라갑니다.',
+    moreNoDate: '날짜가 없으면 애드온은 은행이 허용하는 만큼 과거로 거슬러 올라갑니다.',
     moreMove: 'Wealthfolio 계좌를 바꿔도 이미 가져온 거래는 옮겨지지 않습니다.',
     cancel: '취소',
     save: '저장',
@@ -569,6 +569,7 @@ export const ko = {
       neverSynced: '이 계좌는 아직 동기화되지 않았습니다.',
       nextSync: '다음 동기화 때 가져옵니다. 지금 가져올 수도 있습니다.',
       ifStillGiven: '은행이 이 거래를 아직 제공하면 다음 동기화 때 가져옵니다.',
+      manualSync: '은행이 이 거래를 아직 제공하면 수동 동기화 때 가져옵니다.',
       importNow: '지금 가져올 수 있습니다.',
       refused: 'Wealthfolio가 이 거래를 거부하므로 동기화해도 가져오지 않습니다.',
       held: '다른 가져오기에서 온 동일한 활동이 이미 Wealthfolio에 있습니다.',

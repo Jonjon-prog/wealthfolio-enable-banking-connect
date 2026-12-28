@@ -3,11 +3,12 @@ import { CREDIT_CARD } from './activity-type';
 import { consentEnded, lastResultOf, lastSync } from './bank';
 import { bookedOn, type BankTransaction } from './bank-transaction';
 import type { EntryCheck, ImportOutcome } from './entry-import';
-import { periodStart, type EntryItem, type EntryReason } from './entry-list';
+import { isoDate, periodStart, type EntryItem, type EntryReason } from './entry-list';
 import { calendarDate, dayAt, isFormatted } from './formatting';
 import type { HostStatus } from './host-approval';
 import { msg, type Message, type Wording } from './message';
 import { consentFailed, sentences } from './overview';
+import { recentStart } from './recent-period';
 import { isSynced } from './setup';
 import type { Connection, LinkedAccount } from './state';
 
@@ -68,9 +69,15 @@ function lastSyncNote(account: LinkedAccount): Message | undefined {
 /** How long a bank surely gives a transaction again. */
 const GIVEN_DAYS = 90;
 
-/** Whether the next sync will see a transaction again: a sync asks the bank for the longest history it gives. */
-const seenAgain = (item: EntryItem, now: number): 'surely' | 'maybe' =>
-  item.date >= periodStart(GIVEN_DAYS, now) ? 'surely' : 'maybe';
+/**
+ * What is sure of the sync that will see a transaction again: the next one, for as long as the bank gives it, unless
+ * the auto sync asks for a later period (`recentStart`). A manual sync then does, as it asks for the whole history.
+ */
+function seenAgain(item: EntryItem, account: LinkedAccount, now: number): Message | undefined {
+  const start = recentStart(account, isoDate(now));
+  if (start && item.date < start) return msg('entries.detail.manualSync');
+  return item.date >= periodStart(GIVEN_DAYS, now) ? undefined : msg('entries.detail.ifStillGiven');
+}
 
 /** Why no sync will import it as things are, if so. */
 function stopped(context: NoteContext, account: LinkedAccount): Message | undefined {
@@ -85,8 +92,7 @@ function stopped(context: NoteContext, account: LinkedAccount): Message | undefi
   if (!result || !('failure' in result)) return undefined;
   const failed = msg('entries.detail.lastFailed');
   if (check?.state !== 'ready') return failed;
-  const surely = seenAgain(item, now) === 'surely';
-  return sentences(failed, surely ? msg('entries.detail.nextSuccess') : msg('entries.detail.ifStillGiven'));
+  return sentences(failed, seenAgain(item, account, now) ?? msg('entries.detail.nextSuccess'));
 }
 
 function newNote(context: NoteContext, account: LinkedAccount): Omit<EntryNote, 'title' | 'tone'> {
@@ -121,15 +127,8 @@ function newNote(context: NoteContext, account: LinkedAccount): Omit<EntryNote, 
   const offer = msg('entries.detail.importNow');
   if (why) return { ...base, sentence: say(why, offer), action, waits };
   if (check?.state !== 'ready') return { ...base, sentence: say(offer), action, waits };
-  return {
-    ...base,
-    sentence:
-      seenAgain(item, now) === 'surely'
-        ? say(msg('entries.detail.nextSync'))
-        : say(msg('entries.detail.ifStillGiven'), offer),
-    action,
-    waits,
-  };
+  const unsure = seenAgain(item, account, now);
+  return { ...base, sentence: unsure ? say(unsure, offer) : say(msg('entries.detail.nextSync')), action, waits };
 }
 
 /** Why a transaction is not in Wealthfolio, when that will change, and what the user can do. */

@@ -257,6 +257,7 @@ describe('updateAccount, once the account feeds another Wealthfolio account', ()
     lastSyncedAt: 9,
     lastResult: { at: 9, accountId: 'wf-1', imported: 4 },
     credentialsVerdict: { accepted: { sentAt: 8, at: 9 } },
+    wholeRead: { on: '2026-11-20', at: 9, from: '2026-10-01', since: '2026-01-05' },
   };
   const change = (patch: Parameters<typeof updateAccount>[3], account = synced) =>
     updateAccount([{ ...conn('a'), accounts: [account] }], 'a', 'u1', patch)[0].accounts[0];
@@ -266,6 +267,11 @@ describe('updateAccount, once the account feeds another Wealthfolio account', ()
     expect(moved).not.toHaveProperty('lastSyncedOn');
     expect(moved).not.toHaveProperty('lastSyncedAt');
     expect(moved).toMatchObject({ accountId: 'wf-9', importFrom: '2026-10-01' });
+  });
+
+  it('forgets that the whole history was read, and only then', () => {
+    expect(change({ accountId: 'wf-9' })).not.toHaveProperty('wholeRead');
+    expect(change({ accountId: 'wf-1', importFrom: '2026-01-01' }).wholeRead).toEqual(synced.wholeRead);
   });
 
   it('keeps what the syncs learned of the credentials, which do not depend on the link', () => {
@@ -297,6 +303,7 @@ describe('ignoreAccount', () => {
     lastSyncedAt: 9,
     lastResult: { at: 9, accountId: 'wf-1', imported: 4 },
     credentialsVerdict: { accepted: { sentAt: 8, at: 9 } },
+    wholeRead: { on: '2026-11-20', at: 9, from: '2026-10-01', since: '2026-01-05' },
   };
 
   it('forgets the link, so that an older version sees an account to link and imports nothing', () => {
@@ -441,6 +448,14 @@ describe('renewConnection', () => {
       lastSyncedAt: 9,
     });
     expect(merged.accounts.find((a) => a.uid === 'n2')!.accountId).toBe('wf-2');
+  });
+
+  it('does not carry over that the whole history was read, as the new consent may give more', () => {
+    const e = existing();
+    e.accounts[0].wholeRead = { on: '2026-11-26', at: 9, since: '2026-09-01' };
+    const renewed = renewConnection([e], fresh())[0].accounts.find((a) => a.uid === 'n1')!;
+    expect(renewed.lastSyncedAt).toBe(9);
+    expect(renewed).not.toHaveProperty('wholeRead');
   });
 
   it('falls back to the account name when the bank gives no IBAN', () => {

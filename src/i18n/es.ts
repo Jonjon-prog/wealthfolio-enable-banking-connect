@@ -497,7 +497,7 @@ export const es = {
     less: 'Menos',
     moreDate:
       'Indica una fecha si esta cuenta ya contiene transacciones más antiguas importadas de otra forma (un archivo CSV, por ejemplo): no se importarán dos veces.',
-    moreNoDate: 'Sin fecha, cada sincronización llega tan atrás como lo permite el banco.',
+    moreNoDate: 'Sin fecha, el complemento llega tan atrás como lo permite el banco.',
     moreMove: 'Cambiar de cuenta de Wealthfolio no mueve las transacciones ya importadas.',
     cancel: 'Cancelar',
     save: 'Guardar',
@@ -673,6 +673,7 @@ export const es = {
       neverSynced: 'Esta cuenta aún no se ha sincronizado.',
       nextSync: 'La próxima sincronización la importará; también puedes importarla ahora.',
       ifStillGiven: 'La próxima sincronización la importará si el banco aún la da.',
+      manualSync: 'Una sincronización manual la importará si el banco aún la da.',
       importNow: 'Puedes importarla ahora.',
       refused: 'Wealthfolio rechaza esta transacción: una sincronización tampoco la importará.',
       held: 'Wealthfolio ya contiene la misma actividad, de otra importación.',
