@@ -8,6 +8,7 @@ import {
   type AccountResult,
   type Connection,
   type CredentialsVerdict,
+  isSyncing,
   type LinkedAccount,
   type StoredFailure,
 } from './state';
@@ -185,21 +186,24 @@ export function resumeAll(connections: Connection[]): Connection[] {
  * the user had left out. What was imported stays in Wealthfolio.
  */
 export function ignoreAccount(connections: Connection[], sessionId: string, uid: string): Connection[] {
-  return changeAccount(connections, sessionId, uid, (a) => {
-    const next: LinkedAccount = { ...a, ignored: true };
-    (
-      [
-        'accountId',
-        'syncEnabled',
-        'lastSyncedOn',
-        'lastSyncedAt',
-        'lastResult',
-        'credentialsVerdict',
-        'wholeRead',
-      ] as const
-    ).forEach((key) => delete next[key]);
-    return next;
-  });
+  return changeAccount(connections, sessionId, uid, (a) => ({ ...withoutLink(a), ignored: true }));
+}
+
+/** The account without its link, nor its sync settings and results. Its start date stays. */
+export function withoutLink(account: LinkedAccount): LinkedAccount {
+  const next = { ...account };
+  (
+    [
+      'accountId',
+      'syncEnabled',
+      'lastSyncedOn',
+      'lastSyncedAt',
+      'lastResult',
+      'credentialsVerdict',
+      'wholeRead',
+    ] as const
+  ).forEach((key) => delete next[key]);
+  return next;
 }
 
 function changeAccount(
@@ -225,12 +229,15 @@ export const consentEnded = (connection: Pick<Connection, 'validUntil'>, now: nu
   daysLeft(connection.validUntil, now) === 0;
 
 /**
- * Why the auto sync waits, whatever its schedule: no bank connected, or every consent ended. The overview shows
- * the same pause, and the auto sync then runs nothing and records nothing.
+ * Why the auto sync waits, whatever its schedule: no bank connected, every consent ended, or no account to sync on
+ * those that run, each to link, paused, or its Wealthfolio account archived. The overview shows the same pause, and
+ * the auto sync then runs nothing and records nothing.
  */
-export function autoSyncPause(connections: Connection[], now: number): 'noBank' | 'expired' | undefined {
+export function autoSyncPause(connections: Connection[], now: number): 'noBank' | 'expired' | 'noAccount' | undefined {
   if (!connections.length) return 'noBank';
-  return connections.every((c) => consentEnded(c, now)) ? 'expired' : undefined;
+  const running = connections.filter((c) => !consentEnded(c, now));
+  if (!running.length) return 'expired';
+  return running.some((c) => c.accounts.some(isSyncing)) ? undefined : 'noAccount';
 }
 
 export function consentTone(days: number): 'ok' | 'soon' | 'expired' {

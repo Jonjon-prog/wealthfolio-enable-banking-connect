@@ -4,7 +4,7 @@ import { amountOf, bookedOn, isReadable, readAmount } from './bank-transaction';
 import { isEarlier } from './import-start';
 import { CORRECTED_DAYS, type Identified, type StoredActivity } from './record-id';
 import { lastSyncDay } from './setup';
-import type { LinkedAccount, WholeRead } from './state';
+import type { Absence, Connection, LinkedAccount, WholeRead } from './state';
 
 /*
  * What the auto sync asks the bank for: the recent transactions alone, once an account synced, or its whole history.
@@ -132,4 +132,25 @@ export function wholeReadAfterFailure(
   gaveWay?: string,
 ): WholeRead | undefined {
   return gaveWay || needsWholeAfter(cause) ? unproven(gaveWay ?? wholeRead?.vain) : wholeRead;
+}
+
+/**
+ * Drops the proof of the accounts a sync finds archived, or not found: once back, their next sync reads the whole
+ * history. Gives the very list back with nothing to drop. A deleted account is left as it is.
+ */
+export function unprovenWhileAbsent(connections: Connection[], absent: ReadonlyMap<string, Absence>): Connection[] {
+  const drops = ({ accountId, wholeRead }: LinkedAccount) => {
+    const why = accountId && absent.get(accountId);
+    return !!why && why !== 'deleted' && !!wholeRead && wholeRead.at !== 0;
+  };
+  if (!connections.some((c) => c.accounts.some(drops))) return connections;
+  return connections.map((c) => ({
+    ...c,
+    accounts: c.accounts.map((a) => {
+      if (!drops(a)) return a;
+      const { wholeRead, ...rest } = a;
+      const left = unproven(wholeRead?.vain);
+      return { ...rest, ...(left && { wholeRead: left }) };
+    }),
+  }));
 }

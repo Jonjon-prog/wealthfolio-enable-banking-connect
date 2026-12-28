@@ -350,7 +350,9 @@ function ScheduleCard({ app, schedule }: { app: BankSync; schedule: Schedule }) 
                     ? msg('overview.schedule.pausedHostNotApproved')
                     : schedule.reason === 'noCredentials'
                       ? msg('overview.schedule.pausedNoCredentials')
-                      : msg('overview.schedule.pausedExpired', { count: connections.length })
+                      : schedule.reason === 'noAccount'
+                        ? msg('overview.schedule.pausedNoAccount')
+                        : msg('overview.schedule.pausedExpired', { count: connections.length })
               }
             />
           </p>

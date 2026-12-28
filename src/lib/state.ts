@@ -98,7 +98,15 @@ export interface LinkedAccount {
    * older version sees an account to link and imports nothing; read through `accountState`.
    */
   ignored?: boolean;
+  /** Why its Wealthfolio account takes no import: set by `withAbsent` on the list as it is read, never stored. */
+  absent?: Absence;
 }
+
+/**
+ * What became of a linked Wealthfolio account no sync may import into: archived, as the user may restore it; deleted;
+ * or not found, with nothing to tell which.
+ */
+export type Absence = 'archived' | 'deleted' | 'unknown';
 
 /**
  * Where a bank account stands: linked to a Wealthfolio account; left out of imports by the user; or to link, which
@@ -110,6 +118,10 @@ export type AccountState = 'linked' | 'ignored' | 'toLink';
 
 export const accountState = (account: LinkedAccount): AccountState =>
   account.accountId ? 'linked' : account.ignored === true ? 'ignored' : 'toLink';
+
+/** Whether the syncs import into the account: linked, not paused, and its Wealthfolio account there to import into. */
+export const isSyncing = (account: LinkedAccount): boolean =>
+  accountState(account) === 'linked' && account.syncEnabled !== false && !account.absent;
 
 export interface Connection {
   sessionId: string;

@@ -4,7 +4,9 @@ import { formatEnglish, wordingOf } from './message';
 import { summarizeRun } from './run-summary';
 import { isSyncDue, loadSettings } from './settings';
 import { loadConnections, updateConnections } from './state';
+import { withAbsent } from './host-accounts';
 import {
+  AccountsUnreadError,
   failureLine,
   leftOutLine,
   recordSyncs,
@@ -106,12 +108,13 @@ export async function autoSyncIfDue({
     try {
       syncDeps = await createSyncDeps();
     } catch (error) {
-      // Missing credentials are a state the overview tells: the auto sync waits as for a pause, without a run.
-      if (error instanceof MissingCredentialsError) return false;
+      // Missing credentials are a state the overview tells: the auto sync waits as for a pause, without a run. So it
+      // does while Wealthfolio cannot give its accounts, and the next check tries again.
+      if (error instanceof MissingCredentialsError || error instanceof AccountsUnreadError) return false;
       throw error;
     }
     // Read again once ready, which may wait on a credentials change: a link saved meanwhile is the one to sync.
-    const connections = await loadConnections(storage);
+    const connections = withAbsent(await loadConnections(storage), syncDeps.absent ?? new Map());
     if (autoSyncPause(connections, now())) return false;
 
     ran = true;
@@ -141,6 +144,8 @@ export async function autoSyncIfDue({
     // Not on the list read above: a change made while the banks answered stays.
     await updateConnections(storage, (list) => recordSyncs(list, outcomes));
     await lastRunTurn(() => storage.set(LAST_RUN_KEY, String(now())));
+    // Every account went meanwhile: a state, which the log does not tell.
+    if (!outcomes.length) return true;
     const names = await accountNames(syncDeps);
     await appendLog(storage, {
       at: now(),
