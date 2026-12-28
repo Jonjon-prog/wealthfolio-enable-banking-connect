@@ -4,7 +4,7 @@ import type { BankSync } from '../hooks/useBankSync';
 import type { OpenEntry } from '../hooks/useOpenEntry';
 import { useI18n } from '../i18n';
 import { activityTypeLabel } from '../lib/entries';
-import { bankDates, differs, entryWords, willCreate } from '../lib/entry-detail';
+import { bankDates, changedSince, entryWords, willCreate } from '../lib/entry-detail';
 import type { EntryItem } from '../lib/entry-list';
 import { calendarDate, signedAmount } from '../lib/formatting';
 import { AlertBox } from './AlertBox';
@@ -114,10 +114,24 @@ export function EntryDetail({
   );
 }
 
+/** A value of the activity that is no longer the bank's, with the bank's beside it. */
+function Changed({ children, bank }: { children: string; bank: string }) {
+  const { t } = useI18n();
+  return (
+    <span className="ebs-tx-was">
+      <span className="ebs-tx-changed">{children}</span>{' '}
+      <span className="ebs-muted">{t('entries.detail.given', { value: bank })}</span>
+    </span>
+  );
+}
+
 function Activity({ item, activity }: { item: EntryItem; activity: NonNullable<EntryItem['activity']> }) {
   const { t, text } = useI18n();
   const { formatAmount } = useAmountFormatting();
   const { description, comment } = activity;
+  const changed = changedSince(item);
+  const amount = activity.amount === null ? '—' : formatAmount(activity.amount, activity.currency);
+  const date = text(calendarDate(activity.date));
   return (
     <>
       <Fields
@@ -130,13 +144,20 @@ function Activity({ item, activity }: { item: EntryItem; activity: NonNullable<E
               : []),
           [
             t('entries.field.amount'),
-            activity.amount === null ? '—' : formatAmount(activity.amount, activity.currency),
+            changed.includes('amount') ? (
+              <Changed bank={formatAmount(Math.abs(item.amount), item.currency)}>{amount}</Changed>
+            ) : (
+              amount
+            ),
           ],
-          [t('entries.field.date'), text(calendarDate(activity.date))],
+          [
+            t('entries.field.date'),
+            changed.includes('day') ? <Changed bank={text(calendarDate(item.date))}>{date}</Changed> : date,
+          ],
           [t('entries.field.account'), activity.accountName],
         ]}
       />
-      {differs(item) && <p className="ebs-muted ebs-tx-will">{t('entries.detail.differs')}</p>}
+      {changed.length > 0 && <p className="ebs-muted ebs-tx-will">{t('entries.detail.differs')}</p>}
     </>
   );
 }

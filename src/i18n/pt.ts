@@ -661,6 +661,7 @@ export const pt = {
       transactionDate: 'Data da transação',
       activityText: 'Descrição',
       note: 'Nota',
+      given: '{{value}} no banco',
       differs: 'Esta atividade não corresponde mais ao que o banco informa: valor, moeda ou data.',
       lastSync: 'Última sincronização desta conta: {{date}}.',
       lastSuccess: 'Última sincronização bem-sucedida desta conta: {{date}}.',

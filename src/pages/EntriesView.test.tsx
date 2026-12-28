@@ -515,6 +515,28 @@ describe('EntriesView: the detail of a transaction', () => {
     expect(within(detail()).getByText(/^This activity no longer matches what the bank gives/)).toBeTruthy();
   });
 
+  it('sets what the bank gives beside each value that changed since, and beside no other', async () => {
+    const marked = () => [...document.querySelectorAll('.ebs-tx-changed')].map((e) => e.textContent);
+    await open({ activity: { ...ACTIVITY, amount: '10' } as EntryItem['activity'] });
+    expect(value('Amount')).toEqual(['-€12.00', '€10.00 €12.00 at the bank']);
+    expect(value('Date')).toEqual(['Dec 10, 2026']);
+    expect(marked()).toEqual(['€10.00']);
+    cleanup();
+
+    await open({ activity: { ...ACTIVITY, date: '2026-12-08T00:00:00+00:00' } as unknown as EntryItem['activity'] });
+    expect(value('Amount')).toEqual(['-€12.00', '€12.00']);
+    expect(value('Date')).toEqual(['Dec 8, 2026 Dec 10, 2026 at the bank']);
+    expect(marked()).toEqual(['Dec 8, 2026']);
+    cleanup();
+
+    await open({ activity: { ...ACTIVITY, currency: 'USD' } as EntryItem['activity'] });
+    expect(value('Amount')).toEqual(['-€12.00', '$12.00 €12.00 at the bank']);
+    cleanup();
+
+    await open({ activity: ACTIVITY as EntryItem['activity'] });
+    expect(marked()).toEqual([]);
+  });
+
   it('frames the two sides, never the raw answer folded under them', async () => {
     const { user } = await open({});
     await user.click(button('Raw data and identifiers')!);

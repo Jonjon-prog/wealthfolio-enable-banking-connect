@@ -609,6 +609,7 @@ export const en = {
       transactionDate: 'Transaction date',
       activityText: 'Description',
       note: 'Note',
+      given: '{{value}} at the bank',
       differs: 'This activity no longer matches what the bank gives: amount, currency or date.',
       lastSync: 'Last sync of this account: {{date}}.',
       lastSuccess: 'Last successful sync of this account: {{date}}.',

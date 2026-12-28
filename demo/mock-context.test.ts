@@ -2,7 +2,7 @@ import type { ActivityDetails, ActivityImport } from '@wealthfolio/addon-sdk';
 import { describe, expect, it } from 'vitest';
 import { createClient, createSyncDeps } from '../src/lib/api-deps';
 import { renewConnection } from '../src/lib/bank';
-import { differs, entryNote } from '../src/lib/entry-detail';
+import { changedSince, entryNote } from '../src/lib/entry-detail';
 import { checkAlone } from '../src/lib/entry-import';
 import { entryItems, type AccountLoad } from '../src/lib/entry-list';
 import { mapEntry } from '../src/lib/mapping';
@@ -206,7 +206,9 @@ describe('the scenario with each reason a transaction is not in Wealthfolio', ()
     expect(said('97201000')).toEqual([expect.stringMatching(/^This account has not been synced yet/), 'import']);
     expect(said('96001000')).toEqual([expect.stringMatching(/not linked to any Wealthfolio account/), 'link']);
     expect(told.some((n) => /before the start date/.test(n.said) && !n.action)).toBe(true);
-    expect(items.filter(differs).map((i) => i.remittance)).toEqual(['CARD PAYMENT 1234 CITY TRANSIT']);
+    expect(items.filter((i) => changedSince(i).length).map((i) => i.remittance)).toEqual([
+      'CARD PAYMENT 1234 CITY TRANSIT',
+    ]);
   });
 
   it('refuses the import that fails there, and takes the others', async () => {

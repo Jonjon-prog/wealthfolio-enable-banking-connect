@@ -735,6 +735,8 @@ button.ebs-adv-toggle{cursor:pointer}
 .ebs-tx-fields>div{display:contents}
 .ebs-tx-fields dt{color:var(--muted-foreground);overflow-wrap:anywhere}
 .ebs-tx-fields dd{min-width:0;margin:0;overflow-wrap:anywhere}
+.ebs-tx-was{display:flex;flex-wrap:wrap;gap:0 .5rem}
+.ebs-tx-changed{padding-inline:.375rem;border-radius:calc(var(--radius) - .25rem);background-color:var(--warning-subtle);color:var(--warning-subtle-foreground);font-weight:600}
 .ebs-tx-side>.ebs-lctl{font-size:.8125rem}
 .ebs-tx-will{font-size:.8125rem;overflow-wrap:anywhere}
 .ebs-tx-done{display:inline-flex;align-items:center;gap:.375rem;font-size:.8125rem;font-weight:500}

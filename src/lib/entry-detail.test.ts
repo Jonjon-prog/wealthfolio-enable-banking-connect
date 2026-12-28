@@ -1,7 +1,7 @@
 import type { ActivityDetails } from '@wealthfolio/addon-sdk';
 import { describe, expect, it } from 'vitest';
 import type { BankTransaction } from './bank-transaction';
-import { bankDates, differs, entryNote, importProblem, willCreate, type NoteContext } from './entry-detail';
+import { bankDates, changedSince, entryNote, importProblem, willCreate, type NoteContext } from './entry-detail';
 import { entryItems, type EntryItem } from './entry-list';
 import { formatEnglish, msg } from './message';
 import type { AccountResult, Connection, LinkedAccount } from './state';
@@ -344,36 +344,37 @@ describe('an activity changed in Wealthfolio', () => {
       ...more,
     }) as ActivityDetails;
   const changed = (more: Partial<ActivityDetails>, raw = tx()) =>
-    differs(itemOf(bank(linked()), raw, { activities: [activity(more)] }));
+    changedSince(itemOf(bank(linked()), raw, { activities: [activity(more)] }));
 
-  it('is told by its amount, its currency or its day', () => {
-    expect(changed({})).toBe(false);
-    expect(changed({ amount: '19' })).toBe(true);
-    expect(changed({ amount: null })).toBe(true);
-    expect(changed({ currency: 'USD' })).toBe(true);
-    expect(changed({ date: '2026-12-14T00:00:00+00:00' })).toBe(true);
+  it('is told by its amount, its currency or its day, each apart', () => {
+    expect(changed({})).toEqual([]);
+    expect(changed({ amount: '19' })).toEqual(['amount']);
+    expect(changed({ amount: null })).toEqual(['amount']);
+    expect(changed({ currency: 'USD' })).toEqual(['amount']);
+    expect(changed({ date: '2026-12-14T00:00:00+00:00' })).toEqual(['day']);
+    expect(changed({ amount: '19', date: '2026-12-14T00:00:00+00:00' })).toEqual(['amount', 'day']);
   });
 
   it('is not told by its type, which the user corrects on purpose', () => {
-    expect(changed({ activityType: 'TRANSFER_OUT' as ActivityDetails['activityType'] })).toBe(false);
+    expect(changed({ activityType: 'TRANSFER_OUT' as ActivityDetails['activityType'] })).toEqual([]);
   });
 
   it('is not told by a day the bank gives with its time, which Wealthfolio may keep in another zone', () => {
     const raw = tx({ booking_date: '2026-12-15T23:30:00-05:00' });
-    expect(changed({ date: '2026-12-16T04:30:00+00:00' }, raw)).toBe(false);
+    expect(changed({ date: '2026-12-16T04:30:00+00:00' }, raw)).toEqual([]);
   });
 
   it('is told by a day changed in Wealthfolio, even where the bank gives its own with its time', () => {
     const late = tx({ booking_date: '2026-12-15T23:30:00-05:00' });
-    expect(changed({ date: '2026-12-18T00:00:00+00:00' }, late)).toBe(true);
+    expect(changed({ date: '2026-12-18T00:00:00+00:00' }, late)).toEqual(['day']);
     // The user gave it the day of the bank.
-    expect(changed({ date: '2026-12-15T00:00:00+00:00' }, late)).toBe(false);
+    expect(changed({ date: '2026-12-15T00:00:00+00:00' }, late)).toEqual([]);
     const early = tx({ booking_date: '2026-12-15T00:00:00+01:00' });
-    expect(changed({ date: '2026-12-14T23:00:00+00:00' }, early)).toBe(false);
-    expect(changed({ date: '2026-12-14T00:00:00+00:00' }, early)).toBe(true);
+    expect(changed({ date: '2026-12-14T23:00:00+00:00' }, early)).toEqual([]);
+    expect(changed({ date: '2026-12-14T00:00:00+00:00' }, early)).toEqual(['day']);
   });
 
   it('says nothing of one not imported', () => {
-    expect(differs(itemOf(bank(linked())))).toBe(false);
+    expect(changedSince(itemOf(bank(linked())))).toEqual([]);
   });
 });
