@@ -15,7 +15,9 @@ export const it = {
     feedsUnnamed: 'alimenta un conto Wealthfolio',
     syncThisAccount: 'Sincronizza questo conto',
     editAccount: 'Modifica conto',
-    currencyAssumed: '{{currency}} (presunta, la banca non invia la valuta)',
+    currencyAssumed: 'La banca non invia la valuta: il componente aggiuntivo presume che sia l’euro.',
+    currencyAssumedFor:
+      'La banca non invia la valuta per {{accounts}}: il componente aggiuntivo presume che sia l’euro.',
     unnamedAccount: 'Conto senza nome',
     unnamedAccountNumbered: 'Conto senza nome {{number}}',
     accountWithCurrency: '{{account}} · {{currency}}',

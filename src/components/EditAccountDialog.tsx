@@ -14,7 +14,13 @@ import { useEffect, useId, useRef, useState } from 'react';
 import type { BankSync } from '../hooks/useBankSync';
 import { useI18n } from '../i18n';
 import { DONT_IMPORT, NEW_ACCOUNT, sameSettings, savedSettings, type AccountSettings } from '../lib/account-draft';
-import { accountCurrency, accountWithCurrency, defaultAccountName, offeredAccounts } from '../lib/accounts';
+import {
+  accountCurrency,
+  accountWithCurrency,
+  currencyNote,
+  defaultAccountName,
+  offeredAccounts,
+} from '../lib/accounts';
 import { calendarDate, isoDay } from '../lib/formatting';
 import { ownStart, readsStart, startRead, type ImportStart, type OwnStarts } from '../lib/import-start';
 import { msg } from '../lib/message';
@@ -273,6 +279,7 @@ export function EditAccountDialog({
               {text(
                 sentences(
                   msg('editAccount.newCurrency', { currency: accountCurrency(account.currency).code }),
+                  currencyNote([account]),
                   msg('editAccount.newSpending'),
                 ),
               )}

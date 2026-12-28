@@ -77,12 +77,18 @@ matches, and a `^$` rule now matches every new transaction, by its empty note.
 
 When a bank sends several accounts, each one shows what the bank says of it: its
 description or product, its type (checking, savings, card or loan), its holder, and
-the end of its number. Banks do not all fill these in. Two accounts that nothing tells
-apart are numbered in the order the bank lists them, and so are the names proposed for
-their Wealthfolio accounts. A card is only called a card, as the bank does not say
+the end of its number. Banks do not all fill these in. A description or a product that
+several accounts of the bank share does not name them: each is then called by the name
+the bank gives it, often its holder. Two accounts that nothing tells apart are numbered
+in the order the bank lists them, and so are the names proposed for their Wealthfolio
+accounts. A card is only called a card, as the bank does not say
 whether it is a credit card, so the addon still creates a cash account for it.
 
 A bank connected with version 2.0 or earlier shows this once you renew it.
+
+Some banks send no currency. The addon then assumes the euro, and says so once under the
+accounts. A Wealthfolio account it creates is then in euros, while each transaction keeps
+the currency the bank gives it.
 
 ### Credit card accounts
 

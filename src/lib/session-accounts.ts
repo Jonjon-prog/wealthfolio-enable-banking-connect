@@ -12,12 +12,17 @@ function shownText(value: unknown): string | undefined {
   return text ? [...text].slice(0, MAX_TEXT).join('') : undefined;
 }
 
-/** The last four characters of an account's other identifier, when they are digits of a longer number. */
-function endOf(other: unknown): string | undefined {
+/**
+ * The last four characters of an account's other identifier, when they are digits of a longer number. A bank's own
+ * scheme (BANK) may hold anything: only a card's, as long as a card number, is taken for one.
+ */
+function endOf(other: unknown, kind: unknown): string | undefined {
   if (!other || typeof other !== 'object') return undefined;
   const { identification, scheme_name } = other as { identification?: unknown; scheme_name?: unknown };
-  if (typeof identification !== 'string' || !ACCOUNT_SCHEMES.includes(scheme_name)) return undefined;
+  if (typeof identification !== 'string') return undefined;
   const compact = identification.replace(/\s+/g, '');
+  const ofCard = kind === 'CARD' && scheme_name === 'BANK' && /^\d{13,19}$/.test(compact);
+  if (!ofCard && !ACCOUNT_SCHEMES.includes(scheme_name)) return undefined;
   return compact.length > 8 && /\d{4}$/.test(compact) ? compact.slice(-4) : undefined;
 }
 
@@ -33,7 +38,7 @@ export const sessionAccounts = (accounts: readonly SessionAccount[]): LinkedAcco
     const iban = a.account_id?.iban;
     const details = shownText(a.details);
     const product = shownText(a.product);
-    const otherId = iban ? undefined : endOf(a.account_id?.other);
+    const otherId = iban ? undefined : endOf(a.account_id?.other, a.cash_account_type);
     return {
       uid: a.uid || '',
       // As sent: a renewal matches an account without a hash or an IBAN by it. Empty when the bank gives no name: `accountLabel` words it where shown, never the id.

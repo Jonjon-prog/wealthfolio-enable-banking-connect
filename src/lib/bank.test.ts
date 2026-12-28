@@ -1474,7 +1474,7 @@ describe('goneNotice', () => {
     };
     const without = { ...renewed, accounts: [] };
     const notice = formatEnglish(goneNotice(described, successor([without], described, 'o1'), { uid: 'o1' }));
-    expect(notice).toContain('Savings · EUR · LDDS is not part of the renewed consent');
+    expect(notice).toContain('LDDS · EUR is not part of the renewed consent');
   });
 
   it('numbers an account without a name as the screens of its bank did', () => {

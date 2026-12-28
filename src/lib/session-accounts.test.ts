@@ -75,6 +75,26 @@ describe('sessionAccounts', () => {
     ])('keeps nothing of one %s', (_, other, iban?: string) => expect(otherId(other, iban)).toBeUndefined());
   });
 
+  describe('the number a bank gives a card under its own scheme', () => {
+    const otherId = (identification: string, cash_account_type?: string) =>
+      sessionAccounts([
+        { uid: 'u1', cash_account_type, account_id: { other: { identification, scheme_name: 'BANK' } } },
+      ])[0].otherId;
+
+    it('keeps its last four digits alone', () => {
+      expect(otherId('4970100000001111', 'CARD')).toBe('1111');
+      expect(otherId('4970 1000 0000 1111', 'CARD')).toBe('1111');
+    });
+
+    it('keeps nothing of what may be anything else', () => {
+      expect(otherId('4970100000001111', 'CACC')).toBeUndefined();
+      expect(otherId('4970100000001111')).toBeUndefined();
+      expect(otherId('497010000000', 'CARD')).toBeUndefined();
+      expect(otherId('49701000000000001111', 'CARD')).toBeUndefined();
+      expect(otherId('DOE1984-00001111', 'CARD')).toBeUndefined();
+    });
+  });
+
   it('names an account after its IBAN when the bank gives no name, else leaves the name empty, never its id', () => {
     const [byIban, unnamed] = sessionAccounts([{ uid: 'u1', account_id: { iban: 'FR76A' } }, { uid: 'u2' }]);
     expect(byIban.name).toBe('FR76A');

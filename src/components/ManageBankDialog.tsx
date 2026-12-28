@@ -2,7 +2,7 @@ import { DialogTitle, Icons } from '@wealthfolio/ui';
 import { useId } from 'react';
 import type { BankSync } from '../hooks/useBankSync';
 import { useI18n } from '../i18n';
-import { accountHeading, accountWithCurrency } from '../lib/accounts';
+import { accountHeading, accountWithCurrency, currencyNote } from '../lib/accounts';
 import { BANK_COLORS, bankInitials, colorName, connectionColor } from '../lib/bank';
 import { bankMeta, countryName } from '../lib/overview';
 import { accountState } from '../lib/state';
@@ -20,6 +20,7 @@ export function ManageBankDialog({ app, sessionId, closing }: { app: BankSync; s
   const close = () => app.closeDialog({ kind: 'bank', sessionId });
   const color = connectionColor(connection, app.connections.indexOf(connection));
   const bank = connection.aspsp.name;
+  const currency = currencyNote(connection.accounts);
 
   return (
     <HostDialog closing={closing} wide keep={false} onClose={close}>
@@ -101,6 +102,7 @@ export function ManageBankDialog({ app, sessionId, closing }: { app: BankSync; s
             );
           })}
         </ul>
+        {currency && <p className="ebs-muted ebs-small">{text(currency)}</p>}
       </div>
 
       <div className="ebs-row ebs-between" style={{ flexWrap: 'nowrap', alignItems: 'flex-start' }}>

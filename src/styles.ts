@@ -347,6 +347,7 @@ export const STYLES = `
 .ebs-found-date{grid-area:date;min-width:0}
 .ebs-found-more{grid-area:more;min-width:0}
 .ebs-found-hint{margin:0;padding-block-start:.875rem;border-block-start:1px solid var(--border)}
+.ebs-found-hint+.ebs-found-hint{padding-block-start:.375rem;border-block-start:0}
 @container ebs-page (width>40rem){.ebs-af-wrap{padding:1.5rem 1.5rem 3rem}}
 @container ebs-page (max-width:34rem){
 .ebs-af-fields{grid-template-columns:minmax(0,1fr)}

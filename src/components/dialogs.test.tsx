@@ -1421,13 +1421,30 @@ describe('Manage bank dialog: colors, accounts and the sign-in under way', () =>
     ];
     const { user, dialog } = await open(BANK, app);
     const rows = within(dialog).getAllByRole('listitem');
-    expect(rows[0].querySelector('.ebs-bkl-t')!.textContent).toBe('Livret A · EURSavings · JANE DOE•••• 4821');
+    expect(rows[0].querySelector('.ebs-bkl-t')!.textContent).toBe('JANE DOE · EURSavings•••• 4821');
     await user.click(
-      within(rows[1]).getByRole('button', { name: 'Link Livret A · EUR · •••• 9999 to a Wealthfolio account' }),
+      within(rows[1]).getByRole('button', { name: 'Link JANE DOE · EUR · •••• 9999 to a Wealthfolio account' }),
     );
     const editor = await screen.findByRole('dialog', { name: 'Link account' });
-    expect(within(editor).getByText(/^Livret A · EUR · •••• 9999, at Demo Bank\./)).toBeTruthy();
-    expect(within(editor).getByText('Savings · JANE DOE')).toBeTruthy();
+    expect(within(editor).getByText(/^JANE DOE · EUR · •••• 9999, at Demo Bank\./)).toBeTruthy();
+    expect(within(editor).getByText('Savings')).toBeTruthy();
+  });
+
+  it('says once that the bank sends no currency, under the list and where an account is created', async () => {
+    const note = 'The bank sends no currency: the addon assumes it is the euro.';
+    const app = ibans();
+    app.connections[0].accounts = [
+      { uid: 'uid-1', name: 'JANE DOE', currency: '' },
+      { uid: 'uid-2', name: 'JOHN DOE', currency: '' },
+    ];
+    const { user, dialog } = await open(BANK, app);
+    expect(within(dialog).getAllByText(note)).toHaveLength(1);
+    await user.click(within(dialog).getByRole('button', { name: 'Link JANE DOE · EUR to a Wealthfolio account' }));
+    const editor = await screen.findByRole('dialog', { name: 'Link account' });
+    expect(editor.textContent).not.toContain(note);
+    await user.click(within(editor).getByRole('combobox'));
+    await user.click(await screen.findByRole('option', { name: 'Create a Wealthfolio account' }));
+    expect(editor.textContent).toContain(note);
   });
 
   it('offers the eight colors of the palette, in its order', async () => {

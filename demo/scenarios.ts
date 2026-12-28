@@ -613,6 +613,16 @@ const DESCRIBED: SessionAccountFixture[] = [
     cash_account_type: 'LOAN',
     account_id: { iban: 'FR7630006000011234567890274' },
   },
+  // As a bank that describes every card alike, and tells them apart by their name or their number alone.
+  ...['1111', '2222', '3333'].map((end, i) => ({
+    uid: `uid-d-alike-${end}`,
+    name: i < 2 ? 'Visa Gold - MR JOHN DOE' : 'Visa Classic - MRS JANE DOE',
+    currency: 'EUR',
+    details: 'Card',
+    product: 'CB 5C 4T',
+    cash_account_type: 'CARD',
+    account_id: { other: { identification: `497010000000${end}`, scheme_name: 'BANK' } },
+  })),
   // Nothing tells these two apart: one type says nothing, the other is unknown.
   { uid: 'uid-d-twin-a', name: 'JANE DOE', currency: 'EUR', cash_account_type: 'OTHR' },
   { uid: 'uid-d-twin-b', name: 'JANE DOE', currency: 'EUR', cash_account_type: 'NEW_TYPE' },
@@ -1616,7 +1626,7 @@ export const SCENARIOS: Scenario[] = [
     id: 'account-details',
     title: 'What the bank says of its accounts',
     description:
-      'Example Bank sent ten accounts: two called Livret A that only their holder tells apart, two JANE DOE that nothing does, so they are numbered, a card with a card number, a loan with a long description, one named by its IBAN alone, which shows masked. Two are linked. See Manage bank and an account dialog; for the found accounts, Add a bank, pick Sample Online Bank, open it: it sends the same ones.',
+      'Example Bank sent thirteen accounts: two described as Livret A, so called by their holder, three cards described alike, two of them of one name that only their number tells apart, two JANE DOE that nothing does, so they are numbered, a card with a description of its own, a loan with a long description, one named by its IBAN alone, which shows masked. Two are linked. See Manage bank and an account dialog; for the found accounts, Add a bank, pick Sample Online Bank, open it: it sends the same ones.',
     apply(world) {
       connected(world);
       const linked = ['wf-checking', 'wf-savings'];
@@ -1798,10 +1808,12 @@ export const SCENARIOS: Scenario[] = [
   {
     id: 'no-currency',
     title: 'No currency from the bank',
-    description: 'Connected, but the bank sends no currency: each account says EUR is assumed.',
+    description:
+      'Connected, but the bank sends no currency: the accounts show EUR, and Manage bank says once, under them, that it is assumed. So do the found accounts and a Wealthfolio account to create.',
     apply(world) {
       connected(world);
       world.connections[0].accounts = world.connections[0].accounts.map((a) => ({ ...a, currency: '' }));
+      world.sessionAccounts = world.sessionAccounts.map((a) => ({ ...a, currency: '' }));
     },
   },
   {

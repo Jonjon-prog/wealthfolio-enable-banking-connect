@@ -13,8 +13,8 @@ export function AccountFacts({
   id?: string;
 }) {
   const { text } = useI18n();
-  const facts = accountFacts(account, bankAccounts);
-  const number = accountNumber(account);
+  const facts = accountFacts(account, bankAccounts, text);
+  const number = accountNumber(account, bankAccounts);
   if (!facts && !number) return null;
   return (
     <div id={id} className="ebs-facts">
