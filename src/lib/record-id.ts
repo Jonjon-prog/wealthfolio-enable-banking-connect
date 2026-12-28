@@ -80,6 +80,7 @@ const apart = (a: string | undefined, b: string | undefined) => daysApart(a, b) 
 interface Sought<A> {
   raw: BankTransaction;
   content: Content;
+  words: string;
   activity?: A;
 }
 
@@ -155,7 +156,7 @@ function pair<A>(
   // differ by them alone, one imported before the other, the new one would take the activity of the former.
   const days = ({ content }: Sought<A>, { kept }: Known<A>) =>
     kept?.money === content.money ? apart(kept.day, content.day) : Infinity;
-  take((one, k) => (wordsOf(one.raw) === k.words ? sameDay(days(one, k)) : undefined));
+  take((one, k) => (one.words === k.words ? sameDay(days(one, k)) : undefined));
   take((one, k) => sameDay(days(one, k)));
   // On a day the bank corrected. A reference given once each time tells it; under a repeated one, the bank must give
   // the former day no more, in a list that goes back to it. Past that, only for a transaction the last sync of the
@@ -211,6 +212,7 @@ export function identify<A extends StoredActivity>(
     raw,
     date: bookedOn(raw),
     content: contentOf(raw),
+    words: wordsOf(raw),
   }));
   const groups = new Map<string, Sought<A>[]>();
   for (const one of found) {

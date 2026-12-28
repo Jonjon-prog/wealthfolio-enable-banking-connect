@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { LEGACY_SOURCE_PREFIX, SOURCE_PREFIX } from './addon-id';
 import type { BankTransaction } from './bank-transaction';
-import { legacyRefs } from './record-id';
+import { identify, legacyRefs } from './record-id';
 import type { Connection, LinkedAccount } from './state';
 import { recordSyncs, syncConnection } from './sync';
 import { wealthfolio, type Held } from '../test-utils/wealthfolio';
@@ -208,6 +208,37 @@ describe('two transactions of one reference, on one day and of one amount', () =
     const reworded = [ticket, coffee].map((t) => ({ ...t, remittance_information: ['CARD PAYMENT'] }));
     expect(await sync(reworded)).toEqual([[0, 2]]);
     expect(holds()).toHaveLength(2);
+  });
+
+  it('have their words read once each, however many activities hold their reference', () => {
+    let reads = 0;
+    const counted = Array.from({ length: 30 }, (_, i): BankTransaction => {
+      const own = tx('R', '2.10', '2026-12-05');
+      return Object.defineProperty(own, 'remittance_information', {
+        enumerable: true,
+        get: () => {
+          reads++;
+          return [`CARD PAYMENT ${i}`];
+        },
+      });
+    });
+    const readsFor = (held: number) => {
+      const activities = Array.from({ length: held }, (_, i) => ({
+        id: `a${i}`,
+        sourceRecordId: `${SOURCE_PREFIX}R#${i}`,
+        metadata: {
+          addons: {
+            'enable-banking-connect': {
+              raw: tx('R', '2.10', '2026-12-05', { remittance_information: [`OTHER ${i}`] }),
+            },
+          },
+        },
+      }));
+      reads = 0;
+      identify(counted, activities);
+      return reads;
+    };
+    expect(readsFor(30)).toBe(readsFor(1));
   });
 });
 
