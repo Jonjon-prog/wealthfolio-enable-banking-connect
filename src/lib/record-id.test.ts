@@ -238,7 +238,8 @@ describe('two transactions of one reference, on one day and of one amount', () =
       identify(counted, activities);
       return reads;
     };
-    expect(readsFor(30)).toBe(readsFor(1));
+    expect(readsFor(1)).toBe(30);
+    expect(readsFor(30)).toBe(30);
   });
 });
 
