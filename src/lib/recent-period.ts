@@ -2,7 +2,7 @@ import { keptTransaction } from './activity-raw';
 import type { FailureCause } from './api-problem';
 import { amountOf, bookedOn, isReadable, readAmount } from './bank-transaction';
 import { isEarlier } from './import-start';
-import type { Identified, StoredActivity } from './record-id';
+import { CORRECTED_DAYS, type Identified, type StoredActivity } from './record-id';
 import { lastSyncDay } from './setup';
 import type { LinkedAccount, WholeRead } from './state';
 
@@ -31,6 +31,19 @@ const NOT_THE_PERIOD: readonly FailureCause[] = ['credentials', 'consent', 'rate
  */
 export const needsWholeAfter = (cause: FailureCause) => !NOT_THE_PERIOD.includes(cause);
 
+/** Why a short request was in vain: the failure it met, or a doubt it left. */
+export type InVain = FailureCause | 'doubt';
+
+const isUnanswered = (why: InVain) => why === 'unreachable' || why === 'unavailable';
+
+/**
+ * Whether a short request in vain waits a week, once the whole read failed too for `cause`: a bank that takes none and
+ * allows one read a day would fail every other sync. Not when neither had an answer, as while offline.
+ */
+export const waitsAWeek = (why: InVain, cause: FailureCause) => !isUnanswered(why) || !isUnanswered(cause);
+
+const daysAfter = (day: string, days: number) => new Date(Date.parse(day) + days * DAY_MS).toISOString().slice(0, 10);
+
 /** Whether a day is one of the last seven, `today` included. One ahead is not: the clock was wrong, or is. */
 function isThisWeek(day: string, today: string): boolean {
   const age = (Date.parse(today) - Date.parse(day)) / DAY_MS;
@@ -51,7 +64,7 @@ export function recentStart(account: LinkedAccount, today: string): string | und
   // The bank would most likely be asked twice again, once in vain.
   if (wholeRead.vain && isThisWeek(wholeRead.vain, today)) return undefined;
 
-  const start = new Date(Date.parse(last) - RECENT_DAYS * DAY_MS).toISOString().slice(0, 10);
+  const start = daysAfter(last, -RECENT_DAYS);
   // Some banks answer an error for a day before the account was opened.
   return wholeRead.since && wholeRead.since <= start ? start : undefined;
 }
@@ -59,7 +72,8 @@ export function recentStart(account: LinkedAccount, today: string): string | und
 /**
  * Whether only the whole history tells if a transaction is new, among those since the day `from`: `identify` says so,
  * or gave it an activity that may be the one of an older transaction, which the bank was not asked for. Such an activity
- * was imported for a day before `from`, or kept nothing of the bank and no longer looks like the transaction.
+ * was imported for another day, before `from` or so close after it that the bank may since have moved its transaction
+ * before, or kept nothing of the bank and no longer looks like the transaction.
  */
 export function needsWholeHistory({ raw, date, activity, doubt }: Identified<StoredActivity>, from: string): boolean {
   if (doubt) return true;
@@ -68,7 +82,7 @@ export function needsWholeHistory({ raw, date, activity, doubt }: Identified<Sto
   const kept: unknown = keptTransaction(activity);
   if (isReadable(kept)) {
     const keptDay = bookedOn(kept).slice(0, 10);
-    return keptDay < from && keptDay !== day;
+    return keptDay !== day && keptDay < daysAfter(from, CORRECTED_DAYS);
   }
   const own = activity.date instanceof Date ? activity.date.toISOString() : (activity.date ?? '');
   return own.slice(0, 10) !== day || readAmount(activity.amount) !== amountOf(raw);
@@ -86,22 +100,36 @@ export interface HistoryRead {
   since?: string;
 }
 
+/** What stays of `wholeRead` once it proves nothing more: the last short request in vain, not sent again for a week. */
+const unproven = (vain?: string): WholeRead | undefined => (vain ? { on: vain, at: 0, vain } : undefined);
+
 /**
- * What to keep on an account, as the list holds it, once a sync succeeded at `at`. Nothing without `read`, so that
+ * What to keep on an account, as the list holds it, once a sync succeeded at `at`. No proof without `read`, so that
  * each sync tries again the transactions left out. A short one makes nothing up: the whole history must have been read
  * before, up to the last sync recorded.
  */
 export function wholeReadAfter(
   { wholeRead, lastSyncedAt }: LinkedAccount,
-  { read, gaveWay }: { read?: HistoryRead; gaveWay?: boolean },
+  { read, gaveWay }: { read?: HistoryRead; gaveWay?: string },
   at: number,
 ): WholeRead | undefined {
-  if (!read) return undefined;
-  const { on, whole, importFrom, since } = read;
-  if (whole) {
-    const vain = gaveWay ? on : wholeRead?.vain;
+  const vain = gaveWay ?? wholeRead?.vain;
+  if (read?.whole) {
+    const { on, importFrom, since } = read;
     return { on, at, ...(importFrom && { from: importFrom }), ...(since && { since }), ...(vain && { vain }) };
   }
-  if (!wholeRead || wholeRead.at !== lastSyncedAt) return undefined;
-  return { ...wholeRead, at, ...(isEarlier(wholeRead.from, importFrom) && { from: importFrom }) };
+  if (!read || !wholeRead || wholeRead.at !== lastSyncedAt) return unproven(vain);
+  return { ...wholeRead, at, ...(isEarlier(wholeRead.from, read.importFrom) && { from: read.importFrom }) };
+}
+
+/**
+ * The same once a sync failed: nothing proven any more after a short request in vain (`gaveWay`), whatever stopped the
+ * other one, nor after a failure the period may explain.
+ */
+export function wholeReadAfterFailure(
+  { wholeRead }: LinkedAccount,
+  cause: FailureCause,
+  gaveWay?: string,
+): WholeRead | undefined {
+  return gaveWay || needsWholeAfter(cause) ? unproven(gaveWay ?? wholeRead?.vain) : wholeRead;
 }

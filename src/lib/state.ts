@@ -46,13 +46,16 @@ export interface CredentialsVerdict {
 export interface WholeRead {
   /** The day it started. */
   on: string;
-  /** `lastSyncedAt` as the last sync of a version that keeps this left it: another one synced since if they differ. */
+  /**
+   * `lastSyncedAt` as the last sync of a version that keeps this left it. Nothing is proven when they differ: another
+   * version synced since, or, at 0, only `vain` is kept.
+   */
   at: number;
   /** The latest start date a sync used from then on; absent when each one took everything. */
   from?: string;
   /** The day of the oldest transaction the bank gave; absent when it gave none. */
   since?: string;
-  /** The day a request for the recent transactions alone last gave way to one for the whole history. */
+  /** The day a request for the recent transactions alone was last in vain, and gave way to one for the whole history. */
   vain?: string;
 }
 

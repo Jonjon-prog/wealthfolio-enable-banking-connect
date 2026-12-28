@@ -3,7 +3,16 @@ import { activityTypeFor, CREDIT_CARD } from './activity-type';
 import { bookedOn, readAnswer, type BankTransaction } from './bank-transaction';
 import { mapIdentified } from './mapping';
 import { identify, legacyRefs, type StoredActivity } from './record-id';
-import { needsWholeAfter, needsWholeHistory, recentStart, wholeReadAfter, type HistoryRead } from './recent-period';
+import {
+  needsWholeAfter,
+  needsWholeHistory,
+  recentStart,
+  waitsAWeek,
+  wholeReadAfter,
+  wholeReadAfterFailure,
+  type HistoryRead,
+  type InVain,
+} from './recent-period';
 import { inAccountTurn } from './account-turn';
 import { accountLabel } from './accounts';
 import { apiProblem, problemCause, type FailureCause } from './api-problem';
@@ -78,8 +87,8 @@ export interface AccountOutcome {
   lastSyncedOn?: string;
   /** Set on a success that left no transaction out: see `wholeReadAfter`. */
   read?: HistoryRead;
-  /** The sync asked for the recent transactions alone first, in vain. */
-  gaveWay?: boolean;
+  /** The day of the sync, when it asked for the recent transactions alone first, in vain, and is to wait a week. */
+  gaveWay?: string;
 }
 
 export interface SyncResult {
@@ -235,19 +244,20 @@ const importHistory = (account: Linked, transactions: readonly BankTransaction[]
   });
 
 /**
- * Asks the bank for the transactions of an account since the day `from`, and imports them. Undefined, with nothing
- * imported, when only the whole history will do: after an error that period may explain, or when they leave a doubt.
+ * Asks the bank for the transactions of an account since the day `from`, and imports them. Why it was in vain, with
+ * nothing imported, when only the whole history will do: an error that period may explain, or a doubt they leave.
  */
 async function bringRecent(account: Linked, deps: SyncDeps, from: string) {
   let recent;
   try {
     recent = readAnswer(await deps.getTransactions(account.uid, { strategy: 'default', dateFrom: from }));
   } catch (error) {
-    if (needsWholeAfter(failureCause(error))) return undefined;
+    const inVain: InVain = failureCause(error);
+    if (needsWholeAfter(inVain)) return { inVain };
     throw error;
   }
   const done = await importHistory(account, recent.transactions, deps, from);
-  return done && { ...recent, ...done, limited: false, whole: false };
+  return done ? { ...recent, ...done, limited: false, whole: false } : { inVain: 'doubt' as const };
 }
 
 /** Asks the bank for the whole history of an account, never inside a turn of its Wealthfolio account, and imports it. */
@@ -287,13 +297,13 @@ export async function syncConnection(
   for (const account of syncable(connection, only)) {
     const sentAt = now();
     const from = recent ? recentStart(account, today) : undefined;
-    let gaveWay = false;
+    let inVain: InVain | undefined;
     try {
       const { importFrom } = account;
-      const recentOnly = from && (await bringRecent(account, deps, from));
-      gaveWay = !!from && !recentOnly;
+      const recentOnly = from ? await bringRecent(account, deps, from) : undefined;
+      if (recentOnly && 'inVain' in recentOnly) inVain = recentOnly.inVain;
       const { transactions, unreadable, limited, whole, mapped, rows, fresh, checked, summary } =
-        recentOnly || (await bringWhole(account, deps));
+        recentOnly && !('inVain' in recentOnly) ? recentOnly : await bringWhole(account, deps);
       const unread = unreadable.filter((day) => !importFrom || !day || day >= importFrom).length;
       const refused = refusedRows(checked, summary);
       const duplicates = summary.duplicates + rows.length - fresh.length;
@@ -319,7 +329,7 @@ export async function syncConnection(
           ...(unread > 0 && { unreadable: unread }),
         },
         lastSyncedOn: today,
-        ...(gaveWay && { gaveWay }),
+        ...(inVain && { gaveWay: today }),
         ...(!refused && !unread && { read: { on: today, whole, importFrom, since: firstDay(transactions) } }),
       });
     } catch (error) {
@@ -328,7 +338,7 @@ export async function syncConnection(
         sessionId: connection.sessionId,
         uid: account.uid,
         result: { ...resultTimes(sentAt, now()), accountId: account.accountId, failure: storedFailure(error) },
-        ...(gaveWay && { gaveWay }),
+        ...(inVain && waitsAWeek(inVain, failureCause(error)) && { gaveWay: today }),
       });
     }
   }
@@ -407,24 +417,23 @@ export function recordSyncs(connections: Connection[], outcomes: AccountOutcome[
       if (!done) return a;
       // Another sync may have recorded a newer result meanwhile, such as the auto sync during a manual one.
       const kept = lastResultOf(a);
-      const lastResult = kept && kept.at > done.result.at ? a.lastResult : done.result;
+      const outdated = !!kept && kept.at > done.result.at;
+      const lastResult = outdated ? a.lastResult : done.result;
       const synced = 'imported' in done.result && { lastSyncedOn: done.lastSyncedOn, lastSyncedAt: done.result.at };
       const credentialsVerdict = learned(a, done.result);
       const recorded = { ...a, ...synced, lastResult, ...(credentialsVerdict && { credentialsVerdict }) };
-      if (synced) {
-        const wholeRead = wholeReadAfter(a, done, done.result.at);
-        if (wholeRead) recorded.wholeRead = wholeRead;
-        else delete recorded.wholeRead;
-      } else {
-        // After a request in vain, whatever stopped the other one: sent again, it would be in vain again.
-        if (done.gaveWay || ('failure' in done.result && needsWholeAfter(done.result.failure.cause))) {
-          delete recorded.wholeRead;
-        }
-        if (!isSynced(a)) {
-          delete recorded.lastSyncedOn;
-          delete recorded.lastSyncedAt;
-          delete recorded.wholeRead;
-        }
+      // The newer sync may have left out transactions this one did not meet, so this one proves nothing.
+      const { read, gaveWay } = done;
+      const wholeRead =
+        'failure' in done.result
+          ? wholeReadAfterFailure(a, done.result.failure.cause, gaveWay)
+          : wholeReadAfter(a, { read: outdated ? undefined : read, gaveWay }, done.result.at);
+      if (wholeRead) recorded.wholeRead = wholeRead;
+      else delete recorded.wholeRead;
+      if (!synced && !isSynced(a)) {
+        delete recorded.lastSyncedOn;
+        delete recorded.lastSyncedAt;
+        delete recorded.wholeRead;
       }
       return recorded;
     }),

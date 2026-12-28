@@ -65,12 +65,20 @@ function world(list: unknown[], account: Partial<LinkedAccount> = {}) {
     today: () => '',
   };
 
+  /** A sync that ended, recorded once `record` is called: another one may be before. */
+  const run = async (day: string, recent: boolean, time = '08:00') => {
+    const moment = Date.parse(`${day}T${time}:00Z`);
+    const clock = { ...deps, today: () => day, now: () => moment };
+    const { outcomes, reports } = await syncConnection(connections[0], clock, undefined, recent);
+    const record = () => {
+      connections = recordSyncs(connections, outcomes);
+    };
+    return { done: { ...reports[0], asked: asked.splice(0) }, record };
+  };
   const sync = async (day: string, recent: boolean) => {
-    const moment = Date.parse(`${day}T08:00:00Z`);
-    const run = { ...deps, today: () => day, now: () => moment };
-    const { outcomes, reports } = await syncConnection(connections[0], run, undefined, recent);
-    connections = recordSyncs(connections, outcomes);
-    return { ...reports[0], asked: asked.splice(0) };
+    const { done, record } = await run(day, recent);
+    record();
+    return done;
   };
   return {
     host,
@@ -80,6 +88,7 @@ function world(list: unknown[], account: Partial<LinkedAccount> = {}) {
     change: (patch: Partial<LinkedAccount>) => {
       connections = [{ ...connections[0], accounts: [{ ...connections[0].accounts[0], ...patch }] }];
     },
+    run,
     auto: (day: string) => sync(day, true),
     manual: (day: string) => sync(day, false),
     /** The day and the amount of each activity. */
@@ -211,17 +220,83 @@ describe('a sync that may ask for the recent transactions alone', () => {
       expect((await w.auto('2026-11-28')).asked).toEqual([LONGEST]);
     });
 
-    it('is not sent again while the bank is down for every request', async () => {
+    it('is not sent again for a week, though the bank answered an error to the whole history too', async () => {
       const w = world([OLD]);
-      await w.auto('2026-11-25');
+      await w.auto('2026-11-20');
       w.bank.before = () => {
         throw answer(400, 'Error interacting with ASPSP', 'ASPSP_ERROR');
       };
-      expect(await w.auto('2026-11-26')).toMatchObject({ asked: [since('2026-09-26'), LONGEST], failure: {} });
-      expect(await w.auto('2026-11-27')).toMatchObject({ asked: [LONGEST], failure: {} });
+      expect(await w.auto('2026-11-21')).toMatchObject({ asked: [since('2026-09-21'), LONGEST], failure: {} });
+      expect(await w.auto('2026-11-22')).toMatchObject({ asked: [LONGEST], failure: {} });
       w.bank.before = () => {};
-      expect((await w.auto('2026-11-28')).asked).toEqual([LONGEST]);
-      expect((await w.auto('2026-11-29')).asked).toEqual([since('2026-09-29')]);
+      expect((await w.auto('2026-11-23')).asked).toEqual([LONGEST]);
+      expect((await w.auto('2026-11-27')).asked).toEqual([LONGEST]);
+      expect((await w.auto('2026-11-28')).asked).toEqual([since('2026-09-28')]);
+    });
+
+    it('makes a sync fail once a week alone at a bank that takes no first day and one read a day', async () => {
+      const w = world([OLD]);
+      await w.auto('2026-11-10');
+      let reads = 0;
+      w.bank.before = ({ dateFrom }) => {
+        if (reads++) throw answer(429, 'Too many requests');
+        if (dateFrom) throw answer(400, 'Error interacting with ASPSP', 'ASPSP_ERROR');
+      };
+      const failed: number[] = [];
+      for (let day = 11; day < 28; day++) {
+        reads = 0;
+        if ((await w.auto(`2026-11-${day}`)).failure) failed.push(day);
+      }
+      expect(failed).toEqual([11, 18, 25]);
+    });
+
+    it.each([
+      ['refused, then the whole history unanswered', refusedPeriod(), new UnreachableError(msg('errors.unreachable'))],
+      ['refused, then Enable Banking down', refusedPeriod(), answer(503, 'Service unavailable')],
+      ['unanswered, then the whole history refused', new UnreachableError(msg('errors.unreachable')), answer(400, 'X')],
+    ])('is not sent again for a week either when it was %s', async (_what, short, whole) => {
+      const w = world([OLD]);
+      await w.auto('2026-11-20');
+      w.bank.before = ({ dateFrom }) => {
+        throw dateFrom ? short : whole;
+      };
+      expect(await w.auto('2026-11-21')).toMatchObject({ asked: [since('2026-09-21'), LONGEST], failure: {} });
+      w.bank.before = () => {};
+      for (const day of ['2026-11-22', '2026-11-27']) expect((await w.auto(day)).asked).toEqual([LONGEST]);
+      expect((await w.auto('2026-11-28')).asked).toEqual([since('2026-09-28')]);
+    });
+
+    it.each([
+      ['while offline', new UnreachableError(msg('errors.unreachable'))],
+      ['while Enable Banking is down', answer(503, 'Service unavailable')],
+    ])('is sent again soon when nothing was answered %s, whatever the period', async (_when, error) => {
+      const w = world([OLD]);
+      await w.auto('2026-11-25');
+      w.bank.before = () => {
+        throw error;
+      };
+      expect(await w.auto('2026-11-26')).toMatchObject({ asked: [since('2026-09-26'), LONGEST], failure: {} });
+      w.bank.before = () => {};
+      expect((await w.auto('2026-11-27')).asked).toEqual([LONGEST]);
+      expect((await w.auto('2026-11-28')).asked).toEqual([since('2026-09-28')]);
+    });
+
+    it('is still not sent again in its week once offline, nor after a transaction left out', async () => {
+      const w = world([OLD]);
+      await w.auto('2026-11-19');
+      w.bank.before = refusesDays(refusedPeriod());
+      await w.auto('2026-11-20');
+      w.bank.before = () => {
+        throw new UnreachableError(msg('errors.unreachable'));
+      };
+      expect((await w.auto('2026-11-21')).failure).toBeDefined();
+      w.bank.before = () => {};
+      const broken = { ...tx('2026-11-22'), transaction_amount: null };
+      w.bank.list.push(broken);
+      await w.auto('2026-11-22');
+      w.bank.list.pop();
+      for (const day of ['2026-11-23', '2026-11-26']) expect((await w.auto(day)).asked).toEqual([LONGEST]);
+      expect((await w.auto('2026-11-27')).asked).toEqual([since('2026-09-27')]);
     });
   });
 
@@ -274,6 +349,47 @@ describe('a sync that may ask for the recent transactions alone', () => {
     });
   });
 
+  describe('two syncs at once, the first to end recorded last', () => {
+    /** The first one reads everything and meets nothing wrong, unlike the second, whose end `spoil` prepares. */
+    const both = async (w: ReturnType<typeof world>, spoil: () => void) => {
+      const first = await w.run('2026-11-25', true, '08:00');
+      expect(first.done.asked).toEqual([LONGEST]);
+      spoil();
+      const second = await w.run('2026-11-25', false, '08:01');
+      second.record();
+      first.record();
+      return second.done;
+    };
+
+    it('read everything again while the second left a transaction out', async () => {
+      const w = world([OLD]);
+      await both(w, () => w.bank.list.push({ ...tx('2026-08-10'), transaction_amount: null }));
+      expect((await w.auto('2026-11-26')).asked).toEqual([LONGEST]);
+    });
+
+    it('read everything again once Wealthfolio refused what the second brought', async () => {
+      const w = world([OLD]);
+      const second = await both(w, () => {
+        w.bank.list.push(tx('2026-08-10', amount('42.00')));
+        w.deps.importActivities = async () => ({
+          summary: { imported: 0, duplicates: 0, skipped: 0, success: false },
+        });
+      });
+      expect(second.failure).toBeDefined();
+      w.deps.importActivities = w.host.importActivities;
+      expect(await w.auto('2026-11-26')).toMatchObject({ asked: [LONGEST], imported: 1 });
+    });
+
+    it('may ask for the recent transactions next when recorded in their order', async () => {
+      const w = world([OLD]);
+      const first = await w.run('2026-11-25', true, '08:00');
+      const second = await w.run('2026-11-25', false, '08:01');
+      first.record();
+      second.record();
+      expect((await w.auto('2026-11-26')).asked).toEqual([since('2026-09-26')]);
+    });
+  });
+
   describe('the start date', () => {
     it('brings back what it left out once it moves back, however old', async () => {
       const w = world([OLD, tx('2026-03-01'), tx('2026-11-20')], { importFrom: '2026-11-01' });
@@ -309,12 +425,47 @@ describe('a sync that may ask for the recent transactions alone', () => {
       expect(w.holds()).toHaveLength(3);
     });
 
+    it('asks the bank once a day for a week, though the whole history was unanswered after it', async () => {
+      const w = world([OLD, P('2026-02-01', '5.00'), P('2026-11-19', '10.00')]);
+      await w.auto('2026-11-20');
+      w.bank.list = [OLD, P('2026-02-01', '5.00'), P('2026-11-21', '10.00')];
+      w.bank.before = ({ dateFrom }) => {
+        if (!dateFrom) throw new UnreachableError(msg('errors.unreachable'));
+      };
+      expect(await w.auto('2026-11-21')).toMatchObject({ asked: [since('2026-09-21'), LONGEST], failure: {} });
+      w.bank.before = () => {};
+      for (const day of ['2026-11-22', '2026-11-27']) {
+        expect(await w.auto(day)).toMatchObject({ asked: [LONGEST], imported: 0 });
+      }
+    });
+
     it('takes no new transaction for the one just before the period, which the bank was not asked for', async () => {
       const w = world([OLD, P('2026-09-20', '10.00')]);
       await w.auto('2026-11-26');
       w.bank.list.push(P('2026-09-28', '10.00'));
       expect(await w.auto('2026-11-27')).toMatchObject({ asked: [since('2026-09-27'), LONGEST], imported: 1 });
       expect(w.holds()).toHaveLength(3);
+    });
+
+    it('loses no new transaction to one the bank moved to just before the period', async () => {
+      const w = world([OLD, P('2026-09-28', '10.00')]);
+      await w.auto('2026-11-26');
+      w.bank.list = [OLD, P('2026-09-26', '10.00'), P('2026-10-01', '10.00')];
+      expect(await w.auto('2026-11-27')).toMatchObject({ asked: [since('2026-09-27'), LONGEST], imported: 1 });
+      expect(w.holds()).toHaveLength(3);
+    });
+
+    it.each([
+      ['2026-10-06', '2026-10-08', 2, 'could'],
+      ['2026-10-07', '2026-10-09', 1, 'could not'],
+    ])('imported for %s and given for %s, asks the bank %i time(s), as it %s have left the period', async (...edge) => {
+      const [before, now, times] = edge;
+      const w = world([OLD, P(before, '10.00')]);
+      await w.auto('2026-11-26');
+      w.bank.list = [OLD, P(now, '10.00')];
+      const done = await w.auto('2026-11-27');
+      expect(done.imported).toBe(0);
+      expect(done.asked).toEqual([since('2026-09-27'), LONGEST].slice(0, times));
     });
 
     it('asks nothing more for a day the bank corrected within the period', async () => {
