@@ -11,6 +11,17 @@ interface Open {
   done?: Done;
 }
 
+/** What an import brought, and its place among the imports and the checks, in the order each was known or asked. */
+interface Outcome {
+  item: EntryItem;
+  result: AloneOutcome;
+  turn: number;
+}
+
+/** Whether an outcome is about that line: it holds for the account it was imported into, unless the link changed. */
+const isAbout = ({ item, result }: Outcome, line: EntryItem) =>
+  item.key === line.key && (item.accountId === line.accountId || result.state === 'changed');
+
 /**
  * Gives `target` the focus where it was lost: with a button now gone, or turned off meanwhile, or in the dialog just
  * closed, `inert` while it fades. Anywhere else, the user put it there.
@@ -39,9 +50,10 @@ export function useOpenEntry(
   const { text } = useI18n();
   const [open, setOpen] = useState<Open>();
   const [checked, setChecked] = useState<{ subject: string; check?: EntryCheck }>();
-  const [outcome, setOutcome] = useState<{ item: EntryItem; result: AloneOutcome }>();
+  const [outcome, setOutcome] = useState<Outcome>();
   const [importing, setImporting] = useState<ReadonlySet<string>>(new Set());
   const running = useRef(new Set<string>());
+  const turns = useRef(0);
 
   // Its activity deleted in Wealthfolio since, it is the line opened again.
   const made = open?.done && [...justImported(shown, [open.done])][0];
@@ -61,11 +73,14 @@ export function useOpenEntry(
   useEffect(() => {
     if (subject === undefined || !latest.current.missing) return;
     let current = true;
+    const turn = ++turns.current;
     void latest.current.app.checkEntry(latest.current.missing).then((check) => {
       if (!current) return;
       setChecked({ subject, check });
-      // A later check knows more than what an import learned before it.
-      setOutcome((o) => (o && o.result.state !== 'failed' && o.result.state !== 'changed' ? undefined : o));
+      // It knows more than what an import learned before it was asked, never than one that ended since.
+      setOutcome((o) =>
+        o && o.turn < turn && o.result.state !== 'failed' && o.result.state !== 'changed' ? undefined : o,
+      );
     });
     return () => {
       current = false;
@@ -80,10 +95,8 @@ export function useOpenEntry(
   useEffect(() => {
     if (!outcome || told.current === outcome) return;
     told.current = outcome;
-    if (item?.key === outcome.item.key) {
-      takeFocus(heading.current);
-      return;
-    }
+    if (item?.key === outcome.item.key) takeFocus(heading.current);
+    if (item && isAbout(outcome, item)) return;
     const problem = importProblem(outcome.item, outcome.result);
     if (problem) toast.error(text(problem));
   }, [outcome, item, toast, text, heading]);
@@ -112,7 +125,7 @@ export function useOpenEntry(
       onImported(done);
       setOpen((now) => (now?.key === key ? { ...now, done } : now));
     } else if (mounted.current) {
-      setOutcome({ item: target, result });
+      setOutcome({ item: target, result, turn: ++turns.current });
     } else {
       const problem = importProblem(target, result);
       if (problem) toast.error(text(problem));
@@ -155,7 +168,7 @@ export function useOpenEntry(
       apiHost: app.apiHost,
       syncing: busy === 'all' || busy === missing.sessionId || busy === missing.accountUid,
       check,
-      outcome: outcome?.item.key === missing.key ? outcome.result : undefined,
+      outcome: outcome && isAbout(outcome, missing) ? outcome.result : undefined,
     });
 
   return { item, note, check, importing, importIt, link, show };

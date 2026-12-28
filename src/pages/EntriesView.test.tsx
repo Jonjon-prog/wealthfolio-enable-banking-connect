@@ -618,6 +618,78 @@ describe('EntriesView: a transaction not imported', () => {
     expect(checkEntry).toHaveBeenCalledTimes(1);
   });
 
+  it('keeps what an import learned over a check that started before it, and drops it for one that started after', async () => {
+    const refusal: AloneOutcome = { state: 'refused', errors: ['Invalid symbol'] };
+    const shown = await openNew({ visit: 1 });
+    await screen.findByText(/The next sync will import it/);
+    const slow = held<object>();
+    const importEntry = vi.fn(async () => refusal);
+    again(shown, {}, { visit: 2, checkEntry: vi.fn(() => slow.promise), importEntry });
+    await shown.user.click(button('Import this transaction')!);
+    expect(screen.getByText(/Wealthfolio refuses this transaction/)).toBeTruthy();
+
+    await act(async () => slow.release({ state: 'ready', activityType: 'WITHDRAWAL' }));
+    expect(screen.getByText(/Wealthfolio refuses this transaction/)).toBeTruthy();
+    expect(button('Import this transaction')).toBeNull();
+
+    again(shown, {}, { visit: 3, importEntry });
+    await screen.findByText(/The next sync will import it/);
+    expect(button('Import this transaction')).toBeTruthy();
+  });
+
+  it('drops a refusal once a later check accepts it, even if the import of another line ended meanwhile', async () => {
+    const other = held<AloneOutcome>();
+    const slow = held<object>();
+    const importEntry = vi.fn((it: EntryItem) =>
+      it.ref === 'ref-2' ? other.promise : Promise.resolve<AloneOutcome>({ state: 'refused', errors: [] }),
+    );
+    const shown = await openNew({ visit: 1, importEntry }, { items: [NEW, missing('ref-2')] });
+    await shown.user.click(rows()[1]);
+    await shown.user.click(button('Import this transaction')!);
+    await shown.user.click(rows()[0]);
+    await shown.user.click(button('Import this transaction')!);
+    expect(screen.getByText(/Wealthfolio refuses this transaction/)).toBeTruthy();
+
+    again(shown, { items: [NEW, missing('ref-2')] }, { visit: 2, importEntry, checkEntry: vi.fn(() => slow.promise) });
+    await act(async () => other.release({ state: 'imported', id: 'ref-2' }));
+    await act(async () => slow.release({ state: 'ready', activityType: 'WITHDRAWAL' }));
+    expect(screen.queryByText(/Wealthfolio refuses this transaction/)).toBeNull();
+    expect(button('Import this transaction')).toBeTruthy();
+  });
+
+  it('never tells the refusal of one account on the line of the account linked in its place', async () => {
+    const { promise, release } = held<AloneOutcome>();
+    const importEntry = vi.fn(() => promise);
+    const shown = await openNew({ importEntry });
+    await shown.user.click(button('Import this transaction')!);
+    const relinked = { ...BANK, accounts: [{ ...BANK.accounts[0], accountId: 'wf-2' }, BANK.accounts[1]] };
+    again(
+      shown,
+      { items: [missing('ref-1', { accountId: 'wf-2', account: 'Travel' })] },
+      { importEntry, connections: [relinked] },
+    );
+    await act(async () => release({ state: 'refused', errors: [] }));
+    expect(screen.queryByText(/Wealthfolio refuses this transaction/)).toBeNull();
+    expect(button('Import this transaction')).toBeTruthy();
+    expect(shown.app.api.toast.error).toHaveBeenCalledTimes(1);
+  });
+
+  it('says in the detail that the link changed, under the account linked now', async () => {
+    const { promise, release } = held<AloneOutcome>();
+    const importEntry = vi.fn(() => promise);
+    const shown = await openNew({ importEntry });
+    await shown.user.click(button('Import this transaction')!);
+    const relinked = { ...BANK, accounts: [{ ...BANK.accounts[0], accountId: 'wf-2' }, BANK.accounts[1]] };
+    again(
+      shown,
+      { items: [missing('ref-1', { accountId: 'wf-2', account: 'Travel' })] },
+      { importEntry, connections: [relinked] },
+    );
+    await act(async () => release({ state: 'changed' }));
+    expect(screen.getByText(/The link of this account changed meanwhile/)).toBeTruthy();
+    expect(shown.app.api.toast.error).not.toHaveBeenCalled();
+  });
+
   it('never shows the check of a line on another one', async () => {
     const slow = held<object>();
     const checkEntry = vi.fn((it: EntryItem) =>
