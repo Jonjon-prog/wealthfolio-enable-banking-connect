@@ -19,7 +19,14 @@ import {
 import { isSynced } from './setup';
 import { linkedBanks } from './setup-guide';
 import type { SpendingContextLike } from './spending-check';
-import { accountState, type Connection, type LeftOut, type LinkedAccount, type StoredFailure } from './state';
+import {
+  accountState,
+  takesImports,
+  type Connection,
+  type LeftOut,
+  type LinkedAccount,
+  type StoredFailure,
+} from './state';
 import { syncable } from './sync';
 
 /*
@@ -159,7 +166,13 @@ export interface LeftToImport {
   banks: string[];
 }
 
-const neverSynced = ({ accounts }: Connection) => accounts.filter((a) => accountState(a) === 'linked' && !isSynced(a));
+const neverSynced = ({ accounts }: Connection) => accounts.filter((a) => takesImports(a) && !isSynced(a));
+
+/** The linked accounts whose Wealthfolio account is archived or not found, which no import goes into, if any. */
+export function outNote(connections: readonly Connection[]): Message | undefined {
+  const count = connections.flatMap((c) => c.accounts).filter((a) => a.accountId && !takesImports(a)).length;
+  return count ? msg('guide.import.out', { count }) : undefined;
+}
 
 export function leftToImport(connections: readonly Connection[], starts: ImportedStarts = NO_STARTS): LeftToImport {
   const ready = connections.map((c) => syncable(c).filter((a) => !isSynced(a) || startsEarlier(starts, c, a)).length);
@@ -182,13 +195,19 @@ export function reopenedImport(
 } {
   const { ready, paused, banks } = leftToImport(connections, starts);
   const waiting = paused ? msg('guide.import.neverSynced', { count: paused }) : undefined;
+  const out = outNote(connections);
   if (ready) {
-    const intro = sentences(msg('guide.import.left', { count: ready, banks: andList(banks) }), waiting);
+    const intro = sentences(msg('guide.import.left', { count: ready, banks: andList(banks) }), waiting, out);
     return { kind: 'ready', title: msg('guide.titles.import'), intro };
   }
-  if (waiting) return { kind: 'paused', title: msg('guide.import.nothingNow'), intro: waiting };
-  const count = connections.flatMap((c) => c.accounts).filter((a) => accountState(a) === 'linked').length;
-  return { kind: 'none', title: msg('guide.import.allDone'), intro: msg('guide.import.allSynced', { count }) };
+  if (waiting) return { kind: 'paused', title: msg('guide.import.nothingNow'), intro: sentences(waiting, out) };
+  const count = connections.flatMap((c) => c.accounts).filter(takesImports).length;
+  if (!count && out) return { kind: 'none', title: msg('guide.import.nothingNow'), intro: out };
+  return {
+    kind: 'none',
+    title: msg('guide.import.allDone'),
+    intro: sentences(msg('guide.import.allSynced', { count }), out),
+  };
 }
 
 /**
@@ -343,11 +362,12 @@ export function spendingRows(
   const rows = new Map<string, SpendingRow>();
   for (const { accounts } of linkedBanks(connections)) {
     for (const a of accounts) {
-      if (accountState(a) !== 'linked' || !a.accountId || rows.has(a.accountId)) continue;
+      if (!takesImports(a) || !a.accountId || rows.has(a.accountId)) continue;
       const tracked = context.enabled && context.accountIds.includes(a.accountId);
       rows.set(a.accountId, { accountId: a.accountId, title: accountTitle(a, accounts, names), tracked });
     }
   }
+  if (!rows.size) return undefined;
   const list = [...rows.values()];
   if (list.every((r) => r.tracked)) return { rows: list };
   return { rows: list, note: context.enabled ? msg('guide.import.spendingNote') : msg('spending.disabledHere') };

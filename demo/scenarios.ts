@@ -1761,6 +1761,37 @@ export const SCENARIOS: Scenario[] = [
     },
   },
   {
+    id: 'accounts-gone',
+    title: 'Archived and deleted Wealthfolio accounts',
+    description:
+      'The Wealthfolio account of the joint account is archived and the one of the card was deleted: neither syncs, and each line says why. The Wealthfolio accounts box below restores, archives or deletes them.',
+    apply(world) {
+      connected(world);
+      const [bank] = world.connections;
+      const lastSync = bank.accounts[0].lastSyncedAt!;
+      bank.accounts = [...bank.accounts, { ...pick(CARD), accountId: 'wf-gone', ...synced(lastSync) }];
+      world.wfAccounts = world.wfAccounts.map((a) => (a.id === 'wf-joint' ? { ...a, isArchived: true } : a));
+    },
+  },
+  {
+    id: 'guide-account-archived',
+    title: 'Setup guide: the only account archived',
+    description:
+      'The guide is on its import, and the Wealthfolio account of the only account linked is archived: nothing to import for now. Restore it, or delete it, in the Wealthfolio accounts box below.',
+    apply(world) {
+      settingUp(world);
+      const now = Date.now();
+      const [checking] = exampleBank(now + 90 * DAY, now).accounts;
+      world.connections = [
+        {
+          ...exampleBank(now + 90 * DAY, now),
+          accounts: [{ ...pick(CHECKING), accountId: checking.accountId }],
+        },
+      ];
+      world.wfAccounts = world.wfAccounts.map((a) => (a.id === 'wf-checking' ? { ...a, isArchived: true } : a));
+    },
+  },
+  {
     id: 'untracked-rows',
     title: 'Rows Spending does not track',
     description:
@@ -2031,15 +2062,16 @@ export const SCENARIOS: Scenario[] = [
     id: 'sync-unnamed-failed',
     title: 'Sync failed for accounts without a name',
     description:
-      'The bank names neither account, and the second feeds a Wealthfolio account removed since: the band and the history name it "Unnamed account 2", by its rank in the bank.',
+      'The bank names neither account, and the second feeds a Wealthfolio account without a name either: the band and the history name it "Unnamed account 2", by its rank in the bank.',
     apply(world) {
       connected(world);
       const [first, second] = UNNAMED;
       const { lastSyncedOn, lastSyncedAt } = world.connections[0].accounts[0];
       world.connections[0].accounts = [
         { ...first, accountId: 'wf-checking', lastSyncedOn, lastSyncedAt },
-        { ...second, accountId: 'wf-removed', lastSyncedOn, lastSyncedAt },
+        { ...second, accountId: 'wf-unnamed', lastSyncedOn, lastSyncedAt },
       ];
+      world.wfAccounts = [...world.wfAccounts, { ...world.wfAccounts[0], id: 'wf-unnamed', name: '' }];
       world.transactions['uid-unnamed-a'] = world.transactions['uid-checking'];
       world.transactions['uid-unnamed-b'] = world.transactions['uid-joint'];
       const failure = apiError(400, 'Error interacting with ASPSP', 'ASPSP_ERROR');

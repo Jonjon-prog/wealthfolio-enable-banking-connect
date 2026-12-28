@@ -9,6 +9,8 @@ export const fr = {
     loading: 'Chargement…',
     toLink: 'À lier',
     notImported: 'Non importé',
+    archived: 'Archivé',
+    notFound: 'Introuvable',
     dontImport: 'Ne pas importer',
     feeds: 'alimente {{account}}',
     feedsUnnamed: 'alimente un compte Wealthfolio',
@@ -213,6 +215,9 @@ export const fr = {
       sync: 'Synchroniser {{account}}',
       openSpending: 'Ouvrir le suivi des dépenses de Wealthfolio, pour {{account}}',
       edit: 'Modifier {{account}}',
+      archived: 'Non synchronisé : compte archivé dans Wealthfolio',
+      notFound: 'Non synchronisé : compte introuvable dans Wealthfolio',
+      deleted: 'Son compte Wealthfolio a été supprimé · ses transactions ne sont pas importées',
       unlinked: 'Aucun compte Wealthfolio · ses transactions ne sont pas importées',
       link: 'Lier',
       linkLabel: 'Lier {{account}} à un compte Wealthfolio',
@@ -492,6 +497,12 @@ export const fr = {
     applies: 'Les réglages valent pour ce compte, dès la prochaine synchronisation.',
     feeds: 'Compte Wealthfolio alimenté',
     choose: 'Choisir un compte',
+    archived:
+      'Ce compte est archivé dans Wealthfolio : plus rien n’y est importé. Restaurez-le, ou choisissez un autre compte.',
+    notFound:
+      'Ce compte est introuvable dans Wealthfolio : rien n’y est importé pour l’instant. S’il n’existe plus, choisissez-en un autre.',
+    deleted: 'Le compte Wealthfolio lié a été supprimé. Choisissez-en un autre.',
+    openAccounts: 'Ouvrir les comptes',
     createCash: 'Créer un compte Wealthfolio',
     newAccount: 'Nouveau compte',
     newName: 'Nom du nouveau compte',
@@ -878,6 +889,12 @@ export const fr = {
       neverSynced_one: '{{count}} compte lié n’a encore jamais été synchronisé, car il est en pause.',
       neverSynced_many: '{{count}} de comptes liés n’ont encore jamais été synchronisés, car ils sont en pause.',
       neverSynced_other: '{{count}} comptes liés n’ont encore jamais été synchronisés, car ils sont en pause.',
+      out_one:
+        '{{count}} compte lié n’est pas importé : son compte Wealthfolio est archivé ou introuvable. Restaurez-le, ou liez-en un autre.',
+      out_many:
+        '{{count}} de comptes liés ne sont pas importés : leurs comptes Wealthfolio sont archivés ou introuvables. Restaurez-les, ou liez-en d’autres.',
+      out_other:
+        '{{count}} comptes liés ne sont pas importés : leurs comptes Wealthfolio sont archivés ou introuvables. Restaurez-les, ou liez-en d’autres.',
       allDone: 'Tout est déjà importé',
       allSynced_one: 'Votre compte lié a déjà été synchronisé : le guide n’a rien à importer.',
       allSynced_many: 'Vos {{count}} de comptes liés ont déjà été synchronisés : le guide n’a rien à importer.',

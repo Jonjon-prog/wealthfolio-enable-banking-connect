@@ -1,6 +1,16 @@
 import type { ActivityImport } from '@wealthfolio/addon-sdk';
 import { describe, expect, it, vi } from 'vitest';
-import { linkedAccountIds, readHostAccounts, withAbsent, type HostAccount } from './host-accounts';
+import { resumeAll } from './bank';
+import {
+  linkedAccountIds,
+  readHostAccounts,
+  resumed,
+  sameAbsent,
+  unseen,
+  withAbsent,
+  withoutDeadLink,
+  type HostAccount,
+} from './host-accounts';
 import { accountState, isSyncing, type Connection, type LinkedAccount } from './state';
 
 const MAIN: HostAccount = { id: 'wf-main', name: 'Main', accountType: 'CASH', isArchived: false };
@@ -158,7 +168,7 @@ describe('withAbsent', () => {
     expect(isSyncing(other)).toBe(true);
   });
 
-  it('shows a deleted account to link, with its import start and without what came of the link', () => {
+  it('shows a deleted account to link, with its import start and its last sync, without what else came of the link', () => {
     const [shown, untouched] = view('deleted').accounts;
     expect(shown).toEqual({
       uid: 'u',
@@ -166,6 +176,8 @@ describe('withAbsent', () => {
       currency: 'EUR',
       iban: 'FR76',
       importFrom: '2026-06-01',
+      lastSyncedOn: '2026-12-01',
+      lastSyncedAt: 5,
       absent: 'deleted',
     });
     expect(accountState(shown)).toBe('toLink');
@@ -176,6 +188,103 @@ describe('withAbsent', () => {
     const connections = list();
     withAbsent(connections, new Map([['wf-old', 'deleted']]));
     expect(connections).toEqual(list());
+  });
+});
+
+describe('resumed', () => {
+  const paused = (uid: string, accountId: string): LinkedAccount => ({
+    uid,
+    name: uid,
+    currency: 'EUR',
+    accountId,
+    syncEnabled: false,
+  });
+  const list: Connection[] = [
+    {
+      sessionId: 's',
+      aspsp: { name: 'Bank', country: 'FR' },
+      validUntil: '2027-06-01T00:00:00Z',
+      accounts: [paused('a', 'wf-main'), paused('b', 'wf-old'), paused('c', 'wf-gone')],
+    },
+  ];
+  const absent = new Map([
+    ['wf-old', 'archived'],
+    ['wf-gone', 'deleted'],
+  ] as const);
+
+  it('lifts the pauses of the accounts there, and writes nothing else', () => {
+    const [{ accounts }] = resumed(list, absent, resumeAll);
+    expect(accounts).toEqual([
+      { ...paused('a', 'wf-main'), syncEnabled: true },
+      list[0].accounts[1],
+      list[0].accounts[2],
+    ]);
+  });
+
+  it('is held back by an account there that syncs, not by one archived that is not paused', () => {
+    const active = (accountId: string) => [
+      {
+        ...list[0],
+        accounts: list[0].accounts.map((a) => (a.accountId === accountId ? { ...a, syncEnabled: true } : a)),
+      },
+    ];
+    expect(resumed(active('wf-old'), absent, resumeAll)[0].accounts[0].syncEnabled).toBe(true);
+    expect(
+      resumed(
+        [{ ...list[0], accounts: [...list[0].accounts, { ...paused('d', 'wf-2'), syncEnabled: true }] }],
+        absent,
+        resumeAll,
+      )[0].accounts[0].syncEnabled,
+    ).toBe(false);
+  });
+});
+
+describe('withoutDeadLink', () => {
+  const dead: LinkedAccount = {
+    uid: 'u',
+    name: 'JANE',
+    currency: 'EUR',
+    accountId: 'wf-gone',
+    syncEnabled: false,
+    importFrom: '2026-06-01',
+    lastSyncedAt: 5,
+  };
+  const list: Connection[] = ['s', 't'].map((sessionId) => ({
+    sessionId,
+    aspsp: { name: 'Bank', country: 'FR' },
+    validUntil: '2027-06-01T00:00:00Z',
+    accounts: [dead, { ...dead, uid: 'v' }],
+  }));
+
+  it('leaves of the account linked again its start alone, and touches no other', () => {
+    const [first, second] = withoutDeadLink(list, 's', 'u', new Map([['wf-gone', 'deleted']]));
+    expect(first.accounts).toEqual([
+      { uid: 'u', name: 'JANE', currency: 'EUR', importFrom: '2026-06-01' },
+      list[0].accounts[1],
+    ]);
+    expect(second).toBe(list[1]);
+  });
+
+  it.each(['archived', 'unknown'] as const)('keeps the link of an account %s', (why) => {
+    expect(withoutDeadLink(list, 's', 'u', new Map([['wf-gone', why]]))).toEqual(list);
+  });
+});
+
+describe('sameAbsent, unseen', () => {
+  it('tells a change of the accounts absent, or of the reason', () => {
+    const old = new Map([['wf-old', 'archived']] as const);
+    expect(sameAbsent(old, new Map([['wf-old', 'archived']]))).toBe(true);
+    expect(sameAbsent(old, new Map([['wf-old', 'deleted']]))).toBe(false);
+    expect(sameAbsent(old, new Map())).toBe(false);
+    expect(sameAbsent(new Map(), old)).toBe(false);
+  });
+
+  it('tells a linked account the last read did not look for', () => {
+    const read = { accounts: [MAIN, OLD], absent: new Map([['wf-gone', 'deleted']] as const) };
+    expect(unseen(read, ['wf-main', 'wf-gone'])).toBe(false);
+    expect(unseen(read, ['wf-main', 'wf-new'])).toBe(true);
+    // Known as archived, but not looked at as a linked one.
+    expect(unseen(read, ['wf-main', 'wf-old'])).toBe(true);
   });
 });
 

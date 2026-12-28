@@ -1,6 +1,6 @@
 import type { Account, AddonContext } from '@wealthfolio/addon-sdk';
 import { EnableBankingClient } from './client';
-import { linkedAccountIds, readHostAccounts, type HostAccounts, type HostAccountsApi } from './host-accounts';
+import { hostAccountsApi, linkedAccountIds, readHostAccounts, type HostAccounts } from './host-accounts';
 import { signJwt } from './jwt';
 import { unprovenWhileAbsent } from './recent-period';
 import { loadSettings } from './settings';
@@ -19,14 +19,6 @@ export async function createClient(api: Api) {
   });
   return new EnableBankingClient(api.network, secretKey, (message) => api.logger.warn(message));
 }
-
-/** Wealthfolio's accounts, for `readHostAccounts`. */
-export const hostAccountsApi = (api: Api): HostAccountsApi<Account> => ({
-  // Wealthfolio takes the argument since 3.14.0 at least; its types do not declare it.
-  getAll: (includeArchived) =>
-    (api.accounts as { getAll(includeArchived?: boolean): Promise<Account[]> }).getAll(includeArchived),
-  checkImport: (rows) => api.activities.checkImport(rows),
-});
 
 /** What a sync works with. Fails with `AccountsUnreadError` before any call to a bank when no account can be read. */
 export async function createSyncDeps(api: Api): Promise<SyncDeps> {

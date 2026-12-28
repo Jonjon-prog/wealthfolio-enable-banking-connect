@@ -1,5 +1,5 @@
 import { useState, type CSSProperties } from 'react';
-import { codeFor, demoPrivateKey, signIns, type DemoSignIn } from './mock-context';
+import { codeFor, demoPrivateKey, hostAccounts, signIns, type DemoSignIn } from './mock-context';
 import { SCENARIOS, WEB_RETURN } from './scenarios';
 import { useStore } from './store';
 import {
@@ -124,6 +124,42 @@ function DemoKey() {
   );
 }
 
+/** Stands in for Wealthfolio's Settings → Accounts, then for the user who comes back to the addon. */
+function HostAccounts() {
+  const accounts = useStore(hostAccounts);
+  const change = (next: typeof accounts) => {
+    hostAccounts.set(next);
+    window.dispatchEvent(new Event('focus'));
+  };
+  return (
+    <section style={box} aria-label="Wealthfolio accounts">
+      <strong>Wealthfolio accounts</strong>
+      {accounts.map((a) => (
+        <div key={a.id} style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
+          <span>
+            {a.name}
+            {a.isArchived && ' (archived)'}
+          </span>
+          <button
+            style={button}
+            aria-label={`${a.isArchived ? 'Restore' : 'Archive'} ${a.name}`}
+            onClick={() => change(accounts.map((b) => (b.id === a.id ? { ...b, isArchived: !b.isArchived } : b)))}
+          >
+            {a.isArchived ? 'Restore' : 'Archive'}
+          </button>
+          <button
+            style={button}
+            aria-label={`Delete ${a.name}`}
+            onClick={() => change(accounts.filter((b) => b.id !== a.id))}
+          >
+            Delete
+          </button>
+        </div>
+      ))}
+    </section>
+  );
+}
+
 const TEXT_SIZE_LABELS: Record<DemoTheme['text'], string> = {
   small: 'small 87.5%',
   default: 'default 100%',
@@ -189,6 +225,7 @@ export function DemoPanel({ current }: { current: string }) {
     <footer style={panel}>
       <HostTheme value={theme} onChange={changeTheme} />
       <DemoKey />
+      <HostAccounts />
       {/* The web host's own return page hands the answer to the waiting tab and leaves nothing to paste. */}
       {latest && latest.redirectUrl !== WEB_RETURN && <FictionalBank signIn={latest} />}
       <nav style={box} aria-label="Demo scenarios">

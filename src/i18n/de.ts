@@ -9,6 +9,8 @@ export const de = {
     loading: 'Wird geladen…',
     toLink: 'Zu verknüpfen',
     notImported: 'Nicht importiert',
+    archived: 'Archiviert',
+    notFound: 'Nicht gefunden',
     dontImport: 'Nicht importieren',
     feeds: 'speist {{account}}',
     feedsUnnamed: 'speist ein Wealthfolio-Konto',
@@ -198,6 +200,9 @@ export const de = {
       sync: '{{account}} synchronisieren',
       openSpending: 'Ausgaben-Tracker von Wealthfolio öffnen, für {{account}}',
       edit: '{{account}} bearbeiten',
+      archived: 'Nicht synchronisiert: Konto in Wealthfolio archiviert',
+      notFound: 'Nicht synchronisiert: Konto in Wealthfolio nicht gefunden',
+      deleted: 'Sein Wealthfolio-Konto wurde gelöscht · seine Transaktionen werden nicht importiert',
       unlinked: 'Kein Wealthfolio-Konto · seine Transaktionen werden nicht importiert',
       link: 'Verknüpfen',
       linkLabel: '{{account}} mit einem Wealthfolio-Konto verknüpfen',
@@ -462,6 +467,12 @@ export const de = {
     applies: 'Die Einstellungen gelten für dieses Konto, ab der nächsten Synchronisierung.',
     feeds: 'Speist dieses Wealthfolio-Konto',
     choose: 'Konto auswählen',
+    archived:
+      'Dieses Konto ist in Wealthfolio archiviert: Es wird nichts mehr hinein importiert. Stellen Sie es wieder her oder wählen Sie ein anderes Konto.',
+    notFound:
+      'Dieses Konto wurde in Wealthfolio nicht gefunden: Zurzeit wird nichts hinein importiert. Wenn es nicht mehr existiert, wählen Sie ein anderes Konto.',
+    deleted: 'Das verknüpfte Wealthfolio-Konto wurde gelöscht. Wählen Sie ein anderes.',
+    openAccounts: 'Konten öffnen',
     createCash: 'Wealthfolio-Konto anlegen',
     newAccount: 'Neues Konto',
     newName: 'Name des neuen Kontos',
@@ -821,6 +832,10 @@ export const de = {
       nothingNow: 'Zurzeit nichts zu importieren',
       neverSynced_one: '{{count}} verknüpftes Konto wurde noch nie synchronisiert, da es pausiert ist.',
       neverSynced_other: '{{count}} verknüpfte Konten wurden noch nie synchronisiert, da sie pausiert sind.',
+      out_one:
+        '{{count}} verknüpftes Konto wird nicht importiert: Sein Wealthfolio-Konto ist archiviert oder wurde nicht gefunden. Stellen Sie es wieder her oder verknüpfen Sie ein anderes.',
+      out_other:
+        '{{count}} verknüpfte Konten werden nicht importiert: Ihre Wealthfolio-Konten sind archiviert oder wurden nicht gefunden. Stellen Sie sie wieder her oder verknüpfen Sie andere.',
       allDone: 'Alles ist bereits importiert',
       allSynced_one: 'Ihr verknüpftes Konto wurde bereits synchronisiert: Die Anleitung hat nichts zu importieren.',
       allSynced_other:

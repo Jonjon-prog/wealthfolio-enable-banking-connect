@@ -153,6 +153,41 @@ describe('GuideView: the import, before it starts', () => {
     expect(screen.getByText('Your linked account is paused: nothing can be imported.')).toBeDefined();
   });
 
+  describe('with an account archived in Wealthfolio', () => {
+    const archived = { ...CARD, absent: 'archived' as const };
+    const OUT =
+      '1 linked account is not imported: its Wealthfolio account is archived or not found. Restore it, or link another one.';
+
+    /** The page's words, each sentence in a block of its own. */
+    const told = () =>
+      [...document.querySelectorAll('.ebs-sentence, p span')].map((s) => s.textContent!.trim()).join(' ');
+
+    it('imports the others, and says so', () => {
+      show({ connections: [bankWith([JANE, archived])] });
+      expect(told()).toContain(`Everything is in place: 1 account linked at Demo Bank. ${OUT}`);
+      expect(screen.queryByText('Card')).toBeNull();
+      expect(filled()).toEqual(['Start the first sync']);
+    });
+
+    it('resumes the others when they are all paused', () => {
+      show({ connections: [bankWith([{ ...JANE, syncEnabled: false }, archived])] });
+      expect(screen.getByText(/^Your linked account is paused/)).toBeDefined();
+      expect(filled()).toEqual(['Resume and import']);
+    });
+
+    it('has nothing to import once it is the only one, and leads back to the accounts', async () => {
+      const { app } = show({ connections: [bankWith([archived])] });
+      expect(title().textContent).toBe('Nothing to import for now');
+      expect(told()).toContain(OUT);
+      expect(filled()).toEqual([]);
+      expect(screen.queryByText('Optional')).toBeNull();
+      noButton('Start the first sync');
+      noButton('Finish');
+      await userEvent.click(button('Back'));
+      expect(app.setFlow).toHaveBeenCalledWith({ step: 'accounts', sessionId: 'session-1' });
+    });
+  });
+
   it('keeps the usual import while one account is not paused', () => {
     show({ connections: [bankWith([{ ...JANE, syncEnabled: false }, CARD])] });
     expect(filled()).toEqual(['Start the first sync']);

@@ -119,9 +119,11 @@ export type AccountState = 'linked' | 'ignored' | 'toLink';
 export const accountState = (account: LinkedAccount): AccountState =>
   account.accountId ? 'linked' : account.ignored === true ? 'ignored' : 'toLink';
 
-/** Whether the syncs import into the account: linked, not paused, and its Wealthfolio account there to import into. */
-export const isSyncing = (account: LinkedAccount): boolean =>
-  accountState(account) === 'linked' && account.syncEnabled !== false && !account.absent;
+/** Whether an import may go into the account: linked, and its Wealthfolio account there. The user may have paused it. */
+export const takesImports = (account: LinkedAccount): boolean => accountState(account) === 'linked' && !account.absent;
+
+/** Whether the syncs import into the account: one that takes imports, not paused. */
+export const isSyncing = (account: LinkedAccount): boolean => takesImports(account) && account.syncEnabled !== false;
 
 export interface Connection {
   sessionId: string;

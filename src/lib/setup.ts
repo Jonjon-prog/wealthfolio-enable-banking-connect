@@ -65,9 +65,12 @@ export const isSynced = (a: LinkedAccount) =>
 /** The day of the last sync of this account into the Wealthfolio account linked now, when one succeeded. */
 export const lastSyncDay = (a: LinkedAccount) => (isSynced(a) ? a.lastSyncedOn : undefined);
 
-/** Whether a linked account synced at least once, a sync that imported nothing included: the setup is done. */
+/**
+ * Whether a linked account synced at least once, a sync that imported nothing included: the setup is done. Its
+ * Wealthfolio account deleted since changes nothing to it.
+ */
 export const hasSynced = (connections: readonly Connection[]): boolean =>
-  connections.some((c) => c.accounts.some((a) => isLinked(a) && isSynced(a)));
+  connections.some((c) => c.accounts.some((a) => (isLinked(a) || a.absent === 'deleted') && isSynced(a)));
 
 /** Where the user stands in the setup guide, from what is saved. Step 4 done ends the guide whatever steps 1 to 3 say. */
 export function setupProgress(input: SetupInput): SetupProgress {

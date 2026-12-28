@@ -6,6 +6,7 @@ import { bankInitials, connectionColor, consentTone, daysLeft } from '../lib/ban
 import { calendarDate } from '../lib/formatting';
 import { msg } from '../lib/message';
 import {
+  absenceNote,
   bankMeta,
   consentFailed,
   consentGauge,
@@ -216,7 +217,7 @@ function AccountLine({
           <Icons.AlertTriangle className="ebs-wi" />
           <div>
             <strong>{line}</strong>
-            <span>{t('overview.account.unlinked')}</span>
+            <span>{text(absenceNote(account) ?? msg('overview.account.unlinked'))}</span>
           </div>
         </div>
         <span className="ebs-tags">
@@ -237,12 +238,14 @@ function AccountLine({
   }
 
   const title = text(accountTitle(account, connection.accounts, app.accountNames));
-  const paused = account.syncEnabled === false;
+  // Its Wealthfolio account is archived or not found: nothing else is told of it, as no sync goes into it.
+  const absence = absenceNote(account);
+  const paused = !absence && account.syncEnabled === false;
   const untracked = !!app.warningFor(account.accountId);
-  const stored = app.stats[account.uid]?.imported;
+  const stored = absence ? undefined : app.stats[account.uid]?.imported;
   const total = stored === undefined ? undefined : shownTotal(stored, account.accountId, end?.left);
   const lands = end?.landing?.delays.get(account.uid);
-  const spinning = syncing(app.busy, connection, account) && !paused && !expired;
+  const spinning = syncing(app.busy, connection, account) && !absence && !paused && !expired;
   // A line syncing again no longer says why it failed, nor how old its last sync is: the sync under way tells
   // what comes of it, and so does what it just imported.
   const failure = spinning ? undefined : lineFailure(connection, account, app.now, told);
@@ -252,15 +255,15 @@ function AccountLine({
   return (
     <li
       ref={(line) => end?.row(account.uid, line)}
-      className={`ebs-line ebs-acct${failure ? ' bad' : ''}${last ? ' has-last' : ''}${lands === undefined ? '' : ` land ${end?.landing?.color}`}`}
+      className={`ebs-line ebs-acct${failure ? ' bad' : absence ? ' warn' : ''}${last ? ' has-last' : ''}${lands === undefined ? '' : ` land ${end?.landing?.color}`}`}
       style={lands === undefined ? undefined : { animationDelay: `${lands}ms` }}
     >
       <div className="ebs-line-l">
         {failure && <Icons.XCircle className="ebs-wi" />}
-        {leftOut && <Icons.AlertTriangle className="ebs-wi" />}
+        {(leftOut || absence) && <Icons.AlertTriangle className="ebs-wi" />}
         <div>
           <strong>{title}</strong>
-          <span>{failure ? text(failure.reason) : line}</span>
+          <span>{failure ? text(failure.reason) : absence ? text(absence) : line}</span>
           {leftOut && (
             <span>
               <Sentences wording={leftOut} />
@@ -288,8 +291,13 @@ function AccountLine({
         )
       )}
       {last && <span className="ebs-last">{text(last)}</span>}
-      {(paused || untracked) && (
+      {(absence || paused || untracked) && (
         <span className="ebs-tags">
+          {absence && (
+            <span className="ebs-badge warn">
+              {account.absent === 'archived' ? t('common.archived') : t('common.notFound')}
+            </span>
+          )}
           {paused && (
             <span className="ebs-badge plain">
               <Icons.PauseCircle />
@@ -315,7 +323,12 @@ function AccountLine({
           className={`ebs-btn ebs-btn-ghost ebs-ib${spinning ? ' ebs-spinning' : ''}`}
           aria-label={t('overview.account.sync', { account: title })}
           disabled={
-            paused || expired || app.busy !== null || app.configured === false || app.apiHost?.approved === false
+            !!absence ||
+            paused ||
+            expired ||
+            app.busy !== null ||
+            app.configured === false ||
+            app.apiHost?.approved === false
           }
           onClick={() => app.sync({ sessionId, uid: account.uid }, 'manual')}
         >

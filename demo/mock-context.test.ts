@@ -11,7 +11,7 @@ import { formatEnglish } from '../src/lib/message';
 import { sessionAccounts, withAccountHashes } from '../src/lib/session-accounts';
 import { loadConnections } from '../src/lib/state';
 import { fetchHistory, syncConnection } from '../src/lib/sync';
-import { createDemoContext, signIns, type DemoSignIn } from './mock-context';
+import { createDemoContext, hostAccounts, signIns, type DemoSignIn } from './mock-context';
 import { baseUid, baseWorld, demoHash, sessionAccountsFor, SCENARIOS } from './scenarios';
 
 const open = async (id: string) => (await createDemoContext(SCENARIOS.find((s) => s.id === id)!)).api;
@@ -21,6 +21,30 @@ async function syncCard(api: Awaited<ReturnType<typeof open>>, uid = 'uid-card')
   const { outcomes } = await syncConnection(bank, await createSyncDeps(api), uid);
   return outcomes[0].result;
 }
+
+describe('the demo host, on an archived or deleted account', () => {
+  it('tells them as Wealthfolio does, and restores the archived one with what it holds', async () => {
+    const api = await open('accounts-gone');
+    const read = async () => Object.fromEntries((await createSyncDeps(api)).absent!);
+    expect(await read()).toEqual({ 'wf-joint': 'archived', 'wf-gone': 'deleted' });
+    expect(await api.activities.getAll('wf-joint')).toEqual([]);
+    const gone = { accountId: 'wf-gone', activityType: 'WITHDRAWAL', sourceRecordId: 'new', amount: 1 };
+    await expect(api.activities.import([gone as unknown as ActivityImport])).rejects.toThrow('Record not found');
+    hostAccounts.set(hostAccounts.get().map((a) => ({ ...a, isArchived: false })));
+    expect(await read()).toEqual({ 'wf-gone': 'deleted' });
+    expect((await api.activities.getAll('wf-joint')).length).toBeGreaterThan(0);
+  });
+
+  it('has every other scenario link its banks to accounts that are there', () => {
+    const absent = SCENARIOS.filter((s) => {
+      const world = baseWorld();
+      s.apply?.(world);
+      const there = new Set(world.wfAccounts.filter((a) => !a.isArchived).map((a) => a.id));
+      return world.connections.some((c) => c.accounts.some((a) => a.accountId && !there.has(a.accountId)));
+    });
+    expect(absent.map((s) => s.id)).toEqual(['accounts-gone', 'guide-account-archived']);
+  });
+});
 
 describe('the demo host, on a credit card account', () => {
   const row = (activityType: string, sourceRecordId: string) =>

@@ -1,6 +1,6 @@
 import type { Aspsp } from '../lib/client';
 // @vitest-environment jsdom
-import type { AddonContext } from '@wealthfolio/addon-sdk';
+import type { ActivityImport, AddonContext } from '@wealthfolio/addon-sdk';
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { resources } from '../i18n';
@@ -195,11 +195,27 @@ function makeCtx(
       ...(options.getApprovedHosts && { getApprovedHosts: options.getApprovedHosts }),
     },
     accounts: {
-      getAll: vi.fn(async (): Promise<object[]> => []),
+      // Every account linked is there, under no name: a test on the names gives its own.
+      getAll: vi.fn(async (): Promise<object[]> => {
+        const list = JSON.parse(data.get('eb-connections') ?? '[]') as Connection[];
+        const linked = new Set(list.flatMap((c) => c.accounts.flatMap((a) => a.accountId ?? [])));
+        return [...linked].map((id) => ({ id, name: '', accountType: 'CASH', isArchived: false }));
+      }),
       create: vi.fn(async (payload: { name: string }) => ({ id: 'wf-new', name: payload.name })),
     },
     spending: { getContext: vi.fn(async () => null) },
-    activities: { getAll: vi.fn(async (): Promise<object[]> => []) },
+    activities: {
+      getAll: vi.fn(async (): Promise<object[]> => []),
+      // An account no list holds is a deleted one.
+      checkImport: vi.fn(async (rows: ActivityImport[]) => {
+        const known = (await api.accounts.getAll()) as Array<{ id: string }>;
+        return rows.map((row) =>
+          known.some((a) => a.id === row.accountId)
+            ? row
+            : { ...row, isValid: false, errors: { general: ['Validation failed: account not found'] } },
+        );
+      }),
+    },
     toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() },
     logger: { warn: vi.fn() },
     navigation: options.navigation,
@@ -5770,6 +5786,264 @@ describe('useBankSync: the Wealthfolio accounts', () => {
     expect(ids()).toEqual(['wf-1', 'wf-2']);
     await act(async () => older());
     expect(ids()).toEqual(['wf-1', 'wf-2']);
+  });
+});
+
+describe('useBankSync: a linked Wealthfolio account archived or deleted', () => {
+  type Held = { id: string; name: string; accountType: string; isActive: boolean; isArchived: boolean };
+  const held = (id: string, isArchived = false): Held => ({
+    id,
+    name: `Name of ${id}`,
+    accountType: 'CASH',
+    isActive: true,
+    isArchived,
+  });
+  /** Checking feeds wf-1 and synced once, Savings feeds wf-2. */
+  const LINKED: Connection = {
+    ...BANK_A,
+    accounts: [
+      {
+        ...BANK_A.accounts[0],
+        syncEnabled: false,
+        importFrom: '2026-06-01',
+        lastSyncedOn: '2026-12-13',
+        lastSyncedAt: SYNCED_AT,
+        lastResult: { at: SYNCED_AT, accountId: 'wf-1', imported: 2 },
+      },
+      { ...BANK_A.accounts[1], accountId: 'wf-2' },
+    ],
+  };
+  const row = { date: '2026-12-01T00:00:00+00:00', sourceRecordId: 'addon:enable-banking-connect:r1' };
+  const settle = () => act(async () => await new Promise((resolve) => setTimeout(resolve, 20)));
+
+  /** Wealthfolio with `accounts`, which the test archives, restores or deletes in place, then `back` on the page. */
+  async function showing(accounts: Held[], connection = LINKED, options: Parameters<typeof makeCtx>[0] = {}) {
+    const made = makeCtx(options);
+    const { api, data } = made;
+    data.set('eb-connections', JSON.stringify([connection]));
+    data.set('eb-redirect-url', 'https://example.com/wf-callback');
+    data.set('eb-application', JSON.stringify({ ...SANDBOX_CHECK, kid: 'app-id' }));
+    api.accounts.getAll.mockImplementation((async (includeArchived?: boolean) =>
+      accounts.filter((a) => includeArchived || !a.isArchived)) as never);
+    api.activities.checkImport.mockImplementation(async (rows) =>
+      rows.map((r) =>
+        accounts.some((a) => a.id === r.accountId)
+          ? r
+          : { ...r, isValid: false, errors: { general: ['Validation failed: Record not found'] } },
+      ),
+    );
+    // As Wealthfolio, which says nothing of what an archived account holds.
+    api.activities.getAll.mockImplementation((async (id: string) =>
+      accounts.some((a) => a.id === id && !a.isArchived) ? [row] : []) as never);
+    const hook = renderHook(({ visit }) => useBankSync(made.ctx, '', visit), { initialProps: { visit: {} } });
+    await settle();
+    const back = async () => {
+      hook.rerender({ visit: {} });
+      await settle();
+    };
+    const seen = () => hook.result.current.connections[0].accounts.map((a) => a.absent);
+    const remove = (id: string) =>
+      void accounts.splice(
+        accounts.findIndex((a) => a.id === id),
+        1,
+      );
+    return { ...made, ...hook, back, seen, remove, accounts };
+  }
+
+  it('shows an archived one as such on load, keeps its link and counts nothing for it', async () => {
+    const { result, seen, data, api } = await showing([held('wf-1', true), held('wf-2')]);
+    expect(seen()).toEqual(['archived', undefined]);
+    expect(result.current.stats).toEqual({ 'a-2': { imported: 1, recent: expect.any(Number) as number } });
+    expect(result.current.accountNames.get('wf-1')).toBe('Name of wf-1');
+    expect(result.current.connections[0].accounts[0].accountId).toBe('wf-1');
+    expect(stored(data)).toEqual([LINKED]);
+    expect(data.has('eb-sync-log')).toBe(false);
+    expect(api.toast.warning).not.toHaveBeenCalled();
+  });
+
+  it('follows one archived, then restored, while the user was elsewhere in Wealthfolio, its total with it', async () => {
+    const { result, seen, back, accounts, data } = await showing([held('wf-1'), held('wf-2')]);
+    expect(seen()).toEqual([undefined, undefined]);
+    expect(Object.keys(result.current.stats)).toEqual(['a-1', 'a-2']);
+    accounts[0].isArchived = true;
+    await back();
+    expect(seen()).toEqual(['archived', undefined]);
+    expect(Object.keys(result.current.stats)).toEqual(['a-2']);
+    accounts[0].isArchived = false;
+    await back();
+    expect(seen()).toEqual([undefined, undefined]);
+    expect(Object.keys(result.current.stats)).toEqual(['a-1', 'a-2']);
+    expect(stored(data)).toEqual([LINKED]);
+  });
+
+  it('keeps what it knew when the accounts cannot be read again', async () => {
+    const { api, seen, back } = await showing([held('wf-1', true), held('wf-2')]);
+    api.accounts.getAll.mockRejectedValueOnce(new Error('Wealthfolio is busy'));
+    await back();
+    expect(seen()).toEqual(['archived', undefined]);
+    expect(api.toast.error).not.toHaveBeenCalled();
+  });
+
+  it('shows a deleted one to link, erases nothing, and links another without the pause of the former', async () => {
+    const { result, seen, data, back, remove } = await showing([held('wf-1'), held('wf-2'), held('wf-3')]);
+    act(() => result.current.setDialog({ kind: 'account', sessionId: 'sess-a', uid: 'a-1' }));
+    remove('wf-1');
+    await back();
+    expect(seen()).toEqual(['deleted', undefined]);
+    expect(result.current.connections[0].accounts[0]).toMatchObject({ importFrom: '2026-06-01' });
+    expect(result.current.connections[0].accounts[0].accountId).toBeUndefined();
+    expect(result.current.dialog).toMatchObject({ kind: 'account', uid: 'a-1' });
+    expect(stored(data)).toEqual([LINKED]);
+
+    await act(async () => {
+      await result.current.saveAccount('sess-a', 'a-1', { accountId: 'wf-3', importFrom: '2026-06-01' });
+    });
+    expect(seen()).toEqual([undefined, undefined]);
+    expect(stored(data)[0].accounts[0]).toEqual({
+      ...BANK_A.accounts[0],
+      accountId: 'wf-3',
+      importFrom: '2026-06-01',
+    });
+  });
+
+  it('keeps the pause of one archived when its other settings are saved', async () => {
+    const { result, data } = await showing([held('wf-1', true), held('wf-2')]);
+    await act(async () => {
+      await result.current.saveAccount('sess-a', 'a-1', { accountId: 'wf-1', importFrom: '2026-07-01' });
+    });
+    expect(stored(data)[0].accounts[0]).toEqual({ ...LINKED.accounts[0], importFrom: '2026-07-01' });
+  });
+
+  it('says it of one linked in another tab since the last read', async () => {
+    const { data, seen, api } = await showing([held('wf-1'), held('wf-2'), held('wf-3', true)]);
+    const reads = api.accounts.getAll.mock.calls.length;
+    const accounts = [LINKED.accounts[0], { ...LINKED.accounts[1], accountId: 'wf-3' }];
+    data.set('eb-connections', JSON.stringify([{ ...LINKED, accounts }]));
+    await act(async () => void (await refreshConnections(api.storage)));
+    await settle();
+    expect(seen()).toEqual([undefined, 'archived']);
+    expect(api.accounts.getAll).toHaveBeenCalledTimes(reads + 1);
+  });
+
+  it('asks once for one it can say nothing of', async () => {
+    const { api, seen } = await showing([held('wf-1')], LINKED);
+    api.activities.checkImport.mockResolvedValue([]);
+    const reads = api.accounts.getAll.mock.calls.length;
+    await settle();
+    expect(seen()).toEqual([undefined, 'deleted']);
+    expect(api.accounts.getAll).toHaveBeenCalledTimes(reads);
+  });
+
+  it('says it once a sync found it, before the user leaves the page, and tells nothing else', async () => {
+    const { result, accounts, seen, api, data } = await showing([held('wf-1'), held('wf-2')], {
+      ...LINKED,
+      accounts: [LINKED.accounts[1]],
+    });
+    accounts[1].isArchived = true;
+    syncDeps = { ...heldSync().deps, absent: new Map([['wf-2', 'archived']]) };
+    await act(async () => await result.current.sync({}, 'manual'));
+    await settle();
+    expect(seen()).toEqual(['archived']);
+    expect(api.toast.success).not.toHaveBeenCalled();
+    expect(api.toast.error).not.toHaveBeenCalled();
+    expect(data.has('eb-sync-log')).toBe(false);
+  });
+
+  it('says it once a sync found it archived as its bank answered', async () => {
+    const { result, accounts, seen } = await showing([held('wf-1'), held('wf-2')], {
+      ...LINKED,
+      accounts: [LINKED.accounts[1]],
+    });
+    syncDeps = {
+      ...heldSync().deps,
+      getTransactions: async () => {
+        accounts[1].isArchived = true;
+        return [];
+      },
+      absenceOf: async () => 'archived',
+    };
+    await act(async () => await result.current.sync({}, 'manual'));
+    await settle();
+    expect(seen()).toEqual(['archived']);
+  });
+
+  it('syncs one restored since the screen read it', async () => {
+    const connection = { ...LINKED, accounts: [LINKED.accounts[1]] };
+    const { result, accounts, seen, data } = await showing([held('wf-1'), held('wf-2', true)], connection);
+    expect(seen()).toEqual(['archived']);
+    accounts[1].isArchived = false;
+    syncDeps = { ...heldSync().deps, getTransactions: async () => [], absent: new Map() };
+    await act(async () => await result.current.sync({}, 'manual'));
+    await settle();
+    expect(seen()).toEqual([undefined]);
+    expect(stored(data)[0].accounts[0].lastSyncedAt).toBeDefined();
+  });
+
+  it('warns of Spending for no account that takes no import', async () => {
+    const { result, api } = await showing([held('wf-1', true), held('wf-2')]);
+    api.spending.getContext.mockResolvedValue({ enabled: true, accountIds: [] } as never);
+    await act(async () => window.dispatchEvent(new Event('focus')));
+    await settle();
+    expect(result.current.warningFor('wf-2')).not.toBeNull();
+    expect(result.current.warningFor('wf-1')).toBeNull();
+  });
+
+  it('opens the accounts of Wealthfolio, and only logs a refusal', async () => {
+    const navigate = vi.fn(async () => {});
+    const { result, api } = await showing([held('wf-1', true), held('wf-2')], LINKED, { navigation: { navigate } });
+    await act(async () => await result.current.openAccounts());
+    expect(navigate).toHaveBeenCalledExactlyOnceWith('/settings/accounts');
+    navigate.mockRejectedValueOnce(new Error('Not now'));
+    await act(async () => await result.current.openAccounts());
+    expect(api.logger.warn).toHaveBeenCalledWith('Could not open the accounts page: Not now');
+    expect(api.toast.error).not.toHaveBeenCalled();
+  });
+
+  describe('in the setup guide', () => {
+    const never = (...uids: string[]): Connection => ({
+      ...LINKED,
+      accounts: BANK_A.accounts.map((a, i) => ({
+        ...a,
+        accountId: uids.includes(a.uid) ? `wf-${i + 1}` : undefined,
+      })),
+    });
+
+    it('opens on the bank when the only account linked was deleted, on the import when it is archived', async () => {
+      const gone = await showing([held('wf-2')], never('a-1'), { newUser: true });
+      expect(gone.result.current).toMatchObject({ guideOpen: true, view: 'add' });
+      cleanup();
+      const archived = await showing([held('wf-1', true)], never('a-1'), { newUser: true });
+      expect(archived.result.current).toMatchObject({ guideOpen: true, view: 'guide', guide: 4 });
+    });
+
+    it('goes back from the import to the bank once the only account linked is deleted', async () => {
+      const { result, remove, back } = await showing([held('wf-1')], never('a-1'), { newUser: true });
+      expect(result.current).toMatchObject({ view: 'guide', guide: 4 });
+      remove('wf-1');
+      await back();
+      expect(result.current).toMatchObject({ guideOpen: true, view: 'add' });
+    });
+
+    it('does not open again on an account deleted once it synced', async () => {
+      const { result } = await showing(
+        [held('wf-2')],
+        { ...LINKED, accounts: [LINKED.accounts[0]] },
+        { newUser: true },
+      );
+      expect(result.current).toMatchObject({ guideOpen: false, view: 'overview' });
+    });
+
+    it('resumes and imports the account there, beside one archived that is not paused', async () => {
+      const list = never('a-1', 'a-2');
+      list.accounts[0].syncEnabled = false;
+      const { result, data } = await showing([held('wf-1'), held('wf-2', true)], list, { newUser: true });
+      const getTransactions = vi.fn(async () => []);
+      syncDeps = { ...heldSync().deps, getTransactions, absent: new Map([['wf-2', 'archived']]) };
+      await act(async () => await result.current.resumeImport());
+      expect(getTransactions.mock.calls.map(([uid]: unknown[]) => uid)).toEqual(['a-1']);
+      expect(result.current.firstImport).toMatchObject({ stage: 'over', lines: [{ uid: 'a-1' }] });
+      expect(stored(data)[0].accounts[1]).toEqual(list.accounts[1]);
+    });
   });
 });
 
