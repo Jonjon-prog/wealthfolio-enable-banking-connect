@@ -39,11 +39,18 @@ export interface Application {
 export interface SessionAccount {
   /** Missing when Enable Banking knows it cannot read the account, such as one blocked or closed at the bank. */
   uid?: string | null;
-  account_id?: { iban?: string };
+  /** `other`: a number of another scheme for an account without an IBAN, as sent: read it before trusting it. */
+  account_id?: { iban?: string; other?: unknown };
   /** Identifies the account across sessions, as sent: read it before trusting it. */
   identification_hash?: unknown;
-  name?: string;
-  details?: string;
+  /** The account holder, as sent, like the three below: read them before trusting them. */
+  name?: unknown;
+  /** The account's description, set by the user or the bank. */
+  details?: unknown;
+  /** What the bank calls this kind of account. */
+  product?: unknown;
+  /** `CACC`, `CARD`, `CASH`, `LOAN`, `OTHR` or `SVGS`. */
+  cash_account_type?: unknown;
   currency?: string;
 }
 

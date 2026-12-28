@@ -1,5 +1,25 @@
+import { isAccountKind } from './accounts';
 import type { SessionAccount } from './client';
 import type { Connection, LinkedAccount } from './state';
+
+const MAX_TEXT = 200;
+// The schemes that number an account or a card. The others may identify its holder, such as a passport.
+const ACCOUNT_SCHEMES: readonly unknown[] = ['BBAN', 'MIBN', 'CPAN', 'BGNR', 'PGNR'];
+
+/** What the bank sent as a text, without its outer spaces and cut; undefined for anything else. */
+function shownText(value: unknown): string | undefined {
+  const text = typeof value === 'string' ? value.trim() : '';
+  return text ? [...text].slice(0, MAX_TEXT).join('') : undefined;
+}
+
+/** The last four characters of an account's other identifier, when they are digits of a longer number. */
+function endOf(other: unknown): string | undefined {
+  if (!other || typeof other !== 'object') return undefined;
+  const { identification, scheme_name } = other as { identification?: unknown; scheme_name?: unknown };
+  if (typeof identification !== 'string' || !ACCOUNT_SCHEMES.includes(scheme_name)) return undefined;
+  const compact = identification.replace(/\s+/g, '');
+  return compact.length > 8 && /\d{4}$/.test(compact) ? compact.slice(-4) : undefined;
+}
 
 const hashOf = (value: unknown) => (typeof value === 'string' && value.trim() ? value : undefined);
 
@@ -10,13 +30,21 @@ const hashOf = (value: unknown) => (typeof value === 'string' && value.trim() ? 
 export const sessionAccounts = (accounts: readonly SessionAccount[]): LinkedAccount[] =>
   accounts.map((a) => {
     const identificationHash = hashOf(a.identification_hash);
+    const iban = a.account_id?.iban;
+    const details = shownText(a.details);
+    const product = shownText(a.product);
+    const otherId = iban ? undefined : endOf(a.account_id?.other);
     return {
       uid: a.uid || '',
-      // Empty when the bank gives no name: `accountLabel` words it where shown, never the id.
-      name: a.name || a.details || a.account_id?.iban || '',
-      iban: a.account_id?.iban,
+      // As sent: a renewal matches an account without a hash or an IBAN by it. Empty when the bank gives no name: `accountLabel` words it where shown, never the id.
+      name: (typeof a.name === 'string' && a.name) || (typeof a.details === 'string' && a.details) || iban || '',
+      iban,
       // Kept as sent: a currency assumed for display must not tell accounts apart at the next renewal.
       currency: a.currency ?? '',
+      ...(details && { details }),
+      ...(product && { product }),
+      ...(isAccountKind(a.cash_account_type) && { kind: a.cash_account_type }),
+      ...(otherId && { otherId }),
       ...(identificationHash && { identificationHash }),
     };
   });

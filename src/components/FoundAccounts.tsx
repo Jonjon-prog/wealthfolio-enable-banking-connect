@@ -12,13 +12,22 @@ import { useEffect, useId, useRef, useState } from 'react';
 import type { BankSync } from '../hooks/useBankSync';
 import { useI18n } from '../i18n';
 import { DONT_IMPORT, NEW_ACCOUNT, savedSettings } from '../lib/account-draft';
-import { accountWithCurrency, defaultAccountName, maskIban, numbersUnnamed, offeredAccounts } from '../lib/accounts';
+import {
+  accountFacts,
+  accountHeading,
+  accountNumber,
+  accountWithCurrency,
+  defaultAccountName,
+  numbersAlike,
+  offeredAccounts,
+} from '../lib/accounts';
 import { bankInitials, connectionColor } from '../lib/bank';
 import { calendarDate, isoDay } from '../lib/formatting';
 import { ownStart, readsStart, startRead, type ImportStart, type OwnStarts } from '../lib/import-start';
 import { msg } from '../lib/message';
 import { linkedBanks } from '../lib/setup-guide';
 import { accountState, type Connection, type LinkedAccount } from '../lib/state';
+import { AccountFacts } from './AccountFacts';
 import { GuideActions, GuideContinue } from './GuideActions';
 import { StepHead } from './StepHead';
 import { BankMark, Note } from './ui';
@@ -49,7 +58,7 @@ type Drafts = Record<string, Partial<Draft>>;
 
 const initialDraft = (connection: Connection, account: LinkedAccount): Draft => ({
   target: savedSettings(account).target,
-  name: defaultAccountName(connection.aspsp.name, account),
+  name: defaultAccountName(connection.aspsp.name, account, connection.accounts),
   own: {},
   dated: {},
 });
@@ -256,23 +265,21 @@ export function FoundAccounts({
         intro={msg('addBank.found.hint')}
       />
       <section className="ebs-card ebs-af-card">
-        {numbersUnnamed(accounts) && (
-          <Note tone="info">{t('addBank.found.unnamed', { bank: connection.aspsp.name })}</Note>
-        )}
+        {numbersAlike(accounts) && <Note tone="info">{t('addBank.found.alike', { bank: connection.aspsp.name })}</Note>}
         <ul className="ebs-found">
           {accounts.map((account) => {
             const d = draftOf(account);
             const options = optionsFor(account);
             const existing = links(d) && d.target !== NEW_ACCOUNT ? d.target : undefined;
             const warning = app.warningFor(existing, { button: true });
-            const iban = maskIban(account.iban);
+            const described = !!accountFacts(account, accounts) || !!accountNumber(account);
             const linked = links(d);
             const dated = linked && starts(d);
             const proposal = d.found?.proposal;
             const menuId = `${id}-${account.uid}-menu`;
             // Two accounts may share a name: what tells them apart on screen tells them apart when read aloud.
             const whoId = `${id}-${account.uid}-who`;
-            const ibanId = `${id}-${account.uid}-iban`;
+            const factsId = `${id}-${account.uid}-facts`;
             return (
               <li key={account.uid} className={`ebs-found-row${linked ? ' linked' : ''}`}>
                 <div className="ebs-found-who">
@@ -281,12 +288,8 @@ export function FoundAccounts({
                     color={connectionColor(connection, app.connections.indexOf(connection))}
                   />
                   <div id={whoId}>
-                    <strong>{named(account)}</strong>
-                    {iban && (
-                      <span id={ibanId} className="ebs-mono ebs-muted">
-                        {iban}
-                      </span>
-                    )}
+                    <strong>{text(accountHeading(account, accounts))}</strong>
+                    <AccountFacts id={factsId} account={account} bankAccounts={accounts} />
                   </div>
                 </div>
                 <div className="ebs-col ebs-found-menu">
@@ -306,7 +309,7 @@ export function FoundAccounts({
                       id={menuId}
                       className="ebs-select"
                       aria-label={t('addBank.found.menuFor', { account: named(account) })}
-                      aria-describedby={iban ? ibanId : undefined}
+                      aria-describedby={described ? factsId : undefined}
                     >
                       <SelectValue>{labelIn(options)}</SelectValue>
                     </SelectTrigger>
@@ -340,7 +343,7 @@ export function FoundAccounts({
                         className="ebs-select"
                         aria-label={t('addBank.found.historyFor', { account: named(account) })}
                         aria-describedby={
-                          [iban && ibanId, !dated && `${id}-history`].filter(Boolean).join(' ') || undefined
+                          [described && factsId, !dated && `${id}-history`].filter(Boolean).join(' ') || undefined
                         }
                       >
                         <SelectValue />

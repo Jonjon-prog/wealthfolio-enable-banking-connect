@@ -10,9 +10,69 @@ describe('sessionAccounts', () => {
         { uid: 'u2', details: 'Savings', currency: 'USD' },
       ]),
     ).toEqual([
-      { uid: 'u1', name: 'JANE DOE', currency: 'EUR', iban: 'FR76A' },
-      { uid: 'u2', name: 'Savings', currency: 'USD' },
+      { uid: 'u1', name: 'JANE DOE', currency: 'EUR', iban: 'FR76A', details: 'Current' },
+      { uid: 'u2', name: 'Savings', currency: 'USD', details: 'Savings' },
     ]);
+  });
+
+  it('keeps what tells accounts apart beside the name, which stays as sent for the renewals', () => {
+    const [account] = sessionAccounts([
+      { uid: 'u1', name: ' JANE DOE ', details: ' Livret A ', product: 'Regulated savings', cash_account_type: 'SVGS' },
+    ]);
+    expect(account).toMatchObject({
+      name: ' JANE DOE ',
+      details: 'Livret A',
+      product: 'Regulated savings',
+      kind: 'SVGS',
+    });
+  });
+
+  it.each([
+    ['nothing', {}],
+    ['blank texts', { details: ' ', product: '', cash_account_type: '' }],
+    ['something else than texts', { details: 12, product: ['A'], cash_account_type: { code: 'SVGS' } }],
+    ['types that say nothing', { cash_account_type: 'OTHR' }],
+    ['a type for cash payments, which Wealthfolio calls something else', { cash_account_type: 'CASH' }],
+    ['a type it does not document', { cash_account_type: 'toString' }],
+  ])('adds nothing for %s', (_, sent) => {
+    const [account] = sessionAccounts([{ uid: 'u1', name: 'JANE DOE', currency: 'EUR', ...sent }]);
+    expect(account).toEqual({ uid: 'u1', name: 'JANE DOE', currency: 'EUR' });
+  });
+
+  it('takes a name that is no text for none', () => {
+    const [byDetails, unnamed] = sessionAccounts([
+      { uid: 'u1', name: 12, details: 'Livret A' },
+      { uid: 'u2', name: {}, details: 4 },
+    ]);
+    expect(byDetails.name).toBe('Livret A');
+    expect(unnamed.name).toBe('');
+  });
+
+  it('cuts a very long description, never in the middle of a character', () => {
+    const [{ details }] = sessionAccounts([{ uid: 'u1', details: '💶'.repeat(300) }]);
+    expect(details).toBe('💶'.repeat(200));
+  });
+
+  describe('the other identifier of an account without an IBAN', () => {
+    const otherId = (other: unknown, iban?: string) =>
+      sessionAccounts([{ uid: 'u1', account_id: { ...(iban && { iban }), other } }])[0].otherId;
+
+    it.each(['BBAN', 'MIBN', 'CPAN', 'BGNR', 'PGNR'])('keeps its last four characters alone for %s', (scheme_name) => {
+      expect(otherId({ identification: '4970 10XX XXXX 4821', scheme_name })).toBe('4821');
+    });
+
+    it.each(['CCPT', 'SOSE', 'NIDN', 'TXID', 'CUST', 'IBAN', 'constructor', undefined, 4])(
+      'keeps nothing for %s, which may identify a person',
+      (scheme_name) => expect(otherId({ identification: '1234567890', scheme_name })).toBeUndefined(),
+    );
+
+    it.each([
+      ['with an IBAN', { identification: '1234567890', scheme_name: 'BBAN' }, 'FR7630006000011234567890189'],
+      ['too short to hide anything', { identification: '12345678', scheme_name: 'BBAN' }],
+      ['ending with its hidden part', { identification: '49701234XXXX', scheme_name: 'CPAN' }],
+      ['that is no text', { identification: 1234567890, scheme_name: 'BBAN' }],
+      ['missing', null],
+    ])('keeps nothing of one %s', (_, other, iban?: string) => expect(otherId(other, iban)).toBeUndefined());
   });
 
   it('names an account after its IBAN when the bank gives no name, else leaves the name empty, never its id', () => {

@@ -1423,7 +1423,7 @@ describe('goneNotice', () => {
   it('says the account is not part of the renewed consent', () => {
     const without = { ...renewed, accounts: [] };
     expect(formatEnglish(goneNotice(gone, successor([without], gone, 'o1'), { uid: 'o1' }))).toBe(
-      'Courant is not part of the renewed consent for Bank, so nothing was changed.',
+      'Courant · EUR is not part of the renewed consent for Bank, so nothing was changed.',
     );
   });
 
@@ -1459,7 +1459,22 @@ describe('goneNotice', () => {
     const legacy: Connection = { ...gone, accounts: [{ uid: 'acc-7f3e', name: 'acc-7f3e', currency: 'EUR' }] };
     const without = { ...renewed, accounts: [] };
     const notice = formatEnglish(goneNotice(legacy, successor([without], legacy, 'acc-7f3e'), { uid: 'acc-7f3e' }));
-    expect(notice).toBe('Unnamed account is not part of the renewed consent for Bank, so nothing was changed.');
+    expect(notice).toBe('Unnamed account · EUR is not part of the renewed consent for Bank, so nothing was changed.');
+  });
+
+  it('names the account as the dialog that showed it did', () => {
+    const described: Connection = {
+      ...gone,
+      accounts: ['LDDS', 'PEL'].map((product, i) => ({
+        ...gone.accounts[0],
+        uid: `o${i + 1}`,
+        details: 'Savings',
+        product,
+      })),
+    };
+    const without = { ...renewed, accounts: [] };
+    const notice = formatEnglish(goneNotice(described, successor([without], described, 'o1'), { uid: 'o1' }));
+    expect(notice).toContain('Savings · EUR · LDDS is not part of the renewed consent');
   });
 
   it('numbers an account without a name as the screens of its bank did', () => {
@@ -1472,7 +1487,7 @@ describe('goneNotice', () => {
     };
     const without = { ...renewed, accounts: [] };
     expect(formatEnglish(goneNotice(two, successor([without], two, 'o2'), { uid: 'o2' }))).toBe(
-      'Unnamed account 2 is not part of the renewed consent for Bank, so nothing was changed.',
+      'Unnamed account 2 · EUR is not part of the renewed consent for Bank, so nothing was changed.',
     );
   });
 
@@ -1507,5 +1522,43 @@ describe('syncLabel', () => {
   });
   it('says never when nothing was synced', () => {
     expect(formatEnglish(syncLabel([{}, {}], now))).toBe('never');
+  });
+});
+
+describe('what the bank says of its accounts, at a renewal', () => {
+  const bank = (sessionId: string, accounts: LinkedAccount[]): Connection => ({
+    sessionId,
+    aspsp: { name: 'Bank', country: 'FR' },
+    validUntil: '2027-03-01T00:00:00Z',
+    accounts,
+  });
+  const holder = { name: 'JANE DOE', currency: 'EUR' };
+
+  it('comes with the new consent, never from the former one', () => {
+    const old = bank('s1', [
+      { ...holder, uid: 'o1', identificationHash: 'h', accountId: 'wf-1', details: 'Old', kind: 'SVGS' },
+    ]);
+    const fresh = bank('s2', [{ ...holder, uid: 'n1', identificationHash: 'h', product: 'LDDS' }]);
+    expect(renewConnection([old], fresh)[0].accounts).toEqual([
+      { ...holder, uid: 'n1', identificationHash: 'h', product: 'LDDS', accountId: 'wf-1' },
+    ]);
+  });
+
+  it('never pairs namesakes nor parts a pair: a bank may word it otherwise the next time', () => {
+    const twins = (prefix: string, accountIds: Array<string | undefined>) =>
+      ['Livret A', 'PEL'].map((details, i) => ({
+        ...holder,
+        uid: `${prefix}${i}`,
+        details,
+        otherId: `000${i}`,
+        ...(accountIds[i] && { accountId: accountIds[i] }),
+      }));
+    const list = renewConnection([bank('s1', twins('o', ['wf-1', 'wf-2']))], bank('s2', twins('n', [])));
+    expect(list[0].accounts.map((a) => a.accountId)).toEqual([undefined, undefined]);
+    const reworded = renewConnection(
+      [bank('s1', [{ ...holder, uid: 'o1', details: 'Livret A', kind: 'SVGS', accountId: 'wf-1' }])],
+      bank('s2', [{ ...holder, uid: 'n1', details: 'Regulated savings', kind: 'CACC' }]),
+    );
+    expect(reworded[0].accounts[0].accountId).toBe('wf-1');
   });
 });

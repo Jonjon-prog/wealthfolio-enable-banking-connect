@@ -19,6 +19,14 @@ export const zhHant = {
     unnamedAccount: '未命名帳戶',
     unnamedAccountNumbered: '未命名帳戶 {{number}}',
     accountWithCurrency: '{{account}} · {{currency}}',
+    accountNumbered: '{{account}} {{number}}',
+    twoFacts: '{{first}} · {{second}}',
+    kind: {
+      checking: '活期帳戶',
+      savings: '儲蓄',
+      card: '卡片',
+      loan: '貸款',
+    },
     twoSentences: '{{first}}{{next}}',
   },
   time: {
@@ -315,8 +323,8 @@ export const zhHant = {
       historyHint: '「完整歷史記錄」指銀行願意提供的全部記錄，有時僅限最近 90 天。',
       link_other: '連結 {{count}} 個帳戶並同步',
       atLeastOne: '請至少連結一個帳戶以繼續。',
-      unnamed:
-        '{{bank}} 沒有為部分帳戶命名，因此依銀行列出的順序為它們編號。如果無法區分，可以先保留一個不連結：它的交易會顯示在「所有交易」中，之後再連結即可。',
+      alike:
+        '{{bank}} 提供的資訊不足以區分部分帳戶，因此依銀行列出的順序為它們編號。如果不確定哪個是哪個，可以先保留一個不連結：它的交易會顯示在「所有交易」中，之後再連結即可。',
     },
     noAccounts: {
       title: '{{bank}} 沒有傳送任何帳戶',

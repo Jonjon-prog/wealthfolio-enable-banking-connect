@@ -15,6 +15,14 @@ export const en = {
     unnamedAccount: 'Unnamed account',
     unnamedAccountNumbered: 'Unnamed account {{number}}',
     accountWithCurrency: '{{account}} · {{currency}}',
+    accountNumbered: '{{account}} {{number}}',
+    twoFacts: '{{first}} · {{second}}',
+    kind: {
+      checking: 'Checking account',
+      savings: 'Savings',
+      card: 'Card',
+      loan: 'Loan',
+    },
     copy: 'Copy',
     copied: 'Copied',
     twoSentences: '{{first}} {{next}}',
@@ -343,8 +351,8 @@ export const en = {
       link_one: 'Link {{count}} account and sync',
       link_other: 'Link {{count}} accounts and sync',
       atLeastOne: 'Link at least one account to continue.',
-      unnamed:
-        '{{bank}} gives no name to some of its accounts, so they are numbered in the order the bank lists them. If you cannot tell them apart, leave one not linked for now: its transactions show in All transactions, and you can link it later.',
+      alike:
+        '{{bank}} does not say enough to tell some of its accounts apart, so they are numbered in the order the bank lists them. If you do not know which is which, leave one not linked for now: its transactions show in All transactions, and you can link it later.',
     },
     noAccounts: {
       title: '{{bank}} sent no account',

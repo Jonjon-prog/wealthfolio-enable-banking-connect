@@ -6,6 +6,7 @@ import type { BankTransaction } from '../src/lib/bank-transaction';
 import type { PendingAspsp } from '../src/lib/pending';
 import type { Rewrite } from '../src/lib/rewrite';
 import { summarizeRun } from '../src/lib/run-summary';
+import { sessionAccounts } from '../src/lib/session-accounts';
 import type { Connection } from '../src/lib/state';
 import { recordSyncs, RejectedImportError, storedFailure, type AccountOutcome } from '../src/lib/sync';
 
@@ -78,14 +79,15 @@ export interface WfAccount {
   isArchived: boolean;
 }
 
-/** An account as `POST /sessions` returns it. `cash_account_type` is not read by the addon today. */
+/** An account as `POST /sessions` returns it: without `uid` when Enable Banking cannot read it. */
 export interface SessionAccountFixture {
-  uid: string;
+  uid?: string;
   name?: string;
   details?: string;
   currency?: string;
+  product?: string;
   cash_account_type?: string;
-  account_id?: { iban?: string };
+  account_id?: { iban?: string; other?: { identification: string; scheme_name: string } };
 }
 
 export interface ApiRequest {
@@ -397,8 +399,9 @@ function exampleBank(validUntil: number, syncedAt: number): Connection {
   };
 }
 
+// As versions up to 2.0 stored an account: without its description, its product nor its type.
 const pick = ({ uid, name, currency, account_id }: SessionAccountFixture) => ({
-  uid,
+  uid: uid!,
   name: name!,
   currency: currency!,
   ...(account_id?.iban && { iban: account_id.iban }),
@@ -586,6 +589,35 @@ function sixtyBanks(): DemoBank[] {
 const UNNAMED = [
   { uid: 'uid-unnamed-a', name: '', currency: 'EUR' },
   { uid: 'uid-unnamed-b', name: 'uid-unnamed-b', currency: 'EUR' },
+];
+
+/** What banks may send of their accounts: every type, namesakes, numbers of several kinds, a long text. */
+const DESCRIBED: SessionAccountFixture[] = [
+  { ...CHECKING, details: 'Everyday account' },
+  { uid: 'uid-d-savings', name: 'JANE DOE', currency: 'EUR', details: 'Livret A', cash_account_type: 'SVGS' },
+  { uid: 'uid-d-savings-2', name: 'JOHN DOE', currency: 'EUR', details: 'Livret A', cash_account_type: 'SVGS' },
+  { uid: 'uid-d-product', name: 'JANE DOE', currency: 'EUR', product: 'LDDS', cash_account_type: 'SVGS' },
+  {
+    uid: 'uid-d-card',
+    name: 'JANE DOE',
+    currency: 'EUR',
+    details: 'Visa Premier',
+    cash_account_type: 'CARD',
+    account_id: { other: { identification: '497010XXXXXX4821', scheme_name: 'CPAN' } },
+  },
+  {
+    uid: 'uid-d-loan',
+    name: 'JANE AND JOHN DOE',
+    currency: 'EUR',
+    details: 'Joint loan for the house, the garden, the workshop and the holidays of the whole family',
+    cash_account_type: 'LOAN',
+    account_id: { iban: 'FR7630006000011234567890274' },
+  },
+  // Nothing tells these two apart: one type says nothing, the other is unknown.
+  { uid: 'uid-d-twin-a', name: 'JANE DOE', currency: 'EUR', cash_account_type: 'OTHR' },
+  { uid: 'uid-d-twin-b', name: 'JANE DOE', currency: 'EUR', cash_account_type: 'NEW_TYPE' },
+  { uid: 'uid-d-cash', name: 'JANE DOE', currency: 'USD', details: 'Travel money', cash_account_type: 'CASH' },
+  { uid: 'uid-d-iban', currency: 'EUR', account_id: { iban: HOMONYM_IBAN } },
 ];
 
 const apiError = (status: number, message: string, error?: string): Failure => ({
@@ -1578,6 +1610,22 @@ export const SCENARIOS: Scenario[] = [
       ];
       world.transactions['uid-checking-2'] = fakeTransactions('9700', 12);
       world.transactions['uid-livret'] = fakeTransactions('9800', 3);
+    },
+  },
+  {
+    id: 'account-details',
+    title: 'What the bank says of its accounts',
+    description:
+      'Example Bank sent ten accounts: two called Livret A that only their holder tells apart, two JANE DOE that nothing does, so they are numbered, a card with a card number, a loan with a long description, one named by its IBAN alone, which shows masked. Two are linked. See Manage bank and an account dialog; for the found accounts, Add a bank, pick Sample Online Bank, open it: it sends the same ones.',
+    apply(world) {
+      connected(world);
+      const linked = ['wf-checking', 'wf-savings'];
+      world.connections[0].accounts = sessionAccounts(DESCRIBED).map((a, i) => ({
+        ...a,
+        ...(linked[i] && { accountId: linked[i], ...synced(Date.now() - 26 * MINUTE) }),
+      }));
+      world.sessionAccounts = DESCRIBED;
+      world.transactions['uid-d-savings'] = fakeTransactions('9400', 6);
     },
   },
   {
