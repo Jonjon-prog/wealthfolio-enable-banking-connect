@@ -393,6 +393,10 @@ export const pt = {
       step3: 'Volte aqui e reabra {{bank}}.',
       openControlPanel: 'Abrir o Control Panel',
     },
+    unreadable: {
+      title: '{{bank}} não enviou nenhuma conta que possa ser lida',
+      why: 'Isso acontece quando uma conta está bloqueada ou encerrada no banco.',
+    },
     refused: {
       title: '{{bank}} não deu a autorização',
       titleAny: 'O banco não deu a autorização',

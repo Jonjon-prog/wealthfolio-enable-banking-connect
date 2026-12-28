@@ -334,6 +334,10 @@ export const ko = {
       step3: '이곳으로 돌아와 {{bank}}을(를) 다시 여세요.',
       openControlPanel: 'Control Panel 열기',
     },
+    unreadable: {
+      title: '{{bank}}에서 보낸 계좌 중 읽을 수 있는 계좌가 없습니다',
+      why: '은행에서 계좌가 정지되었거나 해지된 경우에 발생합니다.',
+    },
     refused: {
       title: '{{bank}}이(가) 승인하지 않았습니다',
       titleAny: '은행이 승인하지 않았습니다',

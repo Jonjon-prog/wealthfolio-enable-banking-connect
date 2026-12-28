@@ -398,6 +398,10 @@ export const fr = {
       step3: 'Revenez ici et rouvrez {{bank}}.',
       openControlPanel: 'Ouvrir le Control Panel',
     },
+    unreadable: {
+      title: '{{bank}} n’a envoyé aucun compte lisible',
+      why: 'Cela arrive quand un compte est bloqué ou fermé à la banque.',
+    },
     refused: {
       title: '{{bank}} n’a pas donné l’autorisation',
       titleAny: 'La banque n’a pas donné l’autorisation',

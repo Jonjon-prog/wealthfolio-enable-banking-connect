@@ -240,6 +240,7 @@ export type StateRefusal = Refusal & { state: string };
  */
 export const SIGN_IN_STOPPED = {
   noAccounts: 'eb_no_accounts',
+  unreadable: 'eb_accounts_unreadable',
   notSaved: 'eb_not_saved',
   spent: 'eb_answer_spent',
 } as const;

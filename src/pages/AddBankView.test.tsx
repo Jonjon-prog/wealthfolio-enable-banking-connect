@@ -1326,6 +1326,17 @@ describe('Add a bank: a sign-in that stopped', () => {
     expect(app.cancelSignIn).toHaveBeenCalled();
   });
 
+  it('tells a bank whose accounts cannot be read, without the steps in the Control Panel', () => {
+    renderIn(<AddBankView app={fakeApp({ flow: { step: 'unreadable', bank: BANK, renewal: false } })} />);
+
+    expect(screen.getByRole('heading', { name: 'Demo Bank sent no account that can be read' })).toBeTruthy();
+    expect(screen.getByText('This happens when an account is blocked or closed at the bank.')).toBeTruthy();
+    expect(screen.queryByRole('listitem')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Open the Control Panel' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Reopen Demo Bank' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Choose another bank' })).toBeTruthy();
+  });
+
   it('offers no other bank for a renewal', () => {
     renderIn(<AddBankView app={fakeApp({ flow: { step: 'notSaved', bank: BANK, renewal: true } })} />);
 
@@ -1418,6 +1429,7 @@ describe('Renew a bank', () => {
   it('offers only a new sign-in to the same bank on each of its stops', () => {
     const stops: Flow[] = [
       { step: 'noAccounts', bank: BANK, renewal: true },
+      { step: 'unreadable', bank: BANK, renewal: true },
       { step: 'notSaved', bank: BANK, renewal: true },
       { step: 'spent', bank: BANK, renewal: true },
     ];

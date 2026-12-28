@@ -474,6 +474,10 @@ export const ar = {
       step3: 'عد إلى هنا وأعد فتح {{bank}}.',
       openControlPanel: 'فتح Control Panel',
     },
+    unreadable: {
+      title: 'لم يرسل {{bank}} أي حساب يمكن قراءته',
+      why: 'يحدث ذلك عندما يكون الحساب محظورًا أو مغلقًا لدى البنك.',
+    },
     refused: {
       title: 'لم يمنح {{bank}} الإذن',
       titleAny: 'لم يمنح البنك الإذن',

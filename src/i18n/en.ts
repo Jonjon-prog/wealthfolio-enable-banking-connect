@@ -362,6 +362,10 @@ export const en = {
       step3: 'Come back here and reopen {{bank}}.',
       openControlPanel: 'Open the Control Panel',
     },
+    unreadable: {
+      title: '{{bank}} sent no account that can be read',
+      why: 'This happens when an account is blocked or closed at the bank.',
+    },
     refused: {
       title: '{{bank}} did not give authorization',
       titleAny: 'The bank did not give authorization',

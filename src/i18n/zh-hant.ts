@@ -334,6 +334,10 @@ export const zhHant = {
       step3: '回到這裡，重新開啟 {{bank}}。',
       openControlPanel: '開啟 Control Panel',
     },
+    unreadable: {
+      title: '{{bank}} 沒有傳送任何可讀取的帳戶',
+      why: '帳戶在銀行遭凍結或結清時會出現這種情況。',
+    },
     refused: {
       title: '{{bank}} 沒有授權',
       titleAny: '銀行沒有授權',

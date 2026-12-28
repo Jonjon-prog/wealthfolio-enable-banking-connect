@@ -333,6 +333,10 @@ export const zh = {
       step3: '回到这里，重新打开 {{bank}}。',
       openControlPanel: '打开 Control Panel',
     },
+    unreadable: {
+      title: '{{bank}} 没有发送任何可读取的账户',
+      why: '账户在银行被冻结或销户时会出现这种情况。',
+    },
     refused: {
       title: '{{bank}} 没有授权',
       titleAny: '银行没有授权',

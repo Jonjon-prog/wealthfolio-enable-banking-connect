@@ -91,6 +91,23 @@ export function NoAccounts({ app, bank, renewal }: { app: BankSync; bank: FlowBa
   );
 }
 
+/**
+ * The bank sent accounts, none of which Enable Banking can read, as when they are all blocked or closed. The session was
+ * closed and nothing saved.
+ */
+export function Unreadable({ app, bank, renewal }: { app: BankSync; bank: FlowBank; renewal: boolean }) {
+  const { t } = useI18n();
+  return (
+    <Stop
+      app={app}
+      title={t('addBank.unreadable.title', { bank: bank.name })}
+      why={msg('addBank.unreadable.why')}
+      renewal={renewal}
+      actions={reopen(app, bank, t('addBank.reopen', { bank: bank.name }))}
+    />
+  );
+}
+
 /** The bank's session opened but Wealthfolio could not save it: it was closed, and a new sign-in is the way on. */
 export function NotSaved({ app, bank, renewal }: { app: BankSync; bank: FlowBank; renewal: boolean }) {
   const { t } = useI18n();

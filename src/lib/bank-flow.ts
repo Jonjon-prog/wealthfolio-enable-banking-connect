@@ -95,7 +95,7 @@ export function waitOf(signIn: {
 }
 
 /** A stop after the bank's answer, shown on the page of its sign-in. */
-export type StopFlow = { step: 'noAccounts' | 'notSaved' | 'spent'; bank: FlowBank; renewal: boolean };
+export type StopFlow = { step: 'noAccounts' | 'unreadable' | 'notSaved' | 'spent'; bank: FlowBank; renewal: boolean };
 
 /**
  * The step the addon opens on: the bank's answer in its address shows at once, before its session opens, so the
@@ -109,6 +109,7 @@ export function initialFlow(search: string): Flow {
 export function stopTitle({ step, bank }: StopFlow): Message {
   const params = { bank: bank.name };
   if (step === 'noAccounts') return msg('addBank.noAccounts.title', params);
+  if (step === 'unreadable') return msg('addBank.unreadable.title', params);
   if (step === 'notSaved') return msg('addBank.notSaved.title', params);
   return msg('addBank.spent.title', params);
 }
