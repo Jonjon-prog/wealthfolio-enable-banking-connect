@@ -1,6 +1,7 @@
 import type { ActivityDetails } from '@wealthfolio/addon-sdk';
 import { describe, expect, it } from 'vitest';
 import {
+  absentNote,
   accountOptions,
   covers,
   entryItems,
@@ -880,6 +881,64 @@ describe('loadedNote', () => {
     expect(note({ a: fetched() }, later)).toBe('Loaded on 2026-12-15 at 11:40');
     expect(note({ a: { ...fetched(), ...failed({ cause: 'bank' }, { at: later }) } }, later)).toBe(
       'List from 2026-12-15 at 11:40',
+    );
+  });
+});
+
+describe('an account whose Wealthfolio account is archived or deleted', () => {
+  const list = (absent?: LinkedAccount['absent']) => [
+    bank('Bank A', 's1', [
+      account('a', { ...(absent !== 'deleted' && { accountId: 'wf-1' }), ...(absent && { absent }) }),
+      account('b', { accountId: 'wf-2' }),
+    ]),
+  ];
+  const loads = loadsOf({ a: { ...fetched([tx('1', '2026-12-10')]), ...failed({ cause: 'bank' }) }, b: fetched() });
+  const note = (connections: Connection[], names = NAMES) => {
+    const found = absentNote({ connections, names });
+    return found && formatEnglish(found);
+  };
+
+  it.each(['archived', 'unknown'] as const)('has no line, option, alert nor call to its bank when %s', (absent) => {
+    const connections = list(absent);
+    const told = sources(connections, loads, { 'wf-1': [], 'wf-2': [] });
+    expect(entryItems(told, '2026-11-15')).toEqual([]);
+    expect(accountOptions(connections, NAMES).map((o) => o.uid)).toEqual(['b']);
+    expect(reloadAlerts(told, 30, NOW)).toEqual([]);
+    expect(toAsk(connections, new Map(), 30, { now: NOW, entering: true })).toEqual(['b']);
+  });
+
+  it('is one to link once deleted, with its lines', () => {
+    const connections = list('deleted');
+    const items = entryItems(sources(connections, loads, { 'wf-2': [] }), '2026-11-15');
+    expect(items.map((i) => [i.ref, i.reason, i.accountId])).toEqual([['1', 'notLinked', undefined]]);
+    expect(accountOptions(connections, NAMES).map((o) => o.uid)).toEqual(['a', 'b']);
+    expect(toAsk(connections, new Map(), 30, { now: NOW, entering: true })).toEqual(['a', 'b']);
+    expect(note(connections)).toBeUndefined();
+  });
+
+  it('keeps what its bank gave, for when the account is restored', () => {
+    const away = followLoads(loads, list(), list('archived'));
+    expect(followLoads(away, list('archived'), list()).get('a')).toEqual(loads.get('a'));
+    const renewed = [bank('Bank A', 's2', [account('a2', { name: 'A', accountId: 'wf-1', absent: 'archived' })])];
+    expect(followLoads(loads, list(), renewed).get('a2')!.fetched!.transactions).toHaveLength(1);
+  });
+
+  it('is named by the page, bank by bank, archived first, apart from one not found', () => {
+    expect(note(list())).toBeUndefined();
+    expect(note(list('archived'))).toBe('Transactions not shown, account archived in Wealthfolio: Bank A (Main).');
+    expect(note(list('unknown'), new Map())).toBe(
+      'Transactions not shown, account not found in Wealthfolio: Bank A (A).',
+    );
+    const both = [
+      bank('Bank A', 's1', [account('a', { accountId: 'wf-1', absent: 'archived' })]),
+      bank('Bank B', 's2', [
+        account('b', { accountId: 'wf-2', absent: 'archived' }),
+        account('c', { accountId: 'wf-3', absent: 'unknown' }),
+      ]),
+    ];
+    expect(note(both)).toBe(
+      'Transactions not shown, accounts archived in Wealthfolio: Bank A (Main) and Bank B (Card). ' +
+        'Transactions not shown, account not found in Wealthfolio: Bank B (C).',
     );
   });
 });

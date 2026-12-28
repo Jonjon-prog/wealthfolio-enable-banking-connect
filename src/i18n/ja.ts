@@ -568,6 +568,8 @@ export const ja = {
     notLinked: '口座が未連携',
     beforeStartTag: '開始日より前',
     accountOption: '{{account}} · {{bank}}',
+    archived_other: 'Wealthfolio でアーカイブされているため取引を表示していない口座: {{accounts}}。',
+    notFound_other: 'Wealthfolio で見つからないため取引を表示していない口座: {{accounts}}。',
     limited: '選択した期間より履歴が短い口座: {{accounts}}。',
     unreadable_other: '読み取れないため表示していない取引 {{count}} 件: {{accounts}}。',
     reloadedAt: '{{time}} に読み込み',

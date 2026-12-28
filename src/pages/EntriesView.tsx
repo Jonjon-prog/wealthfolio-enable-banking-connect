@@ -11,7 +11,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertBox } from '../components/AlertBox';
 import { CopyButton } from '../components/CopyField';
 import { EntryLine } from '../components/EntryLine';
-import { Details } from '../components/ui';
+import { Details, Sentences } from '../components/ui';
 import type { BankSync } from '../hooks/useBankSync';
 import { useOpenEntry } from '../hooks/useOpenEntry';
 import { useI18n } from '../i18n';
@@ -78,10 +78,11 @@ export function EntriesView({ app }: { app: BankSync }) {
     [matching],
   );
   const first = pending && !matching.length;
-  // With nothing ever loaded, the alert alone speaks: a zero or an empty list would say the banks have none.
+  // With nothing ever loaded, or no account left to show, the alert or the note alone speaks: a zero or an empty list would say the banks have none.
   const asked = uid ? [uid] : entries.accounts.map((o) => o.uid);
-  const unloaded = asked.length > 0 && asked.every((o) => entries.unloaded.has(o));
+  const unloaded = asked.length ? asked.every((o) => entries.unloaded.has(o)) : !!entries.absent;
   const unknown = pending || unloaded;
+  const leftOut = entries.unreadable ?? entries.absent;
 
   const filtered = (change: () => void) => {
     change();
@@ -250,6 +251,11 @@ export function EntriesView({ app }: { app: BankSync }) {
               </Select>
             </div>
           </div>
+          {entries.absent && (
+            <p className="ebs-muted ebs-small">
+              <Sentences wording={entries.absent} />
+            </p>
+          )}
           {entries.limited && <p className="ebs-muted ebs-small">{text(entries.limited)}</p>}
           {entries.unreadable && <p className="ebs-muted ebs-small">{text(entries.unreadable)}</p>}
         </div>
@@ -297,7 +303,7 @@ export function EntriesView({ app }: { app: BankSync }) {
             <strong>
               {query && !counts.all
                 ? t('entries.noMatch', { query })
-                : status === 'not-imported' && counts.all > 0 && !query && !alerts.length && !entries.unreadable
+                : status === 'not-imported' && counts.all > 0 && !query && !alerts.length && !leftOut
                   ? t('entries.allImported')
                   : t('entries.empty')}
             </strong>

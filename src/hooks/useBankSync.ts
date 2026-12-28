@@ -3,7 +3,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useI18n } from '../i18n';
 import { accountTitle, buildAccountPayload } from '../lib/accounts';
 import { apiProblem, sessionEnded } from '../lib/api-problem';
-import { readAccountTypes } from '../lib/activity-type';
 import { createClient, createSyncDeps } from '../lib/api-deps';
 import { parseCallback, searchFromPasted, type Grant, type Refusal } from '../lib/auth-callback';
 import { bankRefusal, type AuthNote } from '../lib/auth-refusal';
@@ -2844,14 +2843,20 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
     try {
       // Another tab may have linked its account elsewhere, or changed the rules, since they were read here.
       const [{ rewrites }] = await Promise.all([loadSettings(api.storage), refreshConnections(api.storage)]);
-      return await importAlone(item, {
+      const outcome = await importAlone(item, {
         account: () => connectionsRef.current.flatMap((c) => c.accounts).find((a) => a.uid === item.accountUid),
-        accountType: async (id) => (await readAccountTypes(api.accounts, (m) => api.logger.warn(m))).get(id),
+        hostAccount: async (id) => {
+          const { accounts, absent } = await readHostAccounts(hostAccountsApi(api), [id]);
+          return { type: accounts.find((a) => a.id === id)?.accountType, absent: absent.get(id) };
+        },
         getActivities: (id) => api.activities.getAll(id),
         checkImport: (rows) => api.activities.checkImport(rows),
         importActivities: (rows) => api.activities.import(rows),
         rewrites,
       });
+      // The page learns it too: its line goes away, or is one to link.
+      if (outcome.state === 'absent' || outcome.state === 'changed') await readAccountsBack();
+      return outcome;
     } catch (e) {
       return { state: 'failed', problem: apiProblem(e, 'other') };
     } finally {

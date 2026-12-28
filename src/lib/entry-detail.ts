@@ -26,6 +26,9 @@ export const REASONS: Record<EntryReason, Message> = {
   beforeStart: msg('entries.beforeStartTag'),
 };
 
+/** Why nothing goes into a Wealthfolio account, as its dialog says it. */
+const ABSENT = { archived: msg('editAccount.archived'), unknown: msg('editAccount.notFound') };
+
 export interface NoteContext {
   item: EntryItem;
   /** Its bank, as listed now. */
@@ -115,7 +118,9 @@ function newNote(context: NoteContext, account: LinkedAccount): Omit<EntryNote, 
       ? { title: msg('entries.detail.failed'), text: outcome.problem }
       : outcome?.state === 'changed'
         ? { title: msg('entries.detail.linkChanged') }
-        : undefined;
+        : outcome?.state === 'absent'
+          ? { title: msg('entries.detail.failed'), text: ABSENT[outcome.absent] }
+          : undefined;
   const base = { errors: [], ...(failed && { failed }) };
   const waits = !!context.syncing && account.syncEnabled !== false;
   const why = waits ? msg('entries.detail.syncing') : stopped(context, account);
@@ -162,7 +167,7 @@ export function entryNote(context: NoteContext): EntryNote {
 /** The activity an import would create, given its amount as shown. */
 export function willCreate(item: EntryItem, amount: string, check?: EntryCheck): Message {
   const date = calendarDate(item.date);
-  // Wealthfolio told neither its name nor its type, as for an archived account.
+  // Wealthfolio told neither its name nor its type, as when its accounts could not be read.
   if (item.accountType === undefined) return msg('entries.detail.will.activity', { amount, date });
   const type = check?.state === 'ready' ? check.activityType : item.activityType;
   const params = { amount, account: item.account, date };
@@ -209,6 +214,8 @@ export function importProblem(item: EntryItem, outcome: AloneOutcome): Message |
       return sentences(failed, msg('entries.detail.doubt'));
     case 'changed':
       return sentences(failed, msg('entries.detail.linkChanged'));
+    case 'absent':
+      return sentences(failed, ABSENT[outcome.absent]);
     default:
       return undefined;
   }

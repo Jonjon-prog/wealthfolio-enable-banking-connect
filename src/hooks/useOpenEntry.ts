@@ -95,11 +95,12 @@ export function useOpenEntry(
   useEffect(() => {
     if (!outcome || told.current === outcome) return;
     told.current = outcome;
-    if (item?.key === outcome.item.key) takeFocus(heading.current);
+    // Its line may have left the list, with an account archived meanwhile.
+    if (!item || item.key === outcome.item.key) takeFocus(item ? heading.current : title.current);
     if (item && isAbout(outcome, item)) return;
     const problem = importProblem(outcome.item, outcome.result);
     if (problem) toast.error(text(problem));
-  }, [outcome, item, toast, text, heading]);
+  }, [outcome, item, toast, text, heading, title]);
   const mounted = useRef(false);
   useEffect(() => {
     mounted.current = true;

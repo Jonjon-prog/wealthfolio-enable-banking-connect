@@ -259,6 +259,10 @@ describe('the note of a transaction not imported', () => {
       action: 'import',
       failed: { title: msg('entries.detail.linkChanged') },
     });
+    expect(note(linked(), { outcome: { state: 'absent', absent: 'archived' } })).toMatchObject({
+      action: 'import',
+      failed: { title: msg('entries.detail.failed'), text: msg('editAccount.archived') },
+    });
   });
 
   it('sends an account to link to its link', () => {
@@ -346,6 +350,10 @@ describe('an import that did not go through, told away from its detail', () => {
     );
     expect(told({ state: 'doubt' })).toMatch(/only a sync can import this one\.$/);
     expect(told({ state: 'changed' })).toMatch(/The link of this account changed meanwhile/);
+    expect(told({ state: 'absent', absent: 'archived' })).toBe(
+      `${failed} This account is archived in Wealthfolio: nothing more is imported into it. Restore it, or choose another account.`,
+    );
+    expect(told({ state: 'absent', absent: 'unknown' })).toMatch(/This account cannot be found in Wealthfolio/);
   });
 
   it('names it by its other party, or by its date alone, when the bank gives no text', () => {

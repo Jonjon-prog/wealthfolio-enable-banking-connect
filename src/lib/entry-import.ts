@@ -5,7 +5,7 @@ import { mapEntry } from './mapping';
 import { identify, importedRef } from './record-id';
 import type { Rewrite } from './rewrite';
 import { lastSyncDay } from './setup';
-import { accountState, type LinkedAccount } from './state';
+import { accountState, type Absence, type LinkedAccount } from './state';
 import { checkRows, refusedRows, type SyncDeps } from './sync';
 
 /*
@@ -27,8 +27,10 @@ export type ImportOutcome =
   | Exclude<EntryCheck, { state: 'ready' }>
   /** It may be one already imported: see `identify`. */
   | { state: 'doubt' }
-  /** Its bank account no longer feeds that Wealthfolio account from that day. */
-  | { state: 'changed' };
+  /** Its bank account no longer feeds that Wealthfolio account from that day, or that account was deleted. */
+  | { state: 'changed' }
+  /** That Wealthfolio account is archived, or cannot be found. */
+  | { state: 'absent'; absent: Exclude<Absence, 'deleted'> };
 
 /** Throws when Wealthfolio could not judge the row, as on a locked database: it tells it as an error of no field. */
 function verdict(row: ActivityImport): EntryCheck {
@@ -55,7 +57,8 @@ export async function checkAlone(
 export interface AloneDeps extends Pick<SyncDeps, 'getActivities' | 'checkImport' | 'importActivities'> {
   /** The bank account of the transaction as it is now; undefined once it left the list. */
   account(): LinkedAccount | undefined;
-  accountType(accountId: string): Promise<string | undefined>;
+  /** The Wealthfolio account as it is now. Throws when Wealthfolio cannot give its accounts. */
+  hostAccount(accountId: string): Promise<{ type?: string; absent?: Absence }>;
   rewrites: Rewrite[];
 }
 
@@ -77,18 +80,18 @@ export async function importAlone(
 
   if (!accountId || !feeding()) return { state: 'changed' };
   return inAccountTurn(accountId, async () => {
-    const [activities, accountType] = await Promise.all([deps.getActivities(accountId), deps.accountType(accountId)]);
+    const activities = await deps.getActivities(accountId);
+    // After them: Wealthfolio gives none of an archived account, which may just have been.
+    const { type, absent } = await deps.hostAccount(accountId);
     const account = feeding();
-    if (!account) return { state: 'changed' };
+    if (!account || absent === 'deleted') return { state: 'changed' };
+    if (absent) return { state: 'absent', absent };
     const line = identify(given, activities, lastSyncDay(account)).find((one) => one.raw === raw);
     if (!line) return { state: 'changed' };
     if (line.activity) return { state: 'held' };
     if (line.doubt) return { state: 'doubt' };
 
-    const rows = await checkRows(
-      mapEntry(accountId, { raw, ref: line.id }, deps.rewrites, accountType),
-      deps.checkImport,
-    );
+    const rows = await checkRows(mapEntry(accountId, { raw, ref: line.id }, deps.rewrites, type), deps.checkImport);
     const checked = verdict(rows[0]);
     if (checked.state !== 'ready') return checked;
     if (!feeding()) return { state: 'changed' };

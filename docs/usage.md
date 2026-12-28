@@ -178,6 +178,11 @@ few requests a day. When an account cannot be reloaded, an alert says why and th
 keeps the transactions it had. When Wealthfolio itself cannot be read again, the lines stay
 and an alert says that what shows as imported may be out of date. An account set to **Don't import** is never read.
 
+The transactions of an account [archived in Wealthfolio](#archived-or-deleted-wealthfolio-accounts)
+do not show, as Wealthfolio no longer says which ones it holds: a sentence above the list names
+the account. They come back once you restore it. Those of an account whose Wealthfolio account
+was deleted show as **Account not linked**.
+
 A transaction [the addon cannot read](#transactions-the-addon-cannot-read) has no line: a
 sentence above the list says how many there are, and in which accounts.
 

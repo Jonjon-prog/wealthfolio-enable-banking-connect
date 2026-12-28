@@ -561,6 +561,8 @@ export const ko = {
     notLinked: '연결되지 않은 계좌',
     beforeStartTag: '시작일 이전',
     accountOption: '{{account}} · {{bank}}',
+    archived_other: 'Wealthfolio에서 보관되어 거래를 표시하지 않은 계좌: {{accounts}}.',
+    notFound_other: 'Wealthfolio에서 찾을 수 없어 거래를 표시하지 않은 계좌: {{accounts}}.',
     limited: '선택한 기간보다 기록이 짧은 계좌: {{accounts}}.',
     unreadable_other: '읽을 수 없어 표시하지 않은 거래 {{count}}건: {{accounts}}.',
     reloadedAt: '{{time}}에 불러옴',

@@ -13,19 +13,3 @@ export function activityTypeFor(isCredit: boolean, accountType: string | undefin
   if (!isCredit) return 'WITHDRAWAL';
   return accountType === CREDIT_CARD ? 'TRANSFER_IN' : 'DEPOSIT';
 }
-
-/**
- * The type of each Wealthfolio account by its id, read for each import as the user can change it. Wealthfolio leaves
- * out the archived accounts, whose type is then unknown, and so is every type when the read fails.
- */
-export async function readAccountTypes(
-  accounts: { getAll(): Promise<ReadonlyArray<{ id: string; accountType: string }>> },
-  warn: (message: string) => void,
-): Promise<ReadonlyMap<string, string>> {
-  try {
-    return new Map((await accounts.getAll()).map((a) => [a.id, a.accountType]));
-  } catch {
-    warn('The types of the Wealthfolio accounts could not be read');
-    return new Map();
-  }
-}

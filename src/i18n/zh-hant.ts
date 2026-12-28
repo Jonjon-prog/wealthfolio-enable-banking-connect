@@ -548,6 +548,8 @@ export const zhHant = {
     notLinked: '帳戶未連結',
     beforeStartTag: '早於開始日期',
     accountOption: '{{account}} · {{bank}}',
+    archived_other: '以下帳戶已在 Wealthfolio 中封存，其交易未顯示：{{accounts}}。',
+    notFound_other: '在 Wealthfolio 中找不到以下帳戶，其交易未顯示：{{accounts}}。',
     limited: '歷史記錄短於所選期間的帳戶：{{accounts}}。',
     unreadable_other: '有 {{count}} 筆無法讀取的交易未顯示：{{accounts}}。',
     reloadedAt: '載入於 {{time}}',

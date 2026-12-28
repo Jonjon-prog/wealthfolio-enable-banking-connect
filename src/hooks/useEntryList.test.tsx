@@ -342,6 +342,75 @@ describe('useEntryList: the bank list changes during a read', () => {
     expect(page.refs()).toEqual(['2']);
   });
 
+  it('asks nothing for an archived account, and shows at once what it had once restored', async () => {
+    const calls = heldBank();
+    const held = { id: 'x', sourceRecordId: 'addon:enable-banking-connect:1' };
+    const linked = (absent?: LinkedAccount['absent']) => [
+      bank('s1', [account('a', { accountId: 'wf-1', ...(absent && { absent }) })]),
+    ];
+    const page = open(linked());
+    page.getAll.mockResolvedValue([held]);
+    await page.settle();
+    // Archived while its bank answers.
+    page.getAll.mockResolvedValue([]);
+    await page.set({ connections: linked('archived') });
+    const reads = page.getAll.mock.calls.length;
+    expect(page.list().busy).toBe(false);
+    await calls[0].answer([tx('1')]);
+    vi.setSystemTime(NOW + 2 * HOUR);
+    await page.set({ visit: {} });
+    await act(async () => page.list().reload());
+    expect(page.refs()).toEqual([]);
+    expect(page.list().accounts).toEqual([]);
+    expect(formatEnglish(page.list().absent!)).toMatch(/^Transactions not shown, account archived in Wealthfolio/);
+    expect(calls).toHaveLength(1);
+    expect(page.getAll).toHaveBeenCalledTimes(reads);
+
+    page.getAll.mockResolvedValue([held]);
+    await page.set({ connections: linked() });
+    expect(page.list().items.map((i) => [i.ref, i.status])).toEqual([['1', 'imported']]);
+    expect(page.list().absent).toBeUndefined();
+    expect(calls).toHaveLength(1);
+  });
+
+  it('does not ask twice for an account archived, then restored, while its bank answers', async () => {
+    const calls = heldBank();
+    const linked = (absent?: LinkedAccount['absent']) => [
+      bank('s1', [account('a', { accountId: 'wf-1', ...(absent && { absent }) })]),
+    ];
+    const page = open(linked());
+    await page.settle();
+    await page.set({ connections: linked('unknown') });
+    await page.set({ connections: linked() });
+    expect(calls).toHaveLength(1);
+    expect(page.list().busy).toBe(true);
+    await calls[0].answer([tx('1')]);
+    expect(page.refs()).toEqual(['1']);
+  });
+
+  it('never takes the silence of Wealthfolio on an archived account for an account it holds nothing of', async () => {
+    getTransactions.mockResolvedValue([tx('1')]);
+    const linked = (absent?: LinkedAccount['absent']) => [
+      bank('s1', [account('a', { accountId: 'wf-1', ...(absent && { absent }) })]),
+    ];
+    const page = open(linked());
+    await page.settle();
+    // Read as empty, just before the account is known as archived.
+    let late!: (rows: object[]) => void;
+    page.getAll.mockImplementationOnce(() => new Promise((resolve) => (late = resolve)));
+    await page.set({ visit: {} });
+    await page.set({ connections: linked('archived') });
+    await act(async () => late([]));
+
+    let answer!: (rows: object[]) => void;
+    page.getAll.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+    await page.set({ connections: linked() });
+    expect(page.refs()).toEqual([]);
+    expect(page.list().pending).toBe(true);
+    await act(async () => answer([{ id: 'x', sourceRecordId: 'addon:enable-banking-connect:1' }]));
+    expect(page.list().items.map((i) => i.status)).toEqual(['imported']);
+  });
+
   it('goes over to the new consent of a renewed bank, and asks it for what the former one still owed', async () => {
     const calls = heldBank();
     const hashed = { identificationHash: 'h' };

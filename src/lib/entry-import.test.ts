@@ -21,7 +21,7 @@ function start(account: LinkedAccount | undefined = LINKED) {
   const now: { account?: LinkedAccount } = { account };
   const deps: AloneDeps = {
     account: () => now.account,
-    accountType: async () => 'CASH',
+    hostAccount: vi.fn(async () => ({ type: 'CASH' })),
     getActivities: vi.fn(host.getActivities),
     checkImport: vi.fn(async (rows: ActivityImport[]) => rows),
     importActivities: vi.fn(host.importActivities),
@@ -227,6 +227,47 @@ describe('a transaction imported alone', () => {
     expect(await start({ ...LINKED, importFrom: '2026-12-11' }).alone(a)).toEqual({ state: 'changed' });
     expect(await start({ ...LINKED, accountId: undefined }).alone(a)).toEqual({ state: 'changed' });
     expect(await start({ ...LINKED, importFrom: '2026-12-10' }).alone(a)).toMatchObject({ state: 'imported' });
+  });
+});
+
+describe('a transaction imported alone into a Wealthfolio account that takes no import', () => {
+  const one = tx('A', '1.00', '2026-12-10');
+
+  it.each(['archived', 'unknown'] as const)('is refused when the account is %s, before any import', async (absent) => {
+    const { alone, deps, held } = start();
+    deps.hostAccount = async () => ({ type: 'CASH', absent });
+    expect(await alone(one)).toEqual({ state: 'absent', absent });
+    expect(deps.checkImport).not.toHaveBeenCalled();
+    expect(held).toEqual([]);
+  });
+
+  it('has lost its link when the account was deleted', async () => {
+    const { alone, deps } = start();
+    deps.hostAccount = async () => ({ absent: 'deleted' });
+    expect(await alone(one)).toEqual({ state: 'changed' });
+    expect(deps.importActivities).not.toHaveBeenCalled();
+  });
+
+  it('asks for the account after its activities, which Wealthfolio hides once it is archived', async () => {
+    const { alone, deps } = start();
+    const { open, passed } = gate();
+    let archived = false;
+    deps.getActivities = async () => {
+      await passed;
+      return [];
+    };
+    deps.hostAccount = async () => ({ type: 'CASH', ...(archived && { absent: 'archived' as const }) });
+    const outcome = alone(one);
+    archived = true;
+    open();
+    expect(await outcome).toEqual({ state: 'absent', absent: 'archived' });
+  });
+
+  it('fails without an import when Wealthfolio cannot give its accounts', async () => {
+    const { alone, deps } = start();
+    deps.hostAccount = async () => Promise.reject(new Error('Database is locked'));
+    await expect(alone(one)).rejects.toThrow('Database is locked');
+    expect(deps.importActivities).not.toHaveBeenCalled();
   });
 });
 

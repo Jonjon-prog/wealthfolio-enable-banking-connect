@@ -3,12 +3,15 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createClient } from '../lib/api-deps';
 import { consentEnded } from '../lib/bank';
 import {
+  absentNote,
   accountOptions,
   awaits,
   covers,
   entryItems,
   followLoads,
+  hiddenIds,
   inScope,
+  listed,
   limitedNote,
   loadedNote,
   loadFailure,
@@ -93,7 +96,7 @@ export function useEntryList({
           const latest = () => readsRef.current.get(id) === run;
           try {
             const read = await api.activities.getAll(id);
-            if (!latest()) return;
+            if (!latest() || hiddenIds(connectionsRef.current).has(id)) return;
             setActivities((all) => new Map(all).set(id, read));
             setUnread((all) => {
               if (!all.has(id)) return all;
@@ -156,7 +159,7 @@ export function useEntryList({
             showAsked(new Map(askedRef.current));
           }
           // Removed, renewed or left out of imports meanwhile: nothing is kept of it, nor said.
-          if (!inScope(connectionsRef.current).some((s) => s.account.uid === uid)) return;
+          if (!listed(connectionsRef.current).some((s) => s.account.uid === uid)) return;
           // The request still under way tells what becomes of this account.
           if (overtaken && 'failure' in got) return;
           const base = { uid, days: period, at: Date.now(), run };
@@ -181,11 +184,16 @@ export function useEntryList({
     const before = connectionsRef.current;
     connectionsRef.current = connections;
     if (before === connections) return;
-    const listed = new Set(inScope(connections).map((s) => s.account.uid));
+    const uids = new Set(listed(connections).map((s) => s.account.uid));
     const asking = new Set(askedRef.current.keys());
-    for (const uid of asking) if (!listed.has(uid)) askedRef.current.delete(uid);
+    for (const uid of asking) if (!uids.has(uid)) askedRef.current.delete(uid);
     if (loadsRef.current.size) setLoads(followLoads(loadsRef.current, before, connections, asking));
     showAsked(new Map(askedRef.current));
+    // Read as empty meanwhile, maybe: once restored, the account waits for a new read.
+    const hidden = hiddenIds(connections);
+    setActivities((all) =>
+      [...hidden].some((id) => all.has(id)) ? new Map([...all].filter(([id]) => !hidden.has(id))) : all,
+    );
   }, [connections, setLoads]);
 
   // The activities change with each sync, which writes the bank list, and in Wealthfolio while the user is away.
@@ -273,6 +281,7 @@ export function useEntryList({
       [connections, loads, names, days, from],
     ),
     unreadable: useMemo(() => unreadableNote({ connections, loads, names }, from), [connections, loads, names, from]),
+    absent: useMemo(() => absentNote({ connections, names }), [connections, names]),
     loaded: useMemo(() => loadedNote(connections, told, now), [connections, told, now]),
     unloaded,
     reload,
