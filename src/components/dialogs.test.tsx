@@ -280,6 +280,18 @@ describe('Account dialog: a Wealthfolio account archived, not found or deleted',
     await pick(user, 'Savings');
     expect(dialog.textContent).not.toContain(en.editAccount.deleted);
   });
+
+  it('keeps the start date of the link to a deleted account, for the account chosen in its place', async () => {
+    const app = gone('deleted');
+    const [bank] = app.connections;
+    const { user } = await open(ACCOUNT, {
+      ...app,
+      connections: [{ ...bank, accounts: [{ ...bank.accounts[0], importFrom: '2026-10-01' }] }],
+    });
+    expect(dateValue()).toBe('2026-10-01');
+    await pick(user, 'Savings');
+    expect(dateValue()).toBe('2026-10-01');
+  });
 });
 
 describe('Account dialog: the Spending tracker', () => {
