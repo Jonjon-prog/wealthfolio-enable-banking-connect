@@ -72,7 +72,7 @@ interface Content {
 }
 
 const contentOf = (tx: BankTransaction): Content => ({ money: moneyOf(tx), day: bookedOn(tx).slice(0, 10) });
-const wordsOf = (tx: BankTransaction) => JSON.stringify(bankText(tx));
+const wordsOf = (text: BankText) => JSON.stringify(text);
 
 const apart = (a: string | undefined, b: string | undefined) => daysApart(a, b) ?? Infinity;
 
@@ -112,7 +112,7 @@ function byReference<A extends StoredActivity>(activities: readonly A[], given: 
     const reference = (isReadable(kept) && kept.entry_reference) || (numbered ?? id);
     group(found, reference).push({
       activity,
-      ...(isReadable(kept) && { kept: contentOf(kept), words: wordsOf(kept) }),
+      ...(isReadable(kept) && { kept: contentOf(kept), words: wordsOf(bankText(kept)) }),
       own: {
         amount: readAmount(activity.amount),
         day: (activity.date instanceof Date ? activity.date.toISOString() : (activity.date ?? '')).slice(0, 10),
@@ -208,12 +208,10 @@ export function identify<A extends StoredActivity>(
   activities: readonly A[] = [],
   syncedOn = '',
 ): Identified<A>[] {
-  const found = transactions.map((raw): Sought<A> & { date: string } => ({
-    raw,
-    date: bookedOn(raw),
-    content: contentOf(raw),
-    words: wordsOf(raw),
-  }));
+  const found = transactions.map((raw): Sought<A> & { date: string; text: BankText } => {
+    const text = bankText(raw);
+    return { raw, date: bookedOn(raw), content: contentOf(raw), text, words: wordsOf(text) };
+  });
   const groups = new Map<string, Sought<A>[]>();
   for (const one of found) {
     const reference = one.raw.entry_reference;
@@ -245,8 +243,7 @@ export function identify<A extends StoredActivity>(
   };
   const alike = new Map<string, number>();
   return found.map((one) => {
-    const { raw, date, activity } = one;
-    const text = bankText(raw);
+    const { raw, date, text, activity } = one;
     const base = { raw, date, isCredit: raw.credit_debit_indicator === 'CRDT', ...text };
     const reference = raw.entry_reference;
     if (reference) {
