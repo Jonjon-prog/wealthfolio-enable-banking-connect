@@ -643,9 +643,9 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
     if (writes === logWrites.current) setLog(stored);
   }, [api]);
 
-  // A read shows unless a later one already did, so a later read that fails leaves the list read after a creation.
   /** What the guide and the arrival make of a change of the Wealthfolio accounts (`followSeen`). */
   const followHostRef = useRef(() => {});
+  // A read shows unless a later one already did, so a later read that fails leaves the list read after a creation.
   const accountsRead = useRef(0);
   const accountsShown = useRef(0);
   const readAccounts = useCallback(async () => {
