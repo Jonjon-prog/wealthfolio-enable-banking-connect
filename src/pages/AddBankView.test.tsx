@@ -703,16 +703,23 @@ describe('Add a bank: the accounts found', () => {
     expect(
       screen.getAllByRole('listitem').map((row) => row.querySelector('.ebs-found-who > div')!.textContent),
     ).toEqual([
-      'Livret A · EURSavings · JANE DOE',
-      'Livret A · EURSavings · JOHN DOE',
+      'JANE DOE · EURSavings · Livret A',
+      'JOHN DOE · EURSavings',
       'Visa · EURCard · JANE DOE•••• 4821',
       'JANE DOE 1 · EUR',
       'JANE DOE 2 · EUR',
     ]);
     const names = screen.getAllByRole('combobox').map((menu) => menu.getAttribute('aria-label'));
-    expect(names[1]).toBe('Wealthfolio account for Livret A · EUR · JOHN DOE');
+    expect(names[1]).toBe('Wealthfolio account for JOHN DOE · EUR');
     expect(new Set(names).size).toBe(5);
     expect(screen.getByText(/^Demo Bank does not say enough to tell some of its accounts apart/)).toBeTruthy();
+  });
+
+  it('says once, under the list, that the bank sends no currency', () => {
+    const accounts = ['JANE DOE', 'JOHN DOE'].map((name, n) => ({ uid: `u${n}`, name, currency: '' }));
+    renderIn(<AddBankView app={found({ connections: [{ ...FOUND, accounts }] })} />);
+    expect(screen.getAllByText('The bank sends no currency: the addon assumes it is the euro.')).toHaveLength(1);
+    expect(screen.getByText('JANE DOE · EUR')).toBeTruthy();
   });
 
   it('asks again for an account chosen that Wealthfolio no longer offers', async () => {

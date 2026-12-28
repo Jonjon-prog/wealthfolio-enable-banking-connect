@@ -1,4 +1,5 @@
-const normalize = (value: string) =>
+/** A text as a search reads it, whatever its case and its accents. */
+export const normalize = (value: string) =>
   value
     .normalize('NFD')
     .replace(/\p{Diacritic}/gu, '')

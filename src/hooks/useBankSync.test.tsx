@@ -6094,7 +6094,7 @@ describe('useBankSync: Add a bank, from the bank answer to what comes next', () 
 
     await act(() => result.current.saveAccount(BANK_A.sessionId, 'a-2', { accountId: 'new' }));
 
-    expect(api.accounts.create).toHaveBeenCalledWith(expect.objectContaining({ name: 'Bank A Livret A 9999' }));
+    expect(api.accounts.create).toHaveBeenCalledWith(expect.objectContaining({ name: 'Bank A JANE DOE 9999' }));
   });
 
   it('keeps the consent of a renewal that brings no account, its links with it', async () => {

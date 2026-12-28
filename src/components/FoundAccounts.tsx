@@ -18,6 +18,7 @@ import {
   accountNumber,
   accountWithCurrency,
   defaultAccountName,
+  currencyNote,
   numbersAlike,
   offeredAccounts,
 } from '../lib/accounts';
@@ -255,6 +256,7 @@ export function FoundAccounts({
     { value: 'full', label: t('addBank.found.fullHistory') },
     { value: 'from', label: t('addBank.found.startingFrom') },
   ];
+  const currency = currencyNote(accounts);
   const someFull = accounts.map(draftOf).some((d) => links(d) && !starts(d));
 
   return (
@@ -272,7 +274,7 @@ export function FoundAccounts({
             const options = optionsFor(account);
             const existing = links(d) && d.target !== NEW_ACCOUNT ? d.target : undefined;
             const warning = app.warningFor(existing, { button: true });
-            const described = !!accountFacts(account, accounts) || !!accountNumber(account);
+            const described = !!accountFacts(account, accounts, text) || !!accountNumber(account, accounts);
             const linked = links(d);
             const dated = linked && starts(d);
             const proposal = d.found?.proposal;
@@ -417,6 +419,7 @@ export function FoundAccounts({
             {t('addBank.found.historyHint')}
           </p>
         )}
+        {currency && <p className="ebs-small ebs-muted ebs-found-hint">{text(currency)}</p>}
       </section>
       <GuideActions
         locked={linking}
