@@ -337,6 +337,10 @@ export const ja = {
       step3: 'ここに戻り、{{bank}} をもう一度開きます。',
       openControlPanel: 'Control Panel を開く',
     },
+    unreadable: {
+      title: '{{bank}} から読み取れる口座が送られてきませんでした',
+      why: '口座が銀行側で凍結または解約されている場合に起こります。',
+    },
     refused: {
       title: '{{bank}} が承認しませんでした',
       titleAny: '銀行が承認しませんでした',

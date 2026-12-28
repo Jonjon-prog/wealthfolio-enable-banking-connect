@@ -3,7 +3,7 @@ import { useI18n } from '../i18n';
 import { accountState } from '../lib/state';
 import { BankChoice } from './BankChoice';
 import { BankWait, useHandoffEntry, WaitCard } from './BankWait';
-import { NoAccounts, NotSaved, Refused, Spent } from './FlowStops';
+import { NoAccounts, NotSaved, Refused, Spent, Unreadable } from './FlowStops';
 import { FoundAccounts } from './FoundAccounts';
 import { StepTitle } from './StepHead';
 import { HostWarnings, Note } from './ui';
@@ -62,6 +62,9 @@ export function BankSteps({ app, onChosen }: { app: BankSync; onChosen?: (count:
       break;
     case 'noAccounts':
       step = <NoAccounts app={app} bank={flow.bank} renewal={flow.renewal} />;
+      break;
+    case 'unreadable':
+      step = <Unreadable app={app} bank={flow.bank} renewal={flow.renewal} />;
       break;
     case 'notSaved':
       step = <NotSaved app={app} bank={flow.bank} renewal={flow.renewal} />;

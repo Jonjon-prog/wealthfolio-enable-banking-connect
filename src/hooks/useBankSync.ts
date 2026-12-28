@@ -1427,13 +1427,13 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
           api.toast.warning(text(stopTitle(flow)));
           leaveConnecting();
         }
-        if (step === 'noAccounts') {
+        if (step === 'noAccounts' || step === 'unreadable') {
           await writeLog({
             at: Date.now(),
             kind: 'bank',
             ok: false,
             title: msg('log.signInFailed'),
-            detail: msg('addBank.noAccounts.title', { bank: pending.name }),
+            detail: stopTitle(flow),
           });
         }
         // Even without its log entry: the answer is spent, and a tab still waiting could never finish it.
@@ -1479,9 +1479,10 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
         return closeEnded(session.session_id);
       }
       // A bank that sends no account to read is never listed: nothing could sync. A renewal keeps the consent it had.
+      // One whose accounts are all blocked or closed did send them: linking them in the Control Panel would not help.
       if (!accounts.some(isReadable)) {
         await closeEnded(session.session_id);
-        return await stop('noAccounts');
+        return await stop(accounts.length ? 'unreadable' : 'noAccounts');
       }
       const connection: Connection = {
         sessionId: session.session_id,

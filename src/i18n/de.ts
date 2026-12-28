@@ -372,6 +372,10 @@ export const de = {
       step3: 'Kommen Sie hierher zurück und öffnen Sie {{bank}} erneut.',
       openControlPanel: 'Control Panel öffnen',
     },
+    unreadable: {
+      title: '{{bank}} hat kein lesbares Konto gesendet',
+      why: 'Das kommt vor, wenn ein Konto bei der Bank gesperrt oder geschlossen ist.',
+    },
     refused: {
       title: '{{bank}} hat die Autorisierung nicht erteilt',
       titleAny: 'Die Bank hat die Autorisierung nicht erteilt',

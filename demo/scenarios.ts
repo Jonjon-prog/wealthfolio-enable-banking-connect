@@ -1629,6 +1629,15 @@ export const SCENARIOS: Scenario[] = [
     },
   },
   {
+    id: 'bank-unreadable-accounts',
+    title: 'Bank whose accounts cannot be read',
+    description:
+      'The bank sends two accounts without an id, as Enable Banking does for accounts blocked or closed: Add a bank says none can be read, without the steps in the Control Panel, with Reopen and Choose another bank. Add a bank, pick Example Bank, open it.',
+    apply(world) {
+      world.sessionAccounts = [CHECKING, JOINT].map(({ uid: _uid, ...account }) => account);
+    },
+  },
+  {
     id: 'add-not-saved',
     title: 'Add a bank: bank list not saved',
     description:

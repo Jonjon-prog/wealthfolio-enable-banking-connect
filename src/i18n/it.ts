@@ -398,6 +398,10 @@ export const it = {
       step3: 'Torna qui e riapri {{bank}}.',
       openControlPanel: 'Apri il Control Panel',
     },
+    unreadable: {
+      title: '{{bank}} non ha inviato alcun conto leggibile',
+      why: 'Succede quando un conto è bloccato o chiuso presso la banca.',
+    },
     refused: {
       title: '{{bank}} non ha dato l’autorizzazione',
       titleAny: 'La banca non ha dato l’autorizzazione',

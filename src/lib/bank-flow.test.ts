@@ -296,6 +296,9 @@ describe('stopTitle', () => {
   it('words each stop after the answer as its page titles it', () => {
     const bank = { name: 'Demo Bank', country: 'FR' };
     expect(formatEnglish(stopTitle({ step: 'noAccounts', bank, renewal: false }))).toBe('Demo Bank sent no account');
+    expect(formatEnglish(stopTitle({ step: 'unreadable', bank, renewal: false }))).toBe(
+      'Demo Bank sent no account that can be read',
+    );
     expect(formatEnglish(stopTitle({ step: 'notSaved', bank, renewal: true }))).toBe(
       'Wealthfolio could not save Demo Bank: nothing was connected.',
     );
