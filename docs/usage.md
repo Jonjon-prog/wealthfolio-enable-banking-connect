@@ -132,8 +132,8 @@ A band above the list counts those still to import or to link; **Show them** fil
 list. Those before the start date do not count.
 
 Open a line to see what the bank gave beside what Wealthfolio holds. For a transaction not
-imported, the detail says whether the next sync, or a manual one alone, will import it, and
-what is in the way: an account whose sync is paused, a consent that has ended, a refusal by
+imported, the detail says whether the next sync will import it, or a manual one, and what is
+in the way: an account whose sync is paused, a consent that has ended, a refusal by
 Wealthfolio. **Import this transaction** imports that one at once, without a call to the bank;
 a later sync does not import it again. If you changed the activity in Wealthfolio since, the
 detail shows it as it is now. The bank's raw answer and the identifiers are folded at the
@@ -182,11 +182,13 @@ allow few reads a day while you are away. It goes back to the longest history:
   [cannot be read](#transactions-the-addon-cannot-read), to try them again;
 - after **Import from** was moved to an earlier date, or removed;
 - when the shorter period brings an error or no answer, or when only older transactions tell
-  whether one is new: at once, then for a week.
+  whether one is new: at once, then for a week, or only once more when neither had an answer,
+  as while offline.
 
 A transaction the bank gives more than 60 days after its date, or an old one whose activity
-you deleted, therefore comes with the next of these syncs, within a week while Wealthfolio is
-open, as long as the bank still gives it then. **Sync** brings it at once.
+you deleted, therefore waits for the next of these syncs. While auto sync runs, that is the
+first one a week after the last time it read everything. It comes then if the bank still gives
+it and if it is not before **Import from**. **Sync** brings it at once, on the same conditions.
 
 ## Rewrite descriptions
 
