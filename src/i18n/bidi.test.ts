@@ -52,6 +52,10 @@ describe('isolateValue', () => {
     expect(isolateValue('حساب جار')).toBe('حساب جار');
     expect(isolateValue('42')).toBe('42');
   });
+
+  it('isolates the masked end of a number, whose dots would else go after its digits', () => {
+    expect(isolateValue('•••• 4821')).toBe(`${FSI}•••• 4821${PDI}`);
+  });
 });
 
 describe('text that leaves the screen', () => {

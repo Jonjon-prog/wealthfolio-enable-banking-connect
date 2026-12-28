@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { ADDON_ID } from './lib/addon-id';
 import { CONTROL_PANEL_URL } from './lib/navigation';
@@ -64,5 +64,15 @@ describe('release consistency', () => {
     const links = manifest.permissions.find((p: { category: string }) => p.category === 'external-links');
     expect(links.functions).toEqual(['openExternal', 'startRedirectFlow']);
     expect(links.purpose).toMatch(/bank/i);
+  });
+});
+
+describe('the regular expressions', () => {
+  // The build keeps one as it is, and WebKit before Safari 16.4 then refuses the whole addon as it loads.
+  it('hold no lookbehind, which the oldest browser of the build cannot read', () => {
+    const files = readdirSync(new URL('.', import.meta.url), { recursive: true, encoding: 'utf8' });
+    const sources = files.filter((file) => /\.tsx?$/.test(file) && !file.includes('.test.'));
+    expect(sources.length).toBeGreaterThan(50);
+    expect(sources.filter((file) => /\(\?<[=!]/.test(read(`src/${file}`)))).toEqual([]);
   });
 });

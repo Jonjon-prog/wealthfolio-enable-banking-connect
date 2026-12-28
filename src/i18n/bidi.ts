@@ -6,9 +6,16 @@ const RIGHT_TO_LEFT_LETTER =
   /[\p{Script=Arabic}\p{Script=Hebrew}\p{Script=Syriac}\p{Script=Thaana}\p{Script=Nko}\p{Script=Samaritan}\p{Script=Mandaic}\p{Script=Adlam}]/u;
 const LEFT_TO_RIGHT_LETTER = new RegExp(`(?!${RIGHT_TO_LEFT_LETTER.source})\\p{L}`, 'u');
 
-/** A value written left to right only, such as a bank name, wrapped in a first-strong isolate; any other as is. */
+/** How the end of a masked number starts (`maskIban`, `maskNumbers`): neutral signs, then digits. */
+const MASKED = '••••';
+
+/**
+ * A value written left to right only, such as a bank name or the end of a masked number, wrapped in a first-strong
+ * isolate; any other as is.
+ */
 export function isolateValue(value: string): string {
-  return LEFT_TO_RIGHT_LETTER.test(value) && !RIGHT_TO_LEFT_LETTER.test(value) ? isolateBidi(value) : value;
+  const leftToRight = LEFT_TO_RIGHT_LETTER.test(value) || value.startsWith(MASKED);
+  return leftToRight && !RIGHT_TO_LEFT_LETTER.test(value) ? isolateBidi(value) : value;
 }
 
 /**

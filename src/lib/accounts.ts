@@ -18,18 +18,52 @@ export function currencyLabel(code: string | undefined): Wording {
 export const isUnnamed = ({ uid, name }: Pick<LinkedAccount, 'uid' | 'name'>) =>
   typeof name !== 'string' || !name.trim() || name === uid;
 
+const compactOf = (text: string | undefined) => (text ?? '').replace(/\s+/g, '');
+
+// No lookbehind here: WebKit before Safari 16.4 has none, and the whole addon would not load.
+const IBAN_WHOLE = /(^|[^A-Za-z0-9])([A-Z]{2}\d{2}[A-Z0-9]{11,30})(?![A-Za-z0-9])/g;
+// In groups of four, each past the first with a digit, or the words after a full last group would pass for its end.
+const IBAN_GROUPS =
+  /(^|[^A-Za-z0-9])([A-Z]{2}\d{2}\s{1,2}[A-Z0-9]{4}(?:\s{1,2}(?=[A-Z]*\d)[A-Z0-9]{4}){1,6}(?:\s{1,2}(?=[A-Z]*\d)[A-Z0-9]{1,3})?)(?![A-Za-z0-9])/g;
+// Seven digits in a row, or nine in groups.
+const LONG_NUMBER = /(?:\d[\s./-]{0,2}){8,}\d|\d{7,}/g;
+const DATE =
+  /(^|\D)((?:0?[1-9]|[12]\d|3[01])([./-])(?:0?[1-9]|1[0-2])\3(?:19|20)\d{2}|(?:19|20)\d{2}([./-])(?:0[1-9]|1[0-2])\4(?:0[1-9]|[12]\d|3[01]))(?!\d)/g;
+
+const maskLong = (text: string) => text.replace(LONG_NUMBER, (found) => `•••• ${found.replace(/\D/g, '').slice(-4)}`);
+
+/** A text of the bank as the screen and the log may show it: only the end of an account or card number in it. */
+export function maskNumbers(text: string): string {
+  const maskFound = (found: string, before: string, iban: string) =>
+    compactOf(iban).length < 15 ? found : `${before}${maskIban(iban)}`;
+  const masked = text.replace(IBAN_WHOLE, maskFound).replace(IBAN_GROUPS, maskFound);
+  // Around the dates: with a digit beside it, one would pass for a number.
+  let shown = '';
+  let at = 0;
+  for (const { index, 1: before, 2: date } of masked.matchAll(DATE)) {
+    const start = index + before.length;
+    shown += maskLong(masked.slice(at, start)) + date;
+    at = start + date.length;
+  }
+  return shown + maskLong(masked.slice(at));
+}
+
+/** Whether the account is only named after its IBAN, as `sessionAccounts` does when the bank gives nothing better. */
+const isNamedByIban = ({ name, iban }: Pick<LinkedAccount, 'name' | 'iban'>) =>
+  !!compactOf(iban) && compactOf(name) === compactOf(iban);
+
 type Named = Pick<LinkedAccount, 'uid' | 'name'>;
 
 /** Whether a bank numbers its accounts without a name: two of them or more would otherwise read the same. */
 export const numbersUnnamed = (accounts: readonly Named[]) => accounts.filter(isUnnamed).length > 1;
 
 /**
- * What to show for a bank account: its name, never its id. Given the accounts of its bank, one of several without
+ * What to show for a bank account: its name, never its id, nor a whole number (`maskNumbers`). Given the accounts of its bank, one of several without
  * a name gets its rank among them, in the order the bank listed them. Neither the label nor the number is stored:
  * the language can change, and so can the accounts of a renewed consent.
  */
 export function accountLabel(account: Named, bankAccounts: readonly Named[] = []): Wording {
-  if (!isUnnamed(account)) return account.name;
+  if (!isUnnamed(account)) return maskNumbers(account.name);
   const unnamed = bankAccounts.filter(isUnnamed);
   const rank = unnamed.findIndex((a) => a.uid === account.uid);
   return unnamed.length > 1 && rank >= 0
@@ -60,8 +94,8 @@ export const accountWithCurrency = (
   });
 
 /** The name proposed for a Wealthfolio account created for a bank account: the bank, then the account's name. */
-export const defaultAccountName = (bankName: string, source: Named) =>
-  isUnnamed(source) ? bankName : `${bankName} ${source.name}`;
+export const defaultAccountName = (bankName: string, source: Named & Pick<LinkedAccount, 'iban'>) =>
+  isUnnamed(source) || isNamedByIban(source) ? bankName : `${bankName} ${maskNumbers(source.name)}`;
 
 /**
  * The Wealthfolio accounts a menu offers a bank account: the active ones, then the one it is linked to once that one

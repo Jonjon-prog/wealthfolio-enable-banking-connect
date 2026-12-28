@@ -8,6 +8,7 @@ import {
   currencyLabel,
   defaultAccountName,
   maskIban,
+  maskNumbers,
   numbersUnnamed,
   offeredAccounts,
 } from './accounts';
@@ -152,6 +153,62 @@ describe('numbersUnnamed', () => {
       ]),
     ).toBe(false);
     expect(numbersUnnamed([])).toBe(false);
+  });
+});
+
+describe('maskNumbers', () => {
+  it.each([
+    ['FR7630006000011234567890189', 'FR76 •••• •••• 0189'],
+    ['Livret FR76 3000 6000 0112 3456 7890 189', 'Livret FR76 •••• •••• 0189'],
+    ['GB29NWBK60161331926819 daily', 'GB29 •••• •••• 6819 daily'],
+    ['fr7630006000011234567890189', 'fr•••• 0189'],
+    ['Visa 4970101234564821', 'Visa •••• 4821'],
+    ['Visa 4970 1012 3456 4821', 'Visa •••• 4821'],
+    ['Compte n° 00012345678', 'Compte n° •••• 5678'],
+    // An IBAN of four full groups or more: the words after it are not its end.
+    ['BE68 5390 0754 7034 JANE DOE', 'BE68 •••• •••• 7034 JANE DOE'],
+    ['BE68 5390 0754 7034 DOE', 'BE68 •••• •••• 7034 DOE'],
+    ['ES91 2100 0418 4502 0005 1332 JUAN PEREZ', 'ES91 •••• •••• 1332 JUAN PEREZ'],
+    ['GB29 NWBK 6016 1331 9268 19 VISA', 'GB29 •••• •••• 6819 VISA'],
+    ['FR14\u00a02004\u00a01010\u00a00505\u00a00001\u00a03M02\u00a0606', 'FR14 •••• •••• 2606'],
+    ['4970/1012/3456/4821', '•••• 4821'],
+    ['4970  1012  3456  4821', '•••• 4821'],
+    ['4970\u00a01012\u00a03456\u00a04821', '•••• 4821'],
+    // A date beside other digits stays whole, and hides nothing of a number.
+    ['Dépôt à terme 31/12/2027 3,5 %', 'Dépôt à terme 31/12/2027 3,5 %'],
+    ['Livret 2 01/01/2024', 'Livret 2 01/01/2024'],
+    ['01/01/2024-31/12/2025', '01/01/2024-31/12/2025'],
+    ['2 2026-12-31 1', '2 2026-12-31 1'],
+    ['31.12.2026 00012345678', '31.12.2026 •••• 5678'],
+    ['4970-1012-3456-4821', '•••• 4821'],
+    ['99/99/2024 1234', '•••• 1234'],
+    ['(FR7630006000011234567890189)', '(FR76 •••• •••• 0189)'],
+  ])('hides the number in %s', (sent, shown) => expect(maskNumbers(sent)).toBe(shown));
+
+  it.each([
+    'Livret A',
+    'Visa 4821',
+    'PEL 2019',
+    'Opened 2026-12-31',
+    'Opened 31.12.2026',
+    '01/01/2026 - 31/12/2026',
+    'LDDS',
+    '497010XXXXXX4821',
+  ])('leaves %s as it is', (sent) => expect(maskNumbers(sent)).toBe(sent));
+});
+
+describe('an account whose only name is its number', () => {
+  const account = {
+    uid: 'u1',
+    name: 'FR7630006000011234567890189',
+    iban: 'FR7630006000011234567890189',
+    currency: 'EUR',
+  };
+
+  it('never shows it whole, on screen, in the log nor in the name proposed', () => {
+    expect(accountLabel(account)).toBe('FR76 •••• •••• 0189');
+    expect(formatEnglish(accountWithCurrency(account, [account]))).toBe('FR76 •••• •••• 0189 · EUR');
+    expect(defaultAccountName('Example Bank', account)).toBe('Example Bank');
   });
 });
 
