@@ -1,7 +1,8 @@
 import type { ActivityDetails, ActivityImport } from '@wealthfolio/addon-sdk';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, onTestFinished } from 'vitest';
 import { createClient, createSyncDeps } from '../src/lib/api-deps';
 import { renewConnection } from '../src/lib/bank';
+import { readAnswer } from '../src/lib/bank-transaction';
 import { changedSince, entryNote } from '../src/lib/entry-detail';
 import { checkAlone } from '../src/lib/entry-import';
 import { entryItems, type AccountLoad } from '../src/lib/entry-list';
@@ -10,7 +11,7 @@ import { formatEnglish } from '../src/lib/message';
 import { sessionAccounts, withAccountHashes } from '../src/lib/session-accounts';
 import { loadConnections } from '../src/lib/state';
 import { fetchHistory, syncConnection } from '../src/lib/sync';
-import { createDemoContext } from './mock-context';
+import { createDemoContext, signIns, type DemoSignIn } from './mock-context';
 import { baseUid, baseWorld, demoHash, sessionAccountsFor, SCENARIOS } from './scenarios';
 
 const open = async (id: string) => (await createDemoContext(SCENARIOS.find((s) => s.id === id)!)).api;
@@ -186,6 +187,19 @@ describe('the scenario with each reason a transaction is not in Wealthfolio', ()
     return { api, items, told };
   }
 
+  it('gives the same references once a bank is renewed, so nothing comes twice', async () => {
+    const api = await open('entries-reasons');
+    const client = await createClient(api);
+    const references = async (uid: string) =>
+      readAnswer(await client.getTransactions(uid, {})).transactions.map((t) => t.entry_reference);
+    const before = await references('uid-dcu-1');
+    signIns.set([{ n: 1, bank: 'Demo Credit Union', country: 'DE', state: 'demo' } as DemoSignIn]);
+    onTestFinished(() => signIns.set([]));
+    await client.createSession('demo-code-1');
+    expect(before.length).toBeGreaterThan(0);
+    expect(await references('uid-dcu-1-s1')).toEqual(before);
+  });
+
   it('has a line for each of them', async () => {
     const { told, items } = await notes();
     const said = (ref: string) => {
@@ -202,8 +216,14 @@ describe('the scenario with each reason a transaction is not in Wealthfolio', ()
     ]);
     expect(said('97002001')).toEqual([expect.stringMatching(/^Sync is paused for this account/), 'import']);
     expect(said('94001001')).toEqual([expect.stringMatching(/^The last sync of this account failed/), 'import']);
-    expect(said('97003000')).toEqual([expect.stringMatching(/^The consent for Demo Credit Union/), 'import']);
-    expect(said('97201000')).toEqual([expect.stringMatching(/^This account has not been synced yet/), 'import']);
+    expect(said('DEMOCREDITUNION-97003000')).toEqual([
+      expect.stringMatching(/^The consent for Demo Credit Union/),
+      'import',
+    ]);
+    expect(said('DEMOCREDITUNION-97201000')).toEqual([
+      expect.stringMatching(/^This account has not been synced yet/),
+      'import',
+    ]);
     expect(said('96001000')).toEqual([expect.stringMatching(/not linked to any Wealthfolio account/), 'link']);
     expect(told.some((n) => /before the start date/.test(n.said) && !n.action)).toBe(true);
     expect(items.filter((i) => changedSince(i).length).map((i) => i.remittance)).toEqual([
