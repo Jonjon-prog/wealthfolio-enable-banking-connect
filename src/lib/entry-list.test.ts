@@ -379,7 +379,11 @@ describe('entryItems', () => {
 describe('a line of the list', () => {
   const banks = (accountId?: string) => [bank('Bank A', 's1', [account('a', { accountId }), account('b')])];
   const line = (more: Partial<BankTransaction> = {}) => tx('R', '2026-12-10', more);
-  const keys = (transactions: BankTransaction[], activities: object[] = [], accountId = 'wf-1') =>
+  const keys = (
+    transactions: BankTransaction[],
+    activities: object[] = [],
+    { accountId }: { accountId?: string } = { accountId: 'wf-1' },
+  ) =>
     entryItems(
       sources(banks(accountId), loadsOf({ a: fetched(transactions) }), { 'wf-1': activities, 'wf-2': [] }),
       '2026-11-15',
@@ -398,8 +402,8 @@ describe('a line of the list', () => {
     const before = keys([one, two]);
     expect(new Set(before).size).toBe(2);
     expect(keys([one, two], [kept(two, 'R')])).toEqual(before);
-    expect(keys([one, two], [], 'wf-2')).toEqual(before);
-    expect(keys([one, two], [], undefined)).toEqual(before);
+    expect(keys([one, two], [], { accountId: 'wf-2' })).toEqual(before);
+    expect(keys([one, two], [], {})).toEqual(before);
   });
 
   it('keeps its key whatever the order of the bank, beside one that differs by its words alone', () => {
