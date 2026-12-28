@@ -215,20 +215,22 @@ export function importProblem(item: EntryItem, outcome: AloneOutcome): Message |
   }
 }
 
-const dayIn = (activity: Pick<ActivityDetails, 'date'>) => activity.date.slice(0, 10);
+/** Whether the activity is on the day of the bank, or at its moment: one given with its time may be on another in UTC. */
+const sameDay = ({ date }: Pick<ActivityDetails, 'date'>, raw: BankTransaction) => {
+  const given = bookedOn(raw);
+  return date.slice(0, 10) === given.slice(0, 10) || Date.parse(date) === Date.parse(given);
+};
 
 /**
  * Whether the activity no longer says what the bank does: its amount, its currency or its day, changed in Wealthfolio,
  * or by the bank since. Never its type, which the user corrects on purpose.
  */
-export function differs({ activity, raw, amount, currency, date }: EntryItem): boolean {
+export function differs({ activity, raw, amount, currency }: EntryItem): boolean {
   if (!activity) return false;
-  // A day given with its time may be another one where Wealthfolio reads it.
-  const timed = bookedOn(raw).length > 10;
   return (
     activity.amount === null ||
     Math.abs(Number(activity.amount)) !== Math.abs(amount) ||
     activity.currency !== currency ||
-    (!timed && dayIn(activity) !== date)
+    !sameDay(activity, raw)
   );
 }

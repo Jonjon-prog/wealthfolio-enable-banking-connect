@@ -363,6 +363,16 @@ describe('an activity changed in Wealthfolio', () => {
     expect(changed({ date: '2026-12-16T04:30:00+00:00' }, raw)).toBe(false);
   });
 
+  it('is told by a day changed in Wealthfolio, even where the bank gives its own with its time', () => {
+    const late = tx({ booking_date: '2026-12-15T23:30:00-05:00' });
+    expect(changed({ date: '2026-12-18T00:00:00+00:00' }, late)).toBe(true);
+    // The user gave it the day of the bank.
+    expect(changed({ date: '2026-12-15T00:00:00+00:00' }, late)).toBe(false);
+    const early = tx({ booking_date: '2026-12-15T00:00:00+01:00' });
+    expect(changed({ date: '2026-12-14T23:00:00+00:00' }, early)).toBe(false);
+    expect(changed({ date: '2026-12-14T00:00:00+00:00' }, early)).toBe(true);
+  });
+
   it('says nothing of one not imported', () => {
     expect(differs(itemOf(bank(linked())))).toBe(false);
   });
