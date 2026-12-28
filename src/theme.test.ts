@@ -207,6 +207,24 @@ describe('host theme', () => {
     expect(STYLES).toMatch(/^\.ebs-tx-tab>span\{[^}]*border-radius:var\(--badge-radius\)/m);
   });
 
+  // --card-border is see-through on Signature and Cupertino, where only a card's shadow tells it from the page.
+  it('frames the two sides of a transaction with a border every theme shows, on an opaque card', () => {
+    const box = STYLES.match(/^\.ebs-tx-box\{[^}]*}/m)?.[0] ?? '';
+    expect(box).toContain('border:1px solid var(--border)');
+    expect(box).toContain('border-radius:var(--card-radius)');
+    expect(box).toContain('background-color:var(--card)');
+  });
+
+  it('fades what an import just brought, never its frame, which was there before', () => {
+    const faded = [...STYLES.matchAll(/([^{}]*\.ebs-tx-side\.just[^{}]*)\{/g)].map((m) => m[1]);
+    expect(faded).toHaveLength(2);
+    for (const selectors of faded) {
+      for (const one of selectors.split(',').filter((s) => s.includes('.just'))) {
+        expect(one.trim()).toBe('.ebs-tx-side.just>:not(h2)');
+      }
+    }
+  });
+
   it('fades an alert of Transactions in 200 ms at most under reduced motion', () => {
     const reduced = STYLES.slice(STYLES.lastIndexOf('@media (prefers-reduced-motion:reduce)'));
     expect(reduced).toMatch(/\.ebs-tx-alert[^{}]*\{[^}]*animation-duration:\.2s/);

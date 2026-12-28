@@ -515,6 +515,16 @@ describe('EntriesView: the detail of a transaction', () => {
     expect(within(detail()).getByText(/^This activity no longer matches what the bank gives/)).toBeTruthy();
   });
 
+  it('frames the two sides, never the raw answer folded under them', async () => {
+    const { user } = await open({});
+    await user.click(button('Raw data and identifiers')!);
+    const framed = [...detail().querySelectorAll('.ebs-tx-box')];
+    expect(framed.map((box) => box.querySelector('h2')?.textContent)).toEqual(['At the bank', 'In Wealthfolio']);
+    // The heading says it all: its icon is not read.
+    for (const box of framed) expect(box.querySelector('h2 svg')?.getAttribute('aria-hidden')).toBe('true');
+    expect(detail().querySelector('.ebs-tx-raw .ebs-tx-box')).toBeNull();
+  });
+
   it('opens the activities, and only logs a refusal to open them', async () => {
     const { app, user } = await open({});
     // Reload stays the one filled button: nothing is to do here.

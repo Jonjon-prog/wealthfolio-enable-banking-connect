@@ -79,12 +79,16 @@ export function EntryDetail({
       aria-label={words ? t('entries.detail.label', { words, date }) : t('entries.detail.labelBare', { date })}
     >
       <div className="ebs-tx-cols">
-        <section className="ebs-tx-side">
-          <h2>{t('entries.detail.atBank')}</h2>
+        <section className="ebs-tx-side ebs-tx-box">
+          <h2>
+            <Icons.Landmark aria-hidden="true" />
+            {t('entries.detail.atBank')}
+          </h2>
           <Fields fields={bank} />
         </section>
-        <section className={`ebs-tx-side${just ? ' just' : ''}`}>
+        <section className={`ebs-tx-side ebs-tx-box${just ? ' just' : ''}`}>
           <h2 ref={heading} tabIndex={-1} className="ebs-focus">
+            <Icons.Wallet aria-hidden="true" />
             {t('entries.inWealthfolio')}
           </h2>
           {just && (
