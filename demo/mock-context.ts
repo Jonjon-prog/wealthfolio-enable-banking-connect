@@ -206,8 +206,8 @@ export async function createDemoContext(scenario: Scenario): Promise<AddonContex
   const wfAccounts = [...world.wfAccounts];
   const accountType = (id: string) => wfAccounts.find((a) => a.id === id)?.accountType;
   const accountName = (id: string) => wfAccounts.find((a) => a.id === id)?.name ?? id;
-  /** The bank behind each account a session returned. Stored connections all belong to Example Bank. */
-  const bankOfAccount = new Map<string, string>();
+  /** The bank behind each account, stored or returned by a session. */
+  const bankOfAccount = new Map(world.connections.flatMap((c) => c.accounts.map((a) => [a.uid, c.aspsp.name])));
   // Every bank reads the same fixtures. Other banks tag the references with their name, so two banks never
   // share one, and a renewal (a new session, new uids) still returns the same references.
   const bankTransactions = (uid: string) => {
