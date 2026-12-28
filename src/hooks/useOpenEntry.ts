@@ -108,7 +108,7 @@ export function useOpenEntry(
     const result = await app.importEntry(target);
     mark(false);
     if (result.state === 'imported') {
-      const done = { uid: target.accountUid, key, id: result.id };
+      const done = { uid: target.accountUid, accountId: target.accountId, key, id: result.id };
       onImported(done);
       setOpen((now) => (now?.key === key ? { ...now, done } : now));
     } else if (mounted.current) {

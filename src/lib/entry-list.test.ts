@@ -436,13 +436,13 @@ describe('justImported', () => {
   it('is the line that holds the activity now, even where another one alike was imported', () => {
     const [, second] = items([]);
     const read = items([{ id: 'x', sourceRecordId: `${SOURCE_PREFIX}R`, metadata: { raw: twins[1] } }]);
-    const done = [{ uid: 'a', key: second.key, id: 'R' }];
+    const done = [{ uid: 'a', accountId: 'wf-1', key: second.key, id: 'R' }];
     expect([...justImported(read, done)]).toEqual([read[0]]);
   });
 
   it('is the line it was imported from until Wealthfolio could be read again', () => {
     const read = items([], ['wf-1']);
-    const done = [{ uid: 'a', key: read[1].key, id: 'R' }];
+    const done = [{ uid: 'a', accountId: 'wf-1', key: read[1].key, id: 'R' }];
     expect([...justImported(read, done)]).toEqual([read[1]]);
     expect(justImported([], done).size).toBe(0);
     expect(justImported(read, [{ ...done[0], uid: 'b', key: 'other' }]).size).toBe(0);
@@ -452,14 +452,27 @@ describe('justImported', () => {
     const archived = [bank('Bank A', 's1', [account('a', { accountId: 'wf-archived' })])];
     const loads = loadsOf({ a: fetched(twins) });
     const read = entryItems(sources(archived, loads, { 'wf-archived': [] }), '2026-11-15');
-    expect([...justImported(read, [{ uid: 'a', key: read[0].key, id: 'R' }])]).toEqual([read[0]]);
+    expect([...justImported(read, [{ uid: 'a', accountId: 'wf-archived', key: read[0].key, id: 'R' }])]).toEqual([
+      read[0],
+    ]);
   });
 
   it('is no line once Wealthfolio, read again, holds its activity no more', () => {
     const read = items([]);
-    expect(justImported(read, [{ uid: 'a', key: read[1].key, id: 'R' }]).size).toBe(0);
+    expect(justImported(read, [{ uid: 'a', accountId: 'wf-1', key: read[1].key, id: 'R' }]).size).toBe(0);
     const elsewhere = items([], ['wf-2']);
-    expect(justImported(elsewhere, [{ uid: 'a', key: read[1].key, id: 'R' }]).size).toBe(0);
+    expect(justImported(elsewhere, [{ uid: 'a', accountId: 'wf-1', key: read[1].key, id: 'R' }]).size).toBe(0);
+  });
+
+  it('is no line of the account linked in the place of the one it went into', () => {
+    const [, second] = items([]);
+    const relinked = [bank('Bank A', 's1', [account('a', { accountId: 'wf-2' })])];
+    const read = entryItems(sources(relinked, loadsOf({ a: fetched(twins) }), { 'wf-2': [] }, ['wf-2']), '2026-11-15');
+    expect(read[1]).toMatchObject({ key: second.key, outdated: true });
+    expect(justImported(read, [{ uid: 'a', accountId: 'wf-1', key: second.key, id: 'R' }]).size).toBe(0);
+    const held = [{ id: 'x', sourceRecordId: `${SOURCE_PREFIX}R`, metadata: { raw: twins[1] } }];
+    const other = entryItems(sources(relinked, loadsOf({ a: fetched(twins) }), { 'wf-2': held }), '2026-11-15');
+    expect(justImported(other, [{ uid: 'a', accountId: 'wf-1', key: second.key, id: 'R' }]).size).toBe(0);
   });
 });
 

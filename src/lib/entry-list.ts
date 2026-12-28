@@ -388,9 +388,10 @@ export function entryItems(
   return items.sort((a, b) => (a.date === b.date ? 0 : a.date < b.date ? 1 : -1));
 }
 
-/** A transaction imported from the list since it was last filtered: its line then, and the id it went in under. */
+/** A transaction imported since the last filter: its line then, the account it went into, and its id there. */
 export interface Done {
   uid: string;
+  accountId?: string;
   key: string;
   id: string;
 }
@@ -401,12 +402,15 @@ export interface Done {
  */
 export function justImported(items: readonly EntryItem[], done: readonly Done[]): ReadonlySet<EntryItem> {
   return new Set(
-    done.flatMap(
-      ({ uid, key, id }) =>
-        items.find((i) => i.activity && i.accountUid === uid && i.ref === id) ??
-        items.find((i) => i.key === key && !i.activity && i.outdated) ??
-        [],
-    ),
+    done.flatMap(({ uid, accountId, key, id }) => {
+      // The bank account may feed another one since.
+      const there = items.filter((i) => i.accountUid === uid && i.accountId === accountId);
+      return (
+        there.find((i) => i.activity && i.ref === id) ??
+        there.find((i) => i.key === key && !i.activity && i.outdated) ??
+        []
+      );
+    }),
   );
 }
 
