@@ -724,10 +724,13 @@ button.ebs-adv-toggle{cursor:pointer}
 .ebs-tx-caret{grid-column:6}
 .ebs-tx-head,.ebs-tx-bank,.ebs-tx-ref,.ebs-tx-none{display:none}
 .ebs-tx-detail{display:flex;flex-direction:column;gap:.875rem;padding:.875rem 1rem 1rem;border-block-start:1px dashed var(--border);background-color:color-mix(in oklab,var(--muted) 30%,transparent);animation:ebs-slide .22s ease-out backwards}
-.ebs-tx-cols{display:grid;grid-template-columns:minmax(0,1fr);align-items:start;gap:1rem 2rem}
+.ebs-tx-cols{display:grid;grid-template-columns:minmax(0,1fr);align-items:start;gap:.75rem}
 .ebs-tx-side{display:flex;flex-direction:column;gap:.5rem;min-width:0}
-.ebs-tx-side>h2{color:var(--muted-foreground);font-size:.75rem;line-height:1rem;font-weight:600}
-.ebs-tx-side.just{animation:ebs-fade .24s ease-out backwards}
+.ebs-tx-detail>.ebs-tx-cols{align-items:stretch}
+.ebs-tx-box{padding:.75rem .875rem .875rem;border:1px solid var(--border);border-radius:var(--card-radius);background-color:var(--card)}
+.ebs-tx-box>h2{display:flex;align-items:center;gap:.5rem;padding-block-end:.5rem;border-block-end:1px solid var(--border);font-size:.875rem;line-height:1.25rem;font-weight:600}
+.ebs-tx-box>h2>svg{box-sizing:border-box;flex:none;width:1.5rem;height:1.5rem;padding:.3125rem;border-radius:calc(var(--radius) - .25rem);background-color:var(--muted)}
+.ebs-tx-side.just>:not(h2){animation:ebs-fade .24s ease-out backwards}
 .ebs-tx-fields{display:grid;grid-template-columns:minmax(6.5rem,10rem) minmax(0,1fr);gap:.25rem 1rem;margin:0;font-size:.8125rem}
 .ebs-tx-fields>div{display:contents}
 .ebs-tx-fields dt{color:var(--muted-foreground);overflow-wrap:anywhere}
@@ -813,5 +816,5 @@ button.ebs-adv-toggle{cursor:pointer}
 .ebs-tx-detail>*{max-width:70rem}
 }
 @container ebs-page (min-width:90rem){.ebs-tx-head,.ebs-tx-row{grid-template-columns:6.75rem 12rem 15rem minmax(12rem,1fr) auto 8rem minmax(8rem,auto) 1rem}}
-@media (prefers-reduced-motion:reduce){.ebs-tx-detail,.ebs-tx-alert,.ebs-tx-todo,.ebs-tx-side.just,.ebs-tx-raw>.ebs-tx-cols,.ebs-tx-done>svg{animation-name:ebs-fade;animation-duration:.2s;animation-delay:0s}}
+@media (prefers-reduced-motion:reduce){.ebs-tx-detail,.ebs-tx-alert,.ebs-tx-todo,.ebs-tx-side.just>:not(h2),.ebs-tx-raw>.ebs-tx-cols,.ebs-tx-done>svg{animation-name:ebs-fade;animation-duration:.2s;animation-delay:0s}}
 `;
