@@ -78,7 +78,8 @@ export function EntriesView({ app }: { app: BankSync }) {
     [matching],
   );
   const first = pending && !matching.length;
-  // With nothing ever loaded, or no account left to show, the alert or the note alone speaks: a zero or an empty list would say the banks have none.
+  // With nothing ever loaded, or no account left to show, the alert or the note alone speaks: a zero or an empty list
+  // would say the banks have none.
   const asked = uid ? [uid] : entries.accounts.map((o) => o.uid);
   const unloaded = asked.length ? asked.every((o) => entries.unloaded.has(o)) : !!entries.absent;
   const unknown = pending || unloaded;

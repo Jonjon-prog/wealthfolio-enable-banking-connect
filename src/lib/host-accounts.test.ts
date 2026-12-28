@@ -60,6 +60,16 @@ describe('readHostAccounts', () => {
     });
   });
 
+  it('compares with an archived account when none is active: a passing fault proves no deletion', async () => {
+    const deps = host([OLD]);
+    expect(await absentOf(deps, ['wf-gone'])).toEqual({ 'wf-gone': 'deleted' });
+    expect(deps.checkImport.mock.calls[0][0].map((r) => r.accountId)).toEqual(['wf-gone', 'wf-old']);
+    deps.checkImport.mockImplementation(async (rows) =>
+      rows.map((row) => ({ ...row, isValid: false, errors: { general: ['database is locked'] } })),
+    );
+    expect(await absentOf(deps, ['wf-gone'])).toEqual({ 'wf-gone': 'unknown' });
+  });
+
   it('goes by the refusal alone when Wealthfolio has no other account', async () => {
     const deps = host([]);
     expect(await absentOf(deps, ['wf-gone'])).toEqual({ 'wf-gone': 'deleted' });

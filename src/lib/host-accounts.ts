@@ -100,7 +100,8 @@ export async function readHostAccounts<A extends HostAccount>(
   const accounts = await getAll(true);
   const byId = new Map(accounts.map((a) => [a.id, a]));
   const missing = ids.filter((id) => !byId.has(id));
-  const witness = accounts.find((a) => !a.isArchived)?.id;
+  // The check accepts an archived account too.
+  const witness = (accounts.find((a) => !a.isArchived) ?? accounts[0])?.id;
   const found = missing.length ? await lookFor(missing, witness, checkImport) : [];
   return {
     accounts,
