@@ -384,6 +384,18 @@ describe('autoSyncPause', () => {
       undefined,
     );
   });
+
+  it('waits when no account of a consent that runs is to sync', () => {
+    const [account] = connection('').accounts;
+    const running = (...states: Partial<LinkedAccount>[]) => ({
+      ...connection('2027-06-01T00:00:00Z'),
+      accounts: states.map((state) => ({ ...account, ...state })),
+    });
+    const none = running({ syncEnabled: false }, { accountId: undefined }, { absent: 'archived' });
+    expect(autoSyncPause([none], now)).toBe('noAccount');
+    expect(autoSyncPause([connection('2026-01-01T00:00:00Z'), none], now)).toBe('noAccount');
+    expect(autoSyncPause([none, running({})], now)).toBe(undefined);
+  });
 });
 
 describe('timeAgo', () => {

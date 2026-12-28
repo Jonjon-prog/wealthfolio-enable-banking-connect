@@ -24,7 +24,8 @@ import { leftOutNote } from './overview';
 import type { Rewrite } from './rewrite';
 import { isSynced, lastSyncDay } from './setup';
 import {
-  accountState,
+  isSyncing,
+  type Absence,
   type AccountResult,
   type Connection,
   type CredentialsVerdict,
@@ -51,6 +52,10 @@ export interface SyncDeps {
   rewrites?: Rewrite[];
   /** The types of the Wealthfolio accounts by id, which decide the type of a credit; one absent is unknown. */
   accountTypes?: ReadonlyMap<string, string>;
+  /** The linked Wealthfolio accounts no sync may import into, read as it starts: see `withAbsent`. */
+  absent?: ReadonlyMap<string, Absence>;
+  /** The same of one of them, read again. */
+  absenceOf?(accountId: string): Promise<Absence | undefined>;
   /** The names of the Wealthfolio accounts by id, for the log: the names the overview shows. */
   accountNames?(): Promise<ReadonlyMap<string, string>>;
 }
@@ -94,7 +99,20 @@ export interface AccountOutcome {
 export interface SyncResult {
   outcomes: AccountOutcome[];
   reports: AccountReport[];
+  /** The accounts whose Wealthfolio account went meanwhile: nothing is imported nor recorded, as before a sync. */
+  stopped: string[];
 }
+
+/** Wealthfolio could not give its accounts: without them, nothing tells an account archived from one there. */
+export class AccountsUnreadError extends AddonError {
+  constructor() {
+    super(msg('errors.accountsUnread'));
+    this.name = 'AccountsUnreadError';
+  }
+}
+
+/** The Wealthfolio account was archived or deleted while its bank answered. */
+class AbsentAccountError extends Error {}
 
 /** A consent past its end date: the sync refuses the whole bank before asking for any account. */
 export class ExpiredConsentError extends AddonError {
@@ -165,11 +183,13 @@ export function storedFailure(error: unknown): StoredFailure {
  */
 export const unexplained = (failure: StoredFailure) => failure.cause === 'other' && failure.status === undefined;
 
-/** The accounts a sync tries: linked and enabled, never one left out of imports, and only the account `only` when it is for that one alone. */
+/**
+ * The accounts a sync tries: linked and enabled, never one left out of imports nor one whose Wealthfolio account is
+ * archived (`withAbsent`), and only the account `only` when it is for that one alone.
+ */
 export const syncable = (connection: Connection, only?: string) =>
   connection.accounts.filter(
-    (a): a is typeof a & { accountId: string } =>
-      accountState(a) === 'linked' && a.syncEnabled !== false && (only === undefined || a.uid === only),
+    (a): a is typeof a & { accountId: string } => isSyncing(a) && (only === undefined || a.uid === only),
   );
 
 /** Kept only when the request went out before the result: an equal time adds nothing. */
@@ -228,6 +248,8 @@ const importHistory = (account: Linked, transactions: readonly BankTransaction[]
   inAccountTurn(account.accountId, async () => {
     const { accountId, importFrom } = account;
     const activities = await deps.getActivities(accountId);
+    // After the activities: those of an account archived since the sync started read as none.
+    if (await deps.absenceOf?.(accountId)) throw new AbsentAccountError();
     const found = identify(transactions, activities, lastSyncDay(account));
     // One the start date leaves out is never imported: its doubt would last.
     const isKept = (date: string) => !importFrom || date >= importFrom;
@@ -292,6 +314,7 @@ export async function syncConnection(
 
   const reports: AccountReport[] = [];
   const outcomes: AccountOutcome[] = [];
+  const stopped: string[] = [];
   const now = deps.now ?? Date.now;
 
   for (const account of syncable(connection, only)) {
@@ -333,6 +356,10 @@ export async function syncConnection(
         ...(!refused && !unread && { read: { on: today, whole, importFrom, since: firstDay(transactions) } }),
       });
     } catch (error) {
+      if (error instanceof AbsentAccountError) {
+        stopped.push(account.uid);
+        continue;
+      }
       reports.push({ uid: account.uid, failure: accountFailure(connection, account, error) });
       outcomes.push({
         sessionId: connection.sessionId,
@@ -343,7 +370,7 @@ export async function syncConnection(
     }
   }
 
-  return { outcomes, reports };
+  return { outcomes, reports, stopped };
 }
 
 /**

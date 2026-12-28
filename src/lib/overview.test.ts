@@ -858,9 +858,20 @@ describe('scheduleState', () => {
     });
   });
 
-  it('runs while one consent runs, even with nothing linked', () => {
-    const mixed = [bank('a', -DAY, [account('1')]), bank('b', 60 * DAY, [account('2', { accountId: undefined })])];
+  it('runs while one consent runs with an account to sync', () => {
+    const mixed = [bank('a', -DAY, [account('1')]), bank('b', 60 * DAY, [account('2')])];
     expect(scheduleState(on, NOW - HOUR, NOW, mixed)).toEqual({ kind: 'on', hours: 6, nextMinutes: 300 });
+  });
+
+  it.each<[string, Partial<LinkedAccount>]>([
+    ['to link', { accountId: undefined }],
+    ['paused', { syncEnabled: false }],
+    ['archived in Wealthfolio', { absent: 'archived' }],
+    ['not found in Wealthfolio', { absent: 'unknown' }],
+  ])('waits with no account to sync, each %s', (_, state) => {
+    const paused = { kind: 'paused', reason: 'noAccount' };
+    const mixed = [bank('a', -DAY, [account('1')]), bank('b', 60 * DAY, [account('2', state)])];
+    expect(scheduleState(on, NOW - HOUR, NOW, mixed)).toEqual(paused);
   });
 
   it('gives a next run that reads as the whole interval right after a run, even with a clock a few seconds ahead', () => {

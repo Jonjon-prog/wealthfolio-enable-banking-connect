@@ -5,7 +5,8 @@ import { ApiError, TransactionsPeriodError, UnreachableError } from './client';
 import { msg } from './message';
 import { DEFAULT_SETTINGS } from './settings';
 import { MissingCredentialsError } from './token';
-import type { Connection } from './state';
+import type { Absence, Connection } from './state';
+import { AccountsUnreadError } from './sync';
 
 const conn = (id: string, validUntil = '2027-06-01T00:00:00Z'): Connection => ({
   sessionId: id,
@@ -404,6 +405,65 @@ describe('autoSyncIfDue', () => {
     expect(store.has('eb-last-auto-sync')).toBe(false);
     expect(store.has('eb-sync-log')).toBe(false);
     expect(watcher).not.toHaveBeenCalled();
+  });
+
+  it('waits while Wealthfolio cannot give its accounts: no run, no log entry, and the next check tries again', async () => {
+    const { deps, store, syncDeps } = setup();
+    deps.createSyncDeps = vi.fn(async () => syncDeps as never).mockRejectedValueOnce(new AccountsUnreadError());
+    expect(await autoSyncIfDue(deps)).toBe(false);
+    expect(store.has('eb-last-auto-sync')).toBe(false);
+    expect(store.has('eb-sync-log')).toBe(false);
+    expect(await autoSyncIfDue(deps)).toBe(true);
+  });
+
+  describe('with a Wealthfolio account archived or deleted', () => {
+    const absent = (deps: AutoSyncDeps, syncDeps: object, states: Array<[string, Absence]>) =>
+      (deps.createSyncDeps = vi.fn(async () => ({ ...syncDeps, absent: new Map(states) }) as never));
+
+    it('syncs the others, never asking the bank for it, and writes nothing on it', async () => {
+      const { deps, store, syncDeps } = setup({ connections: [conn('a'), conn('b'), conn('c')] });
+      absent(deps, syncDeps, [
+        ['wf-a', 'archived'],
+        ['wf-b', 'deleted'],
+      ]);
+      expect(await autoSyncIfDue(deps)).toBe(true);
+      expect(syncDeps.getTransactions.mock.calls.map(([uid]) => uid)).toEqual(['c-u']);
+      const saved = JSON.parse(store.get('eb-connections')!) as Connection[];
+      expect(saved.slice(0, 2)).toEqual([conn('a'), conn('b')]);
+      const [entry] = JSON.parse(store.get('eb-sync-log')!) as LogEntry[];
+      expect(entry).toMatchObject({ ok: true });
+    });
+
+    it('waits when none is left to sync: no run, no log entry', async () => {
+      const { deps, store, syncDeps } = setup({ connections: [conn('a'), conn('b')] });
+      absent(deps, syncDeps, [
+        ['wf-a', 'archived'],
+        ['wf-b', 'unknown'],
+      ]);
+      expect(await autoSyncIfDue(deps)).toBe(false);
+      expect(syncDeps.getTransactions).not.toHaveBeenCalled();
+      expect(store.has('eb-last-auto-sync')).toBe(false);
+      expect(store.has('eb-sync-log')).toBe(false);
+    });
+
+    it('logs nothing when the only one is archived while its bank answers', async () => {
+      const { deps, store, syncDeps } = setup();
+      deps.createSyncDeps = vi.fn(async () => ({ ...syncDeps, absenceOf: async () => 'archived' }) as never);
+      expect(await autoSyncIfDue(deps)).toBe(true);
+      expect(syncDeps.importActivities).not.toHaveBeenCalled();
+      expect(store.has('eb-sync-log')).toBe(false);
+      expect(JSON.parse(store.get('eb-connections')!)).toEqual([conn('a')]);
+    });
+  });
+
+  it('waits with no account to sync, without reading the credentials: no run, no log entry', async () => {
+    const paused = conn('a');
+    paused.accounts[0].syncEnabled = false;
+    const { deps, store } = setup({ connections: [paused] });
+    expect(await autoSyncIfDue(deps)).toBe(false);
+    expect(deps.createSyncDeps).not.toHaveBeenCalled();
+    expect(store.has('eb-last-auto-sync')).toBe(false);
+    expect(store.has('eb-sync-log')).toBe(false);
   });
 
   it('waits while api.enablebanking.com is known to be unapproved: no run, no log entry, no call', async () => {

@@ -95,6 +95,8 @@ export const ja = {
     },
     syncFailed_other: '{{count}} 口座を同期できませんでした: {{accounts}}。{{problem}}',
     bankAccounts: '{{bank}}（{{accounts}}）',
+    accountsUnread:
+      'Wealthfolio が口座の一覧を取得できなかったため、何も同期されませんでした。もう一度お試しください。',
     importRejected:
       'Wealthfolio がこの口座の取引を少なくとも 1 件拒否したため、取引は 1 件もインポートされませんでした。',
     tooManyPages: '銀行から {{pages}} ページを超える取引が送られました。アドオンが一度に読み取る量を超えています。',
@@ -200,6 +202,7 @@ export const ja = {
       hours_other: '{{count}} 時間',
       hint: 'Wealthfolio を開いている間のみ。',
       pausedNoBank: '一時停止中: 接続されている銀行がありません。',
+      pausedNoAccount: '一時停止中: 同期する口座がありません。',
       pausedNoCredentials: '一時停止中: Enable Banking の認証情報がありません。',
       pausedHostNotApproved: '一時停止中: api.enablebanking.com が承認されていません。',
       pausedExpired_other: '一時停止中: 同意の期限が切れています。',

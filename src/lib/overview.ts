@@ -7,7 +7,14 @@ import { MAX_ENTRIES, minutesUntilNextSync, type LogEntry } from './log';
 import { andList, msg, type Message, type Wording } from './message';
 import type { Settings } from './settings';
 import { hasSynced } from './setup';
-import { accountState, type Connection, type LeftOut, type LinkedAccount, type StoredFailure } from './state';
+import {
+  accountState,
+  isSyncing,
+  type Connection,
+  type LeftOut,
+  type LinkedAccount,
+  type StoredFailure,
+} from './state';
 
 /*
  * What the overview shows, derived from the saved state: the status band, each consent, the schedule, the
@@ -19,8 +26,6 @@ const DAY_MS = 86_400_000;
 const JUST_NOW_MS = 60_000;
 /** How many history entries show until the user unfolds the rest. */
 export const HISTORY_SHORT = 4;
-
-const syncs = (account: LinkedAccount) => accountState(account) === 'linked' && account.syncEnabled !== false;
 
 /** What the band's button does after a failure: sync again, renew a bank, or open where the fix is. */
 export type FailureAction =
@@ -120,7 +125,7 @@ export const everyBank = (cause: BandCause): cause is EveryBankCause => EVERY_BA
 
 /** The last result of an account a sync still tries, on a consent that has not ended, when it is a failure. */
 function lastFailure(connection: Connection, account: LinkedAccount, now: number) {
-  if (!syncs(account) || consentEnded(connection, now)) return undefined;
+  if (!isSyncing(account) || consentEnded(connection, now)) return undefined;
   const result = lastResultOf(account);
   return result && 'failure' in result ? result : undefined;
 }
@@ -328,7 +333,7 @@ export function lineFailure(
  * has ended, as for a failure.
  */
 export function lineLeftOut(connection: Connection, account: LinkedAccount, now: number): Message | undefined {
-  if (!syncs(account) || consentEnded(connection, now)) return undefined;
+  if (!isSyncing(account) || consentEnded(connection, now)) return undefined;
   const result = lastResultOf(account);
   return result && 'imported' in result ? leftOutNote([result]) : undefined;
 }
@@ -427,7 +432,7 @@ export function bandState(connections: Connection[], now: number, busy: boolean,
     points,
     expired: renew !== undefined,
     ...(renew !== undefined && { renew }),
-    canSync: connections.some((c) => !consentEnded(c, now) && c.accounts.some(syncs)),
+    canSync: connections.some((c) => !consentEnded(c, now) && c.accounts.some(isSyncing)),
     title:
       kind === 'busy'
         ? msg('overview.band.syncing')
@@ -488,13 +493,13 @@ export function consentGauge(connection: Connection, now: number): ConsentGauge 
 
 export type Schedule =
   | { kind: 'off' }
-  | { kind: 'paused'; reason: 'noBank' | 'hostNotApproved' | 'noCredentials' | 'expired' }
+  | { kind: 'paused'; reason: 'noBank' | 'hostNotApproved' | 'noCredentials' | 'expired' | 'noAccount' }
   | { kind: 'on'; hours: number; nextMinutes?: number };
 
 /**
  * The auto sync as the band says it: off by the user's choice, paused when no bank is connected, api.enablebanking.com
- * is known to be unapproved, the credentials are known to be missing or every consent has expired, else on, with the
- * next run when one is due later.
+ * is known to be unapproved, the credentials are known to be missing, every consent has expired or no account is to
+ * sync, else on, with the next run when one is due later.
  */
 export function scheduleState(
   settings: Pick<Settings, 'autoSync' | 'intervalHours'>,

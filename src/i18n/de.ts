@@ -107,6 +107,8 @@ export const de = {
     syncFailed_one: '{{count}} Konto konnte nicht synchronisiert werden: {{accounts}}. {{problem}}',
     syncFailed_other: '{{count}} Konten konnten nicht synchronisiert werden: {{accounts}}. {{problem}}',
     bankAccounts: '{{bank}} ({{accounts}})',
+    accountsUnread:
+      'Wealthfolio konnte die Liste seiner Konten nicht liefern, daher wurde nichts synchronisiert. Versuchen Sie es erneut.',
     importRejected: 'Wealthfolio hat mindestens eine Transaktion dieses Kontos abgelehnt und daher keine importiert.',
     tooManyPages:
       'Die Bank hat mehr als {{pages}} Seiten Transaktionen gesendet, mehr als das Add-on auf einmal liest.',
@@ -224,6 +226,7 @@ export const de = {
       hours_other: '{{count}} Stunden',
       hint: 'Nur solange Wealthfolio geöffnet ist.',
       pausedNoBank: 'Pausiert: keine Bank verbunden.',
+      pausedNoAccount: 'Pausiert: kein Konto zu synchronisieren.',
       pausedNoCredentials: 'Pausiert: Enable-Banking-Zugangsdaten fehlen.',
       pausedHostNotApproved: 'Pausiert: api.enablebanking.com nicht freigegeben.',
       pausedExpired_one: 'Pausiert: Einwilligung abgelaufen.',

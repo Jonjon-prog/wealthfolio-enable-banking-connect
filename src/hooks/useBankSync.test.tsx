@@ -15,6 +15,7 @@ import type { EntryItem } from '../lib/entry-list';
 import { cancelPending, listPending, saveConnected, savePending, saveRefused, SIGN_IN_STOPPED } from '../lib/pending';
 import { DEFAULT_SETTINGS } from '../lib/settings';
 import { setupAside } from '../lib/setup-guide';
+import { AccountsUnreadError } from '../lib/sync';
 import { MissingCredentialsError } from '../lib/token';
 import { leftToImport } from '../lib/first-import';
 import { updateAccount } from '../lib/bank';
@@ -4509,6 +4510,39 @@ describe('useBankSync: a manual sync that cannot start', () => {
     expect(result.current.busy).toBeNull();
   });
 
+  it('tells and logs that nothing synced when Wealthfolio cannot give its accounts', async () => {
+    const { ctx, api, data } = makeCtx();
+    data.set('eb-connections', JSON.stringify([BANK_A]));
+    const { result } = renderHook(() => useBankSync(ctx, ''));
+    await waitFor(() => expect(result.current.connections).toHaveLength(1));
+    syncDeps = new AccountsUnreadError();
+
+    await act(() => result.current.sync({}, 'manual'));
+
+    const sentence = 'Wealthfolio could not give the list of its accounts, so nothing was synced. Try again.';
+    expect(api.toast.error).toHaveBeenCalledExactlyOnceWith(sentence);
+    expect(lastEntry(data)).toMatchObject({ ok: false, title: 'Manual sync failed', detail: sentence });
+    expect(stored(data)).toEqual([BANK_A]);
+  });
+
+  it('syncs the accounts still there, without a word on the one archived in Wealthfolio', async () => {
+    const { ctx, api, data } = makeCtx();
+    const [checking, savings] = BANK_A.accounts;
+    const list = [{ ...BANK_A, accounts: [checking, { ...savings, accountId: 'wf-2' }] }];
+    data.set('eb-connections', JSON.stringify(list));
+    const { result } = renderHook(() => useBankSync(ctx, ''));
+    await waitFor(() => expect(result.current.connections).toHaveLength(1));
+    const asked = vi.fn(async (_uid: string) => []);
+    syncDeps = { ...heldSync().deps, getTransactions: asked, absent: new Map([['wf-1', 'archived']]) };
+
+    await act(() => result.current.sync({}, 'manual'));
+
+    expect(asked.mock.calls.map(([uid]) => uid)).toEqual(['a-2']);
+    expect(stored(data)[0].accounts[0]).toEqual(checking);
+    expect(lastEntry(data)).toMatchObject({ ok: true, title: 'Manual sync' });
+    expect(api.toast.error).not.toHaveBeenCalled();
+  });
+
   it('logs and tells a sync Wealthfolio could not get ready', async () => {
     const { ctx, api, data } = makeCtx();
     data.set('eb-connections', JSON.stringify([BANK_A]));
@@ -7063,15 +7097,17 @@ describe('useBankSync: the bank flow at its edges', () => {
     expect(result.current.flow).toEqual({ step: 'choose' });
   });
 
-  it('logs no first import when the sync found no account to sync', async () => {
-    const { ctx, data } = makeCtx();
+  it('logs nothing, and tells nothing imported, when the sync found no account to sync', async () => {
+    const { ctx, data, api } = makeCtx();
     syncDeps = quietSync();
     const { result } = renderHook(() => useBankSync(ctx, ''));
     await waitFor(() => expect(result.current.configured).toBe(true));
 
     await act(() => result.current.sync({ sessionId: 'gone' }, 'manual', { keepArrival: true, first: true }));
 
-    expect(log(data)[0]).toMatchObject({ title: 'Manual sync' });
+    expect(data.has('eb-sync-log')).toBe(false);
+    expect(api.toast.success).not.toHaveBeenCalled();
+    expect(result.current.busy).toBeNull();
   });
 
   it('reads the countries again after an empty answer, and after a check of the saved credentials', async () => {
@@ -9424,6 +9460,30 @@ describe("useBankSync: the setup guide's import", () => {
       { state: 'done', imported: 0, duplicates: 0, limited: true },
       { state: 'done', imported: 0, duplicates: 0 },
     ]);
+  });
+
+  it('leaves out of the import an account archived in Wealthfolio, before it starts or while the bank answers', async () => {
+    const { result, answer, start, ended, getTransactions, data } = await importing();
+    syncDeps = { ...syncDeps, absent: new Map([['wf-1', 'archived']]) };
+    await start();
+    await answer('old-2', 4);
+    await ended();
+    expect(getTransactions.mock.calls.map(([uid]) => uid)).toEqual(['old-2']);
+    expect(result.current.firstImport).toMatchObject({ stage: 'over', lines: [{ uid: 'old-2' }] });
+    expect(stored(data)[0].accounts[0]).toEqual(TWO.accounts[0]);
+  });
+
+  it('goes back to the way in when no account is left to import', async () => {
+    const { result, answer, start, ended, api, data } = await importing([{ ...TWO, accounts: [TWO.accounts[0]] }]);
+    syncDeps = { ...syncDeps, absenceOf: async () => 'archived' };
+    await start();
+    await answer('old-1', 4);
+    await ended();
+    expect(result.current.firstImport).toMatchObject({ stage: 'ready', lines: [] });
+    expect(result.current).toMatchObject({ view: 'guide', guide: 4, busy: null });
+    expect(api.toast.success).not.toHaveBeenCalled();
+    expect(data.has('eb-sync-log')).toBe(false);
+    expect(data.has('eb-setup-done')).toBe(false);
   });
 
   it('shows the way in again once another step was opened after a failure', async () => {

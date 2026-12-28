@@ -69,6 +69,7 @@ import type { AloneOutcome } from '../lib/entry-detail';
 import { checkAlone, importAlone, type EntryCheck } from '../lib/entry-import';
 import type { EntryItem } from '../lib/entry-list';
 import { importStartSuggestion, type ImportStart } from '../lib/import-start';
+import { withAbsent } from '../lib/host-accounts';
 import { API_HOST, approvedHostsOnce, hostStatus, type HostApprovals } from '../lib/host-approval';
 import { signJwt } from '../lib/jwt';
 import { countAsAutoRun, watchAutoSync } from '../lib/auto-sync';
@@ -2388,9 +2389,14 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
     };
     const left = lines.filter((l) => l.progress.state === 'waiting');
     const jobs = left.map((l) => ({ connection: list.find((c) => c.sessionId === l.sessionId)!, uid: l.uid }));
-    if (jobs.length) await sync({}, 'manual', { first: true, steps: { jobs, mark } });
+    const drop = (uid: string) => {
+      const shown = firstImportRef.current;
+      if (shown) setFirstImport({ ...shown, lines: shown.lines.filter((l) => l.uid !== uid) });
+    };
+    if (jobs.length) await sync({}, 'manual', { first: true, steps: { jobs, mark, drop } });
     const shown = firstImportRef.current;
     if (shown) setFirstImport(ended(shown));
+    if (!shown?.lines.length) settleImport();
   };
 
   /**
@@ -2589,6 +2595,7 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
    * `keepArrival`: the sync that follows a new bank's linking, which the band tells. Any other sync the user starts
    * replaces that sentence. `first`: that same sync, logged as the bank's first import when it succeeds.
    * `steps`: the setup guide's import, one job per account, told how each goes; its step tells what a success brought.
+   * An account whose Wealthfolio account is archived or deleted leaves it: the step tells it apart.
    */
   const sync = async (
     scope: { sessionId?: string; uid?: string },
@@ -2603,6 +2610,7 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
       steps?: {
         jobs: ReadonlyArray<{ connection: Connection; uid: string }>;
         mark: (uids: readonly string[], progress: ImportProgress) => void;
+        drop: (uid: string) => void;
       };
     } = {},
   ) => {
@@ -2630,10 +2638,13 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
       const totals = { imported: 0, duplicates: 0, limited: false };
       // Failures the overview cannot explain, each account named as its line names it.
       const toasted: AccountFailure[] = [];
-      const synced = steps
+      const asked = steps
         ? [...new Set(steps.jobs.map((job) => job.connection))]
         : connectionsRef.current.filter((x) => !scope.sessionId || x.sessionId === scope.sessionId);
-      const jobs = steps?.jobs ?? synced.map((connection) => ({ connection, uid: scope.uid }));
+      const synced = withAbsent(asked, deps.absent ?? new Map());
+      const jobs = steps
+        ? steps.jobs.map((job) => ({ connection: synced[asked.indexOf(job.connection)], uid: job.uid }))
+        : synced.map((connection) => ({ connection, uid: scope.uid }));
 
       for (const { connection: c, uid: only } of jobs) {
         if (only !== undefined) steps?.mark([only], { state: 'running' });
@@ -2686,7 +2697,10 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
               : { state: 'failed', failure: result.failure },
           );
         }
+        if (only !== undefined && tried === outcomes.length) steps?.drop(only);
       }
+      // Each account asked for is archived or deleted in Wealthfolio, which the screen tells: nothing synced nor failed.
+      if (!outcomes.length) return;
 
       const leftOut = leftOutLine('Sync', outcomes);
       if (leftOut) api.logger.warn(leftOut);

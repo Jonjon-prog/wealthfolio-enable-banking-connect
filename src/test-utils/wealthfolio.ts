@@ -1,5 +1,6 @@
 import type { ActivityImport } from '@wealthfolio/addon-sdk';
 import { SOURCE_PREFIX } from '../lib/addon-id';
+import type { HostAccount } from '../lib/host-accounts';
 
 /** An activity as Wealthfolio stores it. */
 export interface Held {
@@ -12,11 +13,27 @@ export interface Held {
   metadata?: Record<string, unknown>;
 }
 
-/** Wealthfolio as it stores activities: an id once per account, whatever the user then changes, and the newest first. */
-export function wealthfolio() {
+/**
+ * Wealthfolio as it stores activities: an id once per account, whatever the user then changes, and the newest first.
+ * Given its `accounts`, it also hides the activities of an archived one, and refuses one it does not hold, as 3.14.1
+ * does; the test archives, restores or removes them in place. `ignoresArgument`: a later version that would never give
+ * the archived accounts.
+ */
+export function wealthfolio(accounts?: HostAccount[], { ignoresArgument = false } = {}) {
   const held: Held[] = [];
   let next = 0;
+  const exists = (id: string) => !accounts || accounts.some((a) => a.id === id);
+  const getAll = async (includeArchived?: boolean) =>
+    (accounts ?? []).filter((a) => !a.isArchived || (includeArchived === true && !ignoresArgument));
+  const checkImport = async (rows: ActivityImport[]) =>
+    rows.map((row) =>
+      exists(row.accountId)
+        ? row
+        : { ...row, isValid: false, errors: { general: ['Validation failed: Record not found'] } },
+    );
   const importActivities = async (rows: ActivityImport[]) => {
+    // The whole import fails, unlike one with an invalid row.
+    if (!rows.every((row) => exists(row.accountId))) throw new Error('Record not found');
     const summary = { imported: 0, duplicates: 0, skipped: 0, success: rows.length > 0 };
     for (const row of rows) {
       const sourceRecordId = `${SOURCE_PREFIX}${row.sourceRecordId}`;
@@ -39,6 +56,8 @@ export function wealthfolio() {
     return { summary };
   };
   const getActivities = async (accountId: string) =>
-    held.filter((h) => h.accountId === accountId).sort((a, b) => b.date.localeCompare(a.date));
-  return { held, importActivities, getActivities };
+    accounts?.find((a) => a.id === accountId)?.isArchived
+      ? []
+      : held.filter((h) => h.accountId === accountId).sort((a, b) => b.date.localeCompare(a.date));
+  return { held, getAll, checkImport, importActivities, getActivities };
 }
