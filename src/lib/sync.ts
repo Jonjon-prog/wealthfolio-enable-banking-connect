@@ -387,14 +387,17 @@ export function leftOutLine(run: string, outcomes: readonly AccountOutcome[]): s
 /**
  * What a result adds to what the account's syncs learned of the credentials, ordered by when the requests went out:
  * an earlier request never replaces a later one, whenever it ends. An acceptance keeps the last sync as it left it,
- * so a later one tells a version that keeps no verdict synced since. Nothing for a failure with no verdict.
+ * so a later one tells a version that keeps no verdict synced since. Nothing for a failure with no verdict. `late`: a
+ * later sync was recorded first, and the last sync stays the one it moved.
  */
-function learned(account: LinkedAccount, result: AccountResult): CredentialsVerdict | undefined {
+function learned(account: LinkedAccount, result: AccountResult, late: boolean): CredentialsVerdict | undefined {
   const known = credentialsVerdictOf(account);
   const sent = sentAtOf(result);
   if (credentialsAccepted(result)) {
-    // `at` is the last sync as it stands once this result is recorded: a success moves it, a failure does not.
-    const at = 'imported' in result ? result.at : (account.lastSyncedAt ?? 0);
+    // `at` is the last sync as it stands once this result is recorded: a success moves it, a failure does not. After a
+    // late one it stays as it was, or it would account for a sync of a version that keeps no verdict.
+    const moved = 'imported' in result ? result.at : (account.lastSyncedAt ?? 0);
+    const at = late ? (known.accepted?.at ?? moved) : moved;
     return { ...known, accepted: { sentAt: Math.max(sent, known.accepted?.sentAt ?? -Infinity), at } };
   }
   if ('imported' in result || result.failure.cause !== 'credentials') return undefined;
@@ -404,10 +407,11 @@ function learned(account: LinkedAccount, result: AccountResult): CredentialsVerd
 /**
  * Records finished syncs on the list as it is when they end: a bank removed meanwhile stays removed, one added
  * stays, and an account linked elsewhere meanwhile gets no result, since its new Wealthfolio account was not
- * synced. A result replaces the previous one unless that one is newer; only a success moves the last sync. A failure
- * drops the last sync of an account linked before, as nothing would tell it from one into the account linked now.
+ * synced. A result replaces the previous one unless that one is newer; only a success moves the last sync, never back,
+ * unless the one kept is ahead of `now`, as the clock was wrong then. A failure drops the last sync of an account
+ * linked before, as nothing would tell it from one into the account linked now.
  */
-export function recordSyncs(connections: Connection[], outcomes: AccountOutcome[]): Connection[] {
+export function recordSyncs(connections: Connection[], outcomes: AccountOutcome[], now = Date.now()): Connection[] {
   return connections.map((c) => ({
     ...c,
     accounts: c.accounts.map((a) => {
@@ -419,18 +423,21 @@ export function recordSyncs(connections: Connection[], outcomes: AccountOutcome[
       const kept = lastResultOf(a);
       const outdated = !!kept && kept.at > done.result.at;
       const lastResult = outdated ? a.lastResult : done.result;
-      const synced = 'imported' in done.result && { lastSyncedOn: done.lastSyncedOn, lastSyncedAt: done.result.at };
-      const credentialsVerdict = learned(a, done.result);
+      const succeeded = 'imported' in done.result;
+      const last = isSynced(a) ? (a.lastSyncedAt ?? 0) : 0;
+      const late = succeeded && last > done.result.at && last <= now;
+      const synced = succeeded && !late && { lastSyncedOn: done.lastSyncedOn, lastSyncedAt: done.result.at };
+      const credentialsVerdict = learned(a, done.result, late);
       const recorded = { ...a, ...synced, lastResult, ...(credentialsVerdict && { credentialsVerdict }) };
       // The newer sync may have left out transactions this one did not meet, so this one proves nothing.
       const { read, gaveWay } = done;
       const wholeRead =
         'failure' in done.result
           ? wholeReadAfterFailure(a, done.result.failure.cause, gaveWay)
-          : wholeReadAfter(a, { read: outdated ? undefined : read, gaveWay }, done.result.at);
+          : wholeReadAfter(a, { read: outdated || late ? undefined : read, gaveWay }, done.result.at);
       if (wholeRead) recorded.wholeRead = wholeRead;
       else delete recorded.wholeRead;
-      if (!synced && !isSynced(a)) {
+      if (!succeeded && !isSynced(a)) {
         delete recorded.lastSyncedOn;
         delete recorded.lastSyncedAt;
         delete recorded.wholeRead;

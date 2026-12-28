@@ -2,8 +2,10 @@ import type { ActivityImport } from '@wealthfolio/addon-sdk';
 import { describe, expect, it, vi } from 'vitest';
 import type { BankTransaction } from './bank-transaction';
 import { ApiError, HostNotApprovedError, UnreachableError } from './client';
+import { credentialsRefusedAt } from './credentials';
 import { AddonError, formatEnglish, msg } from './message';
 import { bandState, consentFailed, lineFailure } from './overview';
+import { recentStart } from './recent-period';
 import { summarizeRun } from './run-summary';
 import { isSynced } from './setup';
 import {
@@ -801,6 +803,84 @@ describe('recordSyncs', () => {
     };
 
     expect(recordSyncs(list, [late])).toEqual(list);
+  });
+
+  describe('a sync recorded after a later one', () => {
+    const NOW = 1_000;
+    const success = (at: number, sentAt: number, lastSyncedOn: string): AccountOutcome => ({
+      sessionId: 's1',
+      uid: 'u1',
+      lastSyncedOn,
+      result: { at, sentAt, accountId: 'wf-1', imported: 1 },
+      read: { on: lastSyncedOn, whole: true, since: '2026-01-01' },
+    });
+    const later = success(400, 300, '2026-12-15');
+    const earlier = success(200, 100, '2026-12-14');
+    const account = { uid: 'u1', name: 'A', currency: 'EUR', accountId: 'wf-1' };
+    const record = (list: Connection[], ...outcomes: AccountOutcome[]) =>
+      outcomes.reduce((l, o) => recordSyncs(l, [o], NOW), list)[0].accounts[0];
+
+    it('never moves the last sync back', () => {
+      expect(record([bank('s1', [account])], later, earlier)).toMatchObject({
+        lastSyncedAt: 400,
+        lastSyncedOn: '2026-12-15',
+        lastResult: later.result,
+      });
+    });
+
+    it('moves it forward when it is the one that ended last', () => {
+      expect(record([bank('s1', [account])], earlier, later)).toMatchObject({
+        lastSyncedAt: 400,
+        lastSyncedOn: '2026-12-15',
+      });
+    });
+
+    it('leaves the whole history to read again, as it may have met less than the later one', () => {
+      const recorded = record([bank('s1', [account])], later, earlier);
+      expect(recorded.wholeRead).toBeUndefined();
+      expect(recentStart(recorded, '2026-12-15')).toBeUndefined();
+    });
+
+    it('proves nothing of the period after a version that moves the last sync alone', () => {
+      const moved = { ...account, lastSyncedAt: 400, lastSyncedOn: '2026-12-15' };
+      const recorded = record([bank('s1', [moved])], earlier);
+      expect(recorded).toMatchObject({ lastSyncedAt: 400, lastSyncedOn: '2026-12-15' });
+      expect(recorded.wholeRead).toBeUndefined();
+    });
+
+    it('hides no refusal of the credentials that came between the two', () => {
+      const refused: AccountOutcome = {
+        sessionId: 's1',
+        uid: 'u1',
+        result: { at: 450, sentAt: 350, accountId: 'wf-1', failure: { cause: 'credentials', status: 401 } },
+      };
+      const recorded = record([bank('s1', [account])], later, refused, earlier);
+      expect(recorded.credentialsVerdict).toEqual({ accepted: { sentAt: 300, at: 400 }, refusedAt: 350 });
+      const connections = [bank('s1', [recorded])];
+      expect(credentialsRefusedAt({ application: undefined, connections })).toBe(350);
+    });
+
+    it('still counts as an acceptance the last sync a version without verdicts moved', () => {
+      const moved = {
+        ...account,
+        lastSyncedAt: 400,
+        lastSyncedOn: '2026-12-15',
+        credentialsVerdict: { accepted: { sentAt: 40, at: 50 }, refusedAt: 350 },
+      };
+      const connections = [bank('s1', [record([bank('s1', [moved])], earlier)])];
+      expect(credentialsRefusedAt({ application: undefined, connections })).toBeUndefined();
+    });
+
+    it('replaces a last sync ahead of the clock, which was wrong then', () => {
+      const ahead = { ...account, lastSyncedAt: NOW + 1, lastSyncedOn: '2027-12-15' };
+      expect(record([bank('s1', [ahead])], earlier)).toMatchObject({ lastSyncedAt: 200, lastSyncedOn: '2026-12-14' });
+    });
+
+    it('replaces the last sync of the account linked before, whatever its time', () => {
+      const former = { at: 400, accountId: 'wf-0', imported: 1 };
+      const moved = { ...account, lastSyncedAt: 400, lastSyncedOn: '2026-12-15', lastResult: former };
+      expect(record([bank('s1', [moved])], earlier)).toMatchObject({ lastSyncedAt: 200, lastSyncedOn: '2026-12-14' });
+    });
   });
 
   describe('what a sync learned of the credentials', () => {
