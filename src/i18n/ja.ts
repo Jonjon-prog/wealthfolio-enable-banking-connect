@@ -568,6 +568,7 @@ export const ja = {
       transactionDate: '取引日',
       activityText: '説明',
       note: 'メモ',
+      given: '銀行側: {{value}}',
       differs: 'Wealthfolio のこの取引は、銀行の情報（金額、通貨、日付）と一致しなくなっています。',
       lastSync: 'この口座の前回の同期: {{date}}。',
       lastSuccess: 'この口座の前回成功した同期: {{date}}。',

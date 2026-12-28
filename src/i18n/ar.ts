@@ -779,6 +779,7 @@ export const ar = {
       transactionDate: 'تاريخ المعاملة',
       activityText: 'الوصف',
       note: 'ملاحظة',
+      given: '{{value}} لدى البنك',
       differs: 'لم يعد هذا النشاط مطابقًا لما يقدّمه البنك: المبلغ أو العملة أو التاريخ.',
       lastSync: 'آخر مزامنة لهذا الحساب: {{date}}.',
       lastSuccess: 'آخر مزامنة ناجحة لهذا الحساب: {{date}}.',

@@ -221,16 +221,18 @@ const sameDay = ({ date }: Pick<ActivityDetails, 'date'>, raw: BankTransaction) 
   return date.slice(0, 10) === given.slice(0, 10) || Date.parse(date) === Date.parse(given);
 };
 
+/** What of an activity can stop being what the bank gives: its currency goes with its amount. */
+export type Changed = 'amount' | 'day';
+
 /**
- * Whether the activity no longer says what the bank does: its amount, its currency or its day, changed in Wealthfolio,
- * or by the bank since. Never its type, which the user corrects on purpose.
+ * What the activity no longer says as the bank does, changed in Wealthfolio, or by the bank since. Never its type, which
+ * the user corrects on purpose.
  */
-export function differs({ activity, raw, amount, currency }: EntryItem): boolean {
-  if (!activity) return false;
-  return (
-    activity.amount === null ||
-    Math.abs(Number(activity.amount)) !== Math.abs(amount) ||
-    activity.currency !== currency ||
-    !sameDay(activity, raw)
-  );
+export function changedSince({ activity, raw, amount, currency }: EntryItem): Changed[] {
+  if (!activity) return [];
+  const sameAmount =
+    activity.amount !== null &&
+    Math.abs(Number(activity.amount)) === Math.abs(amount) &&
+    activity.currency === currency;
+  return [...(sameAmount ? [] : ['amount' as const]), ...(sameDay(activity, raw) ? [] : ['day' as const])];
 }

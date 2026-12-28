@@ -551,6 +551,7 @@ export const zhHant = {
       transactionDate: '交易日期',
       activityText: '描述',
       note: '備註',
+      given: '銀行：{{value}}',
       differs: '此交易紀錄與銀行提供的金額、貨幣或日期不再一致。',
       lastSync: '此帳戶上次同步：{{date}}。',
       lastSuccess: '此帳戶上次成功同步：{{date}}。',

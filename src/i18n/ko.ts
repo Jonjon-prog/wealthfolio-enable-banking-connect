@@ -562,6 +562,7 @@ export const ko = {
       transactionDate: '거래일',
       activityText: '설명',
       note: '메모',
+      given: '은행: {{value}}',
       differs: '이 활동은 은행이 제공하는 금액, 통화 또는 날짜와 더 이상 일치하지 않습니다.',
       lastSync: '이 계좌의 마지막 동기화: {{date}}.',
       lastSuccess: '이 계좌의 마지막 성공한 동기화: {{date}}.',
