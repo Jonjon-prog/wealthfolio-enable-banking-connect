@@ -278,6 +278,18 @@ const CARD = {
 /** The account a session names `uid`: a new session gives each account a new id, `-s` and its number after the same one. */
 export const baseUid = (uid: string) => uid.replace(/-s\d+$/, '');
 
+const fixture = (uid: string, name: string, iban: string) => ({
+  uid,
+  name,
+  currency: 'EUR',
+  cash_account_type: 'CACC',
+  account_id: { iban },
+});
+const CREDIT_UNION = [
+  fixture('uid-dcu-1', 'GIROKONTO', 'DE89370400440532013000'),
+  fixture('uid-dcu-2', 'TAGESGELD', 'DE89370400440532013001'),
+];
+
 /** The hash Enable Banking gives an account, the same one in every session. */
 export const demoHash = (uid: string) => `demo-hash-${baseUid(uid)}`;
 
@@ -484,19 +496,9 @@ function manyBanks(world: DemoWorld, count: number) {
     },
   ];
   world.connections = banks.slice(0, count);
-  const fixture = (uid: string, name: string, iban: string) => ({
-    uid,
-    name,
-    currency: 'EUR',
-    cash_account_type: 'CACC',
-    account_id: { iban },
-  });
   world.bankAccounts = {
     [EXAMPLE_BANK]: [CHECKING, JOINT, CARD],
-    'Demo Credit Union': [
-      fixture('uid-dcu-1', 'GIROKONTO', 'DE89370400440532013000'),
-      fixture('uid-dcu-2', 'TAGESGELD', 'DE89370400440532013001'),
-    ],
+    'Demo Credit Union': CREDIT_UNION,
     'Banco Ejemplo': [fixture('uid-be-1', 'CUENTA CORRIENTE', 'ES9121000418450200051332')],
     'Sample Online Bank': [
       fixture('uid-sob-1', 'JANE DOE AND JOHN DOE JOINT HOUSEHOLD SAVINGS ACCOUNT', 'NL91ABNA0417164300'),
@@ -777,6 +779,7 @@ function everyReason(world: DemoWorld) {
     pick(LIVRET),
   ];
   world.sessionAccounts = [CHECKING, JOINT, CARD, LIVRET];
+  world.bankAccounts = { 'Demo Credit Union': CREDIT_UNION };
   world.connections.push({
     sessionId: 'demo-session-dcu',
     aspsp: { name: 'Demo Credit Union', country: 'DE' },

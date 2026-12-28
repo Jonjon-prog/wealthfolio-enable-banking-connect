@@ -126,6 +126,20 @@ describe('the demo host, on a renewal only the hashes tell', () => {
 });
 
 describe('the scenario with each reason a transaction is not in Wealthfolio', () => {
+  it('gives each bank its own accounts at a renewal, so every link is carried over', async () => {
+    const api = await open('entries-reasons');
+    const list = await loadConnections(api.storage);
+    const world = baseWorld();
+    SCENARIOS.find((s) => s.id === 'entries-reasons')!.apply!(world);
+    expect(list).toHaveLength(2);
+    for (const bank of list) {
+      const accounts = sessionAccounts(sessionAccountsFor(world, bank.aspsp.name));
+      const renewed = renewConnection(list, { ...bank, sessionId: 'demo-session-1', accounts });
+      const links = (of: typeof bank) => of.accounts.map((a) => [a.name, a.accountId]);
+      expect(links(renewed.find((c) => c.sessionId === 'demo-session-1')!)).toEqual(links(bank));
+    }
+  });
+
   const NOW = Date.now();
 
   /** The lines of the list over a year, each with the note its detail gives once Wealthfolio checked it. */
