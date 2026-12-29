@@ -68,6 +68,8 @@ export interface BandContext {
   arrival?: Message;
   /** The same where something is left to see to, when `arrival` would contradict it. */
   arrivalBesidePoints?: Message;
+  /** How many accounts of the syncs under way are done: see `progressCount`. */
+  progress?: { done: number; total: number };
 }
 
 export interface Band {
@@ -86,6 +88,11 @@ export interface Band {
   canSync: boolean;
   title: Wording;
   sentence: Wording;
+  /**
+   * The sentence counts the accounts done, which changes at each: a screen reader is not told each time. This is the
+   * last count it will show, whose room it keeps from the start.
+   */
+  counting?: Message;
   /** No bank can be connected, which the band says without a button, as what fixes it is just above. */
   blocked?: true;
   /** The failure the band tells, only while it tells it: during a sync, a line not syncing keeps its own Details. */
@@ -449,6 +456,9 @@ export function bandState(connections: Connection[], now: number, busy: boolean,
   const unsynced = linked > 0 && !hasSynced(connections);
   const kind = busy ? 'busy' : failed ? 'fail' : points ? 'warn' : unsynced ? 'unsynced' : 'ok';
   const renew = connections.find((c) => consentEnded(c, now))?.sessionId;
+  // A single account has its own line to tell it.
+  const { done, total } = context.progress ?? { done: 0, total: 0 };
+  const counting = kind === 'busy' && total > 1;
   return {
     kind,
     points,
@@ -474,7 +484,10 @@ export function bandState(connections: Connection[], now: number, busy: boolean,
             ? context.imported
               ? msg('guide.import.next', { count: linked })
               : msg('overview.band.nothingImported', { count: linked })
-            : lastSyncSentence(accounts, now, busy),
+            : counting
+              ? msg('overview.band.progress', { count: done, total })
+              : lastSyncSentence(accounts, now, busy),
+    ...(counting && { counting: msg('overview.band.progress', { count: total, total }) }),
     ...(kind === 'fail' && { failure: failed!.failure }),
   };
 }

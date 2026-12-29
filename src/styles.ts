@@ -74,7 +74,8 @@ export const STYLES = `
 .ebs-ov .ebs-ib{width:2rem;min-height:2rem;height:2rem;padding:0}
 .ebs-ov .ebs-ib,.ebs-bkl .ebs-ib{color:var(--muted-foreground)}
 .ebs-ov .ebs-ib:enabled:hover,.ebs-bkl .ebs-ib:enabled:hover{color:var(--accent-foreground)}
-.ebs-ov .ebs-ib.ebs-spinning{color:var(--foreground)}
+.ebs-ov .ebs-ib.running{color:var(--foreground)}
+.ebs-ov .ebs-step:not(.waiting){opacity:1}
 .ebs-spin{animation:ebs-rot .9s linear infinite}
 .ebs-ov-head{display:flex;align-items:center;justify-content:space-between;gap:.75rem 1rem}
 .ebs-ov-head h1{font-size:1.25rem;line-height:1.75rem;font-weight:600;letter-spacing:normal}
@@ -147,6 +148,10 @@ export const STYLES = `
 .ebs-cnt{grid-area:cnt;color:var(--muted-foreground);font-size:.8125rem;white-space:nowrap}
 .ebs-cnt.flash{color:var(--foreground);font-weight:500;animation:ebs-fade .25s ease-out}
 .ebs-cnt.back{animation:ebs-fade .25s ease-out}
+.ebs-held{display:grid;grid-template-columns:minmax(0,1fr)}
+.ebs-held::before{content:attr(data-held);grid-area:1/1;visibility:hidden}
+.ebs-held>span{grid-area:1/1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ebs-held.wraps>span{white-space:normal}
 .ebs-tags{grid-area:tags;display:flex;flex-wrap:wrap;align-items:center;gap:.375rem .5rem}
 .ebs-ov .ebs-acct .ebs-tags .ebs-btn{padding-block:.25rem;text-align:center;white-space:normal}
 .ebs-last{grid-area:last;justify-self:end;color:var(--muted-foreground);font-size:.75rem;line-height:1rem;text-align:end}
@@ -220,6 +225,9 @@ export const STYLES = `
 @container ebs-page (width>34rem){@container ebs-bank (max-width:43rem){
 .ebs-acct{grid-template-columns:minmax(min(8rem,100%),1fr) auto auto;grid-template-areas:"l cnt act" "tags tags tags"}
 .ebs-cnt,.ebs-last{white-space:normal;text-align:end}
+.ebs-cnt.flash[data-held]{display:grid;grid-template-columns:minmax(0,1fr);min-width:6.5rem}
+.ebs-cnt.flash[data-held]::before{content:attr(data-held);grid-area:1/1;visibility:hidden}
+.ebs-cnt.flash[data-held]>span{grid-area:1/1;align-self:center;width:0;min-width:100%}
 .ebs-acct.has-last{grid-template-areas:"n cnt act" "s last act" "d d act" "tags tags tags"}
 .ebs-acct.has-last .ebs-tags{align-self:auto}
 .ebs-tags{margin-block:.125rem .25rem}
@@ -239,6 +247,7 @@ export const STYLES = `
 .ebs-acct{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"l act" "cnt act" "tags tags";row-gap:.125rem}
 .ebs-acct.has-last{grid-template-areas:"l act" "cnt act" "last act" "tags tags"}
 .ebs-cnt,.ebs-last{justify-self:start;text-align:start;white-space:normal}
+.ebs-cnt.flash{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ebs-tags{margin-block-start:.25rem}
 .ebs-consent>.ebs-line-l{flex-basis:100%}
 .ebs-consent>.ebs-line-r{flex:3 1 15rem}

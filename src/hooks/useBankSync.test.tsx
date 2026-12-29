@@ -5077,6 +5077,142 @@ describe('useBankSync: a manual sync that cannot start', () => {
   });
 });
 
+describe('useBankSync: how each account goes during a sync', () => {
+  const [CHECKING, SAVINGS] = BANK_A.accounts;
+  const TWO_LINKED: Connection = { ...BANK_A, accounts: [CHECKING, { ...SAVINGS, accountId: 'wf-2' }] };
+  const OTHER: Connection = {
+    ...BANK_B,
+    accounts: [{ uid: 'b-1', name: 'Card', currency: 'EUR', accountId: 'wf-3' }],
+  };
+
+  /** A bank whose answers wait, each for its account. */
+  async function syncing(connections: Connection[]) {
+    const made = makeCtx();
+    made.data.set('eb-connections', JSON.stringify(connections));
+    const answers = new Map<string, { resolve: () => void; reject: (e: unknown) => void }>();
+    syncDeps = {
+      ...heldSync().deps,
+      getTransactions: vi.fn(
+        (uid: string) =>
+          new Promise<never[]>((resolve, reject) => answers.set(uid, { resolve: () => resolve([]), reject })),
+      ),
+      importActivities: vi.fn(async () => ({ summary: { imported: 2, duplicates: 0, skipped: 0 } })),
+    };
+    const { result } = renderHook(() => useBankSync(made.ctx, ''));
+    await waitFor(() => expect(result.current.connections).toHaveLength(connections.length));
+    const asked = (uid: string) => waitFor(() => expect(answers.has(uid)).toBe(true));
+    const answer = async (uid: string, error?: unknown) => {
+      await asked(uid);
+      const { resolve, reject } = answers.get(uid)!;
+      answers.delete(uid);
+      await act(async () => (error === undefined ? resolve() : reject(error)));
+    };
+    const start = (scope: Parameters<BankSync['sync']>[0] = {}) => {
+      let done!: Promise<void>;
+      act(() => {
+        done = result.current.sync(scope, 'manual');
+      });
+      return done;
+    };
+    const states = () => result.current.progress.map((l) => [l.uid, l.progress.state]);
+    return { ...made, result, asked, answer, start, states };
+  }
+
+  it('tells an account as soon as it is done, writes the list once every one is, then forgets it all', async () => {
+    const { result, answer, asked, start, states, data } = await syncing([TWO_LINKED, OTHER]);
+
+    const done = start();
+    expect(states()).toEqual([
+      ['a-1', 'waiting'],
+      ['a-2', 'waiting'],
+      ['b-1', 'waiting'],
+    ]);
+    await asked('a-1');
+    expect(states()[0]).toEqual(['a-1', 'running']);
+
+    await answer('a-1');
+    await asked('a-2');
+    expect(result.current.progress[0].progress).toEqual({ state: 'done', imported: 2 });
+    expect(states().slice(1)).toEqual([
+      ['a-2', 'running'],
+      ['b-1', 'waiting'],
+    ]);
+    expect(stored(data)).toEqual([TWO_LINKED, OTHER]);
+
+    await answer('a-2', new UnreachableError(msg('errors.unreachable')));
+    await asked('b-1');
+    expect(result.current.progress[1].progress).toEqual({ state: 'failed', failure: { cause: 'unreachable' } });
+
+    await answer('b-1');
+    await act(() => done);
+    expect(result.current.progress).toEqual([]);
+    expect(result.current.busy).toBeNull();
+    expect(stored(data)[0].accounts[0].lastResult).toMatchObject({ imported: 2 });
+  });
+
+  it('holds only the account a sync is for', async () => {
+    const { answer, start, states } = await syncing([TWO_LINKED]);
+    const done = start({ sessionId: 'sess-a', uid: 'a-2' });
+    expect(states()).toEqual([['a-2', 'waiting']]);
+    await answer('a-2');
+    await act(() => done);
+  });
+
+  it('drops an account Wealthfolio says is archived, as the sync starts or while its bank answers', async () => {
+    const { answer, asked, start, states } = await syncing([TWO_LINKED, OTHER]);
+    const absenceOf = vi.fn(async (id: string) => (id === 'wf-2' ? 'archived' : undefined));
+    syncDeps = { ...syncDeps, absent: new Map([['wf-1', 'archived']]), absenceOf };
+    const done = start();
+    await asked('a-2');
+    expect(states()).toEqual([
+      ['a-2', 'running'],
+      ['b-1', 'waiting'],
+    ]);
+    await answer('a-2');
+    await asked('b-1');
+    expect(states()).toEqual([['b-1', 'running']]);
+    await answer('b-1');
+    await act(() => done);
+  });
+
+  it('forgets it after a sync that could not get ready, and after a list that could not be written', async () => {
+    const { result, answer, api, start } = await syncing([BANK_A]);
+    const ready = syncDeps;
+    syncDeps = new Error('Unknown addon host API method');
+    await act(() => start());
+    expect(result.current).toMatchObject({ progress: [], busy: null });
+
+    syncDeps = ready;
+    refuseWrites(api, 'eb-connections');
+    const done = start();
+    await answer('a-1');
+    await act(() => done);
+    expect(api.toast.error).toHaveBeenLastCalledWith('Storage unavailable');
+    expect(result.current).toMatchObject({ progress: [], busy: null });
+  });
+
+  // The accounts of a bank just linked sync at once, whatever sync is under way.
+  it('keeps a sync on screen while another one that started later ends', async () => {
+    const { result, answer, asked, start, states } = await syncing([TWO_LINKED, OTHER]);
+    const first = start({ sessionId: 'sess-a' });
+    await asked('a-1');
+    const second = start({ sessionId: 'sess-b' });
+    await answer('b-1');
+    await act(() => second);
+
+    expect(states()).toEqual([
+      ['a-1', 'running'],
+      ['a-2', 'waiting'],
+    ]);
+    expect(result.current.busy).not.toBeNull();
+
+    await answer('a-1');
+    await answer('a-2');
+    await act(() => first);
+    expect(result.current).toMatchObject({ progress: [], busy: null });
+  });
+});
+
 describe('useBankSync: another language of Wealthfolio', () => {
   it('reads nothing again, and words what comes next in that language', async () => {
     const { ctx, api, data } = makeCtx();
@@ -10247,6 +10383,7 @@ describe("useBankSync: the setup guide's import", () => {
     expect(result.current.firstImport).toBeUndefined();
     await start();
     await asked('old-1');
+    expect(result.current.progress).toEqual([]);
     expect(result.current).toMatchObject({ view: 'guide', guide: 4, guideOpen: true, busy: 'all' });
     expect(result.current.firstImport!.stage).toBe('running');
     expect(states(result)).toEqual([{ state: 'running' }, { state: 'waiting' }]);

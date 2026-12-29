@@ -124,6 +124,7 @@ function open(progress: ImportProgress[], overrides: Partial<BankSync> = {}) {
     waiting: [],
     dialog: null,
     busy: null,
+    progress: [],
     stats: Object.fromEntries(
       progress.map((p, i) => [
         `uid-${i + 1}`,

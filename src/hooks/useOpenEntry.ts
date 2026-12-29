@@ -3,6 +3,7 @@ import { useI18n } from '../i18n';
 import { entryNote, importProblem, type AloneOutcome } from '../lib/entry-detail';
 import type { EntryCheck } from '../lib/entry-import';
 import { justImported, type Done, type EntryItem } from '../lib/entry-list';
+import { progressOf } from '../lib/sync-progress';
 import type { BankSync } from './useBankSync';
 import { takeFocus, useRestore } from './useRestore';
 
@@ -36,7 +37,7 @@ export function useOpenEntry(
   heading: RefObject<HTMLElement | null>,
   title: RefObject<HTMLElement | null>,
 ) {
-  const { connections, busy, dialog, visit } = app;
+  const { connections, dialog, visit } = app;
   const { text } = useI18n();
   const [open, setOpen] = useState<Open>();
   const [checked, setChecked] = useState<{ subject: string; check?: EntryCheck }>();
@@ -154,6 +155,7 @@ export function useOpenEntry(
     [forget],
   );
 
+  const account = connection?.accounts.find((a) => a.uid === item?.accountUid);
   const note =
     missing &&
     connection &&
@@ -163,7 +165,7 @@ export function useOpenEntry(
       now: app.now,
       configured: app.configured,
       apiHost: app.apiHost,
-      syncing: busy === 'all' || busy === missing.sessionId || busy === missing.accountUid,
+      syncing: !!account && progressOf(app.progress, connection, account) !== undefined,
       check,
       outcome: outcome && isAbout(outcome, missing) ? outcome.result : undefined,
     });

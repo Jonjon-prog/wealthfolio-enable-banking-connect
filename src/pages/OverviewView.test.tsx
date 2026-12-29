@@ -38,6 +38,18 @@ const bank = (over: Partial<Connection> = {}): Connection => ({
   ...over,
 });
 
+type Step = BankSync['progress'][number]['progress'];
+/** A sync under way over the accounts of `connections`, by uid. */
+const syncingApp = (connections: Connection[], steps: Record<string, Step>): Partial<BankSync> => ({
+  connections,
+  busy: 'all',
+  progress: connections.flatMap(({ sessionId, accounts }) =>
+    accounts.flatMap(({ uid, accountId }) =>
+      accountId && steps[uid] ? [{ run: 1, sessionId, uid, accountId, progress: steps[uid] }] : [],
+    ),
+  ),
+});
+
 const entry = (i: number): LogEntry => ({
   at: NOW - (i + 1) * 3_600_000,
   kind: 'manual',
@@ -55,6 +67,7 @@ function appWith(over: Partial<BankSync> = {}): BankSync {
     now: NOW,
     log: [],
     busy: null,
+    progress: [],
     spending: null,
     configured: true,
     redirectUrl: 'https://example.test/return',
@@ -506,7 +519,8 @@ describe('OverviewView: a failed sync', () => {
 
   it('shows a line syncing again, not failed, and keeps its own Details for later', () => {
     const accounts = [failing('u1', 'bank', ASPSP), synced('u2')];
-    render(<OverviewView app={failedApp(accounts, { busy: 'u1' })} />);
+    const { connections } = failedApp(accounts);
+    render(<OverviewView app={failedApp(accounts, syncingApp(connections, { u1: { state: 'running' } }))} />);
 
     expect(screen.queryByText('Not synced: the bank did not answer')).toBeNull();
     expect(screen.queryByRole('alert')).toBeNull();
@@ -530,7 +544,8 @@ describe('OverviewView: a failed sync', () => {
 
   it('keeps the Details of a line that is not syncing while another one does', () => {
     const accounts = [failing('u1', 'bank', ASPSP), failing('u2', 'bank', ASPSP)];
-    render(<OverviewView app={failedApp(accounts, { busy: 'u1' })} />);
+    const { connections } = failedApp(accounts);
+    render(<OverviewView app={failedApp(accounts, syncingApp(connections, { u1: { state: 'running' } }))} />);
 
     expect(screen.queryByRole('alert')).toBeNull();
     expect(screen.getAllByText('Not synced: the bank did not answer')).toHaveLength(1);
@@ -604,8 +619,159 @@ describe('OverviewView: transactions left out', () => {
     const line = screen.getByText(LEFT_OUT[0]!).closest('li')!;
     expect(line.textContent).toContain('JANE DOE');
     expect([...line.querySelectorAll('.ebs-sentence')].map((s) => s.textContent)).toEqual(LEFT_OUT);
-    rerender(<OverviewView app={appWith({ connections, busy: 'all' })} />);
+    rerender(<OverviewView app={appWith(syncingApp(connections, { u1: { state: 'waiting' } }))} />);
     for (const sentence of LEFT_OUT) expect(screen.queryByText(sentence)).toBeNull();
+  });
+});
+
+describe('OverviewView: while a sync runs', () => {
+  const NAMES = new Map([
+    ['wf1', 'Current account'],
+    ['wf2', 'Joint account'],
+    ['wf3', 'Card account'],
+    ['wf4', 'Savings'],
+  ]);
+  const four = [1, 2, 3, 4].map((n) => account({ uid: `u${n}`, accountId: `wf${n}` }));
+  const connections = [bank({ accounts: four })];
+  const stats = Object.fromEntries(four.map(({ uid }) => [uid, { imported: 12, recent: 3 }]));
+  const lineOf = (name: string) => screen.getByText(name).closest('li')!;
+  const statusText = () => screen.getByRole('status').textContent;
+  const app = (steps: Record<string, Step>, over: Partial<BankSync> = {}) =>
+    appWith({ ...syncingApp(over.connections ?? connections, steps), stats, accountNames: NAMES, ...over });
+  const mixed: Record<string, Step> = {
+    u1: { state: 'done', imported: 2 },
+    u2: { state: 'failed', failure: { cause: 'bank', status: 400, apiMessage: 'Error interacting with ASPSP' } },
+    u3: { state: 'running' },
+    u4: { state: 'waiting' },
+  };
+
+  it('shows where each account stands, on its own line, and names it for a screen reader', () => {
+    render(<OverviewView app={app(mixed)} />);
+
+    for (const name of [
+      'Current account: synced',
+      'Joint account: not synced',
+      'Card account: syncing',
+      'Savings: waiting to sync',
+    ]) {
+      expect(screen.getByRole<HTMLButtonElement>('button', { name }).disabled).toBe(true);
+    }
+    expect([...document.querySelectorAll('.ebs-acct .ebs-spin')].map((i) => i.closest('li'))).toEqual([
+      lineOf('Card account'),
+    ]);
+    expect(lineOf('Current account').textContent).toContain('+2 · imported just now');
+    expect(lineOf('Savings').textContent).toContain('12 transactions');
+  });
+
+  it('gives one reason for a failure, and leaves what Enable Banking answered for the end', () => {
+    render(<OverviewView app={app(mixed)} />);
+
+    const failed = lineOf('Joint account');
+    expect(failed.classList.contains('bad')).toBe(true);
+    expect(failed.textContent!.match(/Not synced/g)).toHaveLength(1);
+    expect(failed.textContent).toContain('Not synced: the bank did not answer');
+    expect(failed.textContent).not.toContain('ASPSP');
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('says only that an account did not sync for a cause that stops every bank, which the band tells at the end', () => {
+    render(<OverviewView app={app({ u1: { state: 'failed', failure: { cause: 'credentials', status: 401 } } })} />);
+    expect(screen.getByText('Not synced')).toBeTruthy();
+  });
+
+  it('keeps the total of an account that brought nothing', () => {
+    render(<OverviewView app={app({ u1: { state: 'done', imported: 0 } })} />);
+
+    expect(lineOf('Current account').textContent).toContain('12 transactions');
+    expect(screen.queryByText(/imported just now/)).toBeNull();
+  });
+
+  it('counts the accounts done, a failure included, without announcing each one', () => {
+    render(<OverviewView app={app(mixed)} />);
+
+    const count = screen.getByText('2 accounts of 4 done');
+    expect(count.closest('[aria-hidden="true"]')).toBeTruthy();
+    expect(statusText()).toContain('Syncing');
+    expect(screen.queryByText(/Previous sync|Not synced yet/)).toBeNull();
+  });
+
+  it('keeps the last sync in the band when a single account syncs', () => {
+    render(<OverviewView app={app({ u1: { state: 'running' } })} />);
+
+    expect(statusText()).toBe('SyncingNot synced yet');
+    expect(document.querySelector('.ebs-band-m [aria-hidden="true"]')).toBeNull();
+  });
+
+  it('leaves alone the lines of the accounts it does not sync', () => {
+    const paused = account({ uid: 'u2', accountId: 'wf2', syncEnabled: false });
+    const list = [bank({ accounts: [four[0], paused] })];
+    render(<OverviewView app={app({ u1: { state: 'running' }, u2: { state: 'waiting' } }, { connections: list })} />);
+
+    expect(lineOf('Joint account').textContent).toContain('Paused');
+    expect(screen.getByRole('button', { name: 'Sync Joint account' })).toBeTruthy();
+    expect(screen.queryByText(/accounts? of/)).toBeNull();
+  });
+
+  it('keeps what an account brought from its end to 4 seconds after the sync, without a second motion', () => {
+    vi.useFakeTimers({ now: NOW });
+    const list = [bank({ accounts: four.slice(0, 2) })];
+    const done: Record<string, Step> = { u1: { state: 'done', imported: 2 }, u2: { state: 'running' } };
+    const { rerender } = render(<OverviewView app={app(done, { connections: list })} />);
+    const told = screen.getByText('+2 · imported just now');
+    act(() => void vi.advanceTimersByTime(90_000));
+    expect(told.isConnected).toBe(true);
+
+    const at = NOW + 90_000;
+    const results = [
+      bank({
+        accounts: [
+          { ...four[0], lastSyncedAt: NOW, lastResult: { at: NOW, accountId: 'wf1', imported: 2 } },
+          { ...four[1], lastSyncedAt: at, lastResult: { at, accountId: 'wf2', imported: 0 } },
+        ],
+      }),
+    ];
+    const after = { u1: { imported: 14, recent: 3 }, u2: { imported: 12, recent: 3 } };
+    rerender(<OverviewView app={app(done, { connections: results })} />);
+    rerender(<OverviewView app={appWith({ connections: results, stats: after, accountNames: NAMES })} />);
+    expect(told.isConnected).toBe(true);
+
+    act(() => void vi.advanceTimersByTime(4_000));
+    expect(told.isConnected).toBe(false);
+    expect(screen.getByText('14 transactions')).toBeTruthy();
+  });
+
+  it.each<[string, Step]>([
+    ['waits', { state: 'waiting' }],
+    ['brought nothing', { state: 'done', imported: 0 }],
+    ['failed', { state: 'failed', failure: { cause: 'bank' } }],
+  ])('drops what the sync before just imported once a new one starts, on a line that %s', (_name, step) => {
+    vi.useFakeTimers({ now: NOW });
+    const at = (time: number, imported: number) => [
+      bank({ accounts: [account({ lastSyncedAt: time, lastResult: { at: time, accountId: 'wf1', imported } })] }),
+    ];
+    const { rerender } = render(<OverviewView app={appWith({ connections: at(NOW - DAY, 1), stats })} />);
+    rerender(<OverviewView app={appWith({ connections: at(NOW - 500, 3), stats })} />);
+    expect(screen.getByText('+3 · imported just now')).toBeTruthy();
+
+    rerender(<OverviewView app={app({ u1: step }, { connections: at(NOW - 500, 3) })} />);
+
+    expect(screen.queryByText(/imported just now/)).toBeNull();
+    expect(screen.getByText('12 transactions')).toBeTruthy();
+
+    // Nor does it come back once the new sync is over, within its 4 seconds.
+    act(() => void vi.advanceTimersByTime(500));
+    rerender(<OverviewView app={appWith({ connections: at(NOW + 500, 0), stats })} />);
+    expect(screen.queryByText(/imported just now/)).toBeNull();
+    expect(screen.getByText('12 transactions')).toBeTruthy();
+  });
+
+  it('still shows where each account stands once the user is back on the page', () => {
+    const { unmount } = render(<OverviewView app={app(mixed)} />);
+    unmount();
+    render(<OverviewView app={app(mixed)} />);
+
+    expect(lineOf('Current account').textContent).toContain('+2 · imported just now');
+    expect(screen.getByText('2 accounts of 4 done')).toBeTruthy();
   });
 });
 
@@ -986,7 +1152,8 @@ describe('OverviewView: the last sync of an account not up to date', () => {
   });
 
   it('says nothing on a line while it syncs again', () => {
-    render(<OverviewView app={appWith({ connections: [bank({ accounts: [failedAt()] })], busy: 'u1' })} />);
+    const connections = [bank({ accounts: [failedAt()] })];
+    render(<OverviewView app={appWith(syncingApp(connections, { u1: { state: 'running' } }))} />);
 
     expect(last()).toBeUndefined();
   });
