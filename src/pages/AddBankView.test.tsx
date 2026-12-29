@@ -35,7 +35,7 @@ function fakeApp(overrides: Partial<BankSync> = {}): BankSync {
     accounts: [],
     flow: { step: 'choose' },
     authUrl: undefined,
-    api: { toast: { success: vi.fn(), info: vi.fn() } },
+    api: { toast: { success: vi.fn(), info: vi.fn(), warning: vi.fn() } },
     setView: vi.fn(),
     setFlow: vi.fn(),
     connect: vi.fn(async () => {}),
@@ -1419,6 +1419,20 @@ describe('Add a bank: the accounts found', () => {
         // Still true once another choice is made, as in the account dialog.
         await pick(user, 'JANE DOE', 'Checking');
         expect(note()).toBe(CHANGED);
+      });
+
+      it('tells the save it stopped once the user left the page, naming the account', async () => {
+        let end = (_outcome: unknown) => {};
+        const linkAccounts = vi.fn(() => new Promise((resolve) => (end = resolve)));
+        const { user, app } = live({ linkAccounts: linkAccounts as unknown as BankSync['linkAccounts'] });
+        await pick(user, 'JANE DOE', 'Savings');
+        await linkOn();
+        await user.click(linkButton());
+        cleanup();
+        await act(async () => end({ outcome: 'changed', uid: 'uid-1', written: {} }));
+        expect(app.api.toast.warning).toHaveBeenCalledExactlyOnceWith(
+          'JANE DOE · EUR changed elsewhere, so your change was not saved: check it, then make your change again if you still want to.',
+        );
       });
 
       it('tells a change that came after its own save from that save', async () => {

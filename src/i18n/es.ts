@@ -574,6 +574,8 @@ export const es = {
   changedElsewhere: {
     account: 'Esta cuenta cambió mientras este cuadro de diálogo estaba abierto.',
     accountOnPage: 'Esta cuenta cambió mientras esta página estaba abierta.',
+    notSaved:
+      '{{account}} cambió en otro lugar, por lo que su cambio no se guardó: compruébelo y vuelva a hacer el cambio si todavía lo desea.',
     accountReplaced:
       'Lo que está guardado reemplazó tu cambio: revísalo y vuelve a hacer el cambio si todavía quieres hacerlo.',
     renewed:

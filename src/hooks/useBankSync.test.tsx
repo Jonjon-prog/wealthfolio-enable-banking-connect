@@ -226,10 +226,12 @@ function makeCtx(
       ...(options.getApprovedHosts && { getApprovedHosts: options.getApprovedHosts }),
     },
     accounts: {
-      // Every account linked is there, under no name: a test on the names gives its own.
+      // Every account linked or created is there, under no name: a test on the names gives its own.
       getAll: vi.fn(async (): Promise<object[]> => {
         const list = JSON.parse(data.get('eb-connections') ?? '[]') as Connection[];
         const linked = new Set(list.flatMap((c) => c.accounts.flatMap((a) => a.accountId ?? [])));
+        for (const made of api.accounts.create.mock.settledResults)
+          if (made.type === 'fulfilled') linked.add(made.value.id);
         return [...linked].map((id) => ({ id, name: '', accountType: 'CASH', isArchived: false }));
       }),
       create: vi.fn(async (payload: { name: string }) => ({ id: 'wf-new', name: payload.name })),
@@ -1685,6 +1687,71 @@ describe('useBankSync: a change on a bank another tab renewed or removed', () =>
 
     expect(api.accounts.create).toHaveBeenCalledTimes(1);
     expect(stored(data)[0].accounts[1].accountId).toBe('wf-new');
+  });
+
+  /** Creating a Wealthfolio account for a-2, `wf-x`, whose link is refused: another tab linked a-2 meanwhile. */
+  const refusedCreate = async () => {
+    const made = await showing(null);
+    made.api.accounts.create.mockImplementationOnce(async (payload) => {
+      made.data.set('eb-connections', JSON.stringify(elsewhere('a-2', { accountId: 'wf-2' })));
+      return { id: 'wf-x', name: payload.name };
+    });
+    await act(() => save(made.result.current, 'sess-a', 'a-2', { accountId: 'new' }));
+    return made;
+  };
+
+  it.each([
+    ['deleted', []],
+    ['archived', [{ id: 'wf-x', name: 'Bank A Savings', isArchived: true }]],
+  ])('creates another account once the one left without a link was %s in Wealthfolio', async (_, left) => {
+    const { result, api, data } = await refusedCreate();
+    api.accounts.getAll.mockResolvedValue([{ id: 'wf-1', name: '' }, { id: 'wf-2', name: '' }, ...left]);
+
+    await act(() => save(result.current, 'sess-a', 'a-2', { accountId: 'new', name: 'Fresh' }));
+
+    expect(api.accounts.create).toHaveBeenLastCalledWith(expect.objectContaining({ name: 'Fresh' }));
+    expect(stored(data)[0].accounts[1].accountId).toBe('wf-new');
+  });
+
+  it.each(['here', 'in another tab'])(
+    'creates another account once the one left without a link was linked to another bank account %s',
+    async (where) => {
+      const { result, api, data } = await refusedCreate();
+      if (where === 'here') await act(() => save(result.current, 'sess-a', 'a-1', { accountId: 'wf-x' }));
+      else {
+        const [bank] = stored(data);
+        const accounts = bank.accounts.map((a) => (a.uid === 'a-1' ? { ...a, accountId: 'wf-x' } : a));
+        data.set('eb-connections', JSON.stringify([{ ...bank, accounts }]));
+      }
+
+      await act(() => save(result.current, 'sess-a', 'a-2', { accountId: 'new', name: 'Savings' }));
+
+      expect(api.accounts.create).toHaveBeenCalledTimes(2);
+      expect(stored(data)[0].accounts.map((a) => a.accountId)).toEqual(['wf-x', 'wf-new']);
+    },
+  );
+
+  it('names the account an earlier try created once the bank is renewed in another tab before the next one', async () => {
+    const { result, api, data } = await showing(null);
+    act(() => result.current.setFlow({ step: 'accounts', sessionId: 'sess-a' }));
+    api.storage.set.mockRejectedValueOnce(new Error('Storage is full'));
+    const choices = [
+      { uid: 'a-1', patch: { accountId: 'wf-1' } },
+      { uid: 'a-2', patch: { accountId: 'new' } },
+    ];
+    await act(() => link(result.current, 'sess-a', choices));
+    data.set('eb-connections', JSON.stringify([RENEWED]));
+
+    let outcome: unknown;
+    await act(async () => {
+      outcome = await link(result.current, 'sess-a', choices);
+    });
+
+    expect(outcome).toMatchObject({ outcome: 'gone', written: {} });
+    expect(stored(data)).toEqual([RENEWED]);
+    expect(api.toast.warning).toHaveBeenCalledExactlyOnceWith(
+      'Bank A Savings was created in Wealthfolio but not linked, as Bank A changed in another tab.',
+    );
   });
 
   it('gives the start of the second of two saves that waited for the same creation to the account created', async () => {
@@ -7318,6 +7385,26 @@ describe('useBankSync: the bank flow at its edges', () => {
 
     expect(api.accounts.create).toHaveBeenCalledTimes(2);
     expect(stored(data)[0].accounts[0]).toMatchObject({ accountId: 'wf-a', importFrom: '2026-11-01' });
+  });
+
+  it('creates again on a retry the account an earlier try created, deleted in Wealthfolio since', async () => {
+    const { ctx, api, data } = makeCtx();
+    syncDeps = quietSync();
+    data.set('eb-connections', JSON.stringify([BANK_A]));
+    const { result } = renderHook(() => useBankSync(ctx, ''));
+    await waitFor(() => expect(result.current.connections).toHaveLength(1));
+    api.accounts.create
+      .mockResolvedValueOnce({ id: 'wf-a', name: 'First' })
+      .mockRejectedValueOnce(new Error('Wealthfolio refused the account'));
+    const choices = ['a-1', 'a-2'].map((uid) => ({ uid, patch: { accountId: 'new' } }));
+    await act(() => link(result.current, 'sess-a', choices));
+    expect(stored(data)[0].accounts[0].accountId).toBe('wf-a');
+    api.accounts.getAll.mockResolvedValue([{ id: 'wf-1', name: '', accountType: 'CASH' }]);
+
+    await act(() => link(result.current, 'sess-a', choices.slice(0, 1)));
+
+    expect(api.accounts.create).toHaveBeenCalledTimes(3);
+    expect(stored(data)[0].accounts[0].accountId).toBe('wf-new');
   });
 
   it('opens no linking screen for a new bank removed elsewhere before its sign-in ended', async () => {
