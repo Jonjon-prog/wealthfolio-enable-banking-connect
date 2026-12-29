@@ -314,6 +314,50 @@ describe('syncConnection', () => {
     expect(reports[0]).toMatchObject({ fetched: 2 });
   });
 
+  describe('told as it goes', () => {
+    const two = {
+      ...connection,
+      accounts: [connection.accounts[0], { ...connection.accounts[1], accountId: 'wf-2' }],
+    };
+    const watched = () => {
+      const steps: Array<[string, string, unknown?]> = [];
+      return {
+        steps,
+        watcher: {
+          started: (uid: string) => void steps.push(['started', uid]),
+          ended: (uid: string, outcome?: AccountOutcome) => void steps.push(['ended', uid, outcome?.result]),
+        },
+      };
+    };
+
+    it('tells each account as it starts, then what came of it, before the next one', async () => {
+      const { steps, watcher } = watched();
+      const getTransactions = vi.fn(async (uid: string) => {
+        if (uid === 'u1') throw new UnreachableError(msg('errors.unreachable'));
+        return [tx('a')];
+      });
+
+      const { outcomes } = await syncConnection(two, deps({ getTransactions }), undefined, false, watcher);
+
+      expect(steps).toEqual([
+        ['started', 'u1'],
+        ['ended', 'u1', expect.objectContaining({ failure: { cause: 'unreachable' } })],
+        ['started', 'u2'],
+        ['ended', 'u2', expect.objectContaining({ imported: 1 })],
+      ]);
+      expect(outcomes.map((o) => o.result)).toEqual([steps[1][2], steps[3][2]]);
+    });
+
+    it('tells an account archived meanwhile as ended without a result, never the one of the account before', async () => {
+      const { steps, watcher } = watched();
+      const absenceOf = vi.fn(async (id: string) => (id === 'wf-2' ? ('archived' as const) : undefined));
+
+      await syncConnection(two, deps({ absenceOf }), undefined, false, watcher);
+
+      expect(steps[3]).toEqual(['ended', 'u2', undefined]);
+    });
+  });
+
   it('skips entries the addon already imported under its former id, and counts them as known', async () => {
     const checkImport = vi.fn(async (rows: ActivityImport[]) => rows);
     const getActivities = vi.fn(async () => [

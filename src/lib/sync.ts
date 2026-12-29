@@ -105,6 +105,12 @@ export interface SyncResult {
   stopped: string[];
 }
 
+/** Told of each account as its sync starts and ends: without an outcome for one that went meanwhile (`stopped`). */
+export interface SyncWatcher {
+  started(uid: string): void;
+  ended(uid: string, outcome: AccountOutcome | undefined): void;
+}
+
 /** Wealthfolio could not give its accounts: without them, nothing tells an account archived from one there. */
 export class AccountsUnreadError extends AddonError {
   constructor() {
@@ -306,6 +312,7 @@ export async function syncConnection(
   deps: SyncDeps,
   only?: string,
   recent = false,
+  watcher?: SyncWatcher,
 ): Promise<SyncResult> {
   const today = deps.today();
   if (Date.parse(connection.validUntil) < Date.parse(today)) {
@@ -320,6 +327,7 @@ export async function syncConnection(
   const now = deps.now ?? Date.now;
 
   for (const account of syncable(connection, only)) {
+    watcher?.started(account.uid);
     const sentAt = now();
     const from = recent ? recentStart(account, today) : undefined;
     let inVain: InVain | undefined;
@@ -359,6 +367,7 @@ export async function syncConnection(
     } catch (error) {
       if (error instanceof AbsentAccountError) {
         stopped.push(account.uid);
+        watcher?.ended(account.uid, undefined);
         continue;
       }
       reports.push({ uid: account.uid, failure: accountFailure(connection, account, error) });
@@ -369,6 +378,7 @@ export async function syncConnection(
         ...(inVain && waitsAWeek(inVain, failureCause(error)) && { gaveWay: today }),
       });
     }
+    watcher?.ended(account.uid, outcomes.at(-1));
   }
 
   return { outcomes, reports, stopped };

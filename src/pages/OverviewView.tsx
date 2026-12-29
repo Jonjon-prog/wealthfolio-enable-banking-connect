@@ -24,6 +24,7 @@ import { arrivalNote } from '../lib/bank-flow';
 import { endCount } from '../lib/setup-end';
 import { setupAside } from '../lib/setup-guide';
 import { MIN_INTERVAL_HOURS } from '../lib/settings';
+import { progressCount } from '../lib/sync-progress';
 
 const INTERVALS = [MIN_INTERVAL_HOURS, 24];
 /** How long a line shows what a sync just imported before its total comes back. */
@@ -41,7 +42,7 @@ export function OverviewView({ app, end }: { app: BankSync; end?: EndView }) {
   const { connections, arrival } = app;
   /** The setup left before its end: its Continue is then the page's one filled button, whatever else the page tells. */
   const aside = setupAside(app);
-  const flash = useFlash(connections);
+  const flash = useFlash(connections, app.progress);
   const schedule = scheduleState(app.settings, app.lastAutoRun, app.now, connections, app.configured, app.apiHost);
   const band = bandState(connections, app.now, app.busy !== null, {
     configured: app.configured,
@@ -51,6 +52,7 @@ export function OverviewView({ app, end }: { app: BankSync; end?: EndView }) {
     imported: connections.some((c) => c.accounts.some((a) => (app.stats[a.uid]?.imported ?? 0) > 0)),
     names: app.accountNames,
     credentialsCheckedAt: app.application?.checkedAt,
+    progress: progressCount(app.progress, connections),
     arrival: arrival && arrivalNote(arrival, number),
     arrivalBesidePoints: arrival?.kind === 'ready' ? endCount(arrival.ending, number(arrival.ending.total)) : undefined,
   });
@@ -116,9 +118,10 @@ export function OverviewView({ app, end }: { app: BankSync; end?: EndView }) {
 
 /**
  * What the last sync imported, shown on each line for a few seconds once its results reach the screen. The
- * first list with a bank only tells what the screen already shows.
+ * first list with a bank only tells what the screen already shows. What the sync before imported goes for good on the lines
+ * a new sync (`progress`) starts on.
  */
-function useFlash(connections: BankSync['connections']): Flash {
+function useFlash(connections: BankSync['connections'], progress: BankSync['progress']): Flash {
   const seen = useRef<Set<string> | undefined>(undefined);
   // One timer per bank account, not the effect's to clear: the list may change again within the few seconds, as
   // another account's result arrives, and each total must come back on time.
@@ -129,6 +132,20 @@ function useFlash(connections: BankSync['connections']): Flash {
     const pending = timers.current;
     return () => pending.forEach(clearTimeout);
   }, []);
+  // Before the results below: those of a sync come while its own lines still show.
+  const syncing = useRef<ReadonlySet<string>>(new Set());
+  useEffect(() => {
+    const lineKey = (l: BankSync['progress'][number]) => `${l.run}:${l.uid}`;
+    const started = new Set(progress.filter((l) => !syncing.current.has(lineKey(l))).map((l) => l.uid));
+    syncing.current = new Set(progress.map(lineKey));
+    const over = [...started].filter((uid) => timers.current.has(uid));
+    if (!over.length) return;
+    for (const uid of over) {
+      clearTimeout(timers.current.get(uid));
+      timers.current.delete(uid);
+    }
+    setFlash((f) => ({ ...f, imported: new Map([...f.imported].filter(([uid]) => !over.includes(uid))) }));
+  }, [progress]);
   useEffect(() => {
     const next = newImports(seen.current, connections, Date.now());
     seen.current = next.seen;
@@ -227,9 +244,15 @@ function StatusBand({
       </span>
       <div className="ebs-band-m" role={failure ? 'alert' : 'status'}>
         <strong>{text(band.title)}</strong>
-        <span>
-          <Sentences wording={band.sentence} />
-        </span>
+        {band.counting ? (
+          <span className="ebs-held wraps" data-held={text(band.counting)} aria-hidden="true">
+            <span>{text(band.sentence)}</span>
+          </span>
+        ) : (
+          <span>
+            <Sentences wording={band.sentence} />
+          </span>
+        )}
         {failure && <Details details={failure.details} />}
       </div>
       {band.kind !== 'none' && !failure && (

@@ -154,6 +154,15 @@ import {
   type AccountOutcome,
   type SyncDeps,
 } from '../lib/sync';
+import {
+  marked,
+  NO_PROGRESS,
+  outcomeProgress,
+  startedRun,
+  withoutRun,
+  type AccountProgress,
+  type SyncProgress,
+} from '../lib/sync-progress';
 import { APP_ID_SECRET, MissingCredentialsError, PRIVATE_KEY_SECRET } from '../lib/token';
 import { useEntryList } from './useEntryList';
 
@@ -448,6 +457,11 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
   const [approvals, setApprovals] = useState<HostApprovals>();
   const [stats, setStats] = useState<Record<string, AccountStats>>({});
   const [busy, setBusy] = useState<string | null>(null);
+  /** How each account stands in the syncs under way, the guide's import apart, which has its own lines. */
+  const [progress, setProgress] = useState<SyncProgress>(NO_PROGRESS);
+  const syncRun = useRef(0);
+  // The accounts of a bank just linked sync at once, whatever sync is under way: `busy` lasts until both ended.
+  const syncsRunning = useRef(0);
   const [authUrl, setAuthUrl] = useState<string>();
   const [authStatus, setAuthStatus] = useState<AuthStatus>();
   /** How the latest sign-in's answer comes back, which decides whether pasting is offered. */
@@ -2823,6 +2837,16 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
   ) => {
     if (!keepArrival) setArrival(undefined);
     setBusy(scope.uid ?? scope.sessionId ?? 'all');
+    syncsRunning.current++;
+    const run = ++syncRun.current;
+    const show = (list: readonly Connection[]) => {
+      if (!steps) setProgress((lines) => startedRun(lines, run, list, Date.now(), scope.uid));
+    };
+    const mark = (uid: string, now: AccountProgress | undefined) => {
+      if (!steps) setProgress((lines) => marked(lines, run, uid, now));
+    };
+    const inScope = () => connectionsRef.current.filter((x) => !scope.sessionId || x.sessionId === scope.sessionId);
+    show(seen(inScope()));
     try {
       let deps: SyncDeps;
       try {
@@ -2845,10 +2869,9 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
       const totals = { imported: 0, duplicates: 0, limited: false };
       // Failures the overview cannot explain, each account named as its line names it.
       const toasted: AccountFailure[] = [];
-      const asked = steps
-        ? [...new Set(steps.jobs.map((job) => job.connection))]
-        : connectionsRef.current.filter((x) => !scope.sessionId || x.sessionId === scope.sessionId);
+      const asked = steps ? [...new Set(steps.jobs.map((job) => job.connection))] : inScope();
       const synced = withAbsent(asked, deps.absent ?? new Map());
+      show(synced);
       // An account archived, restored or deleted since the screen read them, before this sync or as the bank answered.
       let gone = !sameAbsent(deps.absent ?? new Map(), hostRef.current.absent);
       const jobs = steps
@@ -2866,7 +2889,10 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
         };
         const sentAt = Date.now();
         try {
-          const result = await syncConnection(c, deps, only);
+          const result = await syncConnection(c, deps, only, false, {
+            started: (uid) => mark(uid, { state: 'running' }),
+            ended: (uid, outcome) => mark(uid, outcome && outcomeProgress(outcome)),
+          });
           outcomes.push(...result.outcomes);
           gone ||= result.stopped.length > 0;
           result.reports.forEach((r) => {
@@ -2885,6 +2911,7 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
         } catch (e) {
           const refused = refusedBank(c, e, Date.now(), only, sentAt);
           outcomes.push(...refused);
+          for (const outcome of refused) mark(outcome.uid, outcomeProgress(outcome));
           for (const { uid, result } of refused) {
             if ('failure' in result && unexplained(result.failure)) {
               toasted.push({ bank: c.aspsp.name, account: title(uid), error: wordingOf(e) });
@@ -2941,7 +2968,8 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
     } catch (e) {
       fail(e);
     } finally {
-      setBusy(null);
+      setProgress((lines) => withoutRun(lines, run));
+      if (!--syncsRunning.current) setBusy(null);
     }
   };
 
@@ -3117,6 +3145,7 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
     openAccounts,
     stats,
     busy,
+    progress,
     authUrl,
     authStatus,
     authMode,

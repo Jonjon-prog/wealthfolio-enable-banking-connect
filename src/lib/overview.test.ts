@@ -212,6 +212,22 @@ describe('bandState', () => {
     expect(band.sentence).toEqual(msg('overview.band.previousAgo', { when: span(-HOUR) }));
   });
 
+  it('counts the accounts done in place of the previous sync, once the sync has several', () => {
+    const list = [bank('a', 60 * DAY, [account('1', { lastSyncedAt: NOW - HOUR })])];
+    const at = (progress: { done: number; total: number }, busy = true) => bandState(list, NOW, busy, { progress });
+    expect(at({ done: 1, total: 3 })).toMatchObject({
+      kind: 'busy',
+      sentence: msg('overview.band.progress', { count: 1, total: 3 }),
+      counting: msg('overview.band.progress', { count: 3, total: 3 }),
+    });
+    const previous = msg('overview.band.previousAgo', { when: span(-HOUR) });
+    expect(at({ done: 0, total: 1 })).toMatchObject({ sentence: previous });
+    expect(at({ done: 0, total: 1 })).not.toHaveProperty('counting');
+    expect(at({ done: 0, total: 0 })).toMatchObject({ sentence: previous });
+    expect(at({ done: 1, total: 3 }, false)).toMatchObject({ kind: 'ok' });
+    expect(at({ done: 1, total: 3 }, false)).not.toHaveProperty('counting');
+  });
+
   it('words the last sync from the newest account, just now, on a day kept by an older version, or never', () => {
     const at = (accounts: LinkedAccount[], busy = false) => bandState([bank('a', 60 * DAY, accounts)], NOW, busy);
     const recent = [account('1', { lastSyncedAt: NOW - 3 * HOUR }), account('2', { lastSyncedAt: NOW - 20_000 })];

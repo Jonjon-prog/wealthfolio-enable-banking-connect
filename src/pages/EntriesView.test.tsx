@@ -102,6 +102,7 @@ function appWith(entries: Entries = {}, more: object = {}) {
     now: NOW,
     configured: true,
     busy: null,
+    progress: [],
     dialog: null,
     setDialog: vi.fn(),
     checkEntry: vi.fn(async () => ({ state: 'ready', activityType: 'WITHDRAWAL' })),
@@ -778,11 +779,19 @@ describe('EntriesView: a transaction not imported', () => {
   });
 
   it('waits for the sync of its account', async () => {
-    await openNew({ busy: 's1' });
-    expect(within(detail()).getByRole('status').textContent).toMatch(/A sync is running\.$/);
-    expect(button('Import this transaction')!.disabled).toBe(true);
-    cleanup();
-    await openNew({ busy: 'another-bank' });
+    const line = (sessionId: string, uid: string, accountId: string, state: string) => ({
+      ...{ run: 1, sessionId, uid, accountId },
+      progress: { state, imported: 0 },
+    });
+    // Until the sync ends, even once this account is done: the activities are read again only then. Whatever sync
+    // started last: that of a bank just linked goes beside the one of every bank.
+    for (const state of ['waiting', 'running', 'done']) {
+      await openNew({ busy: 'another-bank', progress: [line('s1', 'uid-1', 'wf-1', state)] });
+      expect(within(detail()).getByRole('status').textContent).toMatch(/A sync is running\.$/);
+      expect(button('Import this transaction')!.disabled).toBe(true);
+      cleanup();
+    }
+    await openNew({ busy: 'all', progress: [line('another-bank', 'uid-9', 'wf-9', 'running')] });
     expect(button('Import this transaction')!.disabled).toBe(false);
   });
 

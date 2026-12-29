@@ -1,8 +1,10 @@
 import { Icons, useNumberFormatting } from '@wealthfolio/ui';
+import { Hourglass } from 'lucide-react';
 import type { BankSync } from '../hooks/useBankSync';
 import { useI18n } from '../i18n';
 import { accountTitle, accountWithCurrency } from '../lib/accounts';
 import { bankInitials, connectionColor, consentTone, daysLeft } from '../lib/bank';
+import { lineReason } from '../lib/first-import';
 import { calendarDate } from '../lib/formatting';
 import { msg } from '../lib/message';
 import {
@@ -15,9 +17,11 @@ import {
   lineFailure,
   lineLeftOut,
   type BandCause,
+  type LineFailure,
 } from '../lib/overview';
 import { accountState, type Connection, type LinkedAccount } from '../lib/state';
 import { shownTotal } from '../lib/setup-end';
+import { progressOf, type AccountProgress } from '../lib/sync-progress';
 import type { EndView } from './SetupEnd';
 import { BankMark, Details, Sentences } from './ui';
 
@@ -27,9 +31,13 @@ export interface Flash {
   back: ReadonlySet<string>;
 }
 
-/** Whether a sync under way covers this bank account: all of them, its bank, or this one alone. */
-const syncing = (busy: string | null, connection: Connection, account: LinkedAccount) =>
-  busy === 'all' || busy === connection.sessionId || busy === account.uid;
+/** Where an account stands in the sync under way, in the place of its Sync button, told apart without the motion. */
+function StepIcon({ state }: { state: AccountProgress['state'] | undefined }) {
+  if (state === 'waiting') return <Hourglass />;
+  if (state === 'done') return <Icons.Check className="ebs-tick" />;
+  if (state === 'failed') return <Icons.XCircle className="ebs-cross" />;
+  return <Icons.RefreshCw className={state && 'ebs-spin'} />;
+}
 
 /** One bank: its badge and name, its consent, and a line per bank account. */
 export function BankCard({
@@ -244,13 +252,28 @@ function AccountLine({
   const untracked = !!app.warningFor(account.accountId);
   const stored = absence ? undefined : app.stats[account.uid]?.imported;
   const total = stored === undefined ? undefined : shownTotal(stored, account.accountId, end?.left);
+  const totalText =
+    total === undefined
+      ? undefined
+      : t('overview.account.transactions', {
+          count: total,
+          number: formatDecimal(total, { maximumFractionDigits: 0 }),
+        });
   const lands = end?.landing?.delays.get(account.uid);
-  const spinning = syncing(app.busy, connection, account) && !absence && !paused && !expired;
-  // A line syncing again no longer says why it failed, nor how old its last sync is: the sync under way tells
-  // what comes of it, and so does what it just imported.
-  const failure = spinning ? undefined : lineFailure(connection, account, app.now, told);
-  const leftOut = spinning ? undefined : lineLeftOut(connection, account, app.now);
-  const last = spinning || imported !== undefined ? undefined : lastSuccess(connection, account, app.now);
+  const step = progressOf(app.progress, connection, account);
+  // A line of the sync under way tells that sync alone, on two rows until it ends: neither why an earlier one failed,
+  // nor how old it is, nor yet what Enable Banking answered or what was left out.
+  const failure: LineFailure | undefined = !step
+    ? lineFailure(connection, account, app.now, told)
+    : step.state === 'failed'
+      ? { reason: lineReason(step.failure) }
+      : undefined;
+  const leftOut = step ? undefined : lineLeftOut(connection, account, app.now);
+  // The flash takes over once the sync ends, in the same element, so nothing plays again; one left by the sync before
+  // goes as this one starts.
+  const fromStep = step?.state === 'done' && step.imported > 0 ? step.imported : undefined;
+  const brought = step ? fromStep : imported;
+  const last = step || brought !== undefined ? undefined : lastSuccess(connection, account, app.now);
 
   return (
     <li
@@ -259,11 +282,17 @@ function AccountLine({
       style={lands === undefined ? undefined : { animationDelay: `${lands}ms` }}
     >
       <div className="ebs-line-l">
-        {failure && <Icons.XCircle className="ebs-wi" />}
+        {failure && !step && <Icons.XCircle className="ebs-wi" />}
         {(leftOut || absence) && <Icons.AlertTriangle className="ebs-wi" />}
         <div>
           <strong>{title}</strong>
-          <span>{failure ? text(failure.reason) : absence ? text(absence) : line}</span>
+          {step && failure ? (
+            <span className="ebs-held" data-held={line}>
+              <span>{text(failure.reason)}</span>
+            </span>
+          ) : (
+            <span>{failure ? text(failure.reason) : absence ? text(absence) : line}</span>
+          )}
           {leftOut && (
             <span>
               <Sentences wording={leftOut} />
@@ -272,21 +301,20 @@ function AccountLine({
           {failure?.details && <Details details={[failure.details]} />}
         </div>
       </div>
-      {imported !== undefined ? (
-        <span key="flash" className="ebs-cnt flash">
-          {t('overview.account.justImported', { number: formatDecimal(imported, { maximumFractionDigits: 0 }) })}
+      {brought !== undefined ? (
+        <span key="flash" className="ebs-cnt flash" data-held={totalText}>
+          <span>
+            {t('overview.account.justImported', { number: formatDecimal(brought, { maximumFractionDigits: 0 }) })}
+          </span>
         </span>
       ) : (
-        total !== undefined && (
+        totalText !== undefined && (
           <span
             key="total"
             className={`ebs-cnt${back ? ' back' : ''}`}
             style={end?.widths && { minWidth: end.widths.get(account.uid) }}
           >
-            {t('overview.account.transactions', {
-              count: total,
-              number: formatDecimal(total, { maximumFractionDigits: 0 }),
-            })}
+            {totalText}
           </span>
         )
       )}
@@ -320,8 +348,18 @@ function AccountLine({
       )}
       <span className="ebs-act">
         <button
-          className={`ebs-btn ebs-btn-ghost ebs-ib${spinning ? ' ebs-spinning' : ''}`}
-          aria-label={t('overview.account.sync', { account: title })}
+          className={`ebs-btn ebs-btn-ghost ebs-ib${step ? ` ebs-step ${step.state}` : ''}`}
+          aria-label={
+            step?.state === 'waiting'
+              ? t('overview.account.waiting', { account: title })
+              : step?.state === 'running'
+                ? t('overview.account.running', { account: title })
+                : step?.state === 'done'
+                  ? t('overview.account.done', { account: title })
+                  : step?.state === 'failed'
+                    ? t('overview.account.failed', { account: title })
+                    : t('overview.account.sync', { account: title })
+          }
           disabled={
             !!absence ||
             paused ||
@@ -332,7 +370,7 @@ function AccountLine({
           }
           onClick={() => app.sync({ sessionId, uid: account.uid }, 'manual')}
         >
-          <Icons.RefreshCw className={spinning ? 'ebs-spin' : undefined} />
+          <StepIcon state={step?.state} />
         </button>
         <button
           className="ebs-btn ebs-btn-ghost ebs-ib"
