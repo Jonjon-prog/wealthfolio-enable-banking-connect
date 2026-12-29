@@ -168,7 +168,8 @@ a later sync does not import it again. If you changed the activity in Wealthfoli
 detail shows it as it is now. The bank's raw answer and the identifiers are folded at the
 bottom.
 
-When the amount of the activity is no longer the bank's, **Restore the bank's amount** sets it
+When the amount of the activity, or its currency, is no longer the bank's, its line has the tag
+**Different amount**, and **Restore the bank's amount** sets it
 back, with its currency, without a call to the bank. The rest of the activity stays as it is: its type, its date,
 its note and its category. Three things to know:
 

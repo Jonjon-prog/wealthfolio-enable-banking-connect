@@ -549,6 +549,7 @@ export const zh = {
     reference: '参考号',
     notLinked: '账户未关联',
     beforeStartTag: '早于开始日期',
+    amountDiffers: '金额不一致',
     accountOption: '{{account}} · {{bank}}',
     archived_other: '以下账户已在 Wealthfolio 中归档，其交易未显示：{{accounts}}。',
     notFound_other: '在 Wealthfolio 中找不到以下账户，其交易未显示：{{accounts}}。',

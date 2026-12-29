@@ -743,6 +743,7 @@ export const ar = {
     reference: 'المرجع',
     notLinked: 'الحساب غير مرتبط',
     beforeStartTag: 'قبل تاريخ البدء',
+    amountDiffers: 'مبلغ مختلف',
     accountOption: '{{account}} · {{bank}}',
     archived_zero: 'معاملات لا تظهر هنا، الحسابات مؤرشفة في Wealthfolio: {{accounts}}.',
     archived_one: 'معاملات لا تظهر هنا، الحساب مؤرشف في Wealthfolio: {{accounts}}.',

@@ -564,6 +564,7 @@ export const ko = {
     reference: '참조 번호',
     notLinked: '연결되지 않은 계좌',
     beforeStartTag: '시작일 이전',
+    amountDiffers: '금액 다름',
     accountOption: '{{account}} · {{bank}}',
     archived_other: 'Wealthfolio에서 보관되어 거래를 표시하지 않은 계좌: {{accounts}}.',
     notFound_other: 'Wealthfolio에서 찾을 수 없어 거래를 표시하지 않은 계좌: {{accounts}}.',

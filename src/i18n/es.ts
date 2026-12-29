@@ -650,6 +650,7 @@ export const es = {
     reference: 'Referencia',
     notLinked: 'Cuenta sin vincular',
     beforeStartTag: 'Anterior a la fecha de inicio',
+    amountDiffers: 'Importe distinto',
     accountOption: '{{account}} · {{bank}}',
     archived_one: 'Transacciones no mostradas, cuenta archivada en Wealthfolio: {{accounts}}.',
     archived_many: 'Transacciones no mostradas, cuentas archivadas en Wealthfolio: {{accounts}}.',

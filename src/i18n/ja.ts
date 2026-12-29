@@ -571,6 +571,7 @@ export const ja = {
     reference: '参照番号',
     notLinked: '口座が未連携',
     beforeStartTag: '開始日より前',
+    amountDiffers: '金額が相違',
     accountOption: '{{account}} · {{bank}}',
     archived_other: 'Wealthfolio でアーカイブされているため取引を表示していない口座: {{accounts}}。',
     notFound_other: 'Wealthfolio で見つからないため取引を表示していない口座: {{accounts}}。',
