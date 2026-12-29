@@ -450,6 +450,11 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
   const [spending, setSpending] = useState<SpendingContextLike | null>(null);
   const [log, setLog] = useState<LogEntry[]>([]);
   const [lastAutoRun, setLastAutoRun] = useState<number>();
+  const lastAutoRunRef = useRef<number>(undefined);
+  const showLastAutoRun = useCallback((at: number | undefined) => {
+    lastAutoRunRef.current = at;
+    setLastAutoRun(at);
+  }, []);
   /** Whether both credentials are saved; unknown until they are read. */
   const [configured, setConfigured] = useState<boolean>();
   /** The saved application id: not a secret, Enable Banking puts it in the key's file name. */
@@ -646,6 +651,8 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
   // already did, so a later read that fails leaves the earlier one's totals.
   const statsRead = useRef(0);
   const statsShown = useRef(0);
+  /** The last read of the totals that failed: until a later one shows, those on screen may be old, or missing. */
+  const statsFailed = useRef(0);
   const loadStats = useCallback(
     async (list: Connection[]) => {
       const read = ++statsRead.current;
@@ -656,9 +663,11 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
           // Only a linked account has totals: one left out of imports has no link. Wealthfolio hides what an archived
           // one holds, and no total says more than a false zero.
           if (!a.accountId || hostRef.current.absent.has(a.accountId)) continue;
-          const imported = (await api.activities.getAll(a.accountId)).filter(
-            (x) => importedRef(x.sourceRecordId) !== undefined,
-          );
+          const activities = await api.activities.getAll(a.accountId).catch((error: unknown) => {
+            statsFailed.current = Math.max(statsFailed.current, read);
+            throw error;
+          });
+          const imported = activities.filter((x) => importedRef(x.sourceRecordId) !== undefined);
           next[a.uid] = {
             imported: imported.length,
             recent: imported.filter((x) => new Date(x.date).getTime() >= since).length,
@@ -868,6 +877,28 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
     }
   }, [api]);
 
+  /**
+   * What the auto sync of another tab did, read again when the user comes back: this one gave way to it, and nothing
+   * tells it here. The totals ask for every activity: they are read only once a pass ran, on the bank list as it left
+   * it, or when the last read of them failed.
+   */
+  const readAutoSyncBack = useCallback(async () => {
+    try {
+      await readLog();
+      const shown = lastAutoRunRef.current;
+      const raw = await api.storage.get(LAST_AUTO_KEY);
+      const last = raw ? Number(raw) : undefined;
+      const ran = last !== shown;
+      if (ran) await refreshConnections(api.storage);
+      // A pass of this tab ended meanwhile, and reads all this again itself.
+      if (lastAutoRunRef.current !== shown) return;
+      if (ran) showLastAutoRun(last);
+      if (ran || statsFailed.current > statsShown.current) await loadStats(connectionsRef.current);
+    } catch {
+      api.logger.warn('What the auto sync did could not be read back');
+    }
+  }, [api, loadStats, readLog, showLastAutoRun]);
+
   /** Where the guide would have opened without the bank's answer read on load. */
   const guideStartRef = useRef<GuideScreen>(undefined);
   /** That answer opened no bank and left nothing to show. */
@@ -965,7 +996,7 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
     await attempt(readLog);
     await attempt(async () => {
       const last = await api.storage.get(LAST_AUTO_KEY);
-      setLastAutoRun(last ? Number(last) : undefined);
+      showLastAutoRun(last ? Number(last) : undefined);
     });
     if (!guideFirst) await readSaved();
     await attempt(readSpending);
@@ -991,6 +1022,7 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
     readSettings,
     seen,
     setView,
+    showLastAutoRun,
   ]);
 
   // Changes asked here and not over yet, by session, with the notice a move of their dialog left them. A change
@@ -1258,13 +1290,13 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
       setArrival(undefined);
       void readBack(async () => {
         const last = await api.storage.get(LAST_AUTO_KEY);
-        setLastAutoRun(last ? Number(last) : undefined);
+        showLastAutoRun(last ? Number(last) : undefined);
       });
       void readBack(() => loadStats(connectionsRef.current));
       // The pass may have left out an account archived or deleted since.
       void readAccountsBack();
     });
-  }, [api, loadStats, readAccountsBack, setArrival]);
+  }, [api, loadStats, readAccountsBack, setArrival, showLastAutoRun]);
 
   useEffect(() => {
     void hostRedirectUriOnce();
@@ -2406,6 +2438,8 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
     const readPendingBack = once(readPending);
     const readUnclosedBack = once(readUnclosed);
     const readSetupOnce = once(readSetupBack);
+    // Another tab may have run the auto sync, or written to the history.
+    const readAutoSyncOnce = once(readAutoSyncBack);
     const check = () => {
       if (document.visibilityState !== 'visible') return;
       void readAccountsOnce();
@@ -2416,6 +2450,8 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
       clearTimeout(timer);
       void watch(++run, RECHECKS)
         .then((outcome) => (outcome === 'connected' ? undefined : readList()))
+        // Last, as it may read the list too: a sign-in finished in another tab is told from the list shown before.
+        .then(readAutoSyncOnce)
         .catch(fail);
     };
     document.addEventListener('visibilitychange', check);
@@ -2426,7 +2462,17 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
       document.removeEventListener('visibilitychange', check);
       window.removeEventListener('focus', check);
     };
-  }, [api, closeIfFinishedElsewhere, fail, readAccountsBack, readSpending, readPending, readUnclosed, readSetupBack]);
+  }, [
+    api,
+    closeIfFinishedElsewhere,
+    fail,
+    readAccountsBack,
+    readSpending,
+    readPending,
+    readUnclosed,
+    readSetupBack,
+    readAutoSyncBack,
+  ]);
 
   // Wealthfolio shows the page again with a new `visit`, the iframe having stayed mounted meanwhile.
   const visited = useRef(visit);
@@ -2439,7 +2485,8 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
     void readPending();
     void readUnclosed();
     void readSetupBack();
-  }, [visit, readAccountsBack, readSpending, readPending, readUnclosed, readSetupBack, setArrival]);
+    void readAutoSyncBack();
+  }, [visit, readAccountsBack, readSpending, readPending, readUnclosed, readSetupBack, readAutoSyncBack, setArrival]);
 
   /** A new sign-in, with a new state, since the provider ties each link to one state. */
   const reopenAuth = () => (authAspspRef.current ? connect(authAspspRef.current) : Promise.resolve());
@@ -2858,7 +2905,7 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
     const endedAt = counts ? held.endedAt : undefined;
     // Stored first: a pass that reads the auto sync on must find the import counted.
     const count = async (at: number) => {
-      await countAsAutoRun(api.storage, at).then(setLastAutoRun, () =>
+      await countAsAutoRun(api.storage, at).then(showLastAutoRun, () =>
         api.logger.warn('The import could not be counted as an auto sync'),
       );
     };
