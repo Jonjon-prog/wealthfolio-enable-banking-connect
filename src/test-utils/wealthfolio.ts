@@ -1,4 +1,4 @@
-import type { ActivityImport } from '@wealthfolio/addon-sdk';
+import type { ActivityImport, ActivityUpdate } from '@wealthfolio/addon-sdk';
 import { SOURCE_PREFIX } from '../lib/addon-id';
 import type { HostAccount } from '../lib/host-accounts';
 
@@ -58,6 +58,17 @@ export function wealthfolio(accounts?: HostAccount[], { ignoresArgument = false 
   const getActivities = async (accountId: string) =>
     accounts?.find((a) => a.id === accountId)?.isArchived
       ? []
-      : held.filter((h) => h.accountId === accountId).sort((a, b) => b.date.localeCompare(a.date));
-  return { held, getAll, checkImport, importActivities, getActivities };
+      : held
+          .filter((h) => h.accountId === accountId)
+          .map((h) => ({ ...h }))
+          .sort((a, b) => b.date.localeCompare(a.date));
+  // A field left out keeps its value; the type, the day and the currency are always written.
+  const update = async ({ id, accountId, activityType, activityDate, currency, amount }: ActivityUpdate) => {
+    const activity = held.find((h) => h.id === id);
+    if (!activity) throw new Error('Record not found');
+    Object.assign(activity, { accountId, activityType, date: String(activityDate), currency });
+    if (amount !== undefined) activity.amount = String(amount);
+    return activity;
+  };
+  return { held, getAll, checkImport, importActivities, getActivities, update };
 }

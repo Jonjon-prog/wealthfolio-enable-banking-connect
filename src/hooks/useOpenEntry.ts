@@ -4,6 +4,7 @@ import { entryNote, importProblem, type AloneOutcome } from '../lib/entry-detail
 import type { EntryCheck } from '../lib/entry-import';
 import { justImported, type Done, type EntryItem } from '../lib/entry-list';
 import type { BankSync } from './useBankSync';
+import { takeFocus, useRestore } from './useRestore';
 
 /** The line opened: by its key, then, once imported here, by the activity made of it, which another line may hold. */
 interface Open {
@@ -21,17 +22,6 @@ interface Outcome {
 /** Whether an outcome is about that line: it holds for the account it was imported into, unless the link changed. */
 const isAbout = ({ item, result }: Outcome, line: EntryItem) =>
   item.key === line.key && (item.accountId === line.accountId || result.state === 'changed');
-
-/**
- * Gives `target` the focus where it was lost: with a button now gone, or turned off meanwhile, or in the dialog just
- * closed, `inert` while it fades. Anywhere else, the user put it there.
- */
-function takeFocus(target: HTMLElement | null) {
-  const at = document.activeElement;
-  if (document.hasFocus() && (!at || at === document.body || at.closest('[inert]'))) {
-    target?.focus({ preventScroll: true });
-  }
-}
 
 /**
  * The open detail of Transactions: its line among those `shown`, what Wealthfolio's check says of it, and what came of
@@ -59,6 +49,7 @@ export function useOpenEntry(
   const made = open?.done && [...justImported(shown, [open.done])][0];
   const item = made ?? (open && shown.find((i) => i.key === open.key));
   const connection = item && connections.find((c) => c.sessionId === item.sessionId);
+  const restore = useRestore(app, item, heading, title);
   const missing = item && !item.activity && !just.has(item) ? item : undefined;
 
   // What the check is about: the same line read again is no reason to ask again.
@@ -153,10 +144,15 @@ export function useOpenEntry(
     app.setDialog({ kind: 'account', sessionId, uid: accountUid });
   };
 
-  const show = useCallback((key?: string) => {
-    setOpen(key === undefined ? undefined : { key });
-    setOutcome(undefined);
-  }, []);
+  const { forget } = restore;
+  const show = useCallback(
+    (key?: string) => {
+      setOpen(key === undefined ? undefined : { key });
+      setOutcome(undefined);
+      forget();
+    },
+    [forget],
+  );
 
   const note =
     missing &&
@@ -172,7 +168,7 @@ export function useOpenEntry(
       outcome: outcome && isAbout(outcome, missing) ? outcome.result : undefined,
     });
 
-  return { item, note, check, importing, importIt, link, show };
+  return { item, note, check, importing, importIt, link, show, restore };
 }
 
 export type OpenEntry = ReturnType<typeof useOpenEntry>;

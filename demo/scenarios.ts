@@ -182,7 +182,17 @@ export interface DemoWorld {
   /** Imports take this many milliseconds. */
   importDelayMs?: number;
   /** What became of an imported activity since, by bank reference. */
-  changed?: Record<string, { amount?: string; activityType?: string; description?: undefined; comment?: string }>;
+  changed?: Record<
+    string,
+    { amount?: string; currency?: string; activityType?: string; description?: undefined; comment?: string }
+  >;
+  /**
+   * The transfers linked in Wealthfolio, by bank reference: their other side, or nothing for one Wealthfolio does not
+   * give, as in an archived account.
+   */
+  linked?: Record<string, (Pick<OtherActivity, 'accountId' | 'amount'> & { currency: string }) | undefined>;
+  /** The bank references whose activity Wealthfolio refuses to change. */
+  failsUpdate?: string[];
 }
 
 /** A bank as `GET /aspsps` lists it; `maximum_consent_validity` is in seconds. */
@@ -893,6 +903,46 @@ function everyReason(world: DemoWorld) {
     [salary.entry_reference!]: { activityType: 'TRANSFER_IN' },
     [transit.entry_reference!]: { amount: '1.05' },
     [grocery.entry_reference!]: { description: undefined, comment: grocery.remittance_information![0] },
+  };
+}
+
+/** Activities whose amount is no longer the bank's: each case the detail tells apart. */
+function changedAmounts(world: DemoWorld) {
+  connected(world);
+  world.notImported = {};
+  world.importDelayMs = 900;
+  world.wfAccounts.push({ ...world.wfAccounts[0], id: 'wf-usd', name: 'Travel in dollars', currency: 'USD' });
+  const one = (n: number, text: string): BankTransaction => ({
+    entry_reference: `9800100${n}`,
+    transaction_amount: { amount: '60.00', currency: 'EUR' },
+    credit_debit_indicator: 'DBIT',
+    booking_date: isoDaysAgo(1),
+    value_date: isoDaysAgo(1),
+    remittance_information: [text],
+  });
+  world.transactions['uid-checking'] = [
+    one(0, 'CARD PAYMENT 1234 GARDEN CENTER'),
+    one(1, 'CARD PAYMENT 1234 CINEMA'),
+    one(2, 'TRANSFER TO HOUSEHOLD BUDGET'),
+    one(3, 'TRANSFER TO TRAVEL IN DOLLARS'),
+    one(4, 'TRANSFER TO A CLOSED ACCOUNT'),
+    one(5, 'CARD PAYMENT 1234 HOTEL ABROAD'),
+    ...world.transactions['uid-checking'],
+  ];
+  const amount = '75.00';
+  world.changed = {
+    '98001000': { amount },
+    '98001001': { amount },
+    '98001002': { amount },
+    '98001003': { amount },
+    '98001004': { amount },
+    '98001005': { amount: '66.00', currency: 'USD' },
+  };
+  world.failsUpdate = ['98001001'];
+  world.linked = {
+    '98001002': { accountId: 'wf-savings', amount, currency: 'EUR' },
+    '98001003': { accountId: 'wf-usd', amount: '82.50', currency: 'USD' },
+    '98001004': undefined,
   };
 }
 
@@ -2386,6 +2436,14 @@ export const SCENARIOS: Scenario[] = [
       'Open each line. Current account: BOOKSHOP AVENUE and SAVINGS CLUB can be imported; Wealthfolio refuses GARDEN CENTER and holds HARDWARE STORE from another import; the import of CINEMA fails, by a toast if its detail is closed first; over 365 days, the bank may no longer give CAR RENTAL. Among the imported ones, the salary was corrected to a transfer, the first CITY TRANSIT to another amount, and GROCERY MARKET has its text as a note. Joint account is paused, and only a sync can import its TRAIN TICKETS. Card account is a credit card whose last sync failed, with a start date. Livret A is to link: Link this account opens the dialog over the page. At Demo Credit Union, a consent revoked, and an account never synced.',
     entries: true,
     apply: everyReason,
+  },
+  {
+    id: 'entries-changed',
+    title: "Transactions: amounts to set back to the bank's",
+    description:
+      "Open each line of yesterday. The amount of GARDEN CENTER was changed in Wealthfolio: Restore the bank's amount writes it back; the one of CINEMA fails, by a toast if its detail is closed first. The transfer to HOUSEHOLD BUDGET is linked, so a dialog tells first what changes in the other account, and the one to TRAVEL IN DOLLARS changes in proportion there. HOTEL ABROAD is in dollars in Wealthfolio, and goes back to euros with its amount. The other side of the transfer to A CLOSED ACCOUNT cannot be found, so it has no button.",
+    entries: true,
+    apply: changedAmounts,
   },
   {
     id: 'entries-failed',

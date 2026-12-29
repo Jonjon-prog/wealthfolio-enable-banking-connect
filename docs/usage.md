@@ -168,6 +168,19 @@ a later sync does not import it again. If you changed the activity in Wealthfoli
 detail shows it as it is now. The bank's raw answer and the identifiers are folded at the
 bottom.
 
+When the amount of the activity is no longer the bank's, **Restore the bank's amount** sets it
+back, with its currency, without a call to the bank. The rest of the activity stays as it is: its type, its date,
+its note and its category. Three things to know:
+
+- If the transaction is split in Spending, Wealthfolio erases the split when the amount changes.
+- Wealthfolio changes both sides of a linked transfer, so a dialog first tells what changes in the
+  other account. When the other side cannot be found, such as in an archived account, there is no
+  button: change the amount from the activities in Wealthfolio.
+- There is no button either on a linked transfer whose currency differs, as Wealthfolio refuses to
+  change it there, nor once the activity became one that moves a security.
+
+Nothing is written if the activity changed in Wealthfolio since the detail showed it.
+
 Type in the search field, then press Enter: it looks in the name of the other party, the
 bank's text and the bank reference. The number on each tab follows the search and the
 account chosen.

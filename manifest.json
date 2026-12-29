@@ -50,9 +50,10 @@
       "functions": [
         "getAll",
         "checkImport",
-        "import"
+        "import",
+        "update"
       ],
-      "purpose": "Import bank transactions and compare them with what is already in Wealthfolio"
+      "purpose": "Import bank transactions, compare them with what is already in Wealthfolio, and restore the bank's amount on an activity when you ask for it"
     },
     {
       "category": "secrets",

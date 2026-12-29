@@ -4,6 +4,7 @@ import { createClient, createSyncDeps } from '../src/lib/api-deps';
 import { renewConnection } from '../src/lib/bank';
 import { readAnswer } from '../src/lib/bank-transaction';
 import { changedSince, entryNote } from '../src/lib/entry-detail';
+import { correctAlone, linkOf, type HostActivity } from '../src/lib/entry-correct';
 import { checkAlone } from '../src/lib/entry-import';
 import { entryItems, type AccountLoad } from '../src/lib/entry-list';
 import { mapEntry } from '../src/lib/mapping';
@@ -292,5 +293,52 @@ describe('the scenario with each reason a transaction is not in Wealthfolio', ()
     expect((await api.activities.import(row('97001000'))).summary).toMatchObject({ imported: 1 });
     expect((await api.activities.import(row('97001003'))).summary).toMatchObject({ imported: 0, duplicates: 1 });
     expect((await api.activities.import(row('97001002'))).summary).toMatchObject({ imported: 0, skipped: 1 });
+  });
+});
+
+describe('the scenario of amounts to set back to the bank', () => {
+  const restore = async (api: Awaited<ReturnType<typeof open>>, reference: string) => {
+    const all: HostActivity[] = await api.activities.getAll();
+    const activity = all.find((a) => a.sourceRecordId?.endsWith(`:${reference}`))!;
+    const link = linkOf(activity, all, 60);
+    const agreed = link.state === 'linked' ? link.other : undefined;
+    const outcome = correctAlone({ accountId: activity.accountId, activity, amount: -60, currency: 'EUR' }, agreed, {
+      account: () => ({ uid: 'uid-checking', name: 'JANE DOE', currency: 'EUR', accountId: activity.accountId }),
+      hostAccount: async () => ({}),
+      getActivities: (id) => api.activities.getAll(id),
+      update: (patch) => api.activities.update(patch),
+    });
+    return { activity, link, outcome: await outcome };
+  };
+
+  it('restores one, and both sides of a linked transfer, as announced', async () => {
+    const api = await open('entries-changed');
+    const amountOf = async (id: string) => (await api.activities.getAll()).find((a) => a.id === id)!.amount;
+    const plain = await restore(api, '98001000');
+    expect(plain.outcome).toEqual({ state: 'corrected' });
+    expect(await amountOf(plain.activity.id)).toBe('60');
+    for (const [reference, account, after] of [
+      ['98001002', 'Household budget', 60],
+      ['98001003', 'Travel in dollars', 66],
+    ] as const) {
+      const { link, outcome } = await restore(api, reference);
+      expect(link).toMatchObject({ state: 'linked', other: { accountName: account, after } });
+      expect(outcome).toEqual({ state: 'corrected' });
+      expect(Number(await amountOf(link.state === 'linked' ? link.other.id : ''))).toBe(after);
+    }
+  });
+
+  it('sets the currency back with the amount', async () => {
+    const api = await open('entries-changed');
+    const { activity, outcome } = await restore(api, '98001005');
+    expect([activity.currency, outcome]).toEqual(['USD', { state: 'corrected' }]);
+    const now = (await api.activities.getAll()).find((a) => a.id === activity.id);
+    expect(now).toMatchObject({ amount: '60', currency: 'EUR', fxRate: null });
+  });
+
+  it('fails one, and does not give the other side of the last', async () => {
+    const api = await open('entries-changed');
+    await expect(restore(api, '98001001')).rejects.toThrow('Database is locked');
+    expect(await restore(api, '98001004')).toMatchObject({ link: { state: 'unclear' }, outcome: { state: 'moved' } });
   });
 });

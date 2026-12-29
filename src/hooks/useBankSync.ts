@@ -65,6 +65,7 @@ import {
   type SavedApplication,
 } from '../lib/credentials';
 import { importedRef } from '../lib/record-id';
+import { correctAlone, linkOf, type Link, type OtherSide, type RestoreOutcome } from '../lib/entry-correct';
 import type { AloneOutcome } from '../lib/entry-detail';
 import { checkAlone, importAlone, type EntryCheck } from '../lib/entry-import';
 import type { EntryItem } from '../lib/entry-list';
@@ -2967,17 +2968,22 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
     }
   };
 
+  /** The bank account of a transaction, and the Wealthfolio account it feeds, both as they are now. */
+  const bankAccount = ({ accountUid }: EntryItem) =>
+    connectionsRef.current.flatMap((c) => c.accounts).find((a) => a.uid === accountUid);
+  const hostAccount = async (id: string) => {
+    const { accounts, absent } = await readHostAccounts(hostAccountsApi(api), [id]);
+    return { type: accounts.find((a) => a.id === id)?.accountType, absent: absent.get(id) };
+  };
+
   /** Imports one transaction, without a call to its bank. Its detail tells what came of it. */
   const importEntry = async (item: EntryItem): Promise<AloneOutcome> => {
     try {
       // Another tab may have linked its account elsewhere, or changed the rules, since they were read here.
       const [{ rewrites }] = await Promise.all([loadSettings(api.storage), refreshConnections(api.storage)]);
       const outcome = await importAlone(item, {
-        account: () => connectionsRef.current.flatMap((c) => c.accounts).find((a) => a.uid === item.accountUid),
-        hostAccount: async (id) => {
-          const { accounts, absent } = await readHostAccounts(hostAccountsApi(api), [id]);
-          return { type: accounts.find((a) => a.id === id)?.accountType, absent: absent.get(id) };
-        },
+        account: () => bankAccount(item),
+        hostAccount,
         getActivities: (id) => api.activities.getAll(id),
         checkImport: (rows) => api.activities.checkImport(rows),
         importActivities: (rows) => api.activities.import(rows),
@@ -2990,6 +2996,42 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
       return { state: 'failed', problem: apiProblem(e, 'other') };
     } finally {
       if (item.accountId) await entries.readActivities([item.accountId]);
+    }
+  };
+
+  /** The other side of a transfer that may be linked, looked for among all the activities. */
+  const readLink = async ({ activity, amount }: EntryItem): Promise<Link> => {
+    if (!activity) return { state: 'unclear' };
+    try {
+      return linkOf(activity, await api.activities.getAll(), Math.abs(amount));
+    } catch {
+      // The host's text may name what it could not read.
+      api.logger.warn('The other side of a transfer could not be read');
+      return { state: 'unread' };
+    }
+  };
+
+  /** Sets the amount of an activity back to the bank's, without a call to the bank. Its detail tells what came of it. */
+  const restoreAmount = async (item: EntryItem, agreed?: OtherSide): Promise<RestoreOutcome> => {
+    try {
+      await refreshConnections(api.storage);
+      const outcome = await correctAlone(item, agreed, {
+        account: () => bankAccount(item),
+        hostAccount,
+        getActivities: (id) => api.activities.getAll(id),
+        update: (activity) => api.activities.update(activity),
+      });
+      if (outcome.state === 'absent' || outcome.state === 'changed') await readAccountsBack();
+      return outcome;
+    } catch (e) {
+      // The host's text may name the transaction.
+      api.logger.warn('The amount of an activity could not be restored');
+      return { state: 'failed', problem: apiProblem(e, 'other') };
+    } finally {
+      const linked = new Set(linkedAccountIds(connectionsRef.current));
+      await entries.readActivities(
+        [item.accountId, agreed?.accountId].flatMap((id) => (id && linked.has(id) ? id : [])),
+      );
     }
   };
 
@@ -3103,6 +3145,8 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
     entries,
     checkEntry,
     importEntry,
+    readLink,
+    restoreAmount,
     suggestImportStart,
     warningFor,
     wfAccountName,

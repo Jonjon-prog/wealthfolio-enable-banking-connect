@@ -11,6 +11,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertBox } from '../components/AlertBox';
 import { CopyButton } from '../components/CopyField';
 import { EntryLine } from '../components/EntryLine';
+import { RestoreDialog } from '../components/RestoreDialog';
 import { Details, Sentences } from '../components/ui';
 import type { BankSync } from '../hooks/useBankSync';
 import { useOpenEntry } from '../hooks/useOpenEntry';
@@ -346,6 +347,7 @@ export function EntriesView({ app }: { app: BankSync }) {
         )}
         {matching.length > 0 && <CopyShown json={json} toast={app.api.toast} />}
       </div>
+      <RestoreDialog restore={open.restore} />
     </div>
   );
 }

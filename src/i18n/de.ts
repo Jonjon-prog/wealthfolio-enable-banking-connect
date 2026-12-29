@@ -663,6 +663,31 @@ export const de = {
       note: 'Notiz',
       given: '{{value}} bei der Bank',
       differs: 'Diese Aktivität entspricht nicht mehr den Angaben der Bank: Betrag, Währung oder Datum.',
+      restore: {
+        action: 'Betrag der Bank wiederherstellen',
+        busy: 'Wird wiederhergestellt…',
+        done: 'Betrag der Bank wiederhergestellt',
+        split: 'Falls diese Transaktion in Ausgaben aufgeteilt ist, wird ihre Aufteilung gelöscht.',
+        unread:
+          'Wealthfolio konnte nicht erneut gelesen werden: Der Betrag kann derzeit nicht wiederhergestellt werden.',
+        unclear:
+          'Die Gegenseite dieser Übertragung wurde nicht gefunden: Ändern Sie den Betrag über die Aktivitäten in Wealthfolio.',
+        confirm: {
+          title: 'Beide Seiten dieser Übertragung wiederherstellen?',
+          here: 'Diese Aktivität ändert sich von {{from}} auf {{to}}.',
+          hereEmpty: 'Diese Aktivität ohne Betrag erhält {{to}}.',
+          there:
+            'Sie ist mit einer Aktivität in {{account}} verknüpft, die sich ebenfalls ändert: von {{from}} auf {{to}}.',
+          thereEmpty: 'Sie ist mit einer Aktivität ohne Betrag in {{account}} verknüpft, die ebenfalls {{to}} erhält.',
+          action: 'Beide Beträge wiederherstellen',
+        },
+        failed: 'Der Betrag konnte nicht wiederhergestellt werden.',
+        failedOne: 'Der Betrag der Transaktion {{words}} vom {{date}} konnte nicht wiederhergestellt werden.',
+        failedBare: 'Der Betrag der Transaktion vom {{date}} konnte nicht wiederhergestellt werden.',
+        moved: 'Diese Aktivität hat sich inzwischen in Wealthfolio geändert: Es wurde nichts geschrieben.',
+        gone: 'Diese Aktivität ist nicht mehr in diesem Wealthfolio-Konto: Es wurde nichts geschrieben.',
+        linkChanged: 'Die Verknüpfung dieses Kontos hat sich inzwischen geändert: Es wurde nichts geschrieben.',
+      },
       lastSync: 'Letzte Synchronisierung dieses Kontos: {{date}}.',
       lastSuccess: 'Letzte erfolgreiche Synchronisierung dieses Kontos: {{date}}.',
       neverSynced: 'Dieses Konto wurde noch nicht synchronisiert.',
