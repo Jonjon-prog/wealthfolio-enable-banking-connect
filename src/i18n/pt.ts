@@ -572,6 +572,8 @@ export const pt = {
   changedElsewhere: {
     account: 'Esta conta mudou enquanto esta janela estava aberta.',
     accountOnPage: 'Esta conta mudou enquanto esta página estava aberta.',
+    notSaved:
+      '{{account}} mudou em outro lugar, por isso a sua alteração não foi salva: confira e faça a alteração de novo se ainda quiser.',
     accountReplaced: 'O que está salvo substituiu a sua alteração: confira e faça a alteração de novo se ainda quiser.',
     renewed:
       'O consentimento de {{bank}} foi renovado em outra aba, então nada foi alterado: confira o novo consentimento e faça a alteração de novo se ainda quiser.',

@@ -59,7 +59,7 @@ function fakeApp(overrides: Partial<BankSync> = {}): BankSync {
     saveAccount: vi.fn(async () => 'saved'),
     suggestImportStart: vi.fn(async () => undefined),
     submitReturnUrl: vi.fn(async () => false),
-    api: { toast: { success: vi.fn(), info: vi.fn() } },
+    api: { toast: { success: vi.fn(), info: vi.fn(), warning: vi.fn() } },
     ...overrides,
   } as unknown as BankSync;
 }
@@ -1197,9 +1197,23 @@ describe('Account dialog: the account changed in another tab', () => {
       await waitFor(() => shows('Savings', 'false', '2026-11-05'));
       expect(screen.getByRole('status').textContent).toContain(NOTE);
       expect(openSpending).not.toHaveBeenCalled();
+      expect(app.api.toast.warning).not.toHaveBeenCalled();
       expect(screen.getByRole('button', { name: 'Save' })).toHaveProperty('disabled', false);
     },
   );
+
+  it('tells a save refused once the dialog is closed, naming the account', async () => {
+    let answer: (outcome: string) => void = () => {};
+    const saveAccount = vi.fn(() => new Promise((resolve) => (answer = resolve)));
+    const { user, app } = await open(ACCOUNT, fakeApp({ saveAccount } as Partial<BankSync>));
+    await user.click(screen.getByRole('switch'));
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    await act(async () => answer('changed'));
+    expect(app.api.toast.warning).toHaveBeenCalledExactlyOnceWith(
+      'JANE DOE · EUR changed elsewhere, so your change was not saved: check it, then make your change again if you still want to.',
+    );
+  });
 
   it('follows the change once its own save failed', async () => {
     let answer: (outcome: string) => void = () => {};

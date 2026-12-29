@@ -543,6 +543,8 @@ export const de = {
   changedElsewhere: {
     account: 'Dieses Konto hat sich geändert, während dieser Dialog geöffnet war.',
     accountOnPage: 'Dieses Konto hat sich geändert, während diese Seite geöffnet war.',
+    notSaved:
+      '{{account}} wurde anderswo geändert, daher wurde Ihre Änderung nicht gespeichert: Prüfen Sie das Konto und nehmen Sie die Änderung erneut vor, wenn Sie sie noch möchten.',
     accountReplaced:
       'Das Gespeicherte hat Ihre Änderung ersetzt: Prüfen Sie es und nehmen Sie die Änderung dann erneut vor, wenn Sie das weiterhin möchten.',
     renewed:

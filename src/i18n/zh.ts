@@ -481,6 +481,7 @@ export const zh = {
   changedElsewhere: {
     account: '此对话框打开期间，此账户已更改。',
     accountOnPage: '此页面打开期间，此账户已更改。',
+    notSaved: '{{account}} 已在别处更改，因此您的更改未保存：请检查，如仍需要，请重新进行更改。',
     accountReplaced: '已保存的内容替换了您的更改：请检查，如仍需要，请重新进行更改。',
     renewed: '{{bank}} 的授权已在另一个标签页中续期，因此未做任何更改：请检查新的授权，如仍需要，请重新进行更改。',
     removed: '{{bank}} 已在另一个标签页中移除，因此未做任何更改。',

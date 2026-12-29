@@ -290,7 +290,13 @@ export function FoundAccounts({
           ];
         }),
       );
-      if (!shown.current) return;
+      if (!shown.current) {
+        // The user left the page, which cannot say it.
+        const at = outcome === 'changed' && accounts.find((a) => a.uid === uid);
+        if (at)
+          app.api.toast.warning(text(msg('changedElsewhere.notSaved', { account: accountWithCurrency(at, accounts) })));
+        return;
+      }
       // Written here: a new try starts from it, the choices of the accounts still to save kept.
       setBases((now) => ({ ...now, ...written }));
       setDropped((now) => new Set([...now].filter((u) => !(u in written))));

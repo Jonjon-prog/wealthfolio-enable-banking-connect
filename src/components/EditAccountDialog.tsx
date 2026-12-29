@@ -183,7 +183,7 @@ export function EditAccountDialog({
     setKept((d) => ({ ...d, looking: false, found: undefined, own: { ...d.own, [target]: date }, last: date }));
   };
 
-  // Not saved: a failure keeps the draft; an account changed elsewhere shows as saved, above; a bank changed in
+  // Not saved: a failure keeps the draft; an account changed elsewhere shows as saved, above, with a note; a bank changed in
   // another tab already moved or closed the dialog.
   const store = async () => {
     if (savingRef.current) return false;
@@ -205,6 +205,11 @@ export function EditAccountDialog({
         saved,
       );
       stored = outcome === 'saved';
+      // Closed meanwhile, the dialog cannot say it.
+      if (outcome === 'changed' && !shown.current) {
+        const name = accountWithCurrency(account, connection.accounts);
+        app.api.toast.warning(text(msg('changedElsewhere.notSaved', { account: name })));
+      }
       return stored && shown.current;
     } finally {
       // Once stored, the dialog closes: a second click meanwhile would save again.
