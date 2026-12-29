@@ -9796,6 +9796,19 @@ describe("useBankSync: the setup guide's import", () => {
     expect(data.has('eb-setup-done')).toBe(false);
   });
 
+  it('leads back to the bank once the last account was deleted while its bank answers, and read as such', async () => {
+    const { result, answer, start, ended, api } = await importing([{ ...TWO, accounts: [TWO.accounts[0]] }]);
+    syncDeps = { ...syncDeps, absenceOf: async () => 'deleted' };
+    await start();
+    api.accounts.getAll.mockResolvedValue([]);
+    await act(async () => void window.dispatchEvent(new Event('focus')));
+    await waitFor(() => expect(result.current.connections[0].accounts[0].absent).toBe('deleted'));
+    expect(result.current).toMatchObject({ view: 'guide', guide: 4, firstImport: { stage: 'running' } });
+    await answer('old-1', 4);
+    await ended();
+    expect(result.current).toMatchObject({ view: 'add', guideOpen: true, busy: null });
+  });
+
   it('shows the way in again once another step was opened after a failure', async () => {
     const { result, answer, start, ended } = await importing([{ ...TWO, accounts: [TWO.accounts[0]] }]);
     await start();

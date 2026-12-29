@@ -2471,7 +2471,10 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
     if (jobs.length) await sync({}, 'manual', { first: true, steps: { jobs, mark, drop } });
     const shown = firstImportRef.current;
     if (shown) setFirstImport(ended(shown));
-    if (!shown?.lines.length) settleImport();
+    if (shown?.lines.length) return;
+    settleImport();
+    // A read may have found the last account deleted meanwhile, which moved nothing during the import.
+    followSeen();
   };
 
   /**
