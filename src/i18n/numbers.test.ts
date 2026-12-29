@@ -31,7 +31,9 @@ describe('withFormattedNumbers', () => {
   ])('formats every number of a sentence as in %s', (locale, expected) => {
     const bundle = { fr: { counts: 'Nouvelles {{imported}} / {{duplicates}}' } };
     const t = inRegion('fr', locale, (key, options) => translate(bundle, 'fr', key, options));
-    expect(t('counts' as Parameters<Translate>[0], { imported: 1234, duplicates: 1_234_567 })).toBe(expected);
+    const shown = t('counts' as Parameters<Translate>[0], { imported: 1234, duplicates: 1_234_567 });
+    // Swiss numbers take a straight or a curly apostrophe, depending on the version of the runtime's locale data.
+    expect(shown.replaceAll("'", '’')).toBe(expected);
   });
 
   it('formats a small number too, where the region writes other digits', () => {
