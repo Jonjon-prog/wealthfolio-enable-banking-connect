@@ -98,6 +98,7 @@ function fakeApp(overrides: Partial<BankSync> = {}): BankSync {
     ],
     accountNames: new Map(),
     waiting: [],
+    leftOpen: [],
     busy: null,
     progress: [],
     askHostRedirectUri: vi.fn(async () => undefined),

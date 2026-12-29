@@ -153,6 +153,16 @@ export async function loadConnections(store: KeyValueStore): Promise<Connection[
   }
 }
 
+/**
+ * The sessions of the stored list, to close none that is in use. Fails on a list that cannot be read, which
+ * `loadConnections` gives as empty: no session may pass for one the addon forgot.
+ */
+export async function listedSessions(store: Pick<KeyValueStore, 'get'>): Promise<Set<string>> {
+  const raw = await store.get(CONNECTIONS_KEY);
+  if (!raw) return new Set();
+  return new Set((JSON.parse(raw) as Connection[]).map((c) => c.sessionId));
+}
+
 function saveConnections(store: KeyValueStore, connections: Connection[]) {
   return store.set(CONNECTIONS_KEY, JSON.stringify(connections));
 }

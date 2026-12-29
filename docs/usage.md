@@ -275,6 +275,10 @@ duplicates does not change, so editing a rule never imports anything twice.
   right away.
 - **Consents expire**. Adding a bank asks for the longest consent the bank allows, or 90 days if the bank doesn't say; a renewal asks for the same ([details](enable-banking.md#renewing-a-consent)). The overview counts them down and
   [renewing](enable-banking.md#renewing-a-consent) keeps your links.
+- **A consent may stay open.** When a bank is removed or renewed while Enable
+  Banking cannot be reached, its former consent is not closed. The overview shows
+  it until it is, with **Retry**
+  ([details](enable-banking.md#a-consent-that-could-not-be-closed)).
 - **New accounts are not tracked by Spending.** Wealthfolio does not let an addon
   turn that on. Until you do, activities appear under Investments. The addon
   warns you on each affected account.

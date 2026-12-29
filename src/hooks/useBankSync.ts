@@ -4,7 +4,7 @@ import { useI18n } from '../i18n';
 import { NEW_ACCOUNT, type AccountSettings, type ShownSettings } from '../lib/account-draft';
 import { saveOver, type AccountPatch } from '../lib/account-save';
 import { accountTitle, buildAccountPayload } from '../lib/accounts';
-import { apiProblem, sessionEnded } from '../lib/api-problem';
+import { apiProblem, sessionUnknown } from '../lib/api-problem';
 import { createClient, createSyncDeps } from '../lib/api-deps';
 import { parseCallback, searchFromPasted, type Grant, type Refusal } from '../lib/auth-callback';
 import { bankRefusal, type AuthNote } from '../lib/auth-refusal';
@@ -106,6 +106,18 @@ import {
   type PendingAspsp,
   type PendingSignIn,
 } from '../lib/pending';
+import {
+  closeSession,
+  closeUnclosed,
+  closingError,
+  closingProblem,
+  consentOver,
+  dropUnclosed,
+  keepUnclosed,
+  listUnclosed,
+  shownUnclosed,
+  type UnclosedConsent,
+} from '../lib/unclosed-consents';
 import {
   coversEvery,
   importedStarts,
@@ -764,6 +776,26 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
     );
   }, [api]);
 
+  /** The consents the addon no longer uses that Enable Banking did not close, for a new try. */
+  const [unclosed, setUnclosed] = useState<UnclosedConsent[]>([]);
+  // Each read outdates the ones before it, as for the sign-ins above.
+  const unclosedReads = useRef(0);
+  /** Why the last try the user asked for left consents open. */
+  const [unclosedProblem, setUnclosedProblem] = useState<Wording>();
+  const readUnclosed = useCallback(async () => {
+    const mine = ++unclosedReads.current;
+    let list: UnclosedConsent[];
+    try {
+      list = await listUnclosed(api.storage, Date.now());
+    } catch {
+      api.logger.warn('The consents left open could not be read');
+      return;
+    }
+    if (mine !== unclosedReads.current) return;
+    setUnclosed(list);
+    if (!list.length) setUnclosedProblem(undefined);
+  }, [api]);
+
   /** What is saved of the credentials, never the key itself. */
   const readCredentials = useCallback(async () => {
     let appId: string | null;
@@ -934,6 +966,7 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
     await attempt(readSpending);
     await attempt(() => loadStats(connectionsRef.current));
     await attempt(readPending);
+    await attempt(readUnclosed);
     if (failure) throw failure.error;
   }, [
     api,
@@ -947,6 +980,7 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
     readAccounts,
     readSpending,
     readPending,
+    readUnclosed,
     readCredentials,
     readRedirectUrl,
     readSettings,
@@ -1269,24 +1303,145 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
     }
   }, [api]);
 
-  useEffect(() => {
-    reload().catch(fail);
-    const tick = setInterval(() => setNow(Date.now()), 30_000);
-    return () => clearInterval(tick);
-  }, [reload, fail]);
-
-  // A session Enable Banking already closed, such as one whose consent expired, is as closed as it can be. One it
-  // does not know may belong to the application saved before, still open there: that stays a failure.
-  const revokeSession = useCallback(
-    async (sessionId: string) => {
+  /**
+   * Writes a log entry and never rejects: the log only witnesses what is done, so its failure must not undo
+   * or deny it. Says whether the entry is written.
+   */
+  const writeLog = useCallback(
+    async (entry: NewLogEntry) => {
       try {
-        await (await createClient(api)).deleteSession(sessionId);
-      } catch (e) {
-        if (!sessionEnded(e)) throw e;
+        await appendLog(api.storage, entry);
+        return true;
+      } catch {
+        api.logger.warn('The log entry could not be written');
+        return false;
       }
     },
     [api],
   );
+
+  /**
+   * Closes a consent the addon stops using, and keeps it for a new try when it cannot: null once nothing is left open,
+   * else why, and whether it is kept. `first`: kept before the call too, as being closed, as nothing
+   * else holds its session any more: a page closed meanwhile does not forget it, and no tab tells it or tries it beside.
+   * A consent whose end has passed closed by itself, whatever the call came to. A session Enable Banking does not know
+   * may belong to the application saved before, still open there: that stays a failure.
+   */
+  const closeConsent = useCallback(
+    async (consent: UnclosedConsent, { first = false } = {}): Promise<{ error: Wording; kept: boolean } | null> => {
+      const { sessionId, validUntil } = consent;
+      setUnclosedProblem(undefined);
+      try {
+        const startedAt = Date.now();
+        const before = first && !consentOver(validUntil, startedAt);
+        const keptBefore = before && (await keepUnclosed(api.storage, { ...consent, closing: startedAt }, startedAt));
+        let failure: { error: unknown } | undefined;
+        try {
+          await closeSession(await createClient(api), sessionId);
+        } catch (error) {
+          if (!consentOver(validUntil, Date.now())) failure = { error };
+        }
+        if (failure) {
+          const { error } = failure;
+          const unknown = sessionUnknown(error);
+          const keptNow = await keepUnclosed(api.storage, { ...consent, ...(unknown && { unknown }) }, Date.now());
+          return { error: closingError(error, sessionId), kept: keptNow || keptBefore };
+        }
+        // One left there is found closed by the next try.
+        await dropUnclosed(api.storage, [sessionId]).catch(() => undefined);
+        return null;
+      } finally {
+        void readUnclosed();
+      }
+    },
+    [api, readUnclosed],
+  );
+  /** Told once, when the closing fails: the overview offers another try, unless the consent could not be kept. */
+  const tellUnclosed = useCallback(
+    (bank: string, kept: boolean) =>
+      api.toast.error(
+        text(kept ? msg('manageBank.revokeFailedKept', { bank }) : msg('manageBank.revokeFailed', { bank })),
+      ),
+    [api, text],
+  );
+
+  // One try at a time: a second one waits, and finds what the first left.
+  const closingTail = useRef<Promise<unknown>>(Promise.resolve());
+  /** Tries the consents left open once more, and logs those that closed. `asked`: by the user, an unknown one too. */
+  const closeLeft = useCallback(
+    (asked: boolean) => {
+      const run = closingTail.current.then(async () => {
+        const outcome = await closeUnclosed({
+          store: api.storage,
+          client: () => createClient(api),
+          now: Date.now,
+          unknown: asked,
+        });
+        for (const { bank } of outcome.closed) {
+          await writeLog({
+            at: Date.now(),
+            kind: 'bank',
+            ok: true,
+            title: msg('log.consentClosed'),
+            detail: bank.name,
+          });
+        }
+        await readUnclosed();
+        return outcome;
+      });
+      closingTail.current = run.catch(() => undefined);
+      return run;
+    },
+    [api, readUnclosed, writeLog],
+  );
+  /** On load, once: nothing is shown of a failure, as the overview still tells the consents left open. */
+  const closeLeftOnLoad = useCallback(async () => {
+    const hosts = await approvedHostsOnce(api.network);
+    if (hostStatus(hosts, API_HOST)?.approved === false) return;
+    const { failures, error: stopped } = await closeLeft(false);
+    for (const { error } of failures) {
+      // The status alone: the API's text may name the session. A call with no answer is already logged.
+      if (error instanceof ApiError)
+        api.logger.warn(`Enable Banking ${error.method} ${error.route} did not close a consent (${error.status})`);
+    }
+    if (stopped !== undefined && !(stopped instanceof MissingCredentialsError)) {
+      api.logger.warn('The consents left open could not all be tried again');
+    }
+  }, [api, closeLeft]);
+  const [retryingUnclosed, setRetryingUnclosed] = useState(false);
+  const retryingRef = useRef(false);
+  const retryUnclosed = async () => {
+    if (retryingRef.current) return;
+    retryingRef.current = true;
+    setRetryingUnclosed(true);
+    setUnclosedProblem(undefined);
+    try {
+      const outcome = await closeLeft(true);
+      setUnclosedProblem(closingProblem(outcome));
+      // A state the overview tells, with the way to Settings.
+      if (outcome.error instanceof MissingCredentialsError) setConfigured(false);
+      const banks = [...new Set(outcome.closed.map((c) => c.bank.name))];
+      if (banks.length) {
+        api.toast.success(text(msg('unclosed.closed', { count: banks.length, banks: andList(banks) })));
+      }
+    } finally {
+      retryingRef.current = false;
+      setRetryingUnclosed(false);
+    }
+  };
+
+  const triedOnLoad = useRef(false);
+  useEffect(() => {
+    reload()
+      .catch(fail)
+      .finally(() => {
+        if (triedOnLoad.current) return;
+        triedOnLoad.current = true;
+        void closeLeftOnLoad();
+      });
+    const tick = setInterval(() => setNow(Date.now()), 30_000);
+    return () => clearInterval(tick);
+  }, [reload, fail, closeLeftOnLoad]);
 
   // Read from storage, not from the state: the answer read on load arrives before the state is loaded.
   const isSandbox = useCallback(async () => {
@@ -1333,23 +1488,6 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
       return logged;
     },
     [api, fail],
-  );
-
-  /**
-   * Writes a log entry and never rejects: the log only witnesses what is done, so its failure must not undo
-   * or deny it. Says whether the entry is written.
-   */
-  const writeLog = useCallback(
-    async (entry: NewLogEntry) => {
-      try {
-        await appendLog(api.storage, entry);
-        return true;
-      } catch {
-        api.logger.warn('The log entry could not be written');
-        return false;
-      }
-    },
-    [api],
   );
 
   /** The sign-in on screen is over, and nothing is left to open again: its link, its status and its note go. */
@@ -1570,17 +1708,20 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
       };
       const started = startedRef.current;
       // The bank was removed while its new consent opened: close it rather than leave it open unseen.
-      const closeEnded = async (sessionId: string) => {
+      const closeEnded = async ({ session_id: sessionId, access }: Session) => {
         started.delete(state);
-        const revokeFailed = await revokeSession(sessionId).then(() => null, wordingOf);
-        if (!revokeFailed) return;
-        api.toast.error(text(msg('manageBank.revokeFailed', { bank: pending.name })));
+        const open = await closeConsent(
+          { sessionId, bank: { name: pending.name, country: pending.country }, validUntil: access?.valid_until ?? '' },
+          { first: true },
+        );
+        if (!open) return;
+        tellUnclosed(pending.name, open.kept);
         await writeLog({
           at: Date.now(),
           kind: 'bank',
           ok: false,
           title: msg('log.signInFailed'),
-          detail: msg('log.consentOpen', { bank: pending.name, error: revokeFailed }),
+          detail: msg('log.consentOpen', { bank: pending.name, error: open.error }),
         });
       };
 
@@ -1605,12 +1746,12 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
       const accounts = sessionAccounts(session.accounts);
       if (await ended()) {
         leaveConnecting();
-        return closeEnded(session.session_id);
+        return closeEnded(session);
       }
       // A bank that sends no account to read is never listed: nothing could sync. A renewal keeps the consent it had.
       // One whose accounts are all blocked or closed did send them: linking them in the Control Panel would not help.
       if (!accounts.some(isReadable)) {
-        await closeEnded(session.session_id);
+        await closeEnded(session);
         return await stop(accounts.length ? 'unreadable' : 'noAccounts');
       }
       const connection: Connection = {
@@ -1635,7 +1776,7 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
         // The session is open at Enable Banking but not in the list: nothing could ever close it, and the
         // answer is spent, so a new sign-in is the only way on.
         // A log that cannot be written must not hide what the user has to do next.
-        await closeEnded(session.session_id).catch(() => undefined);
+        await closeEnded(session).catch(() => undefined);
         api.logger.warn(
           `The bank list could not be written after a sign-in: ${e instanceof Error ? e.message : String(e)}`,
         );
@@ -1643,20 +1784,29 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
       }
       if (!applied) {
         leaveConnecting();
-        return closeEnded(session.session_id);
+        return closeEnded(session);
       }
       started.delete(state);
       const replaced = previous.find((c) => sameBank(c.aspsp, pending) && c.sessionId !== session.session_id);
       const arrived = arrivalOf(seen(previous), seen(list), session.session_id);
       // A renewal opens a new session; close the old one rather than leave it open until it expires.
-      const revokeFailed = replaced ? await revokeSession(replaced.sessionId).then(() => null, wordingOf) : null;
+      const open = replaced
+        ? await closeConsent(
+            { sessionId: replaced.sessionId, bank: replaced.aspsp, validUntil: replaced.validUntil },
+            { first: true },
+          )
+        : null;
       const lost = arrived?.kind === 'renewed' ? arrived.lost : [];
       const logged = await writeLog({
         at: Date.now(),
         kind: 'bank',
-        ok: revokeFailed === null,
+        ok: open === null,
         title: replaced ? msg('log.consentRenewed') : msg('log.bankConnected'),
-        detail: await connectionDetail(pending.name, revokeFailed, replaced && lost.length ? { replaced, lost } : null),
+        detail: await connectionDetail(
+          pending.name,
+          open?.error ?? null,
+          replaced && lost.length ? { replaced, lost } : null,
+        ),
       });
       // Before the marker: a host store may show it before its write answers, and a return to this tab meanwhile
       // would take it for a sign-in done elsewhere.
@@ -1665,7 +1815,7 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
       // leaves that tab waiting; the bank stays connected.
       await saveConnected(api.storage, state).catch(() => undefined);
       // The log was the only place that told it: without it, the toast must.
-      if (revokeFailed && !logged) api.toast.error(text(msg('manageBank.revokeFailed', { bank: pending.name })));
+      if (open && !logged) tellUnclosed(pending.name, open.kept);
       // A new bank removed meanwhile, here or in another tab: nothing is left to show of it.
       const gone = !connectionsRef.current.some((c) => c.sessionId === session.session_id);
       if (arrived && (arrived.kind === 'renewed' || !gone)) landArrival(pending, arrived);
@@ -1674,7 +1824,8 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
     [
       api,
       writeLog,
-      revokeSession,
+      closeConsent,
+      tellUnclosed,
       awaitListedHashes,
       text,
       clearSignIn,
@@ -2245,12 +2396,14 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
     const readAccountsOnce = once(readAccountsBack);
     // Another tab may have started, finished or given up a sign-in meanwhile.
     const readPendingBack = once(readPending);
+    const readUnclosedBack = once(readUnclosed);
     const readSetupOnce = once(readSetupBack);
     const check = () => {
       if (document.visibilityState !== 'visible') return;
       void readAccountsOnce();
       void readSpendingBack();
       void readPendingBack();
+      void readUnclosedBack();
       void readSetupOnce();
       clearTimeout(timer);
       void watch(++run, RECHECKS)
@@ -2265,7 +2418,7 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
       document.removeEventListener('visibilitychange', check);
       window.removeEventListener('focus', check);
     };
-  }, [api, closeIfFinishedElsewhere, fail, readAccountsBack, readSpending, readPending, readSetupBack]);
+  }, [api, closeIfFinishedElsewhere, fail, readAccountsBack, readSpending, readPending, readUnclosed, readSetupBack]);
 
   // Wealthfolio shows the page again with a new `visit`, the iframe having stayed mounted meanwhile.
   const visited = useRef(visit);
@@ -2276,8 +2429,9 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
     void readAccountsBack();
     void readSpending(true);
     void readPending();
+    void readUnclosed();
     void readSetupBack();
-  }, [visit, readAccountsBack, readSpending, readPending, readSetupBack, setArrival]);
+  }, [visit, readAccountsBack, readSpending, readPending, readUnclosed, readSetupBack, setArrival]);
 
   /** A new sign-in, with a new state, since the provider ties each link to one state. */
   const reopenAuth = () => (authAspspRef.current ? connect(authAspspRef.current) : Promise.resolve());
@@ -2325,6 +2479,22 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
   const reopenPending = (bank: PendingAspsp) => {
     const older = waiting.filter((p) => sameBank(p.bank, bank)).map((p) => p.state);
     return connect(bank, { ready: () => void endPending(older) });
+  };
+
+  /** The consents left open the overview tells, as they stand now. */
+  const leftOpen = useMemo(() => shownUnclosed(unclosed, savedList, now), [unclosed, savedList, now]);
+
+  /** Gives up those the overview tells: they stay open until their end, and the addon forgets them. */
+  const ignoreUnclosed = async () => {
+    try {
+      await dropUnclosed(
+        api.storage,
+        leftOpen.map((c) => c.sessionId),
+      );
+    } catch (e) {
+      fail(e);
+    }
+    await readUnclosed();
   };
 
   /** Tells why a change on `shown`, a bank another tab renewed or removed first, was not made. */
@@ -2786,12 +2956,12 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
       await endSignIns(bank.aspsp, { removed: true });
       let revokeFailed: Wording | null = null;
       if (!revokedRef.current.has(sessionId)) {
-        try {
-          await revokeSession(sessionId);
+        const open = await closeConsent({ sessionId, bank: bank.aspsp, validUntil: bank.validUntil });
+        if (open) {
+          revokeFailed = open.error;
+          tellUnclosed(bank.aspsp.name, open.kept);
+        } else {
           revokedRef.current.add(sessionId);
-        } catch (e) {
-          revokeFailed = wordingOf(e);
-          api.toast.error(text(msg('manageBank.revokeFailed', { bank: bank.aspsp.name })));
         }
       }
       let written: { previous: Connection[]; list: Connection[] };
@@ -3168,6 +3338,11 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
     waiting,
     abandonPending,
     reopenPending,
+    leftOpen,
+    unclosedProblem,
+    retryingUnclosed,
+    retryUnclosed,
+    ignoreUnclosed,
     linkAccounts,
     linking,
     leaveFoundAccounts,

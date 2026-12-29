@@ -73,6 +73,7 @@ export const fr = {
     lostAccounts_many: 'Les comptes {{accounts}} ne sont plus transmis par la banque.',
     lostAccounts_other: 'Les comptes {{accounts}} ne sont plus transmis par la banque.',
     bankRemoved: 'Banque supprimée',
+    consentClosed: 'Consentement clôturé',
     signInFailed: 'Échec de la connexion bancaire',
     counts: 'Nouvelles : {{imported}}, déjà dans Wealthfolio : {{duplicates}}',
     countsLimited:
@@ -442,6 +443,24 @@ export const fr = {
     waiting_other: 'Des connexions à {{banks}} attendent leur retour.',
     abandon: 'Abandonner',
   },
+  unclosed: {
+    note_one:
+      'L’addon n’a pas pu clôturer ce consentement, qu’il n’utilise plus. Il reste ouvert jusqu’à sa date de fin.',
+    note_many:
+      'L’addon n’a pas pu clôturer ces consentements, qu’il n’utilise plus. Ils restent ouverts jusqu’à leur date de fin.',
+    note_other:
+      'L’addon n’a pas pu clôturer ces consentements, qu’il n’utilise plus. Ils restent ouverts jusqu’à leur date de fin.',
+    until: 'Ouvert jusqu’au {{date}}',
+    unknown:
+      'Enable Banking ne connaît pas ce consentement pour l’application enregistrée : une autre l’a sans doute ouvert. Révoquez-le depuis votre banque, ou enregistrez de nouveau cette autre application pour réessayer.',
+    retrying: 'Clôture…',
+    ignore: 'Ignorer',
+    problems: '{{problems}}',
+    banksUnread: 'La liste de vos banques n’a pas pu être lue, donc l’addon s’est arrêté là. Réessayez.',
+    closed_one: 'Le consentement auprès de {{banks}} est clôturé.',
+    closed_many: 'Les consentements auprès de {{banks}} sont clôturés.',
+    closed_other: 'Les consentements auprès de {{banks}} sont clôturés.',
+  },
   auth: {
     manual: 'Ouvrez ce lien dans votre navigateur et autorisez l’accès auprès de votre banque.',
     linkLabel: 'Lien d’autorisation bancaire',
@@ -558,6 +577,8 @@ export const fr = {
     removeTitle: 'Supprimer cette banque',
     removeNote: 'Les transactions déjà importées restent dans Wealthfolio.',
     revokeFailed: 'Le consentement auprès de {{bank}} n’a pas pu être clôturé. Révoquez-le depuis votre banque.',
+    revokeFailedKept:
+      'Le consentement auprès de {{bank}} n’a pas pu être clôturé. Vous pouvez réessayer depuis l’aperçu.',
     renewedElsewhere:
       'Le consentement pour {{bank}} a été renouvelé dans un autre onglet, donc rien n’a été supprimé. Vérifiez le nouveau consentement, puis supprimez de nouveau la banque si vous le souhaitez toujours.',
     remove: 'Supprimer…',

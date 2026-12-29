@@ -69,6 +69,7 @@ export const de = {
     lostAccounts_one: '{{accounts}} wird von der Bank nicht mehr bereitgestellt.',
     lostAccounts_other: '{{accounts}} werden von der Bank nicht mehr bereitgestellt.',
     bankRemoved: 'Bank entfernt',
+    consentClosed: 'Einwilligung beendet',
     signInFailed: 'Bankanmeldung fehlgeschlagen',
     counts: 'Neu: {{imported}}, bereits in Wealthfolio: {{duplicates}}',
     countsLimited:
@@ -415,6 +416,22 @@ export const de = {
     waiting_other: 'Anmeldungen bei {{banks}} warten noch auf die Antworten der Banken.',
     abandon: 'Verwerfen',
   },
+  unclosed: {
+    note_one:
+      'Das Add-on konnte diese Einwilligung, die es nicht mehr verwendet, nicht beenden. Sie bleibt bis zu ihrem Enddatum offen.',
+    note_other:
+      'Das Add-on konnte diese Einwilligungen, die es nicht mehr verwendet, nicht beenden. Sie bleiben bis zu ihrem Enddatum offen.',
+    until: 'Offen bis {{date}}',
+    unknown:
+      'Enable Banking kennt diese Einwilligung für die gespeicherte Anwendung nicht: Wahrscheinlich hat eine andere sie geöffnet. Widerrufen Sie sie über Ihre Bank, oder speichern Sie diese andere Anwendung wieder, um es erneut zu versuchen.',
+    retrying: 'Wird beendet…',
+    ignore: 'Ignorieren',
+    problems: '{{problems}}',
+    banksUnread:
+      'Die Liste Ihrer Banken konnte nicht gelesen werden, daher hat das Add-on dort aufgehört. Versuchen Sie es erneut.',
+    closed_one: 'Die Einwilligung bei {{banks}} ist beendet.',
+    closed_other: 'Die Einwilligungen bei {{banks}} sind beendet.',
+  },
   auth: {
     manual: 'Öffnen Sie diesen Link im Browser und erteilen Sie den Zugriff bei Ihrer Bank.',
     linkLabel: 'Autorisierungslink der Bank',
@@ -525,6 +542,8 @@ export const de = {
     removeTitle: 'Diese Bank entfernen',
     removeNote: 'Bereits importierte Transaktionen bleiben in Wealthfolio.',
     revokeFailed: 'Die Einwilligung bei {{bank}} konnte nicht beendet werden. Widerrufen Sie sie über Ihre Bank.',
+    revokeFailedKept:
+      'Die Einwilligung bei {{bank}} konnte nicht beendet werden. Sie können es in der Übersicht erneut versuchen.',
     renewedElsewhere:
       'Die Einwilligung für {{bank}} wurde in einem anderen Tab erneuert, daher wurde nichts entfernt. Prüfen Sie die neue Einwilligung und entfernen Sie die Bank dann erneut, wenn Sie das weiterhin möchten.',
     remove: 'Entfernen…',

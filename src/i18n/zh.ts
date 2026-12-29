@@ -62,6 +62,7 @@ export const zh = {
     renewedLost_other: '{{bank}}。银行不再提供 {{accounts}}。',
     lostAccounts_other: '银行不再提供 {{accounts}}。',
     bankRemoved: '已移除银行',
+    consentClosed: '已关闭授权',
     signInFailed: '银行登录失败',
     counts: '新增：{{imported}}，已在 Wealthfolio 中：{{duplicates}}',
     countsLimited:
@@ -373,6 +374,17 @@ export const zh = {
     waiting_other: '{{banks}} 的登录仍在等待银行的响应。',
     abandon: '放弃',
   },
+  unclosed: {
+    note_other: '插件未能关闭不再使用的授权。这些授权在结束日期前仍然有效。',
+    until: '有效期至 {{date}}',
+    unknown:
+      'Enable Banking 在已保存的应用下找不到此授权：它可能是由另一个应用开启的。请在您的银行撤销，或重新保存那个应用后重试。',
+    retrying: '正在关闭…',
+    ignore: '忽略',
+    problems: '{{problems}}',
+    banksUnread: '无法读取您的银行列表，因此插件已就此停止。请重试。',
+    closed_other: '在 {{banks}} 的授权已关闭。',
+  },
   auth: {
     manual: '请在浏览器中打开此链接，并在您的银行授权访问。',
     linkLabel: '银行授权链接',
@@ -464,6 +476,7 @@ export const zh = {
     removeTitle: '移除此银行',
     removeNote: '已导入的交易会保留在 Wealthfolio 中。',
     revokeFailed: '无法关闭在 {{bank}} 的授权。请在您的银行撤销。',
+    revokeFailedKept: '无法关闭在 {{bank}} 的授权。您可以在概览中重试。',
     renewedElsewhere:
       '{{bank}} 的授权已在另一个标签页中续期，因此未移除任何内容。请检查新的授权，如仍需移除，请再次移除此银行。',
     remove: '移除…',

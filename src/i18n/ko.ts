@@ -62,6 +62,7 @@ export const ko = {
     renewedLost_other: '{{bank}}. 은행이 더 이상 {{accounts}}을(를) 제공하지 않습니다.',
     lostAccounts_other: '은행이 더 이상 {{accounts}}을(를) 제공하지 않습니다.',
     bankRemoved: '은행 제거됨',
+    consentClosed: '동의 종료됨',
     signInFailed: '은행 로그인 실패',
     counts: '신규: {{imported}}, Wealthfolio에 이미 있음: {{duplicates}}',
     countsLimited:
@@ -374,6 +375,17 @@ export const ko = {
     waiting_other: '{{banks}} 로그인이 아직 은행의 응답을 기다리고 있습니다.',
     abandon: '포기',
   },
+  unclosed: {
+    note_other: '애드온이 더 이상 사용하지 않는 동의를 종료하지 못했습니다. 종료일까지 열려 있습니다.',
+    until: '{{date}}까지 열려 있음',
+    unknown:
+      'Enable Banking이 저장된 애플리케이션에서 이 동의를 찾지 못했습니다. 다른 애플리케이션으로 열었을 가능성이 있습니다. 은행에서 직접 철회하거나, 그 애플리케이션을 다시 저장한 뒤 다시 시도하세요.',
+    retrying: '종료 중…',
+    ignore: '무시',
+    problems: '{{problems}}',
+    banksUnread: '은행 목록을 읽지 못해 애드온이 거기서 멈췄습니다. 다시 시도하세요.',
+    closed_other: '{{banks}}의 동의가 종료되었습니다.',
+  },
   auth: {
     manual: '이 링크를 브라우저에서 열고 은행에서 접근을 승인하세요.',
     linkLabel: '은행 승인 링크',
@@ -473,6 +485,7 @@ export const ko = {
     removeTitle: '이 은행 제거',
     removeNote: '이미 가져온 거래는 Wealthfolio에 남습니다.',
     revokeFailed: '{{bank}}의 동의를 종료하지 못했습니다. 은행에서 직접 철회하세요.',
+    revokeFailedKept: '{{bank}}의 동의를 종료하지 못했습니다. 개요에서 다시 시도할 수 있습니다.',
     renewedElsewhere:
       '{{bank}}의 동의가 다른 탭에서 갱신되어 아무것도 제거되지 않았습니다. 새 동의를 확인한 뒤 그래도 제거하려면 은행을 다시 제거하세요.',
     remove: '제거…',

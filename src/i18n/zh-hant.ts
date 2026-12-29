@@ -63,6 +63,7 @@ export const zhHant = {
     renewedLost_other: '{{bank}}。銀行不再提供 {{accounts}}。',
     lostAccounts_other: '銀行不再提供 {{accounts}}。',
     bankRemoved: '已移除銀行',
+    consentClosed: '已關閉授權',
     signInFailed: '銀行登入失敗',
     counts: '新增：{{imported}}，已在 Wealthfolio 中：{{duplicates}}',
     countsLimited:
@@ -374,6 +375,17 @@ export const zhHant = {
     waiting_other: '{{banks}} 的登入仍在等待銀行的回應。',
     abandon: '放棄',
   },
+  unclosed: {
+    note_other: '擴充功能未能關閉不再使用的授權。這些授權在結束日期前仍然有效。',
+    until: '有效期至 {{date}}',
+    unknown:
+      'Enable Banking 在已儲存的應用程式下找不到此授權：它可能是由另一個應用程式開啟的。請在您的銀行撤銷，或重新儲存那個應用程式後重試。',
+    retrying: '正在關閉…',
+    ignore: '忽略',
+    problems: '{{problems}}',
+    banksUnread: '無法讀取您的銀行清單，因此擴充功能已就此停止。請重試。',
+    closed_other: '在 {{banks}} 的授權已關閉。',
+  },
   auth: {
     manual: '請在瀏覽器中開啟此連結，並在您的銀行授權存取。',
     linkLabel: '銀行授權連結',
@@ -465,6 +477,7 @@ export const zhHant = {
     removeTitle: '移除此銀行',
     removeNote: '已匯入的交易會保留在 Wealthfolio 中。',
     revokeFailed: '無法關閉在 {{bank}} 的授權。請在您的銀行撤銷。',
+    revokeFailedKept: '無法關閉在 {{bank}} 的授權。您可以在概覽中重試。',
     renewedElsewhere:
       '{{bank}} 的授權已在另一個分頁中續期，因此未移除任何內容。請檢查新的授權，如仍需移除，請再次移除此銀行。',
     remove: '移除…',
