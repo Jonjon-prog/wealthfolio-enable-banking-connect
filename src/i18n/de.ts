@@ -49,6 +49,7 @@ export const de = {
   sync: {
     imported_one: '{{count}} neue Transaktion importiert',
     imported_other: '{{count}} neue Transaktionen importiert',
+    nothingNew: 'Keine neuen Transaktionen',
     refused_one: 'Wealthfolio hat {{count}} Transaktion abgelehnt.',
     refused_other: 'Wealthfolio hat {{count}} Transaktionen abgelehnt.',
     unreadable_one: '{{count}} unlesbare Transaktion wurde nicht importiert.',

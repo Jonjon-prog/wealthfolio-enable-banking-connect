@@ -47,6 +47,7 @@ export const en = {
   sync: {
     imported_one: 'Imported {{count}} new transaction',
     imported_other: 'Imported {{count}} new transactions',
+    nothingNew: 'No new transactions',
     refused_one: 'Wealthfolio refused {{count}} transaction.',
     refused_other: 'Wealthfolio refused {{count}} transactions.',
     unreadable_one: '{{count}} unreadable transaction was not imported.',

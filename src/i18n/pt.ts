@@ -50,6 +50,7 @@ export const pt = {
     imported_one: '{{count}} nova transação importada',
     imported_many: '{{count}} de novas transações importadas',
     imported_other: '{{count}} novas transações importadas',
+    nothingNew: 'Nenhuma nova transação',
     refused_one: 'O Wealthfolio recusou {{count}} transação.',
     refused_many: 'O Wealthfolio recusou {{count}} de transações.',
     refused_other: 'O Wealthfolio recusou {{count}} transações.',

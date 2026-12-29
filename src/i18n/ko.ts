@@ -46,6 +46,7 @@ export const ko = {
   },
   sync: {
     imported_other: '새 거래 {{count}}건을 가져왔습니다',
+    nothingNew: '새 거래가 없습니다',
     refused_other: 'Wealthfolio가 거래 {{count}}건을 거부했습니다.',
     unreadable_other: '읽을 수 없는 거래 {{count}}건을 가져오지 않았습니다.',
     errors: '{{errors}}',
