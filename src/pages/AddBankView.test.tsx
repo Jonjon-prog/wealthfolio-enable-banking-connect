@@ -663,6 +663,8 @@ describe('Add a bank: the accounts found', () => {
     expect(menuOf('JANE DOE').textContent).toBe('Closed');
     expect(screen.getByText(/^This account is archived in Wealthfolio/)).toBeTruthy();
     expect(screen.getByText(/^The Wealthfolio account linked to it was deleted/)).toBeTruthy();
+    const notes = [...document.querySelectorAll('.ebs-found-more .ebs-warn')];
+    expect(notes.map((note) => note.querySelectorAll('.ebs-sentence').length)).toEqual([2, 2]);
     await pick(user, 'JANE DOE', 'Checking');
     expect(screen.queryByText(/^This account is archived in Wealthfolio/)).toBeNull();
     await pick(user, 'JANE DOE CARD', "Don't import");

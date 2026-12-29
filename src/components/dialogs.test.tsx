@@ -238,6 +238,7 @@ describe('Account dialog: a Wealthfolio account archived, not found or deleted',
     const { user, dialog } = await open(ACCOUNT, app);
     expect(menuText()).toBe('Checking');
     expect(dialog.textContent).toContain(ARCHIVED);
+    expect(dialog.querySelectorAll('.ebs-warn .ebs-sentence')).toHaveLength(2);
     expect(dialog.textContent).not.toContain(en.editAccount.syncOn);
     expect(dialog.textContent).not.toContain(en.editAccount.spendingOn);
     expect(openAccounts()!.className).toBe('ebs-btn ebs-btn-sm');

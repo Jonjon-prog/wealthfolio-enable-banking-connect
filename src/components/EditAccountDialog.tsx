@@ -26,7 +26,7 @@ import { ownStart, readsStart, startRead, type ImportStart, type OwnStarts } fro
 import { msg } from '../lib/message';
 import { absenceHint, sentences } from '../lib/overview';
 import { AccountFacts } from './AccountFacts';
-import { HostDialog, Note, Switch } from './ui';
+import { HostDialog, Note, Sentences, Switch } from './ui';
 
 /** What the user changed, not saved yet. A field left out follows what is saved. */
 interface Draft {
@@ -276,7 +276,13 @@ export function EditAccountDialog({
             ))}
           </SelectContent>
         </Select>
-        {absence && <Note tone="warn">{text(absence)}</Note>}
+        {absence && (
+          <Note tone="warn">
+            <span>
+              <Sentences wording={absence} />
+            </span>
+          </Note>
+        )}
         {absence && account.absent === 'archived' && (
           <button className="ebs-btn ebs-btn-sm" style={{ alignSelf: 'flex-start' }} onClick={openAccounts}>
             {t('editAccount.openAccounts')}

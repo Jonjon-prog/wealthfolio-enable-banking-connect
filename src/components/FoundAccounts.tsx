@@ -32,7 +32,7 @@ import { accountState, type Connection, type LinkedAccount } from '../lib/state'
 import { AccountFacts } from './AccountFacts';
 import { GuideActions, GuideContinue } from './GuideActions';
 import { StepHead } from './StepHead';
-import { BankMark, Note } from './ui';
+import { BankMark, Note, Sentences } from './ui';
 
 /** What the user chose for one bank account, not saved yet. */
 interface Draft {
@@ -374,7 +374,13 @@ export function FoundAccounts({
                 )}
                 {(d.target === NEW_ACCOUNT || absence || proposal || warning) && (
                   <div className="ebs-col ebs-found-more">
-                    {absence && <Note tone="warn">{text(absence)}</Note>}
+                    {absence && (
+                      <Note tone="warn">
+                        <span>
+                          <Sentences wording={absence} />
+                        </span>
+                      </Note>
+                    )}
                     {d.target === NEW_ACCOUNT && (
                       <div className="ebs-col">
                         <label className="ebs-label" htmlFor={`${id}-${account.uid}-name`}>
