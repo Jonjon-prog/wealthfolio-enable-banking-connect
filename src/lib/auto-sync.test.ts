@@ -391,6 +391,28 @@ describe('autoSyncIfDue', () => {
     expect(entry.wording?.detail).toEqual(msg('log.countsLimited', { imported: 0, duplicates: 0 }));
   });
 
+  it('says nothing of a shorter history that goes back before the start date of the account', async () => {
+    const started = conn('a');
+    const accounts = [{ ...started.accounts[0], importFrom: '2026-11-01' }];
+    const { deps, store, syncDeps } = setup({ connections: [{ ...started, accounts }] });
+    const before = {
+      entry_reference: 'a',
+      transaction_amount: { amount: '1', currency: 'EUR' },
+      credit_debit_indicator: 'DBIT',
+      booking_date: '2026-10-31',
+    };
+    syncDeps.getTransactions
+      .mockRejectedValueOnce(
+        new TransactionsPeriodError({ status: 422, method: 'GET', path: '/x', apiMessage: 'Wrong period' }),
+      )
+      .mockResolvedValueOnce([before] as never);
+
+    await autoSyncIfDue(deps);
+
+    const [entry] = JSON.parse(store.get('eb-sync-log')!) as LogEntry[];
+    expect(entry.wording?.detail).toEqual(msg('log.counts', { imported: 0, duplicates: 0 }));
+  });
+
   it('waits while the credentials are missing: no run, no log entry, no error', async () => {
     const { deps, store } = setup();
     deps.createSyncDeps = vi.fn(async () => Promise.reject(new MissingCredentialsError()));

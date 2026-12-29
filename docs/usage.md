@@ -285,7 +285,7 @@ duplicates does not change, so editing a rule never imports anything twice.
   banks only go back about 90 days unless you re-authenticate, others go back
   more than a year. The addon asks for the longest, at each manual sync and at least once a
   week in auto sync, and uses whatever the bank returns.
-  If the bank refuses a requested period (`Wrong transactions period requested`), the addon retries with the longest period the bank allows, then with the bank's own default, and the sync log says the history was limited.
+  If the bank refuses a requested period (`Wrong transactions period requested`), the addon retries with the longest period the bank allows, then with the bank's own default, and the sync log says the history was limited, unless the bank still goes back before the **Import from** date of the account: nothing it imports is then missing.
 - **Wealthfolio 3.14 or newer** is needed. On the desktop app, the bank returns
   to a page you host, and Wealthfolio brings its answer back to the addon. If
   that page cannot call the app, you paste its address into the addon (see

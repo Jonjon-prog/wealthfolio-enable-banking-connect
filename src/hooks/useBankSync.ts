@@ -2874,8 +2874,7 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
             totals.duplicates += r.duplicates ?? 0;
             duplicates += r.duplicates ?? 0;
             totals.limited ||= r.limited === true;
-            // What came before the start of the account shows that nothing it imports is missing.
-            limited ||= r.limited === true && !r.beforeStart;
+            limited ||= r.limited === true;
             if (!r.failure) return;
             api.logger.warn(failureLine('Sync', r.failure));
             const outcome = result.outcomes.find((o) => o.uid === r.uid);
