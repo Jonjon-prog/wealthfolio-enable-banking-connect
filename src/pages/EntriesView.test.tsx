@@ -5,6 +5,7 @@ import { DirectionProvider } from '@wealthfolio/ui';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { BankSync } from '../hooks/useBankSync';
 import { defaultBankColor } from '../lib/bank';
+import type { Link, RestoreOutcome } from '../lib/entry-correct';
 import type { EntryItem, ReloadAlert } from '../lib/entry-list';
 import { msg } from '../lib/message';
 import type { AloneOutcome } from '../lib/entry-detail';
@@ -105,6 +106,9 @@ function appWith(entries: Entries = {}, more: object = {}) {
     setDialog: vi.fn(),
     checkEntry: vi.fn(async () => ({ state: 'ready', activityType: 'WITHDRAWAL' })),
     importEntry: vi.fn(async () => ({ state: 'held' })),
+    readLink: vi.fn(async () => ({ state: 'unclear' })),
+    restoreAmount: vi.fn(async () => ({ state: 'corrected' })),
+    spending: null,
     entries: {
       items: [],
       days: 30,
@@ -1088,5 +1092,237 @@ describe('EntriesView: what is left to do', () => {
     cleanup();
     show({ items, accounts: ACCOUNTS.slice(0, 1), unloaded: new Set(['uid-1']) });
     expect(band()).toBeNull();
+  });
+});
+
+describe('EntriesView: the amount of the bank restored', () => {
+  const RESTORE = "Restore the bank's amount";
+  const DONE = "Bank's amount restored";
+  const changed = (activity: object = {}, more: Partial<EntryItem> = {}) =>
+    item('ref-1', { activity: { ...ACTIVITY, amount: '15', ...activity } as EntryItem['activity'], ...more });
+  const CHANGED = changed();
+  const BACK = changed({ amount: '12' });
+  const LEG = { activityType: 'TRANSFER_OUT', sourceGroupId: 'g1' };
+  const TRANSFER = changed(LEG);
+  const OTHER = { id: 'act-2', accountId: 'wf-2', accountName: 'Savings', currency: 'EUR', amount: '15', after: 12 };
+  const LINK: Link = { state: 'linked', other: OTHER };
+  const alert = () => within(detail()).queryByRole('alert');
+  const dialog = () => screen.queryByRole('dialog');
+
+  async function openChanged(more: object = {}, items: EntryItem[] = [CHANGED]) {
+    const shown = show({ items }, more);
+    await shown.user.click(rows()[0]);
+    return shown;
+  }
+
+  it('is offered beside the difference, outlined, with what it does to a split', async () => {
+    const { app, user, container } = await openChanged();
+    expect(button(RESTORE)!.className).not.toContain('primary');
+    expect([...container.querySelectorAll('.ebs-btn-primary')].map((b) => b.textContent)).toEqual([
+      'Reload from banks',
+    ]);
+    expect(within(detail()).getByText(/its split will be erased/)).toBeTruthy();
+    await user.click(button(RESTORE)!);
+    expect(app.restoreAmount).toHaveBeenCalledExactlyOnceWith(CHANGED, undefined);
+    expect(app.readLink).not.toHaveBeenCalled();
+    expect(dialog()).toBeNull();
+  });
+
+  it('says nothing of a split where Spending is off, nor anything once nothing is to restore', async () => {
+    await openChanged({ spending: { enabled: false, accountIds: [] } });
+    expect(button(RESTORE)).toBeTruthy();
+    expect(screen.queryByText(/split/)).toBeNull();
+    for (const same of [
+      BACK,
+      changed({ ...LEG, currency: 'USD' }),
+      changed({ amount: '12', date: '2026-12-08T00:00:00Z' }),
+    ]) {
+      cleanup();
+      await openChanged({}, [same]);
+      expect(button(RESTORE)).toBeNull();
+      expect(screen.queryByText(/split/)).toBeNull();
+      expect(button('Open activities')).toBeTruthy();
+    }
+  });
+
+  it('restores the currency too, and says nothing of a split when the number stays', async () => {
+    const line = changed({ amount: '12', currency: 'USD' });
+    const { app, user } = await openChanged({}, [line]);
+    expect(screen.queryByText(/split/)).toBeNull();
+    await user.click(button(RESTORE)!);
+    expect(app.restoreAmount).toHaveBeenCalledExactlyOnceWith(line, undefined);
+  });
+
+  it('writes once for a double click, says so, and gives the focus the button had to the block', async () => {
+    const { promise, release } = held<RestoreOutcome>();
+    const restoreAmount = vi.fn(() => promise);
+    const shown = await openChanged({ restoreAmount });
+    await shown.user.dblClick(button(RESTORE)!);
+    expect(restoreAmount).toHaveBeenCalledTimes(1);
+    expect(button('Restoring…')!.disabled).toBe(true);
+    again(shown, { items: [BACK] }, { restoreAmount });
+    await act(async () => release({ state: 'corrected' }));
+    expect(within(detail()).getByRole('status').textContent).toBe(DONE);
+    expect(button(RESTORE)).toBeNull();
+    expect(document.querySelector('.ebs-tx-changed')).toBeNull();
+    expect(document.activeElement?.textContent).toBe('In Wealthfolio');
+    expect(shown.app.api.toast.error).not.toHaveBeenCalled();
+  });
+
+  it('shows the amount restored, and offers it no more, when Wealthfolio could not be read again', async () => {
+    const shown = await openChanged();
+    await shown.user.click(button(RESTORE)!);
+    again(shown, { items: [{ ...CHANGED, outdated: true }] });
+    expect(screen.getByText(DONE)).toBeTruthy();
+    expect(value('Amount')).toEqual(['-€12.00', '€12.00']);
+    expect(button(RESTORE)).toBeNull();
+  });
+
+  it('offers it again once the amount changed again', async () => {
+    const shown = await openChanged();
+    await shown.user.click(button(RESTORE)!);
+    again(shown, { items: [BACK] });
+    expect(screen.getByText(DONE)).toBeTruthy();
+    again(shown, { items: [changed({ amount: '20' })] });
+    expect(screen.queryByText(DONE)).toBeNull();
+    expect(button(RESTORE)!.disabled).toBe(false);
+  });
+
+  it('is off, and says why, while Wealthfolio could not be read again', async () => {
+    await openChanged({}, [changed({}, { outdated: true })]);
+    expect(button(RESTORE)!.disabled).toBe(true);
+    expect(screen.getByText(/the amount cannot be restored for now/)).toBeTruthy();
+    cleanup();
+    await openChanged({ readLink: vi.fn(async () => ({ state: 'unread' })) }, [TRANSFER]);
+    expect(button(RESTORE)!.disabled).toBe(true);
+  });
+
+  it('tells in the detail why nothing was written, and lets the user try again', async () => {
+    const restoreAmount = vi
+      .fn<() => Promise<RestoreOutcome>>()
+      .mockResolvedValueOnce({ state: 'moved' })
+      .mockResolvedValueOnce({ state: 'failed', problem: 'Addon is not allowed to call activities.update' })
+      .mockResolvedValue({ state: 'corrected' });
+    const shown = await openChanged({ restoreAmount });
+    await shown.user.click(button(RESTORE)!);
+    expect(alert()!.textContent).toBe(
+      'The amount could not be restored.This activity changed in Wealthfolio meanwhile: nothing was written.',
+    );
+    await shown.user.click(button(RESTORE)!);
+    expect(alert()!.textContent).toContain('not allowed to call activities.update');
+    await shown.user.click(button(RESTORE)!);
+    expect(alert()).toBeNull();
+    expect(shown.app.api.toast.error).not.toHaveBeenCalled();
+  });
+
+  it('keeps the reason on the line once its activity is gone', async () => {
+    const shown = await openChanged({ restoreAmount: vi.fn(async () => ({ state: 'gone' })) });
+    await shown.user.click(button(RESTORE)!);
+    again(shown, { items: [missing('ref-1')] });
+    expect(screen.getByText(/no longer in this Wealthfolio account/)).toBeTruthy();
+  });
+
+  it('forgets what was said once the detail is closed', async () => {
+    const { user } = await openChanged({ restoreAmount: vi.fn(async () => ({ state: 'moved' })) });
+    await user.click(button(RESTORE)!);
+    expect(alert()).toBeTruthy();
+    await user.click(rows()[0]);
+    await user.click(rows()[0]);
+    expect(alert()).toBeNull();
+  });
+
+  it('tells a failure by a toast, and a success by nothing, once the detail is no longer on screen', async () => {
+    for (const leave of ['close', 'other', 'page', 'gone'] as const) {
+      for (const result of [{ state: 'absent', absent: 'archived' }, { state: 'corrected' }] as RestoreOutcome[]) {
+        const { promise, release } = held<RestoreOutcome>();
+        const restoreAmount = vi.fn(() => promise);
+        const shown = await openChanged({ restoreAmount }, [CHANGED, item('ref-2')]);
+        await shown.user.click(button(RESTORE)!);
+        if (leave === 'page') shown.unmount();
+        else if (leave === 'gone') again(shown, { items: [item('ref-2')] }, { restoreAmount });
+        else await shown.user.click(rows()[leave === 'close' ? 0 : 1]);
+        await act(async () => release(result));
+        const told = vi.mocked(shown.app.api.toast.error).mock.calls.map(([text]) => text);
+        expect(told).toHaveLength(result.state === 'corrected' ? 0 : 1);
+        if (told.length) {
+          expect(told[0]).toMatch(/^The amount of the transaction TEXT ref-1 of Dec 10, 2026 could not be restored\. /);
+        }
+        if (leave === 'other') expect(within(detail()).queryByText(DONE)).toBeNull();
+        cleanup();
+      }
+    }
+  });
+
+  describe('on a linked transfer', () => {
+    const readLink = () => vi.fn(async () => LINK);
+
+    it('asks first, naming the other account and what changes there', async () => {
+      const { app, user } = await openChanged({ readLink: readLink() }, [TRANSFER]);
+      // Wealthfolio splits no linked transfer.
+      expect(screen.queryByText(/split/)).toBeNull();
+      await user.click(await screen.findByRole('button', { name: RESTORE }));
+      expect(dialog()!.textContent).toContain('This activity goes from €15.00 to €12.00.');
+      expect(dialog()!.textContent).toContain(
+        'It is linked to an activity of Savings, which goes from €15.00 to €12.00 too.',
+      );
+      expect(app.restoreAmount).not.toHaveBeenCalled();
+      await user.dblClick(within(dialog()!).getByRole('button', { name: 'Restore both amounts' }));
+      expect(app.restoreAmount).toHaveBeenCalledExactlyOnceWith(TRANSFER, OTHER);
+    });
+
+    it('writes nothing once given up, by the button or by Escape', async () => {
+      const { app, user } = await openChanged({ readLink: readLink() }, [TRANSFER]);
+      const ask = async () => user.click(await screen.findByRole('button', { name: RESTORE }));
+      await ask();
+      await user.click(within(dialog()!).getByRole('button', { name: 'Cancel' }));
+      await waitFor(() => expect(dialog()).toBeNull());
+      await ask();
+      await user.keyboard('{Escape}');
+      await waitFor(() => expect(dialog()).toBeNull());
+      expect(app.restoreAmount).not.toHaveBeenCalled();
+    });
+
+    it('asks nothing when the other side already has its amount', async () => {
+      const same = { ...OTHER, amount: '12.00' };
+      const { app, user } = await openChanged({ readLink: vi.fn(async () => ({ state: 'linked', other: same })) }, [
+        TRANSFER,
+      ]);
+      await user.click(await screen.findByRole('button', { name: RESTORE }));
+      expect(dialog()).toBeNull();
+      expect(app.restoreAmount).toHaveBeenCalledExactlyOnceWith(TRANSFER, same);
+    });
+
+    it('sends to the activities when its other side cannot be found', async () => {
+      await openChanged({}, [TRANSFER]);
+      expect(await screen.findByText(/The other side of this transfer cannot be found/)).toBeTruthy();
+      expect(button(RESTORE)).toBeNull();
+      expect(button('Open activities')).toBeTruthy();
+    });
+
+    it('offers nothing until the other side is read, looks again on return, and shows no answer of another line', async () => {
+      const slow = held<Link>();
+      const read = vi.fn(() => slow.promise);
+      const second = { ...changed(LEG), key: 'uid-1:ref-2', ref: 'ref-2' };
+      const shown = await openChanged({ readLink: read }, [TRANSFER, second]);
+      expect(button(RESTORE)).toBeNull();
+      const never = held<Link>();
+      read.mockImplementation(() => never.promise);
+      await shown.user.click(rows()[1]);
+      await act(async () => slow.release(LINK));
+      expect(button(RESTORE)).toBeNull();
+      expect(read).toHaveBeenCalledTimes(2);
+      again(shown, { items: [TRANSFER, second] }, { readLink: read, visit: {} });
+      expect(read).toHaveBeenCalledTimes(3);
+    });
+
+    it('closes the question with the line it is about', async () => {
+      const more = { readLink: readLink() };
+      const shown = await openChanged(more, [TRANSFER]);
+      await shown.user.click(await screen.findByRole('button', { name: RESTORE }));
+      expect(dialog()).toBeTruthy();
+      again(shown, { items: [] }, more);
+      await waitFor(() => expect(dialog()).toBeNull());
+      expect(shown.app.restoreAmount).not.toHaveBeenCalled();
+    });
   });
 });

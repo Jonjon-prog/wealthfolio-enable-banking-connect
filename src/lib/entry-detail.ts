@@ -27,7 +27,7 @@ export const REASONS: Record<EntryReason, Message> = {
 };
 
 /** Why nothing goes into a Wealthfolio account, as its dialog says it. */
-const ABSENT = { archived: msg('editAccount.archived'), unknown: msg('editAccount.notFound') };
+export const ABSENT = { archived: msg('editAccount.archived'), unknown: msg('editAccount.notFound') };
 
 export interface NoteContext {
   item: EntryItem;

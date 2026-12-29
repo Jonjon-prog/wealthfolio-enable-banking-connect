@@ -55,6 +55,12 @@ describe('release consistency', () => {
     expect(secrets.functions).toEqual(['get', 'set', 'use', 'delete']);
   });
 
+  it('declares each activities method it calls, and no other one that writes', () => {
+    const activities = manifest.permissions.find((p: { category: string }) => p.category === 'activities');
+    expect(activities.functions).toEqual(['getAll', 'checkImport', 'import', 'update']);
+    expect(activities.purpose).toMatch(/restore the bank's amount/);
+  });
+
   it('asks for no more host permissions than it uses', () => {
     const categories = manifest.permissions.map((p: { category: string }) => p.category).sort();
     expect(categories).toEqual(['accounts', 'activities', 'external-links', 'network', 'secrets', 'spending']);

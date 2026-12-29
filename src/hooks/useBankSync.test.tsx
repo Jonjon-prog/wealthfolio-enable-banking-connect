@@ -11,6 +11,7 @@ import { ApiError, TransactionsPeriodError, UnreachableError } from '../lib/clie
 import { formatEnglish, msg } from '../lib/message';
 import { bandState, consentGauge } from '../lib/overview';
 import { banksIn } from '../lib/countries';
+import type { RestoreOutcome } from '../lib/entry-correct';
 import type { AloneOutcome } from '../lib/entry-detail';
 import type { EntryItem } from '../lib/entry-list';
 import { cancelPending, listPending, saveConnected, savePending, saveRefused, SIGN_IN_STOPPED } from '../lib/pending';
@@ -5323,6 +5324,111 @@ describe('useBankSync: a transaction imported alone', () => {
 
     expect(await importEntry(items[0])).toEqual({ state: 'failed', problem: 'Storage unavailable' });
     expect(importActivities).not.toHaveBeenCalled();
+  });
+
+  describe('whose amount is restored', () => {
+    /** The page with `RAW` imported, then its amount changed in Wealthfolio. */
+    async function openChanged() {
+      const page = await openPage([RAW]);
+      await page.importEntry(page.items[0]);
+      page.wf.held[0].amount = '3';
+      Object.assign(page.wf.held[0], { currency: 'EUR' });
+      const update = vi.fn(page.wf.update);
+      Object.assign(page.api.activities, { update });
+      await act(async () => page.result.current.entries.readActivities(['wf-1']));
+      page.api.logger.warn.mockClear();
+      const restore = async (item = page.result.current.entries.items[0]) => {
+        let outcome!: RestoreOutcome;
+        await act(async () => void (outcome = await page.result.current.restoreAmount(item)));
+        return outcome;
+      };
+      const amount = () => page.result.current.entries.items[0].activity?.amount;
+      return { ...page, update, restore, amount };
+    }
+
+    it('shows it at once, from Wealthfolio alone, and a sync brings nothing after it', async () => {
+      const { api, wf, update, restore, amount, result } = await openChanged();
+      expect(amount()).toBe('3');
+      expect(await restore()).toEqual({ state: 'corrected' });
+      expect(amount()).toBe('1');
+      expect(update).toHaveBeenCalledTimes(1);
+      expect(getTransactions).toHaveBeenCalledTimes(1);
+      noToast(api);
+      await act(() => result.current.sync({}, 'manual'));
+      expect(wf.held).toHaveLength(1);
+    });
+
+    it('logs a refusal without the words of Wealthfolio, which it gives to the detail', async () => {
+      const { api, update, restore, amount } = await openChanged();
+      update.mockRejectedValue(new Error('Activity act-0 of 1.00 is locked'));
+      expect(await restore()).toEqual({ state: 'failed', problem: 'Activity act-0 of 1.00 is locked' });
+      expect(amount()).toBe('3');
+      expect(api.logger.warn.mock.calls).toEqual([['The amount of an activity could not be restored']]);
+      noToast(api);
+    });
+
+    it('writes nothing over a change made in Wealthfolio since, and shows it', async () => {
+      const { wf, update, restore, amount } = await openChanged();
+      wf.held[0].amount = '4';
+      expect(await restore()).toEqual({ state: 'moved' });
+      expect(update).not.toHaveBeenCalled();
+      expect(amount()).toBe('4');
+    });
+
+    it('writes nothing into an account archived since, which leaves the list', async () => {
+      const { api, update, restore, result } = await openChanged();
+      api.accounts.getAll.mockResolvedValue([{ id: 'wf-1', name: 'Main', accountType: 'CASH', isArchived: true }]);
+      expect(await restore()).toEqual({ state: 'absent', absent: 'archived' });
+      expect(update).not.toHaveBeenCalled();
+      expect(result.current.entries.items).toEqual([]);
+    });
+
+    it('writes nothing once another tab linked its account elsewhere', async () => {
+      const { data, update, restore } = await openChanged();
+      const moved = { ...LINKED, accounts: [{ ...LINKED.accounts[0], accountId: 'wf-2' }] };
+      data.set('eb-connections', JSON.stringify([moved]));
+      expect(await restore()).toEqual({ state: 'changed' });
+      expect(update).not.toHaveBeenCalled();
+    });
+
+    it('counts as done when only the read after it fails, and keeps the line', async () => {
+      const { api, wf, update, restore, result } = await openChanged();
+      update.mockImplementation(async (patch) => {
+        const made = await wf.update(patch);
+        api.activities.getAll.mockRejectedValue(new Error('Locked'));
+        return made;
+      });
+      expect(await restore()).toEqual({ state: 'corrected' });
+      expect(result.current.entries.items[0]).toMatchObject({ outdated: true, activity: { amount: '3' } });
+    });
+
+    it('reads again the other account of a transfer, only when a bank account feeds it', async () => {
+      for (const feeds of [true, false]) {
+        const { api, data, result } = await openChanged();
+        const other = { id: 'act-9', accountId: 'wf-2', accountName: 'Two', currency: 'EUR', amount: '3', after: 1 };
+        const second = { uid: 'uid-b', name: 'B', currency: 'EUR', ...(feeds && { accountId: 'wf-2' }) };
+        data.set('eb-connections', JSON.stringify([{ ...LINKED, accounts: [...LINKED.accounts, second] }]));
+        const item = result.current.entries.items[0];
+        await act(async () => void (await result.current.restoreAmount(item, other)));
+        const asked = (api.activities.getAll.mock.calls as unknown as Array<[string?]>).map(([id]) => id);
+        expect(asked.includes('wf-2')).toBe(feeds);
+        cleanup();
+      }
+    });
+
+    it('looks for the other side of a transfer among all the activities, or says they could not be read', async () => {
+      const { api, result, wf } = await openChanged();
+      const metadata = { flow: { is_external: false } };
+      const mine = { ...wf.held[0], activityType: 'TRANSFER_OUT', sourceGroupId: 'g', metadata };
+      const other = { ...mine, id: 'act-9', accountId: 'wf-2', accountName: 'Two', activityType: 'TRANSFER_IN' };
+      const line = { ...result.current.entries.items[0], activity: mine } as unknown as EntryItem;
+      api.activities.getAll.mockResolvedValue([mine, other] as never);
+      expect(await result.current.readLink(line)).toMatchObject({ state: 'linked', other: { id: 'act-9', after: 1 } });
+      expect(api.activities.getAll.mock.lastCall).toEqual([]);
+      api.activities.getAll.mockRejectedValue(new Error('act-9 is locked'));
+      expect(await result.current.readLink(line)).toEqual({ state: 'unread' });
+      expect(api.logger.warn.mock.lastCall).toEqual(['The other side of a transfer could not be read']);
+    });
   });
 
   describe('checked before', () => {

@@ -1,7 +1,7 @@
-import type { ActivityImport, AddonContext, RedirectFlowResult } from '@wealthfolio/addon-sdk';
+import type { ActivityImport, ActivityUpdate, AddonContext, RedirectFlowResult } from '@wealthfolio/addon-sdk';
 import { activityTypeFor, CREDIT_CARD } from '../src/lib/activity-type';
 import { ADDON_ID, SOURCE_PREFIX } from '../src/lib/addon-id';
-import { bankText, readAnswer } from '../src/lib/bank-transaction';
+import { bankText, readAnswer, type BankTransaction } from '../src/lib/bank-transaction';
 import { identify } from '../src/lib/record-id';
 import { CONTROL_PANEL_URL } from '../src/lib/navigation';
 import {
@@ -228,6 +228,17 @@ export async function createDemoContext(scenario: Scenario): Promise<AddonContex
   let created = 0;
   /** A day as the host returns it. */
   const hostDay = (date: unknown) => `${String(date).slice(0, 10)}T00:00:00+00:00`;
+  /** The mark Wealthfolio puts on both sides of a transfer it links. */
+  const INTERNAL = { flow: { is_external: false } };
+  const linkedAs = (tx: BankTransaction): { activityType?: string; sourceGroupId?: string; metadata?: object } => {
+    const reference = tx.entry_reference;
+    if (!reference || !world.linked || !(reference in world.linked)) return {};
+    return {
+      activityType: tx.credit_debit_indicator === 'CRDT' ? 'TRANSFER_IN' : 'TRANSFER_OUT',
+      sourceGroupId: reference,
+      metadata: { ...hostMetadata({ raw: tx }), ...INTERNAL },
+    };
+  };
   const activities = world.connections.flatMap((c) =>
     c.accounts.flatMap((a) => {
       if (!a.accountId) return [];
@@ -248,16 +259,45 @@ export async function createDemoContext(scenario: Scenario): Promise<AddonContex
           importRunId: IMPORT_RUN_ID,
           ...({ description: bankText(tx).remittance } as Texts),
           ...world.changed?.[tx.entry_reference ?? ''],
+          ...linkedAs(tx),
         }));
     }),
   );
 
-  const others = world.otherActivities.map((a, i) => ({
-    ...a,
-    id: `other-activity-${i}`,
-    accountName: accountName(a.accountId),
-    currency: 'EUR',
-  }));
+  const others = [
+    ...world.otherActivities.map((a) => ({ ...a, currency: 'EUR' })),
+    ...activities.flatMap(({ date, activityType, sourceGroupId }) => {
+      const side = sourceGroupId && world.linked?.[sourceGroupId];
+      const type = activityType === 'TRANSFER_OUT' ? 'TRANSFER_IN' : 'TRANSFER_OUT';
+      return side ? [{ ...side, date, activityType: type, sourceGroupId, metadata: INTERNAL }] : [];
+    }),
+  ].map((a, i) => ({ ...a, id: `other-activity-${i}`, accountName: accountName(a.accountId) }));
+
+  // Wealthfolio changes both sides of a linked transfer, the other one in proportion in another currency.
+  const updateActivity = async ({ id, activityDate, activityType, currency, amount, fxRate }: ActivityUpdate) => {
+    await delay(world.importDelayMs ?? 0);
+    const all: Array<{
+      id: string;
+      amount: string;
+      currency: string;
+      sourceGroupId?: string;
+      fxRate?: string | number | null;
+    }> = [...activities, ...others];
+    const activity = all.find((a) => a.id === id);
+    if (!activity) throw new Error('Record not found');
+    const refused = activities.find((a) => a.id === id)?.sourceRecordId.replace(SOURCE_PREFIX, '');
+    if (refused && world.failsUpdate?.includes(refused)) throw new Error('Database is locked');
+    if (amount !== undefined && amount !== null) {
+      const ratio = Number(amount) / Number(activity.amount);
+      for (const side of all) {
+        if (!activity.sourceGroupId || side.sourceGroupId !== activity.sourceGroupId || side === activity) continue;
+        side.amount = side.currency === activity.currency ? String(amount) : String(Number(side.amount) * ratio);
+      }
+      activity.amount = String(amount);
+    }
+    if (fxRate !== undefined) activity.fxRate = fxRate;
+    return Object.assign(activity, { date: String(activityDate), activityType, currency });
+  };
 
   const refusesType = (row: ActivityImport) =>
     accountType(row.accountId!) === CREDIT_CARD && !CARD_TYPES.includes(row.activityType);
@@ -496,14 +536,17 @@ export async function createDemoContext(scenario: Scenario): Promise<AddonContex
     },
     activities: {
       getAll: async (accountId?: string) =>
-        [...activities, ...others].filter(
-          (a) =>
-            (!accountId || a.accountId === accountId) &&
-            // Wealthfolio says nothing of what an archived account holds, as if it were empty.
-            accountIn(a.accountId)?.isArchived === false,
-        ),
+        [...activities, ...others]
+          .filter(
+            (a) =>
+              (!accountId || a.accountId === accountId) &&
+              // Wealthfolio says nothing of what an archived account holds, as if it were empty.
+              accountIn(a.accountId)?.isArchived === false,
+          )
+          .map((a) => ({ ...a })),
       checkImport: async (rows: ActivityImport[]) => rows.map(checkRow),
       import: importActivities,
+      update: updateActivity,
     },
     spending: {
       // New accounts start untracked in Wealthfolio, so the list stays as the scenario set it.

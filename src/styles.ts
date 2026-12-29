@@ -36,6 +36,7 @@ export const STYLES = `
 .ebs-ellipsis{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ebs-dialog{font-size:.8125rem}
 .ebs-dialog [data-slot=dialog-header]{padding-inline-end:2.5rem}
+.ebs-dialog [data-slot=dialog-title]{overflow-wrap:anywhere}
 @media (width<640px){.ebs-dialog [data-slot=dialog-header]{padding-inline-start:2.5rem}}
 .ebs-note{display:flex;gap:.625rem;border-radius:var(--radius);padding:.625rem .75rem;font-size:.75rem;line-height:1.5}
 .ebs-swatches{display:flex;flex-wrap:nowrap;gap:.5rem;padding:.25rem}

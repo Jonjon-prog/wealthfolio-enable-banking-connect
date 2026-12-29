@@ -8,11 +8,8 @@ export interface WithMetadata {
 export const isRecord = (value: unknown): value is Record<string, unknown> =>
   !!value && typeof value === 'object' && !Array.isArray(value);
 
-/**
- * What this addon kept with an activity. Wealthfolio stores it under the addon's id and hands it back as stored,
- * as an object or as JSON text; a host that kept it as given has it at the top.
- */
-function ownMetadata(metadata: WithMetadata['metadata']): Record<string, unknown> | undefined {
+/** The metadata of an activity, which Wealthfolio hands back as stored: as an object or as JSON text. */
+export function storedMetadata(metadata: WithMetadata['metadata']): Record<string, unknown> | undefined {
   let stored: unknown = metadata;
   if (typeof stored === 'string') {
     try {
@@ -21,7 +18,16 @@ function ownMetadata(metadata: WithMetadata['metadata']): Record<string, unknown
       return undefined;
     }
   }
-  if (!isRecord(stored)) return undefined;
+  return isRecord(stored) ? stored : undefined;
+}
+
+/**
+ * What this addon kept with an activity. Wealthfolio stores it under the addon's id; a host that kept it as given has
+ * it at the top.
+ */
+function ownMetadata(metadata: WithMetadata['metadata']): Record<string, unknown> | undefined {
+  const stored = storedMetadata(metadata);
+  if (!stored) return undefined;
   const addons = stored.addons;
   return isRecord(addons) ? (isRecord(addons[ADDON_ID]) ? addons[ADDON_ID] : undefined) : stored;
 }

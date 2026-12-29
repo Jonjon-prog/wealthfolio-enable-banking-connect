@@ -2,14 +2,18 @@ import { Icons, useAmountFormatting } from '@wealthfolio/ui';
 import { useId, useRef, useState, type ReactNode, type RefObject } from 'react';
 import type { BankSync } from '../hooks/useBankSync';
 import type { OpenEntry } from '../hooks/useOpenEntry';
+import type { Restore } from '../hooks/useRestore';
 import { useI18n } from '../i18n';
 import { activityTypeLabel } from '../lib/entries';
+import { erasesSplit } from '../lib/entry-correct';
 import { bankDates, changedSince, entryWords, willCreate } from '../lib/entry-detail';
 import type { EntryItem } from '../lib/entry-list';
 import { calendarDate, signedAmount } from '../lib/formatting';
+import { msg, type Message } from '../lib/message';
+import { sentences } from '../lib/overview';
 import { AlertBox } from './AlertBox';
 import { CopyButton } from './CopyField';
-import { Details } from './ui';
+import { Details, Sentences } from './ui';
 
 type Field = [name: string, value: ReactNode];
 
@@ -47,7 +51,8 @@ export function EntryDetail({
   const { t, text } = useI18n();
   const { formatAmount } = useAmountFormatting();
   const { activity, counterparty, remittance, reference } = item;
-  const { note } = open;
+  const { note, restore } = open;
+  const { offer } = restore;
   const words = entryWords(item);
   const date = text(calendarDate(item.date));
 
@@ -97,9 +102,28 @@ export function EntryDetail({
               {t('entries.detail.justImported')}
             </p>
           )}
-          {activity && <Activity item={item} activity={activity} />}
+          {restore.done && (
+            <p className="ebs-tx-done" role="status">
+              <Icons.Check aria-hidden="true" />
+              {t('entries.detail.restore.done')}
+            </p>
+          )}
+          {activity && <Activity item={item} activity={activity} restore={restore} spending={app.spending} />}
+          {restore.failure !== undefined && (
+            <AlertBox tone="bad" boxed title={t('entries.detail.restore.failed')} text={restore.failure} />
+          )}
           {(activity || just) && (
             <div className="ebs-tx-acts">
+              {offer && offer.state !== 'unclear' && (
+                <button
+                  className="ebs-btn ebs-btn-sm"
+                  disabled={offer.state === 'unread' || restore.busy}
+                  onClick={restore.start}
+                >
+                  {restore.busy && <Icons.Spinner className="ebs-spin" aria-hidden="true" />}
+                  {restore.busy ? t('entries.detail.restore.busy') : t('entries.detail.restore.action')}
+                </button>
+              )}
               <button className="ebs-btn ebs-btn-sm" onClick={() => void openActivities()}>
                 {t('entries.openActivities')}
                 <Icons.ArrowRight className="ebs-flip" aria-hidden="true" />
@@ -125,12 +149,39 @@ function Changed({ children, bank }: { children: string; bank: string }) {
   );
 }
 
-function Activity({ item, activity }: { item: EntryItem; activity: NonNullable<EntryItem['activity']> }) {
+/** What the correction of the amount does besides, or why it cannot be made. */
+function restoreNote({ offer }: Restore, item: EntryItem, spending: BankSync['spending']): Message | undefined {
+  if (offer?.state === 'unread') return msg('entries.detail.restore.unread');
+  if (offer?.state === 'unclear') return msg('entries.detail.restore.unclear');
+  // Wealthfolio splits no linked transfer.
+  if (offer?.state !== 'ready' || offer.other || spending?.enabled === false || !erasesSplit(item)) return undefined;
+  return msg('entries.detail.restore.split');
+}
+
+function Activity({
+  item,
+  activity,
+  restore,
+  spending,
+}: {
+  item: EntryItem;
+  activity: NonNullable<EntryItem['activity']>;
+  restore: Restore;
+  spending: BankSync['spending'];
+}) {
   const { t, text } = useI18n();
   const { formatAmount } = useAmountFormatting();
   const { description, comment } = activity;
-  const changed = changedSince(item);
-  const amount = activity.amount === null ? '—' : formatAmount(activity.amount, activity.currency);
+  const given = formatAmount(Math.abs(item.amount), item.currency);
+  // Just restored, it is the bank's, even when Wealthfolio could not be read again.
+  const changed = changedSince(item).filter((what) => what !== 'amount' || !restore.done);
+  const amount = restore.done
+    ? given
+    : activity.amount === null
+      ? '—'
+      : formatAmount(activity.amount, activity.currency);
+  const note = restoreNote(restore, item, spending);
+  const differs = msg('entries.detail.differs');
   const date = text(calendarDate(activity.date));
   return (
     <>
@@ -142,14 +193,7 @@ function Activity({ item, activity }: { item: EntryItem; activity: NonNullable<E
             : comment
               ? [[t('entries.detail.note'), <Own>{comment}</Own>] satisfies Field]
               : []),
-          [
-            t('entries.field.amount'),
-            changed.includes('amount') ? (
-              <Changed bank={formatAmount(Math.abs(item.amount), item.currency)}>{amount}</Changed>
-            ) : (
-              amount
-            ),
-          ],
+          [t('entries.field.amount'), changed.includes('amount') ? <Changed bank={given}>{amount}</Changed> : amount],
           [
             t('entries.field.date'),
             changed.includes('day') ? <Changed bank={text(calendarDate(item.date))}>{date}</Changed> : date,
@@ -157,7 +201,11 @@ function Activity({ item, activity }: { item: EntryItem; activity: NonNullable<E
           [t('entries.field.account'), activity.accountName],
         ]}
       />
-      {changed.length > 0 && <p className="ebs-muted ebs-tx-will">{t('entries.detail.differs')}</p>}
+      {changed.length > 0 && (
+        <p className="ebs-muted ebs-tx-will">
+          <Sentences wording={note ? sentences(differs, note) : differs} />
+        </p>
+      )}
     </>
   );
 }
