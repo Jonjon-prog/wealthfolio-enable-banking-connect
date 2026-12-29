@@ -305,7 +305,7 @@ describe('closeUnclosed', () => {
     expect(kept()).toEqual([B]);
   });
 
-  it('still counts as closed one it could not take out of storage, which the next try finds closed', async () => {
+  it('still counts as closed one it could not take out of storage', async () => {
     const { store } = makeStore([A]);
     store.delete.mockRejectedValueOnce(new Error('Storage unavailable'));
     expect((await pass(store, async () => {})).closed).toEqual([A]);

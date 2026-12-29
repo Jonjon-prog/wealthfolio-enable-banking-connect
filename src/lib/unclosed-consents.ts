@@ -188,6 +188,8 @@ export interface ClosingDeps {
   now(): number;
   /** Tries those Enable Banking did not know too, as the user asks. */
   unknown?: boolean;
+  /** The sessions closed already, which storage would not let go. */
+  over?: ReadonlySet<string>;
 }
 
 export interface ClosingOutcome {
@@ -217,7 +219,7 @@ export async function closeUnclosed(deps: ClosingDeps): Promise<ClosingOutcome> 
   return outcome;
 }
 
-async function closeEach({ store, client, now, unknown }: ClosingDeps, { closed, failures }: ClosingOutcome) {
+async function closeEach({ store, client, now, unknown, over }: ClosingDeps, { closed, failures }: ClosingOutcome) {
   const inUse = async (sessionId: string) => {
     try {
       return (await listedSessions(store)).has(sessionId);
@@ -227,6 +229,7 @@ async function closeEach({ store, client, now, unknown }: ClosingDeps, { closed,
     }
   };
   for (const { sessionId } of await listUnclosed(store, now())) {
+    if (over?.has(sessionId)) continue;
     const current = async () => {
       const consent = (await listUnclosed(store, now())).find((c) => c.sessionId === sessionId);
       return consent && (unknown || !consent.unknown) && !isClosing(consent, now()) ? consent : undefined;
@@ -245,7 +248,7 @@ async function closeEach({ store, client, now, unknown }: ClosingDeps, { closed,
       await markUnclosed(store, sessionId, lost).catch(() => undefined);
       continue;
     }
-    // One no longer there was told by the tab that closed it, or given up. One storage keeps is found closed next time.
+    // One no longer there was told by the tab that closed it, or given up. One storage keeps is the caller's to remember.
     const dropped = await dropUnclosed(store, [sessionId]).catch(() => [consent]);
     closed.push(...dropped);
   }
