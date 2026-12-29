@@ -63,6 +63,7 @@ export const ja = {
     renewedLost_other: '{{bank}}。{{accounts}} は銀行から提供されなくなりました。',
     lostAccounts_other: '{{accounts}} は銀行から提供されなくなりました。',
     bankRemoved: '銀行を削除しました',
+    consentClosed: '同意を終了しました',
     signInFailed: '銀行のサインインに失敗しました',
     counts: '新規: {{imported}}、Wealthfolio に既存: {{duplicates}}',
     countsLimited:
@@ -378,6 +379,17 @@ export const ja = {
     waiting_other: '{{banks}} へのサインインが、銀行からの応答を待っています。',
     abandon: '破棄',
   },
+  unclosed: {
+    note_other: 'アドオンは、使わなくなったこれらの同意を終了できませんでした。終了日までは有効なままです。',
+    until: '{{date}} まで有効',
+    unknown:
+      'Enable Banking は、保存済みのアプリケーションではこの同意を認識していません。別のアプリケーションで開始された可能性があります。銀行側で取り消すか、そのアプリケーションを保存し直して再試行してください。',
+    retrying: '終了しています…',
+    ignore: '無視',
+    problems: '{{problems}}',
+    banksUnread: '銀行の一覧を読み取れなかったため、アドオンはそこで処理を中止しました。もう一度お試しください。',
+    closed_other: '{{banks}} での同意を終了しました。',
+  },
   auth: {
     manual: 'このリンクをブラウザで開き、銀行でアクセスを承認してください。',
     linkLabel: '銀行の承認リンク',
@@ -480,6 +492,7 @@ export const ja = {
     removeTitle: 'この銀行を削除',
     removeNote: 'インポート済みの取引は Wealthfolio に残ります。',
     revokeFailed: '{{bank}} での同意を終了できませんでした。銀行側で取り消してください。',
+    revokeFailedKept: '{{bank}} での同意を終了できませんでした。概要からもう一度試せます。',
     renewedElsewhere:
       '{{bank}} の同意は別のタブで更新されたため、何も削除されませんでした。新しい同意を確認し、それでも削除する場合はもう一度銀行を削除してください。',
     remove: '削除…',

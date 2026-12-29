@@ -122,6 +122,7 @@ function open(progress: ImportProgress[], overrides: Partial<BankSync> = {}) {
     now: NOW,
     log: [],
     waiting: [],
+    leftOpen: [],
     dialog: null,
     busy: null,
     progress: [],
@@ -297,6 +298,13 @@ describe('the end of the setup guide', () => {
         },
       ],
       ['a sync that starts', () => act(() => update({ busy: 'all' }))],
+      [
+        'a consent another tab could not close',
+        () => {
+          const consent = { sessionId: 's', bank: { name: 'Demo Bank', country: 'FR' }, validUntil: '2099-01-01' };
+          act(() => update({ leftOpen: [consent] }));
+        },
+      ],
     ])('by %s, shows the overview at once', async (_by, cut) => {
       await start();
       cut();

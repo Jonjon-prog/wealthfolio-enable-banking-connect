@@ -75,6 +75,7 @@ export const it = {
     lostAccounts_many: 'La banca non fornisce più {{accounts}}.',
     lostAccounts_other: 'La banca non fornisce più {{accounts}}.',
     bankRemoved: 'Banca rimossa',
+    consentClosed: 'Consenso chiuso',
     signInFailed: 'Accesso alla banca non riuscito',
     counts: 'Nuove: {{imported}}, già in Wealthfolio: {{duplicates}}',
     countsLimited:
@@ -444,6 +445,24 @@ export const it = {
     waiting_other: 'Gli accessi a {{banks}} attendono ancora la risposta delle banche.',
     abandon: 'Scarta',
   },
+  unclosed: {
+    note_one:
+      'L’add-on non è riuscito a chiudere questo consenso, che non usa più. Resta aperto fino alla sua data di fine.',
+    note_many:
+      'L’add-on non è riuscito a chiudere questi consensi, che non usa più. Restano aperti fino alla loro data di fine.',
+    note_other:
+      'L’add-on non è riuscito a chiudere questi consensi, che non usa più. Restano aperti fino alla loro data di fine.',
+    until: 'Aperto fino al {{date}}',
+    unknown:
+      'Enable Banking non conosce questo consenso per l’applicazione salvata: probabilmente l’ha aperto un’altra. Revocalo dalla tua banca, oppure salva di nuovo quell’altra applicazione per riprovare.',
+    retrying: 'Chiusura…',
+    ignore: 'Ignora',
+    problems: '{{problems}}',
+    banksUnread: 'Non è stato possibile leggere l’elenco delle tue banche, quindi l’add-on si è fermato lì. Riprova.',
+    closed_one: 'Il consenso presso {{banks}} è chiuso.',
+    closed_many: 'I consensi presso {{banks}} sono chiusi.',
+    closed_other: 'I consensi presso {{banks}} sono chiusi.',
+  },
   auth: {
     manual: 'Apri questo link nel browser e autorizza l’accesso presso la tua banca.',
     linkLabel: 'Link di autorizzazione della banca',
@@ -559,6 +578,7 @@ export const it = {
     removeTitle: 'Rimuovi questa banca',
     removeNote: 'Le transazioni già importate restano in Wealthfolio.',
     revokeFailed: 'Non è stato possibile chiudere il consenso presso {{bank}}. Revocalo dalla tua banca.',
+    revokeFailedKept: 'Non è stato possibile chiudere il consenso presso {{bank}}. Puoi riprovare dalla panoramica.',
     renewedElsewhere:
       'Il consenso per {{bank}} è stato rinnovato in un’altra scheda, quindi non è stato rimosso nulla. Controlla il nuovo consenso, poi rimuovi di nuovo la banca se lo desideri ancora.',
     remove: 'Rimuovi…',

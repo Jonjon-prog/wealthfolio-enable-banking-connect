@@ -37,12 +37,13 @@ export function sessionEnded(error: unknown): boolean {
   return error instanceof ApiError && matches(error, ENDED_SESSION_CODES, ENDED_SESSION_TEXT);
 }
 
-/** An answer saying the session has ended or is unknown, whatever its status: the consent no longer works. */
-export function sessionGone(error: unknown): boolean {
-  return (
-    sessionEnded(error) || (error instanceof ApiError && matches(error, UNKNOWN_SESSION_CODES, UNKNOWN_SESSION_TEXT))
-  );
+/** An answer saying Enable Banking does not know the session: it may belong to another application. */
+export function sessionUnknown(error: unknown): boolean {
+  return error instanceof ApiError && matches(error, UNKNOWN_SESSION_CODES, UNKNOWN_SESSION_TEXT);
 }
+
+/** An answer saying the session has ended or is unknown, whatever its status: the consent no longer works. */
+export const sessionGone = (error: unknown): boolean => sessionEnded(error) || sessionUnknown(error);
 
 /**
  * A refusal of the application id and key themselves, as Settings words it, else undefined. A 401 that names
@@ -89,6 +90,15 @@ export function apiCause(error: ApiError): FailureCause | undefined {
   if (error.status === 429 || matches(error, RATE_LIMIT_CODES, RATE_LIMIT_TEXT)) return 'rateLimit';
   if (error.status >= 500) return 'unavailable';
   return undefined;
+}
+
+/**
+ * A rate limit of the bank rather than of Enable Banking, which another bank would not meet: by its code or its text,
+ * or under another status than the 429 of Enable Banking's own.
+ */
+export function bankRateLimited(error: unknown): boolean {
+  if (!(error instanceof ApiError) || apiCause(error) !== 'rateLimit') return false;
+  return error.status !== 429 || matches(error, RATE_LIMIT_CODES, /aspsp/i);
 }
 
 /** The cause of a failed call, known by the error's type and fields, never by the key of its message. */

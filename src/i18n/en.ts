@@ -67,6 +67,7 @@ export const en = {
     lostAccounts_one: '{{accounts}} is no longer provided by the bank.',
     lostAccounts_other: '{{accounts}} are no longer provided by the bank.',
     bankRemoved: 'Bank removed',
+    consentClosed: 'Consent closed',
     signInFailed: 'Bank sign-in failed',
     counts: 'New: {{imported}}, already in Wealthfolio: {{duplicates}}',
     countsLimited:
@@ -404,6 +405,20 @@ export const en = {
     waiting_other: "Sign-ins to {{banks}} are still waiting for the banks' answers.",
     abandon: 'Give up',
   },
+  unclosed: {
+    note_one: 'The addon could not close this consent, which it no longer uses. It stays open until its end date.',
+    note_other:
+      'The addon could not close these consents, which it no longer uses. They stay open until their end dates.',
+    until: 'Open until {{date}}',
+    unknown:
+      'Enable Banking does not know this consent for the saved application: another one probably opened it. Revoke it from your bank, or save that application again to retry.',
+    retrying: 'Closing…',
+    ignore: 'Ignore',
+    problems: '{{problems}}',
+    banksUnread: 'The list of your banks could not be read, so the addon stopped there. Try again.',
+    closed_one: 'The consent at {{banks}} is closed.',
+    closed_other: 'The consents at {{banks}} are closed.',
+  },
   auth: {
     manual: 'Open this link in your browser and authorize access at your bank.',
     linkLabel: 'Bank authorization link',
@@ -511,6 +526,7 @@ export const en = {
     removeTitle: 'Remove this bank',
     removeNote: 'Transactions already imported stay in Wealthfolio.',
     revokeFailed: 'The consent at {{bank}} could not be closed. Revoke it from your bank.',
+    revokeFailedKept: 'The consent at {{bank}} could not be closed. You can try again from the overview.',
     renewedElsewhere:
       'The consent for {{bank}} was renewed in another tab, so nothing was removed. Check the new consent, then remove the bank again if you still want to.',
     remove: 'Remove…',

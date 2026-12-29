@@ -74,6 +74,7 @@ export const pt = {
     lostAccounts_many: 'O banco não fornece mais {{accounts}}.',
     lostAccounts_other: 'O banco não fornece mais {{accounts}}.',
     bankRemoved: 'Banco removido',
+    consentClosed: 'Consentimento encerrado',
     signInFailed: 'O login no banco falhou',
     counts: 'Novas: {{imported}}, já no Wealthfolio: {{duplicates}}',
     countsLimited:
@@ -438,6 +439,24 @@ export const pt = {
     waiting_other: 'Os logins em {{banks}} ainda aguardam a resposta dos bancos.',
     abandon: 'Descartar',
   },
+  unclosed: {
+    note_one:
+      'O complemento não conseguiu encerrar este consentimento, que não usa mais. Ele continua aberto até a data de término.',
+    note_many:
+      'O complemento não conseguiu encerrar estes consentimentos, que não usa mais. Eles continuam abertos até a data de término.',
+    note_other:
+      'O complemento não conseguiu encerrar estes consentimentos, que não usa mais. Eles continuam abertos até a data de término.',
+    until: 'Aberto até {{date}}',
+    unknown:
+      'O Enable Banking não conhece este consentimento para o aplicativo salvo: provavelmente outro o abriu. Revogue-o pelo seu banco, ou salve novamente esse outro aplicativo para tentar de novo.',
+    retrying: 'Encerrando…',
+    ignore: 'Ignorar',
+    problems: '{{problems}}',
+    banksUnread: 'Não foi possível ler a lista dos seus bancos, então o complemento parou aí. Tente novamente.',
+    closed_one: 'O consentimento em {{banks}} está encerrado.',
+    closed_many: 'Os consentimentos em {{banks}} estão encerrados.',
+    closed_other: 'Os consentimentos em {{banks}} estão encerrados.',
+  },
   auth: {
     manual: 'Abra este link no navegador e autorize o acesso no seu banco.',
     linkLabel: 'Link de autorização do banco',
@@ -553,6 +572,7 @@ export const pt = {
     removeTitle: 'Remover este banco',
     removeNote: 'As transações já importadas continuam no Wealthfolio.',
     revokeFailed: 'Não foi possível encerrar o consentimento em {{bank}}. Revogue-o pelo seu banco.',
+    revokeFailedKept: 'Não foi possível encerrar o consentimento em {{bank}}. Você pode tentar novamente no resumo.',
     renewedElsewhere:
       'O consentimento de {{bank}} foi renovado em outra aba, então nada foi removido. Confira o novo consentimento e remova o banco de novo se ainda quiser.',
     remove: 'Remover…',

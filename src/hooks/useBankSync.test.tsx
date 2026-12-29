@@ -564,6 +564,8 @@ describe('useBankSync: the bank answer read on load', () => {
 });
 
 describe('useBankSync: a session the bank list could not record', () => {
+  pinClock();
+
   it('closes the session, tells the bank was not saved, and keeps the sign-in from waiting', async () => {
     const { ctx, api, data } = makeCtx();
     await savePending(api.storage, 's', DEMO);
@@ -599,7 +601,7 @@ describe('useBankSync: a session the bank list could not record', () => {
     await waitFor(() => expect(result.current.flow).toMatchObject({ step: 'notSaved' }));
     expect(api.toast.error).toHaveBeenCalledTimes(1);
     expect(api.toast.error).toHaveBeenCalledWith(
-      'The consent at Demo Bank could not be closed. Revoke it from your bank.',
+      'The consent at Demo Bank could not be closed. You can try again from the overview.',
     );
     const log = JSON.parse(data.get('eb-sync-log')!) as Array<{ ok: boolean; detail: string }>;
     expect(log).toHaveLength(1);
@@ -621,7 +623,7 @@ describe('useBankSync: a session the bank list could not record', () => {
 
     await waitFor(() => expect(result.current.flow).toMatchObject({ step: 'notSaved' }));
     expect(api.toast.error).toHaveBeenCalledWith(
-      'The consent at Demo Bank could not be closed. Revoke it from your bank.',
+      'The consent at Demo Bank could not be closed. You can try again from the overview.',
     );
     expect(stored(data)).toEqual([]);
   });
@@ -687,7 +689,7 @@ describe('useBankSync: a session the bank list could not record', () => {
     await landed(result);
     expect(api.toast.error).toHaveBeenCalledTimes(1);
     expect(api.toast.error).toHaveBeenCalledWith(
-      'The consent at Demo Bank could not be closed. Revoke it from your bank.',
+      'The consent at Demo Bank could not be closed. You can try again from the overview.',
     );
     expect(stored(data).map((c) => c.sessionId)).toEqual(['sess-1']);
     expect(JSON.parse(data.get('eb-connected')!)).toEqual(['s']);
@@ -4074,6 +4076,8 @@ describe('useBankSync: a refusal and the sign-in on screen', () => {
 });
 
 describe('useBankSync: a removal ends the sign-in to the same bank', () => {
+  pinClock();
+
   const RENEWING = { name: 'Bank A', country: 'FR' };
 
   /** Banks stored, a desktop host whose redirect flow waits until `answer(state)` is called. */
@@ -4315,7 +4319,7 @@ describe('useBankSync: a removal ends the sign-in to the same bank', () => {
 
     expect(stored(data)).toEqual([]);
     expect(api.toast.error).toHaveBeenCalledWith(
-      'The consent at Bank A could not be closed. Revoke it from your bank.',
+      'The consent at Bank A could not be closed. You can try again from the overview.',
     );
     expect(log(data)[0]).toMatchObject({
       ok: false,
@@ -6929,6 +6933,8 @@ describe('useBankSync: an account left out of imports', () => {
 });
 
 describe('useBankSync: a consent Enable Banking already closed', () => {
+  pinClock();
+
   const alreadyClosed = () =>
     new ApiError({ status: 400, method: 'DELETE', path: '/sessions/old', apiMessage: 'Session is closed' });
 
@@ -7012,9 +7018,298 @@ describe('useBankSync: a consent Enable Banking already closed', () => {
     await act(() => result.current.removeBank('sess-a'));
 
     expect(api.toast.error).toHaveBeenCalledWith(
-      'The consent at Bank A could not be closed. Revoke it from your bank.',
+      'The consent at Bank A could not be closed. You can try again from the overview.',
     );
     expect(stored(data)).toEqual([]);
+  });
+});
+
+describe('useBankSync: a consent left open, tried again', () => {
+  pinClock();
+  const KEY = 'eb-unclosed-consents';
+  const LEFT = { sessionId: 'left', bank: { name: 'Bank L', country: 'FR' }, validUntil: '2027-02-01T00:00:00Z' };
+  const kept = (data: Map<string, string>) => JSON.parse(data.get(KEY) ?? '[]') as Array<{ sessionId: string }>;
+  const down = () => new UnreachableError(msg('errors.unreachable'));
+  const unknownSession = () =>
+    new ApiError({
+      status: 404,
+      method: 'DELETE',
+      path: '/sessions/left',
+      apiMessage: 'No session found matching provided id',
+    });
+  /** The hook once its load is over, the try it makes then included. */
+  async function loaded(made: ReturnType<typeof makeCtx>) {
+    const hook = renderHook(() => useBankSync(made.ctx, ''));
+    await waitFor(() => expect(hook.result.current.savedUnread).toBe(false));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+    return { ...made, ...hook };
+  }
+
+  it('keeps the consent of a bank removed while Enable Banking could not be reached, then closes it', async () => {
+    const made = makeCtx();
+    made.data.set('eb-connections', JSON.stringify([BANK_A, BANK_B]));
+    const { result, api, data } = await loaded(made);
+    deleteSession.mockRejectedValue(down());
+
+    await act(() => result.current.removeBank('sess-a'));
+
+    expect(stored(data).map((c) => c.sessionId)).toEqual(['sess-b']);
+    const open = { sessionId: 'sess-a', bank: BANK_A.aspsp, validUntil: BANK_A.validUntil };
+    expect(kept(data)).toEqual([open]);
+    expect(result.current.leftOpen).toEqual([open]);
+    expect(api.toast.error).toHaveBeenCalledExactlyOnceWith(
+      'The consent at Bank A could not be closed. You can try again from the overview.',
+    );
+
+    await act(() => result.current.retryUnclosed());
+    expect(result.current.leftOpen).toEqual([open]);
+    expect(formatEnglish(result.current.unclosedProblem!)).toContain('Enable Banking could not be reached');
+    expect(api.toast.error).toHaveBeenCalledTimes(1);
+
+    deleteSession.mockResolvedValue(undefined);
+    await act(() => result.current.retryUnclosed());
+
+    expect(deleteSession).toHaveBeenLastCalledWith('sess-a');
+    expect(data.has(KEY)).toBe(false);
+    expect(result.current.leftOpen).toEqual([]);
+    expect(result.current.unclosedProblem).toBeUndefined();
+    expect(api.toast.success).toHaveBeenCalledExactlyOnceWith('The consent at Bank A is closed.');
+    expect(log(data)[0]).toMatchObject({ ok: true, kind: 'bank', title: 'Consent closed', detail: 'Bank A' });
+    expect(stored(data).map((c) => c.sessionId)).toEqual(['sess-b']);
+  });
+
+  it('keeps today’s message when the consent cannot be kept either', async () => {
+    const made = makeCtx();
+    made.data.set('eb-connections', JSON.stringify([BANK_A]));
+    const { result, api } = await loaded(made);
+    refuseWrites(api, KEY);
+    deleteSession.mockRejectedValue(down());
+
+    await act(() => result.current.removeBank('sess-a'));
+
+    expect(api.toast.error).toHaveBeenCalledExactlyOnceWith(
+      'The consent at Bank A could not be closed. Revoke it from your bank.',
+    );
+    expect(result.current.leftOpen).toEqual([]);
+  });
+
+  it('neither shows nor closes the consent of a bank whose removal could not be saved', async () => {
+    const made = makeCtx();
+    made.data.set('eb-connections', JSON.stringify([BANK_A]));
+    const { result, api, data } = await loaded(made);
+    refuseWrites(api, 'eb-connections');
+    deleteSession.mockRejectedValueOnce(down());
+
+    await act(() => result.current.removeBank('sess-a'));
+    expect(kept(data)).toHaveLength(1);
+    expect(result.current.leftOpen).toEqual([]);
+
+    deleteSession.mockClear();
+    await act(() => result.current.retryUnclosed());
+    expect(deleteSession).not.toHaveBeenCalled();
+    expect(stored(data).map((c) => c.sessionId)).toEqual(['sess-a']);
+  });
+
+  it('says nothing of a consent that ended before its bank was removed', async () => {
+    const made = makeCtx();
+    made.data.set('eb-connections', JSON.stringify([{ ...BANK_A, validUntil: '2026-12-01T00:00:00Z' }]));
+    const { result, api, data } = await loaded(made);
+    deleteSession.mockRejectedValue(down());
+
+    await act(() => result.current.removeBank('sess-a'));
+
+    expect(stored(data)).toEqual([]);
+    expect(data.has(KEY)).toBe(false);
+    expect(api.toast.error).not.toHaveBeenCalled();
+    expect(log(data)).toEqual([expect.objectContaining({ ok: true, title: 'Bank removed', detail: 'Bank A' })]);
+  });
+
+  it('keeps the previous consent of a renewal before closing it, and tells it only once that failed', async () => {
+    const { ctx, api, data } = makeCtx();
+    data.set('eb-connections', JSON.stringify([{ ...BANK_A, sessionId: 'old', aspsp: DEMO }]));
+    await savePending(api.storage, 's', DEMO);
+    let refuse = (_e: Error) => {};
+    deleteSession.mockImplementationOnce(() => new Promise((_resolve, reject) => (refuse = reject)));
+
+    const { result } = renderHook(() => useBankSync(ctx, '?code=c&state=s'));
+
+    await waitFor(() => expect(deleteSession).toHaveBeenCalledWith('old'));
+    // A page closed now would have nothing else to find that session with.
+    expect(kept(data).map((c) => c.sessionId)).toEqual(['old']);
+    // Neither a return to the page nor the try of the load takes it for one left open.
+    act(() => void window.dispatchEvent(new Event('focus')));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+    expect(result.current.leftOpen).toEqual([]);
+    expect(deleteSession).toHaveBeenCalledTimes(1);
+
+    await act(async () => refuse(down()));
+    await landed(result);
+    await waitFor(() => expect(result.current.leftOpen.map((c) => c.sessionId)).toEqual(['old']));
+    expect(kept(data)[0]).not.toHaveProperty('closing');
+    expect(stored(data).map((c) => c.sessionId)).toEqual(['sess-1']);
+    // The history tells it, and the overview: no toast.
+    expect(api.toast.error).not.toHaveBeenCalled();
+  });
+
+  it('says nothing of a consent another tab is closing', async () => {
+    const made = makeCtx();
+    const { result, data } = await loaded(made);
+    data.set(KEY, JSON.stringify([{ ...LEFT, closing: Date.now() }]));
+    act(() => void window.dispatchEvent(new Event('focus')));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+    expect(result.current.leftOpen).toEqual([]);
+
+    // That tab was closed before its call ended.
+    vi.setSystemTime(Date.now() + 3 * 60_000);
+    act(() => void window.dispatchEvent(new Event('focus')));
+    await waitFor(() => expect(result.current.leftOpen).toHaveLength(1));
+  });
+
+  it('keeps nothing of a renewal whose previous consent closed', async () => {
+    const { ctx, api, data } = makeCtx();
+    data.set('eb-connections', JSON.stringify([{ ...BANK_A, sessionId: 'old', aspsp: DEMO }]));
+    await savePending(api.storage, 's', DEMO);
+    const { result } = renderHook(() => useBankSync(ctx, '?code=c&state=s'));
+    await landed(result);
+    await waitFor(() => expect(data.has(KEY)).toBe(false));
+    expect(result.current.leftOpen).toEqual([]);
+  });
+
+  it('keeps a session whose bank sent no account, with the end date its opening gave', async () => {
+    const { ctx, api, data } = makeCtx();
+    await savePending(api.storage, 's', DEMO);
+    createSession.mockResolvedValue({
+      session_id: 'empty',
+      access: { valid_until: '2027-03-01T00:00:00Z' },
+      accounts: [],
+    });
+    deleteSession.mockRejectedValue(down());
+
+    const { result } = renderHook(() => useBankSync(ctx, '?code=c&state=s'));
+
+    await waitFor(() => expect(result.current.flow.step).toBe('noAccounts'));
+    expect(kept(data)).toEqual([{ sessionId: 'empty', bank: DEMO, validUntil: '2027-03-01T00:00:00Z' }]);
+  });
+
+  it('tries once on load, and tells a success in the history alone', async () => {
+    const made = makeCtx();
+    made.data.set(KEY, JSON.stringify([LEFT]));
+    const { result, api, data } = await loaded(made);
+
+    await waitFor(() => expect(data.has(KEY)).toBe(false));
+    expect(deleteSession).toHaveBeenCalledExactlyOnceWith('left');
+    await waitFor(() => expect(result.current.leftOpen).toEqual([]));
+    expect(log(data)).toEqual([expect.objectContaining({ ok: true, title: 'Consent closed', detail: 'Bank L' })]);
+    expect(api.toast.success).not.toHaveBeenCalled();
+  });
+
+  it('fails on load without a word, and does not insist when the user comes back', async () => {
+    const made = makeCtx();
+    made.data.set(KEY, JSON.stringify([LEFT]));
+    deleteSession.mockRejectedValue(
+      new ApiError({ status: 500, method: 'DELETE', path: '/sessions/left', apiMessage: 'left is stuck' }),
+    );
+    const { result, api, data } = await loaded(made);
+    expect(deleteSession).toHaveBeenCalledTimes(1);
+
+    act(() => void window.dispatchEvent(new Event('focus')));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+
+    expect(deleteSession).toHaveBeenCalledTimes(1);
+    expect(result.current.leftOpen).toEqual([LEFT]);
+    expect(result.current.unclosedProblem).toBeUndefined();
+    expect(api.toast.error).not.toHaveBeenCalled();
+    expect(data.has('eb-sync-log')).toBe(false);
+    expect(api.logger.warn).toHaveBeenCalledWith('Enable Banking DELETE /sessions/{id} did not close a consent (500)');
+    expect(JSON.stringify(api.logger.warn.mock.calls)).not.toContain('left is stuck');
+  });
+
+  it('calls nothing on load while the user has not approved the host', async () => {
+    const made = makeCtx({ getApprovedHosts: async () => [] });
+    made.data.set(KEY, JSON.stringify([LEFT]));
+    const { result } = await loaded(made);
+    expect(deleteSession).not.toHaveBeenCalled();
+    expect(result.current.leftOpen).toEqual([LEFT]);
+  });
+
+  it('tries an unknown session again only when the user asks', async () => {
+    const made = makeCtx();
+    made.data.set(KEY, JSON.stringify([LEFT]));
+    deleteSession.mockRejectedValue(unknownSession());
+    const { result } = await loaded(made);
+    expect(result.current.leftOpen).toEqual([{ ...LEFT, unknown: true }]);
+    cleanup();
+    deleteSession.mockClear();
+
+    const again = await loaded(made);
+    expect(deleteSession).not.toHaveBeenCalled();
+    await act(() => again.result.current.retryUnclosed());
+    expect(deleteSession).toHaveBeenCalledExactlyOnceWith('left');
+    // Its line says it.
+    expect(again.result.current.unclosedProblem).toBeUndefined();
+  });
+
+  it('tells the consent it closed even when the next one cannot be tried', async () => {
+    const made = makeCtx();
+    const { result, api, data } = await loaded(made);
+    data.set(KEY, JSON.stringify([LEFT, { ...LEFT, sessionId: 'next', bank: { name: 'Bank N', country: 'FR' } }]));
+    deleteSession.mockImplementation(async () => void data.set('eb-connections', 'not json'));
+
+    await act(() => result.current.retryUnclosed());
+
+    expect(deleteSession).toHaveBeenCalledExactlyOnceWith('left');
+    expect(log(data)).toEqual([expect.objectContaining({ title: 'Consent closed', detail: 'Bank L' })]);
+    expect(api.toast.success).toHaveBeenCalledExactlyOnceWith('The consent at Bank L is closed.');
+    expect(formatEnglish(result.current.unclosedProblem!)).toContain('The list of your banks could not be read');
+    expect(result.current.leftOpen.map((c) => c.sessionId)).toEqual(['next']);
+  });
+
+  it('closes once for a double click', async () => {
+    const made = makeCtx();
+    made.data.set(KEY, JSON.stringify([{ ...LEFT, unknown: true }]));
+    const { result } = await loaded(made);
+    await act(async () => {
+      const { retryUnclosed } = result.current;
+      await Promise.all([retryUnclosed(), retryUnclosed()]);
+    });
+    expect(deleteSession).toHaveBeenCalledTimes(1);
+    expect(result.current.retryingUnclosed).toBe(false);
+  });
+
+  it('forgets what the user ignores, without a call', async () => {
+    const made = makeCtx();
+    made.data.set(KEY, JSON.stringify([{ ...LEFT, unknown: true }]));
+    const { result, data } = await loaded(made);
+    await act(() => result.current.ignoreUnclosed());
+    expect(result.current.leftOpen).toEqual([]);
+    expect(data.has(KEY)).toBe(false);
+    expect(deleteSession).not.toHaveBeenCalled();
+  });
+
+  it('shows on return what another tab closed or left open', async () => {
+    const made = makeCtx();
+    const { result, data } = await loaded(made);
+    data.set(KEY, JSON.stringify([LEFT]));
+    act(() => void window.dispatchEvent(new Event('focus')));
+    await waitFor(() => expect(result.current.leftOpen).toEqual([LEFT]));
+    data.delete(KEY);
+    act(() => void window.dispatchEvent(new Event('focus')));
+    await waitFor(() => expect(result.current.leftOpen).toEqual([]));
+  });
+
+  it('never writes the session in the log nor in a warning, even when the answer names it', async () => {
+    const made = makeCtx();
+    made.data.set('eb-connections', JSON.stringify([BANK_A]));
+    const { result, api, data } = await loaded(made);
+    deleteSession.mockRejectedValue(
+      new ApiError({ status: 409, method: 'DELETE', path: '/sessions/sess-a', apiMessage: 'sess-a is busy' }),
+    );
+    await act(() => result.current.removeBank('sess-a'));
+    await act(() => result.current.retryUnclosed());
+    expect(log(data)[0].detail).toBe('Bank A; consent not closed: Enable Banking answered with error 409.');
+    expect(formatEnglish(result.current.unclosedProblem!)).toBe('Bank A: Enable Banking answered with error 409.');
+    const said = [api.logger.warn, api.toast.error, api.toast.success].map((f) => f.mock.calls);
+    expect(JSON.stringify([said, data.get('eb-sync-log')])).not.toContain('sess-a');
   });
 });
 

@@ -5,6 +5,7 @@ import type { EndView } from '../components/SetupEnd';
 import { PendingCard } from '../components/PendingCard';
 import { SetupCard } from '../components/SetupCard';
 import { Details, Sentences, Switch } from '../components/ui';
+import { UnclosedCard } from '../components/UnclosedCard';
 import type { BankSync } from '../hooks/useBankSync';
 import { useI18n } from '../i18n';
 import { timeAgo } from '../lib/bank';
@@ -85,6 +86,7 @@ export function OverviewView({ app, end }: { app: BankSync; end?: EndView }) {
         <div className="ebs-ov-grid">
           <div className={`ebs-ov-col ebs-ov-banks${connections.length === 1 ? ' ebs-n1' : ''}`}>
             <PendingCard app={app} />
+            <UnclosedCard app={app} />
             {connections.map((c, i) => (
               <BankCard
                 key={c.sessionId}

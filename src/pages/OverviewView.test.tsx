@@ -88,6 +88,7 @@ function appWith(over: Partial<BankSync> = {}): BankSync {
     connect: vi.fn(async () => {}),
     renew: vi.fn(async () => {}),
     waiting: [],
+    leftOpen: [],
     reopenPending: vi.fn(async () => {}),
     abandonPending: vi.fn(async () => {}),
     submitReturnUrl: vi.fn(async () => true),
