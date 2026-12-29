@@ -140,6 +140,15 @@ afterEach(cleanup);
  * the first read, the mount load's, released by `release()`. The setup guide is done unless `newUser`, so it stays
  * out of the tests about anything else.
  */
+/** Runs `answer`, then waits until the change it asks for has read the list, and had the time to write it. */
+async function listReadAfter(api: ReturnType<typeof makeCtx>['api'], answer: () => unknown) {
+  const reads = () => api.storage.get.mock.calls.filter(([key]) => key === 'eb-connections').length;
+  const before = reads();
+  await answer();
+  await waitFor(() => expect(reads()).toBeGreaterThan(before));
+  await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+}
+
 function makeCtx(
   options: {
     holdFirstConnectionsRead?: boolean;
@@ -5123,14 +5132,11 @@ describe('useBankSync: when each consent started', () => {
     renderHook(() => useBankSync(ctx, ''));
     await waitFor(() => expect(getSession).toHaveBeenCalledWith('start-left'));
     const writes = connectionWrites(api);
-    try {
-      // Another tab removes the bank meanwhile.
-      data.set('eb-connections', JSON.stringify([unstarted('start-left-other', { aspsp: DEMO })]));
-    } finally {
-      answer(ANSWER);
-    }
+    // Another tab removes the bank meanwhile.
+    data.set('eb-connections', JSON.stringify([unstarted('start-left-other', { aspsp: DEMO })]));
+    await listReadAfter(api, () => answer(ANSWER));
 
-    await waitFor(() => expect(connectionWrites(api)).toBeGreaterThan(writes));
+    expect(connectionWrites(api)).toBe(writes);
     expect(stored(data)).toEqual([unstarted('start-left-other', { aspsp: DEMO })]);
   });
 
@@ -5143,16 +5149,13 @@ describe('useBankSync: when each consent started', () => {
     renderHook(() => useBankSync(ctx, ''));
     await waitFor(() => expect(getSession).toHaveBeenCalledWith('start-filled'));
     const writes = connectionWrites(api);
-    try {
-      data.set(
-        'eb-connections',
-        JSON.stringify([unstarted('start-filled', { consentStart: '2026-11-30T08:00:00.000Z' })]),
-      );
-    } finally {
-      answer(ANSWER);
-    }
+    data.set(
+      'eb-connections',
+      JSON.stringify([unstarted('start-filled', { consentStart: '2026-11-30T08:00:00.000Z' })]),
+    );
+    await listReadAfter(api, () => answer(ANSWER));
 
-    await waitFor(() => expect(connectionWrites(api)).toBeGreaterThan(writes));
+    expect(connectionWrites(api)).toBe(writes);
     expect(stored(data)[0].consentStart).toBe('2026-11-30T08:00:00.000Z');
   });
 
@@ -5353,9 +5356,9 @@ describe('useBankSync: the hash Enable Banking gives each account', () => {
     await waitFor(() => expect(getSession).toHaveBeenCalledTimes(1));
 
     data.set('eb-connections', JSON.stringify(now));
-    await answer(ANSWER);
+    await listReadAfter(api, () => answer(ANSWER));
 
-    await waitFor(() => expect(api.storage.set).toHaveBeenCalledWith('eb-connections', expect.anything()));
+    expect(api.storage.set).not.toHaveBeenCalledWith('eb-connections', expect.anything());
     expect(stored(data)).toEqual(now);
   });
 

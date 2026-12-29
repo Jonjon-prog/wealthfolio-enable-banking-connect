@@ -184,6 +184,48 @@ describe('updateConnections', () => {
     expect(watcher.mock.calls).toEqual([[[bank('b')], []]]);
   });
 
+  it('writes nothing for a change that leaves the list as it is, and tells what it read', async () => {
+    const s = memory();
+    await s.set('eb-connections', JSON.stringify([bank('a')]));
+    s.set = vi.fn(s.set);
+    const watcher = vi.fn();
+    watch(watcher);
+
+    await expect(updateConnections(s, (list) => list)).resolves.toEqual({ previous: [bank('a')], list: [bank('a')] });
+
+    expect(s.set).not.toHaveBeenCalled();
+    expect(watcher.mock.calls).toEqual([[[bank('a')], [bank('a')]]]);
+  });
+
+  it('tells no list it left as it is once a later read told a newer one', async () => {
+    const s = memory();
+    await s.set('eb-connections', JSON.stringify([bank('a')]));
+    const get = s.get;
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    // The change reads first, and ends last.
+    s.get = vi.fn(get).mockImplementationOnce(async (key) => {
+      const old = await get(key);
+      await held;
+      return old;
+    });
+    const watcher = vi.fn();
+    watch(watcher);
+
+    const change = updateConnections(s, (list) => list);
+    try {
+      await vi.waitFor(() => expect(s.get).toHaveBeenCalledTimes(1));
+      // Another tab writes, then this one reads the list again.
+      await s.set('eb-connections', JSON.stringify([bank('a'), bank('b')]));
+      await refreshConnections(s);
+    } finally {
+      release();
+    }
+    await change;
+
+    expect(watcher.mock.calls.map(([list]) => ids(list))).toEqual([['a', 'b']]);
+  });
+
   it('writes the list and runs the next change even when a watcher throws', async () => {
     const s = memory();
     const after = vi.fn();
