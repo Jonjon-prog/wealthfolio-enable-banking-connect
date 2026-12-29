@@ -342,3 +342,25 @@ describe('the scenario of amounts to set back to the bank', () => {
     expect(await restore(api, '98001004')).toMatchObject({ link: { state: 'unclear' }, outcome: { state: 'moved' } });
   });
 });
+
+describe('the scenarios of a consent not closed', () => {
+  const closes = async (id: string, sessionId: string) => {
+    const client = await createClient(await open(id));
+    return () =>
+      client.deleteSession(sessionId).then(
+        () => 'closed',
+        (e: Error) => e.message,
+      );
+  };
+
+  it('refuse the first closing, then let it go', async () => {
+    const close = await closes('consent-not-closed', 'any');
+    expect(await close()).toContain('503');
+    expect(await close()).toBe('closed');
+  });
+
+  it('never know the session of another application', async () => {
+    const close = await closes('consent-unknown', 'demo-open-1');
+    expect([await close(), await close(), await close()].every((m) => m.includes('No session found'))).toBe(true);
+  });
+});
