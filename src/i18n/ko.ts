@@ -30,6 +30,7 @@ export const ko = {
       loan: '대출',
     },
     twoSentences: '{{first}} {{next}}',
+    asSentence: '{{text}}.',
   },
   time: {
     never: '없음',

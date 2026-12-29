@@ -31,6 +31,7 @@ export const zhHant = {
       loan: '貸款',
     },
     twoSentences: '{{first}}{{next}}',
+    asSentence: '{{text}}。',
   },
   time: {
     never: '從未',

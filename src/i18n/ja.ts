@@ -31,6 +31,7 @@ export const ja = {
       loan: 'ローン',
     },
     twoSentences: '{{first}}{{next}}',
+    asSentence: '{{text}}。',
   },
   time: {
     never: 'なし',

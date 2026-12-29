@@ -19,8 +19,8 @@ import { apiProblem, problemCause, type FailureCause } from './api-problem';
 import { credentialsAccepted, credentialsVerdictOf, lastResultOf, sentAtOf } from './bank';
 import { ApiError, TransactionsPeriodError, type TransactionsOptions } from './client';
 import { calendarDate } from './formatting';
-import { AddonError, formatEnglish, msg, type Message, type Wording } from './message';
-import { leftOutNote } from './overview';
+import { AddonError, andList, formatEnglish, msg, type Message, type Wording } from './message';
+import { leftOutNote, sentences } from './overview';
 import type { Rewrite } from './rewrite';
 import { isSynced, lastSyncDay } from './setup';
 import {
@@ -384,9 +384,19 @@ export async function syncConnection(
   return { outcomes, reports, stopped };
 }
 
+const SENTENCE_END = /[.!?…。！？؟]["'”’»)\]]*$/;
+
+/** A text of the host as a sentence of its own, as most end without a period; a message of ours stays as it is. */
+function asSentence(error: Wording): Wording {
+  if (typeof error !== 'string') return error;
+  const text = error.trim();
+  return !text || SENTENCE_END.test(text) ? text : msg('common.asSentence', { text });
+}
+
 /**
  * One sentence per cause, naming every account it stopped, bank by bank, in the order they failed: one cause
- * that stops several accounts, such as a bank down or Wealthfolio refusing every call, is told once.
+ * that stops several accounts, such as a bank down or Wealthfolio refusing every call, is told once. All in one
+ * message, one sentence after the other, as a toast of Wealthfolio keeps no line break; none without a failure.
  */
 export function failureMessages(failures: readonly AccountFailure[]): Message[] {
   const byCause = new Map<string, { error: Wording; banks: Map<string, Wording[]>; count: number }>();
@@ -398,13 +408,16 @@ export function failureMessages(failures: readonly AccountFailure[]): Message[] 
     group.banks.set(bank, [...accounts, account]);
     group.count++;
   }
-  return [...byCause.values()].map(({ error, banks, count }) =>
+  const [first, ...others] = [...byCause.values()].map(({ error, banks, count }) =>
     msg('errors.syncFailed', {
       count,
-      accounts: [...banks].map(([bank, accounts]) => msg('errors.bankAccounts', { bank, accounts })),
-      problem: error,
+      accounts: andList(
+        [...banks].map(([bank, accounts]) => msg('errors.bankAccounts', { bank, accounts: andList(accounts) })),
+      ),
+      problem: asSentence(error),
     }),
   );
+  return first ? [sentences(first, ...others)] : [];
 }
 
 /** The English line for `logger.warn`: the failure, and the call that failed without its id. */

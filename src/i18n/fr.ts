@@ -30,6 +30,7 @@ export const fr = {
       loan: 'Prêt',
     },
     twoSentences: '{{first}} {{next}}',
+    asSentence: '{{text}}.',
   },
   time: {
     never: 'jamais',
