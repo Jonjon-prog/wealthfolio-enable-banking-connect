@@ -112,7 +112,7 @@ function fakeApp(overrides: Partial<BankSync> = {}): BankSync {
     renew: vi.fn(async () => {}),
     cancelSignIn: vi.fn(async () => {}),
     reopenAuth: vi.fn(async () => {}),
-    linkAccounts: vi.fn(async () => true),
+    linkAccounts: vi.fn(async () => ({ outcome: 'saved', written: {} })),
     leaveFoundAccounts: vi.fn(),
     loadCountries: vi.fn(async () => ['FR']),
     loadBanks: vi.fn(async () => [BANK, OTHER]),
@@ -295,8 +295,8 @@ describe('GuideView: step 3, the accounts found', () => {
     await pick('JANE DOE CARD', "Don't import");
     await userEvent.click(button('Link 1 account and continue'));
     expect(app.linkAccounts).toHaveBeenCalledWith('session-1', [
-      { uid: 'uid-1', patch: { accountId: 'wf-1', importFrom: undefined } },
-      { uid: 'uid-2', patch: { ignored: true } },
+      expect.objectContaining({ uid: 'uid-1', patch: { accountId: 'wf-1', importFrom: undefined } }),
+      expect.objectContaining({ uid: 'uid-2', patch: { ignored: true } }),
     ]);
   });
 
@@ -663,6 +663,16 @@ describe('GuideView: step 3 of a guide reopened from Settings', () => {
       expect(app.linkAccounts).toHaveBeenCalledTimes(1);
       await pick('JANE DOE CARD', 'Card');
       await waitFor(() => expect(button('Continue').disabled).toBe(false));
+    });
+
+    it('go on without a write once a change made elsewhere took the place of the choice', async () => {
+      const { rerender } = render(page(fakeApp(on(LINKED))));
+      await pick('JANE DOE CARD', "Don't import");
+      expect(screen.queryByRole('button', { name: 'Continue' })).toBeNull();
+      const [one, two] = LINKED.accounts;
+      rerender(page(fakeApp(on({ ...LINKED, accounts: [one, { ...two, importFrom: '2026-09-01' }] }))));
+      expect(screen.getByRole('status').textContent).toContain('This account changed while this page was open.');
+      expect(button('Continue').disabled).toBe(false);
     });
 
     it('wait for the date of a start asked for, and go on once back to the full history', async () => {

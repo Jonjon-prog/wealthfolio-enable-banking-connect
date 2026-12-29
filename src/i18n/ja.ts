@@ -496,6 +496,7 @@ export const ja = {
   },
   changedElsewhere: {
     account: 'この画面を開いている間に、この口座が変更されました。',
+    accountOnPage: 'このページを開いている間に、この口座が変更されました。',
     accountReplaced:
       '行った変更は、保存されている内容に置き換えられました。内容を確認し、必要であればもう一度変更してください。',
     renewed:

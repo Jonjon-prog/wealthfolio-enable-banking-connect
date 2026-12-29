@@ -481,6 +481,7 @@ export const zhHant = {
   },
   changedElsewhere: {
     account: '此對話框開啟期間，此帳戶已變更。',
+    accountOnPage: '此頁面開啟期間，此帳戶已變更。',
     accountReplaced: '已儲存的內容取代了您的變更：請檢查，如仍需要，請重新進行變更。',
     renewed: '{{bank}} 的授權已在另一個分頁中續期，因此未做任何變更：請檢查新的授權，如仍需要，請重新進行變更。',
     removed: '{{bank}} 已在另一個分頁中移除，因此未做任何變更。',

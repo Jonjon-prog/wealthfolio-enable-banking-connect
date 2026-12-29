@@ -13,7 +13,15 @@ import {
 import { useEffect, useId, useRef, useState } from 'react';
 import type { BankSync } from '../hooks/useBankSync';
 import { useI18n } from '../i18n';
-import { DONT_IMPORT, NEW_ACCOUNT, sameSettings, savedSettings, type AccountSettings } from '../lib/account-draft';
+import {
+  asShown,
+  choiceLost,
+  DONT_IMPORT,
+  NEW_ACCOUNT,
+  sameSettings,
+  savedSettings,
+  type AccountSettings,
+} from '../lib/account-draft';
 import {
   accountCurrency,
   accountWithCurrency,
@@ -93,9 +101,7 @@ export function EditAccountDialog({
   const close = () => app.closeDialog({ kind: 'account', sessionId, uid, ...(from && { from }) });
   const now = savedSettings(account);
   // Its own save changes the account too: that one is no news, and the dialog stays as it is until it closes.
-  const stale =
-    !saving &&
-    (now.target !== base.target || now.syncEnabled !== base.syncEnabled || now.importFrom !== base.importFrom);
+  const stale = !saving && !asShown(now, base);
   const saved = stale ? now : base;
   if (stale) {
     const target = kept.target ?? base.target;
@@ -104,7 +110,7 @@ export function EditAccountDialog({
       syncEnabled: kept.syncEnabled ?? base.syncEnabled,
       importFrom: ownStart(base, kept.own ?? {}, target) ?? kept.found?.date ?? '',
     };
-    if (!sameSettings(mine, base) && !sameSettings(mine, now)) setDropped(true);
+    if (choiceLost(mine, base, now)) setDropped(true);
     setBase(now);
     setKept({});
   }
@@ -177,7 +183,8 @@ export function EditAccountDialog({
     setKept((d) => ({ ...d, looking: false, found: undefined, own: { ...d.own, [target]: date }, last: date }));
   };
 
-  // Not saved: a failure keeps the draft; a bank changed in another tab already moved or closed the dialog.
+  // Not saved: a failure keeps the draft; an account changed elsewhere shows as saved, above; a bank changed in
+  // another tab already moved or closed the dialog.
   const store = async () => {
     if (savingRef.current) return false;
     savingRef.current = true;
@@ -195,6 +202,7 @@ export function EditAccountDialog({
               importFrom: importFrom || undefined,
               ...(creating && { name: name.trim() }),
             },
+        saved,
       );
       stored = outcome === 'saved';
       return stored && shown.current;

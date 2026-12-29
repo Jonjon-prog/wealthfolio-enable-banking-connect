@@ -489,6 +489,7 @@ export const ko = {
   },
   changedElsewhere: {
     account: '이 창이 열려 있는 동안 이 계좌가 변경되었습니다.',
+    accountOnPage: '이 페이지가 열려 있는 동안 이 계좌가 변경되었습니다.',
     accountReplaced: '저장된 내용이 변경한 내용을 대체했습니다. 내용을 확인한 뒤 필요하면 다시 변경하세요.',
     renewed:
       '{{bank}}의 동의가 다른 탭에서 갱신되어 아무것도 변경되지 않았습니다. 새 동의를 확인한 뒤 필요하면 다시 변경하세요.',

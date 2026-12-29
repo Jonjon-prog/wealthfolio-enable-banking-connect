@@ -1,6 +1,8 @@
 import type { Account, AddonContext } from '@wealthfolio/addon-sdk';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useI18n } from '../i18n';
+import { NEW_ACCOUNT, type AccountSettings, type ShownSettings } from '../lib/account-draft';
+import { saveOver, type AccountPatch } from '../lib/account-save';
 import { accountTitle, buildAccountPayload } from '../lib/accounts';
 import { apiProblem, sessionEnded } from '../lib/api-problem';
 import { createClient, createSyncDeps } from '../lib/api-deps';
@@ -28,13 +30,11 @@ import {
 import {
   defaultBankColor,
   goneNotice,
-  ignoreAccount,
   removeConnection,
   renewConnection,
   sameBank,
   setBankColor,
   successor,
-  updateAccount,
   resumeAll,
 } from '../lib/bank';
 import { closedAll, closedTo, dialogOn, sameDialog, type Dialog } from '../lib/dialog';
@@ -76,7 +76,6 @@ import {
   sameAbsent,
   unseen,
   withAbsent,
-  withoutDeadLink,
   type HostAccounts,
 } from '../lib/host-accounts';
 import { API_HOST, approvedHostsOnce, hostStatus, type HostApprovals } from '../lib/host-approval';
@@ -172,8 +171,25 @@ export type { Arrival, AuthStatus, Dialog, Flow, FlowBank, View };
 type FlowPage = 'add' | 'renew';
 const NONE = new Set<string>();
 const NO_HOST: HostAccounts<Account> = { accounts: [], absent: new Map() };
-/** What became of a change: made, not made since another tab renewed or removed the bank first, or failed. */
-export type ChangeOutcome = 'saved' | 'gone' | 'failed';
+/**
+ * What became of a change: made, not made since another tab renewed or removed the bank first (`gone`) or since the
+ * account changed after the screen showed it (`changed`), or failed.
+ */
+export type ChangeOutcome = 'saved' | 'gone' | 'changed' | 'failed';
+/** A choice on a bank account: what to save, and the settings the screen showed when the user made it. */
+export interface AccountChoice {
+  uid: string;
+  /** `name`: of the Wealthfolio account to create, for `NEW_ACCOUNT`. */
+  patch: AccountPatch & { name?: string };
+  shown: ShownSettings;
+}
+/** What saving several choices came to: where it stopped, and what each account written now holds. */
+export interface LinkOutcome {
+  outcome: ChangeOutcome;
+  /** The account it stopped at. */
+  uid?: string;
+  written: Readonly<Record<string, AccountSettings>>;
+}
 /** An application Enable Banking accepted, and the saved one it would replace, for the user to confirm. */
 export interface OtherApplication {
   application: CheckedApplication;
@@ -2291,25 +2307,29 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
   /**
    * Saves an account's settings on its session as storage holds it. Once another tab renewed or removed the bank,
    * nothing changes: the new consent is never edited unseen, the dialog follows the list (`follow`), and the user
-   * is told why. "Create and link" checks the account is still there before it creates the Wealthfolio account.
+   * is told why. Nor once the account is no longer as the screen showed it (`shown`), and the screen says so. "Create
+   * and link" checks both before it creates the Wealthfolio account.
    */
   const saveAccount = (
     sessionId: string,
     uid: string,
-    patch: { accountId?: string; syncEnabled?: boolean; importFrom?: string; name?: string } | { ignored: true },
-    /** Told the Wealthfolio account this save created and linked, once the link is written. */
-    linkedNew?: (accountId: string) => void,
+    patch: AccountChoice['patch'],
+    shownSettings: ShownSettings,
+    /** Told once the settings are written: what the account now holds, and the Wealthfolio account this save created. */
+    onWritten?: (settings: AccountSettings, created?: string) => void,
   ): Promise<ChangeOutcome> =>
     changing(sessionId, async () => {
       const shown = connectionsRef.current.find((c) => c.sessionId === sessionId);
       const key = `${sessionId}:${uid}`;
       try {
-        const ignore = 'ignored' in patch;
         // The name only names a Wealthfolio account created here: it is not a setting of the bank account.
-        const { name, ...settings } = ignore ? { name: undefined } : patch;
-        let accountId = ignore ? undefined : patch.accountId;
+        const { name, ...settings } = patch;
+        const ignore = 'ignored' in settings;
+        const over = (list: Connection[], change: AccountPatch, shown = shownSettings) =>
+          saveOver(list, { sessionId, uid, patch: change, shown, absent: hostRef.current.absent });
+        let accountId = 'ignored' in settings ? undefined : settings.accountId;
         let created: string | undefined;
-        if (accountId === 'new') {
+        if (accountId === NEW_ACCOUNT) {
           const stored = (await refreshConnections(api.storage)) ?? connectionsRef.current;
           const connection = stored.find((c) => c.sessionId === sessionId);
           const source = connection?.accounts.find((a) => a.uid === uid);
@@ -2318,6 +2338,7 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
             createdRef.current.delete(key);
             return tellGone(sessionId, shown, stored, { uid, created: earlier?.name });
           }
+          if (over(stored, settings).verdict === 'changed') return 'changed';
           const create = () => {
             const creating = api.accounts
               .create(buildAccountPayload(connection.aspsp.name, source, name, connection.accounts))
@@ -2331,23 +2352,32 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
           accountId = account.id;
           created = account.name;
         }
-        const { previous, list } = await updateConnections(api.storage, (current) =>
-          ignore
-            ? ignoreAccount(current, sessionId, uid)
-            : updateAccount(
-                // A pause of the link to a deleted account does not hold back the new one.
-                accountId ? withoutDeadLink(current, sessionId, uid, hostRef.current.absent) : current,
-                sessionId,
-                uid,
-                { ...settings, ...(accountId && { accountId }) },
-              ),
-        );
-        createdRef.current.delete(key);
-        if (!previous.some((c) => c.sessionId === sessionId && c.accounts.some((a) => a.uid === uid))) {
-          return tellGone(sessionId, shown, list, { uid, created });
+        const change: AccountPatch =
+          'ignored' in settings ? settings : { ...settings, ...(accountId && { accountId }) };
+        let saved: ReturnType<typeof saveOver> | undefined;
+        let linkedHere = false;
+        const { list } = await updateConnections(api.storage, (current) => {
+          const held = current.find((c) => c.sessionId === sessionId)?.accounts.find((a) => a.uid === uid);
+          // Two saves here waited for the same creation, and the other linked it first: that is no change elsewhere.
+          linkedHere = created !== undefined && held?.accountId === accountId;
+          saved = over(current, change, linkedHere ? { ...shownSettings, target: accountId! } : shownSettings);
+          return saved.list;
+        });
+        const { verdict, settings: written } = saved!;
+        if (verdict === 'changed') {
+          // Kept for a new try, which links it rather than create another one.
+          if (created !== undefined && !linkedHere) {
+            const bank = list.find((c) => c.sessionId === sessionId)!.aspsp.name;
+            api.toast.warning(text(msg('changedElsewhere.createdUnlinked', { account: created, bank })));
+          }
+          return 'changed';
         }
-        markWritten(sessionId);
-        if (created !== undefined && accountId) linkedNew?.(accountId);
+        if (verdict !== 'kept' || linkedHere) createdRef.current.delete(key);
+        if (verdict === 'gone') return tellGone(sessionId, shown, list, { uid, created });
+        if (written) {
+          markWritten(sessionId);
+          onWritten?.(written, created !== undefined ? accountId : undefined);
+        }
         // A new link brings the totals of its Wealthfolio account, over a read of the former one still under way;
         // an account left out of imports loses its own.
         if (accountId || ignore) {
@@ -2387,29 +2417,40 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
 
   /**
    * Saves the choices made on the found accounts of a new bank, one account after the other, and stops at the
-   * first that is not saved, the found accounts still on screen. Then the overview tells what was linked, and the
-   * bank syncs. In the setup guide nothing syncs, as its import comes next, even when an auto sync ended the setup
-   * meanwhile. Says whether every choice was saved.
+   * first that is not saved, the found accounts still on screen. An account changed elsewhere stops it before anything
+   * is written or created, unless it changes while the others are saved. Then the overview tells what was linked, and
+   * the bank syncs. In the setup guide nothing syncs, as its import comes next, even when an auto sync ended the setup
+   * meanwhile.
    */
-  const linkAccounts = async (
-    sessionId: string,
-    choices: ReadonlyArray<{ uid: string; patch: Parameters<typeof saveAccount>[2] }>,
-  ) => {
+  const linkAccounts = async (sessionId: string, choices: readonly AccountChoice[]): Promise<LinkOutcome> => {
+    const written: Record<string, AccountSettings> = {};
     setLinking(sessionId);
     try {
-      for (const { uid, patch } of choices) {
-        const key = `${sessionId}:${uid}`;
-        const creating = 'accountId' in patch && patch.accountId === 'new';
-        // Created and linked by an earlier try that stopped at a later account: another would be a duplicate, so
-        // the rest of the choice goes to the account it created, even if its link changed since.
-        const made = linkedNewRef.current.get(key);
-        const again = creating && made !== undefined;
-        const { name: _name, ...rest } = patch as { name?: string };
+      // Created and linked by an earlier try that stopped at a later account: another would be a duplicate, so the
+      // rest of the choice goes to the account it created.
+      const asked = choices.map((choice) => {
+        const made = linkedNewRef.current.get(`${sessionId}:${choice.uid}`);
+        const { name: _name, ...rest } = choice.patch;
+        const again = made !== undefined && 'accountId' in rest && rest.accountId === NEW_ACCOUNT;
+        return again ? { ...choice, patch: { ...rest, accountId: made } } : choice;
+      });
+      let list: Connection[];
+      try {
+        list = (await refreshConnections(api.storage)) ?? connectionsRef.current;
+      } catch (e) {
+        fail(e);
+        return { outcome: 'failed', written };
+      }
+      const { absent } = hostRef.current;
+      const changed = asked.find((c) => saveOver(list, { sessionId, ...c, absent }).verdict === 'changed');
+      if (changed) return { outcome: 'changed', uid: changed.uid, written };
+      for (const { uid, patch, shown } of asked) {
         // The account this save created, not the link read after it, which another tab may have changed since.
-        const linkedNew = (accountId: string) => linkedNewRef.current.set(key, accountId);
-        if ((await saveAccount(sessionId, uid, again ? { ...rest, accountId: made } : patch, linkedNew)) !== 'saved') {
-          return false;
-        }
+        const outcome = await saveAccount(sessionId, uid, patch, shown, (settings, created) => {
+          written[uid] = settings;
+          if (created !== undefined) linkedNewRef.current.set(`${sessionId}:${uid}`, created);
+        });
+        if (outcome !== 'saved') return { outcome, uid, written };
       }
       // All saved: nothing is left to try again. The setup guide leads back here, where another account asked for
       // is another one to create.
@@ -2418,13 +2459,13 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
       setLinking(undefined);
     }
     const connection = connectionsRef.current.find((c) => c.sessionId === sessionId);
-    if (!connection) return false;
+    if (!connection) return { outcome: 'gone', written };
     const inGuide = guideOpenRef.current;
     const next = nextInGuide(3);
     if (inGuide && next !== 'overview') {
       setFlow({ step: 'choose' });
       openGuide(next);
-      return true;
+      return { outcome: 'saved', written };
     }
     const arrived = linkedArrival(seen([connection])[0]);
     setArrival(arrived);
@@ -2434,7 +2475,7 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
     if (flow.step === 'accounts' && flow.sessionId === sessionId) setFlow({ step: 'choose' });
     if (!inGuide && arrived.kind === 'connected' && arrived.linked)
       await sync({ sessionId }, 'manual', { keepArrival: true, first: true });
-    return true;
+    return { outcome: 'saved', written };
   };
 
   /**
