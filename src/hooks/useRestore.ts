@@ -44,7 +44,6 @@ export function useRestore(
   heading: RefObject<HTMLElement | null>,
   title: RefObject<HTMLElement | null>,
 ) {
-  const { visit } = app;
   const { text } = useI18n();
   const [read, setRead] = useState<{ subject: string; link: Link }>();
   const [asked, setAsked] = useState<Asked>();
@@ -53,7 +52,7 @@ export function useRestore(
   const [writing, setWriting] = useState<ReadonlySet<string>>(new Set());
   const running = useRef(new Set<string>());
 
-  // What the other side is looked for from: the same line read again is no reason to look again.
+  // What the other side is looked for from.
   const activity: HostActivity | undefined = item?.activity;
   const subject =
     item && activity && needsLink(item)
@@ -73,8 +72,8 @@ export function useRestore(
     return () => {
       current = false;
     };
-    // `visit`: the user may have linked or changed it while Wealthfolio showed another page.
-  }, [subject, visit]);
+    // `activity`: another one at each read of the activities, as the other side may have changed too, or could not be read.
+  }, [subject, activity]);
 
   const mounted = useRef(false);
   useEffect(() => {
@@ -119,7 +118,8 @@ export function useRestore(
 
   const mine = item && outcome?.item.key === item.key ? outcome.result : undefined;
   // Changed again since, unless Wealthfolio could not be read again: the line then shows the amount it had before.
-  const done = mine?.state === 'corrected' && !!item && (!!item.outdated || !changedSince(item).includes('amount'));
+  const done =
+    mine?.state === 'corrected' && !!item?.activity && (!!item.outdated || !changedSince(item).includes('amount'));
   const offer = item && !done ? offerOf(item, read && read.subject === subject ? read.link : undefined) : undefined;
 
   return {
