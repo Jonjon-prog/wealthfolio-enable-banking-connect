@@ -252,13 +252,15 @@ describe('a transaction imported alone into a Wealthfolio account that takes no 
     const { alone, deps } = start();
     const { open, passed } = gate();
     let archived = false;
-    deps.getActivities = async () => {
+    const getActivities = vi.fn(async () => {
       await passed;
+      archived = true;
       return [];
-    };
+    });
+    deps.getActivities = getActivities;
     deps.hostAccount = async () => ({ type: 'CASH', ...(archived && { absent: 'archived' as const }) });
     const outcome = alone(one);
-    archived = true;
+    await vi.waitFor(() => expect(getActivities).toHaveBeenCalled());
     open();
     expect(await outcome).toEqual({ state: 'absent', absent: 'archived' });
   });
