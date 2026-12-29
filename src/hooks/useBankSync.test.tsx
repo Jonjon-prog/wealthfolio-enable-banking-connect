@@ -3648,6 +3648,19 @@ describe('useBankSync: a sign-in finished in another tab', () => {
     expect(result.current.view).toBe('overview');
   });
 
+  it('still tells the bank it renewed there when the auto sync ran there too', async () => {
+    const current = { sessionId: 'sess-demo', aspsp: DEMO, validUntil: '2027-01-01T00:00:00Z', accounts: [] };
+    const { result, data, state } = await openedInBrowser([current]);
+    data.set('eb-connections', '[]');
+    otherTab(data, state);
+    data.set('eb-last-auto-sync', String(Date.parse('2026-12-29T12:00:00Z')));
+
+    await comeBack('focus');
+
+    await waitFor(() => expect(result.current.lastAutoRun).toBe(Date.parse('2026-12-29T12:00:00Z')));
+    expect(result.current.arrival).toMatchObject({ kind: 'renewed', sessionId: 'sess-other' });
+  });
+
   it('keeps Add a bank when the renewal finished there while a sign-in of Add a bank starts here', async () => {
     const current = { sessionId: 'sess-demo', aspsp: DEMO, validUntil: '2027-01-01T00:00:00Z', accounts: [] };
     const { result, data, state } = await openedInBrowser([current]);
@@ -7744,6 +7757,48 @@ describe('useBankSync: Add a bank, from the bank answer to what comes next', () 
     expect(result.current.arrival).toMatchObject({ kind: 'connected', linked: 1, toLink: 0 });
     await waitFor(() => expect(result.current.log[0]).toMatchObject({ kind: 'manual', title: 'First import' }));
     expect(result.current.busy).toBeNull();
+
+    const comeBack = () =>
+      act(async () => {
+        window.dispatchEvent(new Event('focus'));
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      });
+    await comeBack();
+    expect(result.current.arrival).toMatchObject({ kind: 'connected' });
+    // The auto sync of another tab ends it, as any sync does.
+    data.set('eb-last-auto-sync', String(Date.parse('2026-12-29T12:00:00Z')));
+    await comeBack();
+    expect(result.current.arrival).toBeUndefined();
+  });
+
+  it('still tells what an answer read on load brought when the user comes back before the load ends', async () => {
+    const { ctx, api, data } = makeCtx();
+    data.set('eb-last-auto-sync', String(Date.parse('2026-12-29T12:00:00Z')));
+    data.set(
+      'eb-connections',
+      JSON.stringify([{ sessionId: 'sess-old', aspsp: DEMO, validUntil: '2027-01-01T00:00:00Z', accounts: [] }]),
+    );
+    await savePending(api.storage, 's', DEMO);
+    const get = api.storage.get.getMockImplementation()!;
+    let answer: () => void = () => {};
+    let held = false;
+    api.storage.get.mockImplementation((key: string) => {
+      if (key !== 'eb-last-auto-sync' || held) return get(key);
+      held = true;
+      return new Promise((resolve) => (answer = () => void get(key).then(resolve)));
+    });
+    const { result } = renderHook(() => useBankSync(ctx, '?code=c&state=s'));
+    await waitFor(() => expect(result.current.arrival).toMatchObject({ kind: 'renewed' }));
+    await waitFor(() => expect(held).toBe(true));
+    try {
+      await act(async () => {
+        window.dispatchEvent(new Event('focus'));
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      });
+      expect(result.current.arrival).toMatchObject({ kind: 'renewed' });
+    } finally {
+      await act(async () => answer());
+    }
   });
 
   it('stays on the found accounts when a link cannot be saved', async () => {
