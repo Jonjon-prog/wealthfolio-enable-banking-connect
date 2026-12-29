@@ -7,6 +7,7 @@ import { resources } from '../i18n';
 import { translate } from '../i18n/format';
 import { savedSettings } from '../lib/account-draft';
 import { autoSyncIfDue } from '../lib/auto-sync';
+import type { LogEntry } from '../lib/log';
 import { ApiError, TransactionsPeriodError, UnreachableError } from '../lib/client';
 import { formatEnglish, msg } from '../lib/message';
 import { bandState, consentGauge } from '../lib/overview';
@@ -1234,6 +1235,126 @@ describe('useBankSync: what an auto sync leaves on screen', () => {
     expect(deps.getTransactions).toHaveBeenCalled();
     expect(watchingLog.size).toBe(0);
     expect(api.activities.getAll.mock.calls.length).toBe(reads);
+  });
+});
+
+describe('useBankSync: an auto sync another tab ran', () => {
+  const EARLIER = Date.parse('2026-12-29T06:00:00Z');
+  const LATER = Date.parse('2026-12-29T12:00:00Z');
+  const ENTRY: LogEntry = { at: LATER, kind: 'auto', ok: true, title: 'Auto sync', detail: '1 new' };
+  const row = { date: new Date().toISOString(), sourceRecordId: 'addon:enable-banking-connect:r1' };
+  const TOTALS_UNREAD = 'What the auto sync did could not be read back';
+
+  /** The overview on screen since before that pass, which left its trace in storage alone. */
+  async function shownBefore() {
+    const made = makeCtx();
+    made.data.set('eb-connections', JSON.stringify([BANK_A]));
+    made.data.set('eb-last-auto-sync', String(EARLIER));
+    const hook = renderHook(({ visit }) => useBankSync(made.ctx, '', visit), { initialProps: { visit: {} } });
+    await waitFor(() => expect(hook.result.current.stats['a-1']).toEqual({ imported: 0, recent: 0 }));
+    await waitFor(() => expect(hook.result.current.lastAutoRun).toBe(EARLIER));
+    const passElsewhere = () => {
+      made.data.set('eb-last-auto-sync', String(LATER));
+      made.data.set('eb-sync-log', JSON.stringify([ENTRY]));
+      made.api.activities.getAll.mockImplementation(async () => [row] as never);
+    };
+    const comeBack = (how: 'focus' | 'visibilitychange' | 'visit') =>
+      act(async () => {
+        if (how === 'visit') hook.rerender({ visit: {} });
+        else (how === 'focus' ? window : document).dispatchEvent(new Event(how));
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      });
+    return { ...made, ...hook, passElsewhere, comeBack };
+  }
+
+  it.each(['focus', 'visibilitychange', 'visit'] as const)(
+    'shows its history, its time and its totals once the user comes back: %s',
+    async (how) => {
+      const { result, passElsewhere, comeBack } = await shownBefore();
+      passElsewhere();
+      await comeBack(how);
+      expect(result.current.log).toEqual([ENTRY]);
+      expect(result.current.lastAutoRun).toBe(LATER);
+      expect(result.current.stats['a-1']).toEqual({ imported: 1, recent: 1 });
+    },
+  );
+
+  it('does not read the activities again when no pass ran meanwhile', async () => {
+    const { api, comeBack } = await shownBefore();
+    const reads = api.activities.getAll.mock.calls.length;
+    await comeBack('focus');
+    expect(api.activities.getAll.mock.calls.length).toBe(reads);
+  });
+
+  it('reads the totals at the next return when they could not be read', async () => {
+    const { result, api, passElsewhere, comeBack } = await shownBefore();
+    passElsewhere();
+    api.activities.getAll.mockRejectedValueOnce(new Error('Database is locked'));
+    await comeBack('focus');
+    expect(api.logger.warn).toHaveBeenCalledWith(TOTALS_UNREAD);
+    expect(result.current.log).toEqual([ENTRY]);
+    expect(result.current.stats['a-1']).toEqual({ imported: 0, recent: 0 });
+
+    await comeBack('focus');
+    expect(result.current.lastAutoRun).toBe(LATER);
+    expect(result.current.stats['a-1']).toEqual({ imported: 1, recent: 1 });
+  });
+
+  it.each(['focus', 'visit'] as const)(
+    'reads the bank list with it, so the totals are those of the banks as they are now: %s',
+    async (how) => {
+      const { result, data, passElsewhere, comeBack } = await shownBefore();
+      const accounts = [{ ...BANK_A.accounts[0], uid: 'a2-1', lastSyncedAt: LATER }];
+      data.set('eb-connections', JSON.stringify([{ ...BANK_A, sessionId: 'sess-a2', accounts }]));
+      passElsewhere();
+      await comeBack(how);
+      expect(result.current.connections[0].accounts[0]).toMatchObject({ uid: 'a2-1', lastSyncedAt: LATER });
+      expect(result.current.stats).toEqual({ 'a2-1': { imported: 1, recent: 1 } });
+    },
+  );
+
+  it('reads the totals at the next return when they could not be read on load, without a pass meanwhile', async () => {
+    const made = makeCtx();
+    made.data.set('eb-connections', JSON.stringify([BANK_A]));
+    made.data.set('eb-last-auto-sync', String(EARLIER));
+    made.api.activities.getAll.mockRejectedValueOnce(new Error('Database is locked'));
+    const { result } = renderHook(() => useBankSync(made.ctx, ''));
+    await waitFor(() => expect(result.current.lastAutoRun).toBe(EARLIER));
+    await waitFor(() => expect(made.api.activities.getAll).toHaveBeenCalled());
+    expect(result.current.stats).toEqual({});
+
+    await act(async () => {
+      window.dispatchEvent(new Event('focus'));
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    expect(result.current.stats['a-1']).toEqual({ imported: 0, recent: 0 });
+  });
+
+  it('keeps the time of a pass of this tab that ends while the one of the other tab is read', async () => {
+    const { result, api, data, passElsewhere, comeBack } = await shownBefore();
+    data.set('eb-settings', JSON.stringify({ ...DEFAULT_SETTINGS, autoSync: true }));
+    passElsewhere();
+    let answer: () => void = () => {};
+    const get = api.storage.get.getMockImplementation()!;
+    let held = false;
+    api.storage.get.mockImplementation((key: string) => {
+      if (key !== 'eb-last-auto-sync' || held) return get(key);
+      held = true;
+      return new Promise((resolve) => (answer = () => resolve(String(LATER))));
+    });
+    await comeBack('focus');
+    const own = LATER + 7 * 3_600_000;
+    await act(() =>
+      autoSyncIfDue({
+        storage: api.storage,
+        createSyncDeps: async () => ({ ...heldSync().deps, getTransactions: vi.fn(async () => []) }) as never,
+        now: () => own,
+        log: vi.fn(),
+      }),
+    );
+    await waitFor(() => expect(result.current.lastAutoRun).toBe(own));
+    await act(async () => answer());
+    expect(result.current.lastAutoRun).toBe(own);
   });
 });
 
