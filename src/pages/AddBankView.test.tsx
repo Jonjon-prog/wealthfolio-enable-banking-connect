@@ -1421,6 +1421,19 @@ describe('Add a bank: the accounts found', () => {
         expect(note()).toBe(CHANGED);
       });
 
+      it('says so even once the account is back to what its line showed, the other choices kept', async () => {
+        const linkAccounts = vi.fn(async () => ({ outcome: 'changed', uid: 'uid-1', others: ['uid-2'], written: {} }));
+        const { user } = live({ linkAccounts: linkAccounts as unknown as BankSync['linkAccounts'] });
+        await pick(user, 'JANE DOE', 'Savings');
+        await pick(user, 'JANE DOE CARD', 'Joint');
+        await linkOn();
+        await user.click(linkButton());
+
+        await waitFor(() => expect(note()).toBe(CHANGED));
+        shows('Checking', '2026-06-01');
+        expect(menuOf('JANE DOE CARD').textContent).toContain('Joint');
+      });
+
       it('tells the save it stopped once the user left the page, naming the account', async () => {
         let end = (_outcome: unknown) => {};
         const linkAccounts = vi.fn(() => new Promise((resolve) => (end = resolve)));

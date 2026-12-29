@@ -304,7 +304,12 @@ export function FoundAccounts({
       // Written here: a new try starts from it, the choices of the accounts still to save kept.
       setBases((now) => ({ ...now, ...written }));
       setDropped((now) => new Set([...now].filter((u) => !(u in written))));
-      if (outcome === 'changed' && uid) setRefused({ uid });
+      if (outcome === 'changed' && uid) {
+        // The account may be back by now to what its line showed: the choice goes all the same, and the line says so.
+        setDrafts(({ [uid]: _gone, ...others }) => others);
+        setDropped((now) => new Set([...now, uid]));
+        setRefused({ uid });
+      }
     } finally {
       linkingRef.current = false;
       if (shown.current) setLinking(false);

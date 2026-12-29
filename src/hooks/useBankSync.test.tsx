@@ -1806,6 +1806,81 @@ describe('useBankSync: a change on a bank another tab renewed or removed', () =>
     expect(stored(data)[0].accounts.map((a) => a.accountId)).toEqual(['wf-x', 'wf-new']);
   });
 
+  it('keeps the account left without a link for a new try when the click that chose it for another one is refused', async () => {
+    const { result, api, data } = await leftAlone();
+    const app = result.current;
+    data.set('eb-connections', JSON.stringify(elsewhere('a-1', { accountId: 'wf-9' })));
+    const create = { uid: 'a-2', patch: { accountId: 'new' } };
+    await act(() => link(app, 'sess-a', [create, { uid: 'a-1', patch: { accountId: 'wf-x' } }]));
+
+    await act(() => link(result.current, 'sess-a', [create]));
+
+    expect(api.accounts.create).toHaveBeenCalledTimes(1);
+    expect(stored(data)[0].accounts.map((a) => a.accountId)).toEqual(['wf-9', 'wf-x']);
+  });
+
+  /** Holds the next read of the list, which gives what storage held as it started, or holds as it ends. */
+  const heldRead = ({ api, data }: Pick<ReturnType<typeof makeCtx>, 'api' | 'data'>, gives: 'start' | 'end') => {
+    let release: () => void = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    const asked = new Promise<void>((resolve) => {
+      api.storage.get.mockImplementationOnce(async (key) => {
+        const before = data.get(key) ?? null;
+        resolve();
+        await held;
+        return gives === 'start' ? before : (data.get(key) ?? null);
+      });
+    });
+    return { asked, release: () => release() };
+  };
+
+  it('reads the totals of the link shown after a save with nothing to write that a later read overtook', async () => {
+    const made = await showing({ kind: 'account', sessionId: 'sess-a', uid: 'a-1' });
+    const { result, api, data } = made;
+    const row = { date: SYNCED_AT, sourceRecordId: 'addon:enable-banking-connect:r1' };
+    api.activities.getAll.mockImplementation(async (id?: string) => (id === 'wf-3' ? [row, row, row] : [row]) as never);
+    data.set('eb-connections', JSON.stringify(elsewhere('a-1', { accountId: 'wf-2' })));
+    const { asked, release } = heldRead(made, 'start');
+
+    try {
+      await act(async () => {
+        const saving = save(result.current, 'sess-a', 'a-1', { accountId: 'wf-2' });
+        await asked;
+        data.set('eb-connections', JSON.stringify(elsewhere('a-1', { accountId: 'wf-3' })));
+        await refreshConnections(api.storage);
+        release();
+        expect(await saving).toBe('saved');
+      });
+    } finally {
+      release();
+    }
+
+    expect(result.current.connections[0].accounts[0].accountId).toBe('wf-3');
+    await waitFor(() => expect(api.activities.getAll).toHaveBeenLastCalledWith('wf-3'));
+    await waitFor(() => expect(result.current.stats['a-1']?.imported).toBe(3));
+  });
+
+  it('shows what refused a save even when a read that started after it ended first', async () => {
+    const made = await showing({ kind: 'account', sessionId: 'sess-a', uid: 'a-1' });
+    const { result, api, data } = made;
+    const { asked, release } = heldRead(made, 'end');
+
+    try {
+      await act(async () => {
+        const saving = save(result.current, 'sess-a', 'a-1', { accountId: 'wf-2' });
+        await asked;
+        await refreshConnections(api.storage);
+        data.set('eb-connections', JSON.stringify(elsewhere('a-1', { accountId: 'wf-3' })));
+        release();
+        expect(await saving).toBe('changed');
+      });
+    } finally {
+      release();
+    }
+
+    expect(result.current.connections[0].accounts[0].accountId).toBe('wf-3');
+  });
+
   it('creates another account when the one left is chosen for another bank account in the same click', async () => {
     const { result, data } = await leftAlone();
 

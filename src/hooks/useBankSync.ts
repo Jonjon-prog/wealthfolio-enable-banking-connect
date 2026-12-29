@@ -234,6 +234,14 @@ const once = (read: () => Promise<void>) => {
 
 const ended = (held: FirstImport): FirstImport => ({ ...held, stage: 'over', endedAt: Date.now() });
 
+/** Whether other bank accounts than the one of `key` (session and account) feed this Wealthfolio account, and not it. */
+const takenFrom = (list: readonly Connection[], key: string, id: string): boolean => {
+  const feeding = list.flatMap((c) =>
+    c.accounts.filter((a) => a.accountId === id).map((a) => `${c.sessionId}:${a.uid}`),
+  );
+  return feeding.length > 0 && !feeding.includes(key);
+};
+
 /**
  * `visit` is any value that changes each time Wealthfolio shows the page again: the iframe stays mounted while
  * the user is elsewhere, so the tab gets no focus or visibility event when they come back by the menu.
@@ -1131,14 +1139,8 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
    * own bank account still feeds stays, or a new try would move that link to another new account.
    */
   const forgetTaken = (list: readonly Connection[]) => {
-    const takenFrom = (key: string, id: string) => {
-      const feeding = list.flatMap((c) =>
-        c.accounts.filter((a) => a.accountId === id).map((a) => `${c.sessionId}:${a.uid}`),
-      );
-      return feeding.length > 0 && !feeding.includes(key);
-    };
-    for (const [key, { id }] of createdRef.current) if (takenFrom(key, id)) createdRef.current.delete(key);
-    for (const [key, id] of linkedNewRef.current) if (takenFrom(key, id)) linkedNewRef.current.delete(key);
+    for (const [key, { id }] of createdRef.current) if (takenFrom(list, key, id)) createdRef.current.delete(key);
+    for (const [key, id] of linkedNewRef.current) if (takenFrom(list, key, id)) linkedNewRef.current.delete(key);
   };
 
   // The screen shows only what the stored list became: every change written in this module, the auto sync's
@@ -2409,6 +2411,8 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
             const bank = list.find((c) => c.sessionId === sessionId)!.aspsp.name;
             api.toast.warning(text(msg('changedElsewhere.createdUnlinked', { account: created, bank })));
           }
+          // A read that started later but ended first may have kept the list that refused the save from the screen.
+          await refreshConnections(api.storage).catch(() => undefined);
           return 'changed';
         }
         if (verdict !== 'kept' || linkedHere) createdRef.current.delete(key);
@@ -2420,7 +2424,10 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
         // A new link brings the totals of its Wealthfolio account, over a read of the former one still under way;
         // an account left out of imports loses its own.
         if (accountId || ignore) {
-          void loadStats(list).catch(() => api.logger.warn('The totals could not be read again after a new link'));
+          // The list shown, as a save with nothing to write may give back an older one.
+          void loadStats(connectionsRef.current).catch(() =>
+            api.logger.warn('The totals could not be read again after a new link'),
+          );
         }
         await readSpending();
         return 'saved';
@@ -2481,22 +2488,22 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
           await forgetDeleted(choices.filter(creating).map(({ uid }) => `${sessionId}:${uid}`));
           const list = (await refreshConnections(api.storage)) ?? connectionsRef.current;
           // One left by an earlier try may be chosen here for another bank account.
-          forgetTaken(
-            choices.reduce(
-              (now, { uid, patch }) =>
-                'accountId' in patch && patch.accountId && patch.accountId !== NEW_ACCOUNT
-                  ? updateAccount(now, sessionId, uid, { accountId: patch.accountId })
-                  : now,
-              list,
-            ),
+          const chosen = choices.reduce(
+            (now, { uid, patch }) =>
+              'accountId' in patch && patch.accountId && patch.accountId !== NEW_ACCOUNT
+                ? updateAccount(now, sessionId, uid, { accountId: patch.accountId })
+                : now,
+            list,
           );
           let first: string | undefined;
           for (const choice of choices) {
             const { name: _name, ...rest } = choice.patch;
             // Created and linked by an earlier try that stopped at a later account: another would be a duplicate, so
             // the rest of the choice goes to the account it created.
-            const made = creating(choice) ? linkedNewRef.current.get(`${sessionId}:${choice.uid}`) : undefined;
-            const patch = made === undefined ? choice.patch : { ...rest, accountId: made };
+            const key = `${sessionId}:${choice.uid}`;
+            const made = creating(choice) ? linkedNewRef.current.get(key) : undefined;
+            const patch =
+              made === undefined || takenFrom(chosen, key, made) ? choice.patch : { ...rest, accountId: made };
             const { absent } = hostRef.current;
             const { verdict } = saveOver(list, { ...choice, sessionId, patch, absent });
             if (verdict === 'gone') {
@@ -2512,6 +2519,8 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
             asked.push({ ...choice, patch });
           }
           if (first !== undefined) return changed(first);
+          // Only now: a click refused leaves it for the next try.
+          forgetTaken(chosen);
         } catch (e) {
           fail(e);
           return { outcome: 'failed', written };

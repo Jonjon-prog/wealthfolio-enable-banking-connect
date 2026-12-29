@@ -205,8 +205,12 @@ export function EditAccountDialog({
         saved,
       );
       stored = outcome === 'saved';
-      // Closed meanwhile, the dialog cannot say it.
-      if (outcome === 'changed' && !shown.current) {
+      if (outcome === 'changed' && shown.current) {
+        // The account may be back by now to what the dialog showed: the change made here goes all the same, and is told.
+        setKept({});
+        setDropped(true);
+      } else if (outcome === 'changed') {
+        // Closed meanwhile, the dialog cannot say it.
         const name = accountWithCurrency(account, connection.accounts);
         app.api.toast.warning(text(msg('changedElsewhere.notSaved', { account: name })));
       }
