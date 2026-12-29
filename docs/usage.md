@@ -95,9 +95,9 @@ the currency the bank gives it.
 If you archive in Wealthfolio an account that a bank account feeds, the addon stops
 syncing it: Wealthfolio no longer shows what it holds, so importing could lose or
 repeat transactions. The overview marks it **Archived**. Restore it in Wealthfolio
-under **Settings → Accounts**, which **Open Accounts** opens from its dialog, and the
-next sync reads everything the bank still gives. What the bank stopped giving while it
-was archived is not imported.
+under **Settings → Accounts**, which **Open Accounts** opens from its dialog, and it
+goes on from its last sync, with what was booked meanwhile. What the bank stopped giving
+while it was archived is not imported.
 
 If you delete it, the bank account goes back to **To link**, with the date it imports
 from, and nothing is imported until you choose another account.
