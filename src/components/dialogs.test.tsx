@@ -1202,6 +1202,16 @@ describe('Account dialog: the account changed in another tab', () => {
     },
   );
 
+  it('drops the change a refused save held, and says so, even once the account is back to what it showed', async () => {
+    const saveAccount = vi.fn(async () => 'changed');
+    const { user } = await open(ACCOUNT, fakeApp({ saveAccount } as unknown as Partial<BankSync>));
+    await user.click(screen.getByRole('switch'));
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(screen.getByRole('status').textContent).toContain(NOTE));
+    shows('Checking', 'true', '');
+  });
+
   it('tells a save refused once the dialog is closed, naming the account', async () => {
     let answer: (outcome: string) => void = () => {};
     const saveAccount = vi.fn(() => new Promise((resolve) => (answer = resolve)));
