@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { wealthfolio } from '../test-utils/wealthfolio';
 import { createSyncDeps } from './api-deps';
 import { msg, wordingOf } from './message';
-import type { Connection, LinkedAccount } from './state';
+import type { LinkedAccount } from './state';
 import { AccountsUnreadError } from './sync';
 
 vi.mock('./token', () => ({ ensureToken: async () => 'eb-jwt' }));
@@ -69,8 +69,7 @@ describe('createSyncDeps', () => {
         activities: { getAll: wf.getActivities, checkImport: wf.checkImport, import: wf.importActivities },
         logger: { warn: vi.fn() },
       } as unknown as AddonContext['api'];
-      const saved = () => (JSON.parse(store.get('eb-connections')!) as Connection[])[0].accounts;
-      return { host, accounts, saved, set };
+      return { host, accounts, set };
     };
 
     it('tells the sync which ones no import may go into, with their names and types all the same', async () => {
@@ -91,13 +90,10 @@ describe('createSyncDeps', () => {
       expect(await deps.absenceOf!('wf-1')).toBe('deleted');
     });
 
-    it('writes nothing but the proof of an archived one, dropped once', async () => {
-      const { host, saved, set } = setup();
+    it('writes nothing, so each is as it was once back', async () => {
+      const { host, set } = setup();
       await createSyncDeps(host);
-      const { wholeRead: _, ...rest } = linked('wf-2');
-      expect(saved()).toEqual([linked('wf-1'), rest, linked('wf-gone')]);
-      await createSyncDeps(host);
-      expect(set).toHaveBeenCalledTimes(1);
+      expect(set).not.toHaveBeenCalled();
     });
   });
 });

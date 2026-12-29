@@ -2,7 +2,6 @@ import { describe, expect, it, vi } from 'vitest';
 import { wealthfolio } from '../test-utils/wealthfolio';
 import { LEGACY_SOURCE_PREFIX } from './addon-id';
 import { linkedAccountIds, readHostAccounts, withAbsent } from './host-accounts';
-import { recentStart, unprovenWhileAbsent } from './recent-period';
 import type { Connection, LinkedAccount } from './state';
 import { recordSyncs, syncConnection, type SyncDeps } from './sync';
 
@@ -32,7 +31,6 @@ function setup({ ignoresArgument = false, account = {} }: { ignoresArgument?: bo
   ];
   const sync = async (day: string, recent = false) => {
     const { absent } = await readHostAccounts(host, linkedAccountIds(list));
-    list = unprovenWhileAbsent(list, absent);
     const deps: SyncDeps = {
       ...host,
       getTransactions,
@@ -92,17 +90,27 @@ describe.each([false, true])('a sync into an archived account (Wealthfolio ignor
     expect(s.account()).toMatchObject({ accountId: 'wf', importFrom: '2026-10-01', lastSyncedOn: day(gap + 3) });
   });
 
-  it('reads the whole history once restored, even within the week of the last whole one', async () => {
+  it.each([
+    [
+      'sixty days before its last success, within a week of the last whole read',
+      5,
+      { strategy: 'default', dateFrom: '2026-10-03' },
+    ],
+    ['with the whole history after that', 12, { strategy: 'longest' }],
+  ])('goes on once restored as after a pause: %s', async (_, restored, asked) => {
     const s = setup({ ignoresArgument: ignores });
-    s.bank.given = [tx('old', '2026-01-05'), tx('a', '2026-12-01')];
-    await s.sync('2026-12-02');
-    expect(recentStart(s.account(), '2026-12-04')).toBe('2026-10-03');
+    const day = (n: number) => `2026-12-${String(n).padStart(2, '0')}`;
+    const before = [tx('old', '2026-01-05'), tx('a', '2026-12-01')];
+    s.bank.given = before;
+    await s.sync(day(2), true);
     s.wf.isArchived = true;
-    await s.sync('2026-12-03', true);
-    expect(recentStart(s.account(), '2026-12-04')).toBeUndefined();
+    s.bank.given = [tx('late', '2026-10-20'), tx('b', day(3)), ...before];
+    await s.sync(day(4), true);
     s.wf.isArchived = false;
-    await s.sync('2026-12-04', true);
-    expect(s.getTransactions).toHaveBeenLastCalledWith('u', { strategy: 'longest' });
+    await s.sync(day(restored), true);
+    expect(s.getTransactions).toHaveBeenCalledTimes(2);
+    expect(s.getTransactions).toHaveBeenLastCalledWith('u', asked);
+    expect(s.days()).toEqual(['2026-01-05', '2026-10-20', '2026-12-01', '2026-12-03']);
   });
 });
 

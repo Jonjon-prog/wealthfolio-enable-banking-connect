@@ -2,9 +2,8 @@ import type { Account, AddonContext } from '@wealthfolio/addon-sdk';
 import { EnableBankingClient } from './client';
 import { hostAccountsApi, linkedAccountIds, readHostAccounts, type HostAccounts } from './host-accounts';
 import { signJwt } from './jwt';
-import { unprovenWhileAbsent } from './recent-period';
 import { loadSettings } from './settings';
-import { loadConnections, updateConnections } from './state';
+import { loadConnections } from './state';
 import { AccountsUnreadError, type SyncDeps } from './sync';
 import { ensureToken } from './token';
 
@@ -38,9 +37,6 @@ export async function createSyncDeps(api: Api): Promise<SyncDeps> {
     throw new AccountsUnreadError();
   }
   const { accounts, absent } = host;
-  if (unprovenWhileAbsent(connections, absent) !== connections) {
-    await updateConnections(api.storage, (list) => unprovenWhileAbsent(list, absent));
-  }
   return {
     getTransactions: (uid, options) => client.getTransactions(uid, options),
     getActivities: (accountId) => api.activities.getAll(accountId),
