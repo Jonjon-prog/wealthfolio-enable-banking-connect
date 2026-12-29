@@ -102,6 +102,21 @@ describe('a count of zero', () => {
   });
 });
 
+describe('the punctuation of French', () => {
+  const wrong = (pattern: RegExp) =>
+    [...leaves(resources.fr)].filter(([, text]) => pattern.test(text)).map(([key]) => key);
+
+  // Else the sign may start a line on its own.
+  it('never follows a plain space, nor does one open a quotation', () => {
+    expect(wrong(/ [:;?!»]|« /)).toEqual([]);
+  });
+
+  it('takes a no-break space before a colon and inside quotation marks, a narrow one before the others', () => {
+    expect(wrong(/\u202f[:»]|«\u202f|\u00a0[;?!]/)).toEqual([]);
+    expect(wrong(/«(?!\u00a0)|(?<!\u00a0)»/)).toEqual([]);
+  });
+});
+
 describe('the word for a bank transaction', () => {
   // Each language says the word of Wealthfolio's spending.json, where imported transactions land,
   // even where a mockup or an earlier version of the addon said another. Matched without accents
