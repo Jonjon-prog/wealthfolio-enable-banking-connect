@@ -8,6 +8,7 @@ import type { Rewrite } from '../src/lib/rewrite';
 import { summarizeRun } from '../src/lib/run-summary';
 import { sessionAccounts } from '../src/lib/session-accounts';
 import type { Connection } from '../src/lib/state';
+import type { UnclosedConsent } from '../src/lib/unclosed-consents';
 import { recordSyncs, RejectedImportError, storedFailure, type AccountOutcome } from '../src/lib/sync';
 
 /*
@@ -165,6 +166,8 @@ export interface DemoWorld {
    * and the fictional bank below can answer it. A state of `pending` not here started a minute ago, unanswerable.
    */
   pendingAt?: Record<string, number>;
+  /** The consents an earlier closing left open, as the addon keeps them. */
+  unclosed?: UnclosedConsent[];
   /** The countries `GET /application` lists, which Add a bank offers. */
   countries: string[];
   /** By country, the banks `GET /aspsps` lists. */
@@ -988,6 +991,23 @@ function failsAfterFirst(failures: Record<string, Failure>): NonNullable<DemoWor
     if (asked.has(uid)) return failures[uid];
     asked.add(uid);
     return undefined;
+  };
+}
+
+/** A consent the addon no longer uses, left open `days` before its end. */
+const leftOpen = (sessionId: string, bank: string, days: number): UnclosedConsent => ({
+  sessionId,
+  bank: { name: bank, country: 'FR' },
+  validUntil: new Date(Date.now() + days * DAY).toISOString(),
+});
+
+/** Refuses the first `times` closings of each session with `answer`, then lets it close. */
+function refusesClosing(answer: Failure, times = 1): NonNullable<DemoWorld['fail']> {
+  const asked = new Map<string, number>();
+  return ({ method, path }) => {
+    if (method !== 'DELETE' || !path.startsWith('/sessions/')) return undefined;
+    asked.set(path, (asked.get(path) ?? 0) + 1);
+    return asked.get(path)! <= times ? answer : undefined;
   };
 }
 
@@ -2269,6 +2289,47 @@ export const SCENARIOS: Scenario[] = [
       world.pending['demo-left-1'] = { name: EXAMPLE_BANK, country: 'FR', maximum_consent_validity: 90 * DAY_S };
       world.pending['demo-left-2'] = { name: 'Demo Credit Union', country: 'FR', maximum_consent_validity: 30 * DAY_S };
       world.pendingAt = { 'demo-left-1': Date.now() - 40 * MINUTE, 'demo-left-2': Date.now() - 6 * MINUTE };
+    },
+  },
+  {
+    id: 'consent-not-closed',
+    title: 'Consent not closed: removal, then Retry',
+    description:
+      'Enable Banking is unavailable the first time each consent is closed. Remove Example Bank from Manage bank: a toast says its consent could not be closed, and a card above the banks tells it still open, with Retry, which closes it, and Ignore. Renew does the same with the previous consent, without a toast.',
+    apply(world) {
+      manyBanks(world, 2);
+      world.fail = refusesClosing(apiError(503, 'Service Unavailable'));
+      world.delayMs = ({ method }) => (method === 'DELETE' ? 900 : 0);
+    },
+  },
+  {
+    id: 'consent-closed-on-load',
+    title: 'Consent not closed: closed on load',
+    description:
+      'A consent left open by an earlier removal: the addon closes it on its own shortly after it opens, the card goes and the history says Consent closed.',
+    apply(world) {
+      connected(world);
+      world.unclosed = [leftOpen('demo-open-1', 'Demo Credit Union', 63)];
+      world.delayMs = ({ method }) => (method === 'DELETE' ? 2_500 : 0);
+    },
+  },
+  {
+    id: 'consent-unknown',
+    title: 'Consent not closed: no bank left',
+    description:
+      'No bank left, and two consents still open: Enable Banking does not know the one of Example Bank, opened with another application, whose line says so, and the bank of Demo Credit Union refuses once more. Retry closes the second one on its second click; Ignore drops the card.',
+    apply(world) {
+      bankRemoved(world);
+      world.unclosed = [
+        { ...leftOpen('demo-open-1', EXAMPLE_BANK, 63), unknown: true },
+        leftOpen('demo-open-2', 'Demo Credit Union', 140),
+      ];
+      // The try on load, then the first click.
+      const bankRefuses = refusesClosing(apiError(400, 'Error interacting with ASPSP'), 2);
+      world.fail = (request) =>
+        request.method === 'DELETE' && request.path.endsWith('demo-open-1')
+          ? apiError(404, 'No session found matching provided id')
+          : bankRefuses(request);
     },
   },
   {

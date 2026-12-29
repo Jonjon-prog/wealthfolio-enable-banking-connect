@@ -202,6 +202,7 @@ export async function createDemoContext(scenario: Scenario): Promise<AddonContex
         },
       ]);
     });
+  if (world.unclosed) storage.set('eb-unclosed-consents', JSON.stringify(world.unclosed));
   if (world.connections.length) storage.set('eb-connections', JSON.stringify(world.connections));
   if (world.settings) storage.set('eb-settings', JSON.stringify(world.settings));
   if (world.lastAutoSync) storage.set('eb-last-auto-sync', String(world.lastAutoSync));
