@@ -30,6 +30,7 @@ export const zh = {
       loan: '贷款',
     },
     twoSentences: '{{first}}{{next}}',
+    asSentence: '{{text}}。',
   },
   time: {
     never: '从未',

@@ -31,6 +31,7 @@ export const ar = {
       loan: 'قرض',
     },
     twoSentences: '{{first}} {{next}}',
+    asSentence: '{{text}}.',
   },
   time: {
     never: 'أبدًا',

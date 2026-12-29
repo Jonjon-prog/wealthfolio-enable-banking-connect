@@ -29,6 +29,7 @@ export const en = {
     copy: 'Copy',
     copied: 'Copied',
     twoSentences: '{{first}} {{next}}',
+    asSentence: '{{text}}.',
   },
   time: {
     never: 'never',

@@ -1,9 +1,12 @@
 import type { ActivityImport } from '@wealthfolio/addon-sdk';
 import { describe, expect, it, vi } from 'vitest';
+import { resources } from '../i18n';
+import { translate } from '../i18n/format';
 import type { BankTransaction } from './bank-transaction';
 import { ApiError, HostNotApprovedError, UnreachableError } from './client';
 import { credentialsRefusedAt } from './credentials';
-import { AddonError, formatEnglish, msg } from './message';
+import { ENGLISH_FORMAT } from './formatting';
+import { AddonError, andList, formatEnglish, msg, render } from './message';
 import { bandState, consentFailed, lineFailure } from './overview';
 import { recentStart } from './recent-period';
 import { summarizeRun } from './run-summary';
@@ -705,39 +708,62 @@ describe('failureMessages', () => {
     expect(failureMessages([{ bank: 'Bank', account: 'Checking', error: problem }])).toEqual([
       msg('errors.syncFailed', {
         count: 1,
-        accounts: [msg('errors.bankAccounts', { bank: 'Bank', accounts: ['Checking'] })],
+        accounts: andList([msg('errors.bankAccounts', { bank: 'Bank', accounts: andList(['Checking']) })]),
         problem,
       }),
     ]);
   });
 
   it('tells one cause once, with every account it stopped, bank by bank', () => {
-    const other = msg('errors.apiProblem.unavailable');
-    const messages = failureMessages([
+    const [message, ...rest] = failureMessages([
       { bank: 'Bank A', account: 'Checking', error: problem },
-      { bank: 'Bank B', account: 'Main', error: other },
       { bank: 'Bank A', account: 'Savings', error: problem },
       { bank: 'Bank C', account: 'Card', error: problem },
     ]);
 
-    expect(messages).toEqual([
+    expect(rest).toEqual([]);
+    expect(message).toEqual(
       msg('errors.syncFailed', {
         count: 3,
-        accounts: [
-          msg('errors.bankAccounts', { bank: 'Bank A', accounts: ['Checking', 'Savings'] }),
-          msg('errors.bankAccounts', { bank: 'Bank C', accounts: ['Card'] }),
-        ],
+        accounts: andList([
+          msg('errors.bankAccounts', { bank: 'Bank A', accounts: andList(['Checking', 'Savings']) }),
+          msg('errors.bankAccounts', { bank: 'Bank C', accounts: andList(['Card']) }),
+        ]),
         problem,
       }),
-      msg('errors.syncFailed', {
-        count: 1,
-        accounts: [msg('errors.bankAccounts', { bank: 'Bank B', accounts: ['Main'] })],
-        problem: other,
-      }),
-    ]);
-    expect(formatEnglish(messages[0])).toBe(
-      'Could not sync 3 accounts: Bank A (Checking; Savings); Bank C (Card). Too many requests were sent to Enable Banking or to the bank. Try again later.',
     );
+    expect(formatEnglish(message)).toBe(
+      'Could not sync 3 accounts: Bank A (Checking and Savings) and Bank C (Card). Too many requests were sent to Enable Banking or to the bank. Try again later.',
+    );
+  });
+
+  describe('for several causes', () => {
+    const failures = [
+      { bank: 'Bank A', account: 'Checking', error: 'Database is locked' },
+      { bank: 'Bank B', account: 'Main', error: 'Disk is full!' },
+      { bank: 'Bank A', account: 'Savings', error: 'Database is locked' },
+      { bank: 'Bank C', account: 'Card', error: problem },
+    ];
+    /** As the toast of a sync shows them. */
+    const shown = (language: string) =>
+      render(
+        msg('sync.errors', { errors: failureMessages(failures) }),
+        (key, options) => translate(resources, language, key, options),
+        { ...ENGLISH_FORMAT, uiLocale: language },
+      );
+
+    it('follows one with the next, each ending its own sentence', () => {
+      expect(shown('en')).toBe(
+        'Could not sync 2 accounts: Bank A (Checking and Savings). Database is locked. ' +
+          'Could not sync 1 account: Bank B (Main). Disk is full! ' +
+          'Could not sync 1 account: Bank C (Card). Too many requests were sent to Enable Banking or to the bank. Try again later.',
+      );
+    });
+
+    it('leaves no semicolon between them, in any language', () => {
+      for (const language of Object.keys(resources)) expect(shown(language)).not.toMatch(/[;؛；]/);
+      expect(shown('ja')).toContain('Database is locked。');
+    });
   });
 
   it('says nothing without a failure', () => {

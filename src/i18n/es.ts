@@ -30,6 +30,7 @@ export const es = {
       loan: 'Préstamo',
     },
     twoSentences: '{{first}} {{next}}',
+    asSentence: '{{text}}.',
   },
   time: {
     never: 'nunca',
