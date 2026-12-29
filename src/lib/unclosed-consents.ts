@@ -188,8 +188,8 @@ export interface ClosingDeps {
   now(): number;
   /** Tries those Enable Banking did not know too, as the user asks. */
   unknown?: boolean;
-  /** The sessions closed already, which storage would not let go. */
-  over?: ReadonlySet<string>;
+  /** The sessions closed already, which storage may not have let go. The pass adds each one as soon as it closes. */
+  over?: Set<string>;
 }
 
 export interface ClosingOutcome {
@@ -248,6 +248,7 @@ async function closeEach({ store, client, now, unknown, over }: ClosingDeps, { c
       await markUnclosed(store, sessionId, lost).catch(() => undefined);
       continue;
     }
+    over?.add(sessionId);
     // One no longer there was told by the tab that closed it, or given up. One storage keeps is the caller's to remember.
     const dropped = await dropUnclosed(store, [sessionId]).catch(() => [consent]);
     closed.push(...dropped);
