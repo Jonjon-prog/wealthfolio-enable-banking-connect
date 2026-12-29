@@ -33,6 +33,10 @@ export interface Asked {
   other: OtherSide;
 }
 
+/** The same transaction, still in the same Wealthfolio account: a link changed meanwhile puts another activity there. */
+const sameLine = (item: EntryItem | undefined, other: EntryItem) =>
+  item?.key === other.key && item.accountId === other.accountId;
+
 /**
  * In the open detail of Transactions, the amount of the bank set back on the activity of `item`: whether it can be,
  * the question asked when a linked transfer changes too, and what came of it.
@@ -51,6 +55,9 @@ export function useRestore(
   const [outcome, setOutcome] = useState<{ item: EntryItem; result: RestoreOutcome }>();
   const [writing, setWriting] = useState<ReadonlySet<string>>(new Set());
   const running = useRef(new Set<string>());
+  const asks = asking && !!asked && sameLine(item, asked.item);
+  // Its line gone, the question is over: it never comes back on its own with the line.
+  if (asking && !asks) setAsking(false);
 
   // What the other side is looked for from.
   const activity: HostActivity | undefined = item?.activity;
@@ -91,7 +98,7 @@ export function useRestore(
     told.current = outcome;
     // Its line may have left the list, with an account archived meanwhile.
     if (!item || item.key === outcome.item.key) takeFocus(item ? heading.current : title.current);
-    if (item?.key === outcome.item.key) return;
+    if (sameLine(item, outcome.item)) return;
     const problem = restoreProblem(outcome.item, outcome.result);
     if (problem) toast.error(text(problem));
   }, [outcome, item, toast, text, heading, title]);
@@ -108,7 +115,7 @@ export function useRestore(
     setOutcome(undefined);
     const result = await app.restoreAmount(target, other);
     mark(false);
-    if (mounted.current && latest.current.item?.key === key) {
+    if (mounted.current && sameLine(latest.current.item, target)) {
       setOutcome({ item: target, result });
       return;
     }
@@ -116,10 +123,13 @@ export function useRestore(
     if (problem) toast.error(text(problem));
   };
 
-  const mine = item && outcome?.item.key === item.key ? outcome.result : undefined;
+  const mine = outcome && sameLine(item, outcome.item) ? outcome : undefined;
   // Changed again since, unless Wealthfolio could not be read again: the line then shows the amount it had before.
   const done =
-    mine?.state === 'corrected' && !!item?.activity && (!!item.outdated || !changedSince(item).includes('amount'));
+    mine?.result.state === 'corrected' &&
+    !!item?.activity &&
+    item.activity.id === mine.item.activity?.id &&
+    (!!item.outdated || !changedSince(item).includes('amount'));
   const offer = item && !done ? offerOf(item, read && read.subject === subject ? read.link : undefined) : undefined;
 
   return {
@@ -128,7 +138,7 @@ export function useRestore(
     done,
     busy: !!item && writing.has(item.key),
     /** Why it was not. */
-    failure: mine && restoreFailure(mine),
+    failure: mine && restoreFailure(mine.result),
     /** Restores the amount of the bank, after a question when a linked transfer changes too. */
     start: () => {
       if (!item || !activity || offer?.state !== 'ready') return;
@@ -142,11 +152,11 @@ export function useRestore(
     },
     /** The question, kept while its dialog closes. */
     asked,
-    asking: asking && !!item && item.key === asked?.item.key,
+    asking: asks,
     cancel: () => setAsking(false),
     confirm: () => {
       setAsking(false);
-      if (asking && asked) void write(asked.item, asked.other);
+      if (asks) void write(asked.item, asked.other);
     },
     /** Another line, or none, is open: what was said of this one is over. */
     forget: useCallback(() => {

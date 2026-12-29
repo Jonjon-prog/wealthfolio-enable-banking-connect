@@ -249,6 +249,7 @@ describe('correctAlone', () => {
     ['day', { date: '2026-12-11T12:00:00+00:00' }],
     ['type', { activityType: 'FEE' }],
     ['link', LEG],
+    ['asset', { assetId: 'sec-1' }],
   ])('writes nothing once its %s is no longer the one shown', async (_, more) => {
     const { deps } = start(activity(more));
     expect(await correctAlone(item(), undefined, deps)).toEqual({ state: 'moved' });
