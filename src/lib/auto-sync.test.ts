@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { autoSyncClaim } from './auto-sync-claim';
 import { autoSyncIfDue, countAsAutoRun, watchAutoSync, type AutoSyncDeps } from './auto-sync';
 import type { LogEntry } from './log';
 import { ApiError, TransactionsPeriodError, UnreachableError } from './client';
@@ -520,6 +521,164 @@ describe('autoSyncIfDue', () => {
 
     await expect(autoSyncIfDue(deps)).rejects.toThrow('Unknown addon host API method');
     expect(store.has('eb-last-auto-sync')).toBe(false);
+  });
+});
+
+describe('autoSyncIfDue in two tabs', () => {
+  const CLAIM = 'eb-auto-sync-claim';
+
+  /** Two loads of the module on one storage, as two tabs of Wealthfolio web. */
+  async function twoTabs(opts?: Parameters<typeof setup>[0]) {
+    const world = setup(opts);
+    const { store, deps } = world;
+    const storage = { ...deps.storage, delete: async (k: string) => void store.delete(k) };
+    const waits: Array<() => void> = [];
+    const load = async (id: string, wait: (ms: number) => Promise<void>) => {
+      vi.resetModules();
+      const { autoSyncIfDue: run } = await import('./auto-sync');
+      const claim = autoSyncClaim({ storage, now: () => deps.now(), id, wait });
+      return { claim, run: (over: Partial<AutoSyncDeps> = {}) => run({ ...deps, storage, claim, ...over }) };
+    };
+    const held = () => new Promise<void>((r) => waits.push(r));
+    return { ...world, storage, load, held, waits, entries: () => JSON.parse(store.get('eb-sync-log') ?? '[]') };
+  }
+
+  /** The bank answers once `release` is called. */
+  function slowBank(syncDeps: ReturnType<typeof setup>['syncDeps']) {
+    let release!: () => void;
+    const answered = new Promise<void>((r) => (release = r));
+    syncDeps.getTransactions.mockImplementation(async () => {
+      await answered;
+      return [];
+    });
+    return release;
+  }
+
+  it('asks each bank once when a second tab opens during a pass', async () => {
+    const { load, syncDeps, store, entries } = await twoTabs();
+    const release = slowBank(syncDeps);
+    const [a, b] = [await load('a', async () => {}), await load('b', async () => {})];
+    const first = a.run();
+    try {
+      await vi.waitFor(() => expect(syncDeps.getTransactions).toHaveBeenCalled());
+      expect(await b.run()).toBe(false);
+    } finally {
+      release();
+    }
+    expect(await first).toBe(true);
+    expect(await b.run()).toBe(false);
+    expect(syncDeps.getTransactions).toHaveBeenCalledTimes(1);
+    expect(entries()).toHaveLength(1);
+    expect(store.has(CLAIM)).toBe(false);
+  });
+
+  it('asks each bank once when two tabs start at the same moment', async () => {
+    const { load, held, waits, syncDeps, store, entries } = await twoTabs();
+    const [a, b] = [await load('a', held), await load('b', held)];
+    const both = Promise.all([a.run(), b.run()]);
+    await vi.waitFor(() => expect(waits).toHaveLength(2));
+    waits.forEach((go) => go());
+    expect((await both).filter(Boolean)).toHaveLength(1);
+    expect(syncDeps.getTransactions).toHaveBeenCalledTimes(1);
+    expect(entries()).toHaveLength(1);
+    expect(store.has(CLAIM)).toBe(false);
+  });
+
+  it('runs nothing when the other tab ended its pass while this one got ready', async () => {
+    const { load, deps, syncDeps, store, entries } = await twoTabs();
+    const [a, b] = [await load('a', async () => {}), await load('b', async () => {})];
+    const createSyncDeps = async () => {
+      expect(await a.run()).toBe(true);
+      return deps.createSyncDeps();
+    };
+    expect(await b.run({ createSyncDeps })).toBe(false);
+    expect(syncDeps.getTransactions).toHaveBeenCalledTimes(1);
+    expect(entries()).toHaveLength(1);
+    expect(store.has(CLAIM)).toBe(false);
+  });
+
+  it('syncs the banks as they are once the claim is confirmed', async () => {
+    const { load, held, waits, syncDeps, store } = await twoTabs();
+    const { run } = await load('a', held);
+    const pass = run();
+    await vi.waitFor(() => expect(waits).toHaveLength(1));
+    store.set('eb-connections', JSON.stringify([conn('b')]));
+    waits[0]();
+    expect(await pass).toBe(true);
+    expect(syncDeps.getTransactions.mock.calls.map(([uid]) => uid)).toEqual(['b-u']);
+  });
+
+  it('leaves no claim behind when the last bank goes while it is confirmed', async () => {
+    const { load, held, waits, store } = await twoTabs();
+    const { run } = await load('a', held);
+    const pass = run();
+    await vi.waitFor(() => expect(waits).toHaveLength(1));
+    store.set('eb-connections', '[]');
+    waits[0]();
+    expect(await pass).toBe(false);
+    expect(store.has(CLAIM)).toBe(false);
+    expect(store.has('eb-last-auto-sync')).toBe(false);
+  });
+
+  it.each<[string, Partial<AutoSyncDeps>, Parameters<typeof setup>[0]?]>([
+    ['turned off', {}, { settings: { autoSync: false } }],
+    ['no bank', {}, { connections: [] }],
+    ['the host not approved', { apiHostBlocked: async () => true }],
+    // From the modules this tab loaded, which know their own errors alone.
+    [
+      'no credentials',
+      { createSyncDeps: async () => Promise.reject(new (await import('./token')).MissingCredentialsError()) },
+    ],
+    [
+      'the accounts unread',
+      { createSyncDeps: async () => Promise.reject(new (await import('./sync')).AccountsUnreadError()) },
+    ],
+  ])('claims nothing while it waits: %s', async (_name, over, opts) => {
+    const { load, storage, store } = await twoTabs(opts);
+    const set = vi.spyOn(storage, 'set');
+    const { run } = await load('a', async () => {});
+    expect(await run(over)).toBe(false);
+    expect(set).not.toHaveBeenCalled();
+    expect(store.has(CLAIM)).toBe(false);
+  });
+
+  it('takes its claim back after a pass that failed', async () => {
+    const { load, storage, store } = await twoTabs();
+    const set = storage.set;
+    storage.set = async (k, v) => {
+      if (k === 'eb-connections') throw new Error('Storage is full');
+      await set(k, v);
+    };
+    const { run } = await load('a', async () => {});
+    await expect(run()).rejects.toThrow('Storage is full');
+    expect(store.has(CLAIM)).toBe(false);
+  });
+
+  it('keeps its claim during a pass longer than it lasts', async () => {
+    const { load, deps, syncDeps, store } = await twoTabs({ connections: [conn('a'), conn('b'), conn('c')] });
+    let now = deps.now();
+    deps.now = () => now;
+    const [a, b] = [await load('a', async () => {}), await load('b', async () => {})];
+    const others: boolean[] = [];
+    syncDeps.getTransactions.mockImplementation(async () => {
+      now += 6 * 60_000;
+      others.push(await b.run());
+      return [];
+    });
+    expect(await a.run()).toBe(true);
+    expect(others).toEqual([false, false, false]);
+    expect(store.has(CLAIM)).toBe(false);
+  });
+
+  it('runs as before while storage refuses the claim', async () => {
+    const { load, storage, syncDeps, entries } = await twoTabs();
+    const { get, set } = storage;
+    storage.get = async (k) => (k === CLAIM ? Promise.reject(new Error('locked')) : get(k));
+    storage.set = async (k, v) => (k === CLAIM ? Promise.reject(new Error('locked')) : set(k, v));
+    const { run } = await load('a', async () => {});
+    expect(await run()).toBe(true);
+    expect(syncDeps.getTransactions).toHaveBeenCalledTimes(1);
+    expect(entries()).toHaveLength(1);
   });
 });
 

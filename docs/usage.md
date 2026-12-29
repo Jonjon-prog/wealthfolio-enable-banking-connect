@@ -267,12 +267,17 @@ duplicates does not change, so editing a rule never imports anything twice.
 ## Limits
 
 - **Auto sync is not a server job.** Wealthfolio does not run addon code on its
-  server, so syncing happens only while someone has Wealthfolio open. If you
+  server, so syncing happens only while someone has Wealthfolio open, and has
+  opened the addon's page once since Wealthfolio was started or reloaded. If you
   need unattended syncing, run the import from a scheduler against Wealthfolio's
   API instead. It also waits, recording nothing, while no bank is connected or
   every consent has ended. Once a bank can sync again, it syncs when the
   interval since its last real run is over; **Sync** on the overview imports
   right away.
+- **Several browser tabs share one auto sync.** While one tab runs it, the others
+  leave it to that tab. If that tab is closed halfway, the auto sync starts again
+  within about 25 minutes in a tab where the addon is open. **Sync** never waits for
+  another tab, so pressing it during an auto sync may read a bank twice.
 - **Consents expire**. Adding a bank asks for the longest consent the bank allows, or 90 days if the bank doesn't say; a renewal asks for the same ([details](enable-banking.md#renewing-a-consent)). The overview counts them down and
   [renewing](enable-banking.md#renewing-a-consent) keeps your links.
 - **A consent may stay open.** When a bank is removed or renewed while Enable
