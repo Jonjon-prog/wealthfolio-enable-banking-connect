@@ -173,11 +173,16 @@ describe('Edit account: a Wealthfolio account archived meanwhile', () => {
     await waitFor(() => expect(dateValue()).toBe(''));
     await user.click(screen.getByRole('switch'));
     await user.click(save());
-    expect(app.saveAccount).toHaveBeenCalledWith('session-1', 'uid-1', {
-      accountId: 'wf-1',
-      syncEnabled: false,
-      importFrom: undefined,
-    });
+    expect(app.saveAccount).toHaveBeenCalledWith(
+      'session-1',
+      'uid-1',
+      {
+        accountId: 'wf-1',
+        syncEnabled: false,
+        importFrom: undefined,
+      },
+      expect.anything(),
+    );
   });
 
   it('does not come back by itself once restored, and the date typed meanwhile stays', async () => {
@@ -188,11 +193,16 @@ describe('Edit account: a Wealthfolio account archived meanwhile', () => {
     rerender(app);
     expect(menuText()).toContain('Checking');
     await user.click(save());
-    expect(app.saveAccount).toHaveBeenCalledWith('session-1', 'uid-1', {
-      accountId: 'wf-1',
-      syncEnabled: true,
-      importFrom: '2026-06-01',
-    });
+    expect(app.saveAccount).toHaveBeenCalledWith(
+      'session-1',
+      'uid-1',
+      {
+        accountId: 'wf-1',
+        syncEnabled: true,
+        importFrom: '2026-06-01',
+      },
+      expect.anything(),
+    );
   });
 
   it('gets no start from a proposal still being read when it goes', async () => {
@@ -329,11 +339,16 @@ describe('Account dialog: the Spending tracker', () => {
 
     expect(screen.queryByRole('button', { name: 'Open Spending tracker' })).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Save and open Spending tracker' }));
-    expect(app.saveAccount).toHaveBeenCalledExactlyOnceWith('session-1', 'uid-1', {
-      accountId: 'wf-2',
-      syncEnabled: true,
-      importFrom: undefined,
-    });
+    expect(app.saveAccount).toHaveBeenCalledExactlyOnceWith(
+      'session-1',
+      'uid-1',
+      {
+        accountId: 'wf-2',
+        syncEnabled: true,
+        importFrom: undefined,
+      },
+      expect.anything(),
+    );
     expect(openSpending).toHaveBeenCalledTimes(1);
     expect(vi.mocked(app.saveAccount).mock.invocationCallOrder[0]).toBeLessThan(
       openSpending.mock.invocationCallOrder[0],
@@ -481,11 +496,16 @@ describe('Edit account dialog', () => {
     const { user, opener, app } = await open(ACCOUNT);
     await pick(user, 'Savings');
     await user.click(screen.getByRole('button', { name: 'Save' }));
-    expect(app.saveAccount).toHaveBeenCalledWith('session-1', 'uid-1', {
-      accountId: 'wf-2',
-      syncEnabled: true,
-      importFrom: undefined,
-    });
+    expect(app.saveAccount).toHaveBeenCalledWith(
+      'session-1',
+      'uid-1',
+      {
+        accountId: 'wf-2',
+        syncEnabled: true,
+        importFrom: undefined,
+      },
+      expect.anything(),
+    );
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     await waitFor(() => expect(document.activeElement).toBe(opener));
   });
@@ -869,7 +889,7 @@ describe('Edit account dialog: leaving an account out of imports', () => {
     expect(screen.queryByRole('group', { name: DATE })).toBeNull();
     expect(screen.getByText(`${HIDDEN} ${UNREAD} ${KEPT}`)).toBeTruthy();
     await user.click(screen.getByRole('button', { name: 'Save' }));
-    expect(app.saveAccount).toHaveBeenCalledWith('session-1', 'uid-1', { ignored: true });
+    expect(app.saveAccount).toHaveBeenCalledWith('session-1', 'uid-1', { ignored: true }, expect.anything());
   });
 
   it('says nothing of transactions already imported for an account never linked', async () => {
@@ -890,11 +910,16 @@ describe('Edit account dialog: leaving an account out of imports', () => {
 
     expect(save.disabled).toBe(false);
     await user.click(save);
-    expect(app.saveAccount).toHaveBeenCalledWith('session-1', 'uid-1', {
-      accountId: 'wf-2',
-      syncEnabled: true,
-      importFrom: undefined,
-    });
+    expect(app.saveAccount).toHaveBeenCalledWith(
+      'session-1',
+      'uid-1',
+      {
+        accountId: 'wf-2',
+        syncEnabled: true,
+        importFrom: undefined,
+      },
+      expect.anything(),
+    );
   });
 
   it('shows an account left out as such, and brings back its settings and start date once it is linked', async () => {
@@ -908,11 +933,16 @@ describe('Edit account dialog: leaving an account out of imports', () => {
     expect(screen.getByRole('switch', { name: 'Sync this account' })).toBeTruthy();
     expect(dateValue()).toBe('2026-10-01');
     await user.click(screen.getByRole('button', { name: 'Link account' }));
-    expect(app.saveAccount).toHaveBeenCalledWith('session-1', 'uid-1', {
-      accountId: 'wf-1',
-      syncEnabled: true,
-      importFrom: '2026-10-01',
-    });
+    expect(app.saveAccount).toHaveBeenCalledWith(
+      'session-1',
+      'uid-1',
+      {
+        accountId: 'wf-1',
+        syncEnabled: true,
+        importFrom: '2026-10-01',
+      },
+      expect.anything(),
+    );
   });
 
   it('keeps the choice through a click outside, as an edit', async () => {
@@ -1083,11 +1113,16 @@ describe('Account dialog: the account changed in another tab', () => {
       `${NOTE} What is saved replaced your change: check it, then make your change again if you still want to.`,
     );
     await user.click(screen.getByRole('button', { name: 'Save' }));
-    expect(app.saveAccount).toHaveBeenCalledExactlyOnceWith('session-1', 'uid-1', {
-      accountId: 'wf-2',
-      syncEnabled: false,
-      importFrom: undefined,
-    });
+    expect(app.saveAccount).toHaveBeenCalledExactlyOnceWith(
+      'session-1',
+      'uid-1',
+      {
+        accountId: 'wf-2',
+        syncEnabled: false,
+        importFrom: undefined,
+      },
+      expect.anything(),
+    );
   });
 
   it('says nothing when the other tab saved the same change', async () => {
@@ -1134,6 +1169,37 @@ describe('Account dialog: the account changed in another tab', () => {
     await act(async () => answer('saved'));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
+
+  it('hands over with its change what it showed, the pause included', async () => {
+    const { user, app } = await open(ACCOUNT);
+    await user.click(screen.getByRole('switch'));
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect(app.saveAccount).toHaveBeenCalledExactlyOnceWith('session-1', 'uid-1', expect.anything(), {
+      target: 'wf-1',
+      syncEnabled: true,
+      importFrom: '',
+    });
+  });
+
+  it.each(['Save', 'Save and open Spending tracker'])(
+    'stays open on what is saved, and says so, once %s was refused as the account had changed',
+    async (name) => {
+      let answer: (outcome: string) => void = () => {};
+      const saveAccount = vi.fn(() => new Promise((resolve) => (answer = resolve)));
+      const openSpending = vi.fn(async () => {});
+      const overrides = { saveAccount, openSpending, warningFor: () => msg('spending.untracked') };
+      const { user, app, rerender } = await open(ACCOUNT, fakeApp(overrides as Partial<BankSync>));
+      await user.click(screen.getByRole('switch'));
+      await user.click(screen.getByRole('button', { name }));
+      rerender(changed(app, elsewhere));
+      await act(async () => answer('changed'));
+
+      await waitFor(() => shows('Savings', 'false', '2026-11-05'));
+      expect(screen.getByRole('status').textContent).toContain(NOTE);
+      expect(openSpending).not.toHaveBeenCalled();
+      expect(screen.getByRole('button', { name: 'Save' })).toHaveProperty('disabled', false);
+    },
+  );
 
   it('follows the change once its own save failed', async () => {
     let answer: (outcome: string) => void = () => {};
@@ -1373,12 +1439,17 @@ describe('Account dialog: link or edit in one dialog', () => {
     await user.clear(name);
     await user.type(name, ' Daily account ');
     await user.click(link);
-    expect(app.saveAccount).toHaveBeenCalledWith('session-1', 'uid-1', {
-      accountId: 'new',
-      syncEnabled: true,
-      importFrom: undefined,
-      name: 'Daily account',
-    });
+    expect(app.saveAccount).toHaveBeenCalledWith(
+      'session-1',
+      'uid-1',
+      {
+        accountId: 'new',
+        syncEnabled: true,
+        importFrom: undefined,
+        name: 'Daily account',
+      },
+      expect.anything(),
+    );
   });
 
   it('tells the Spending tracking of the account chosen in the menu, not the one saved', async () => {
@@ -1439,11 +1510,16 @@ describe('Account dialog: link or edit in one dialog', () => {
     await typeDate(user, '2026-08-01');
     await waitFor(() => expect(dateValue()).toBe('2026-08-01'));
     await user.click(screen.getByRole('button', { name: 'Save' }));
-    expect(app.saveAccount).toHaveBeenCalledWith('session-1', 'uid-1', {
-      accountId: 'wf-1',
-      syncEnabled: true,
-      importFrom: '2026-08-01',
-    });
+    expect(app.saveAccount).toHaveBeenCalledWith(
+      'session-1',
+      'uid-1',
+      {
+        accountId: 'wf-1',
+        syncEnabled: true,
+        importFrom: '2026-08-01',
+      },
+      expect.anything(),
+    );
   });
 });
 

@@ -577,6 +577,7 @@ export const it = {
   },
   changedElsewhere: {
     account: 'Questo conto è cambiato mentre questa finestra era aperta.',
+    accountOnPage: 'Questo conto è cambiato mentre questa pagina era aperta.',
     accountReplaced:
       'Ciò che è salvato ha sostituito la tua modifica: controllalo, poi ripeti la modifica se lo desideri ancora.',
     renewed:

@@ -9,9 +9,17 @@ import {
   SelectValue,
 } from '@wealthfolio/ui';
 import { useEffect, useId, useRef, useState } from 'react';
-import type { BankSync } from '../hooks/useBankSync';
+import type { AccountChoice, BankSync } from '../hooks/useBankSync';
 import { useI18n } from '../i18n';
-import { DONT_IMPORT, NEW_ACCOUNT, savedSettings } from '../lib/account-draft';
+import {
+  asShown,
+  choiceLost,
+  DONT_IMPORT,
+  NEW_ACCOUNT,
+  savedSettings,
+  type AccountSettings,
+  type ShownSettings,
+} from '../lib/account-draft';
 import {
   accountFacts,
   accountHeading,
@@ -26,7 +34,7 @@ import { bankInitials, connectionColor } from '../lib/bank';
 import { calendarDate, isoDay } from '../lib/formatting';
 import { ownStart, readsStart, startRead, type ImportStart, type OwnStarts } from '../lib/import-start';
 import { msg } from '../lib/message';
-import { absenceHint } from '../lib/overview';
+import { absenceHint, sentences } from '../lib/overview';
 import { linkedBanks } from '../lib/setup-guide';
 import { accountState, type Connection, type LinkedAccount } from '../lib/state';
 import { AccountFacts } from './AccountFacts';
@@ -58,8 +66,14 @@ interface Choice extends Draft {
 /** By bank account. A field left out follows what is saved. */
 type Drafts = Record<string, Partial<Draft>>;
 
-const initialDraft = (connection: Connection, account: LinkedAccount): Draft => ({
-  target: savedSettings(account).target,
+/** What was saved of each account when its choices began, by bank account. */
+type Bases = Readonly<Record<string, AccountSettings>>;
+
+/** The link and the start, which this screen shows and writes; the pause is neither. */
+const withoutPause = ({ target, importFrom }: ShownSettings): ShownSettings => ({ target, importFrom });
+
+const initialDraft = (connection: Connection, account: LinkedAccount, saved: AccountSettings): Draft => ({
+  target: saved.target,
   name: defaultAccountName(connection.aspsp.name, account, connection.accounts),
   own: {},
   dated: {},
@@ -77,7 +91,9 @@ const undated = (draft: Choice) => links(draft) && starts(draft) && draft.import
 /**
  * The accounts a new bank sent, each with the Wealthfolio account it is to feed, a new one, or none. Nothing is
  * saved before the filled button: then each choice is saved in turn, and the bank syncs, but in the setup guide, whose
- * import comes next. A guide reopened goes on without saving while every account is as it was. Back keeps the bank, its accounts to link. `onChosen`: told how many accounts would be linked.
+ * import comes next. A guide reopened goes on without saving while every account is as it was. Back keeps the bank, its
+ * accounts to link. An account changed elsewhere goes back to what is saved, and says so when a choice went with it.
+ * `onChosen`: told how many accounts would be linked.
  */
 export function FoundAccounts({
   app,
@@ -92,6 +108,13 @@ export function FoundAccounts({
   const id = useId();
   const connection = app.connections.find((c) => c.sessionId === sessionId);
   const [drafts, setDrafts] = useState<Drafts>({});
+  const [bases, setBases] = useState<Bases>(() =>
+    Object.fromEntries((connection?.accounts ?? []).map((a) => [a.uid, savedSettings(a)])),
+  );
+  // The accounts that changed elsewhere under a choice made here, which went.
+  const [dropped, setDropped] = useState<ReadonlySet<string>>(new Set());
+  // The account that stopped the last save, whose line may be out of sight: the focus goes to its menu.
+  const [refused, setRefused] = useState<{ uid: string }>();
   // A save under way: a second click would save again. The ref holds it at once, before React renders the button off.
   const [saving, setLinking] = useState(false);
   // The hook's too: another tab may renew the bank meanwhile, which starts this screen afresh on its new session.
@@ -106,20 +129,39 @@ export function FoundAccounts({
       shown.current = false;
     };
   }, []);
+  useEffect(() => {
+    if (!refused) return;
+    // The menu, off during the save, takes the focus only once it renders again after this screen does.
+    const timer = setTimeout(() => document.getElementById(`${id}-${refused.uid}-menu`)?.focus(), 0);
+    return () => clearTimeout(timer);
+  }, [refused, id]);
+  const savedOf = (account: LinkedAccount) => bases[account.uid] ?? savedSettings(account);
   // What is saved, under what the user chose or typed.
   const draftIn = (from: Drafts, bank: Connection, account: LinkedAccount): Choice => {
-    const draft = { ...initialDraft(bank, account), ...from[account.uid] };
-    const saved = savedSettings(account);
-    // A start read for the account chosen gives way to its own only: left out of imports in another tab meanwhile,
-    // the bank account holds the former one's without a link.
-    const found = draft.own[draft.target] === undefined && draft.target !== saved.target ? draft.found : undefined;
-    return { ...draft, found, importFrom: found?.date ?? ownStart(saved, draft.own, draft.target) ?? '' };
+    const saved = savedOf(account);
+    const draft = { ...initialDraft(bank, account, saved), ...from[account.uid] };
+    return { ...draft, importFrom: draft.found?.date ?? ownStart(saved, draft.own, draft.target) ?? '' };
   };
+  // Changed elsewhere: back to what is saved, the link and the start together. Its own save changes the accounts too, one
+  // after the other: that is no news, and the lines stay as they are until it ends.
+  const stale = linking
+    ? []
+    : (connection?.accounts ?? []).filter((a) => !asShown(savedSettings(a), withoutPause(savedOf(a))));
+  if (connection && stale.length > 0) {
+    const gone = stale.filter((a) => {
+      const mine = draftIn(drafts, connection, a);
+      return undated(mine) || choiceLost(withoutPause(mine), savedOf(a), savedSettings(a));
+    });
+    setBases({ ...bases, ...Object.fromEntries(stale.map((a) => [a.uid, savedSettings(a)])) });
+    setDrafts(Object.fromEntries(Object.entries(drafts).filter(([uid]) => !stale.some((a) => a.uid === uid))));
+    if (gone.length > 0) setDropped(new Set([...dropped, ...gone.map((a) => a.uid)]));
+  }
   // An account chosen here, then archived in Wealthfolio, is no choice any more: back to what is saved, for good, as
   // restored meanwhile it would be chosen again unseen. The start goes with it, unless one was set for that account.
   const lost = (connection?.accounts ?? []).filter((a) => {
     const target = drafts[a.uid]?.target;
     return (
+      !stale.includes(a) &&
       target &&
       target !== NEW_ACCOUNT &&
       target !== DONT_IMPORT &&
@@ -131,7 +173,7 @@ export function FoundAccounts({
       const { target: _gone, found: _start, last: _last, looking: _read, ...rest } = drafts[a.uid];
       return [a.uid, rest];
     });
-    setDrafts({ ...drafts, ...Object.fromEntries(left) });
+    setDrafts((now) => ({ ...now, ...Object.fromEntries(left) }));
   }
   const count = connection
     ? connection.accounts.filter((a) => links(draftIn(drafts, connection, a))).length
@@ -146,13 +188,14 @@ export function FoundAccounts({
   const update = (uid: string, change: (draft: Draft) => Partial<Draft>) =>
     setDrafts((now) => {
       const account = connection.accounts.find((a) => a.uid === uid)!;
-      return { ...now, [uid]: { ...now[uid], ...change({ ...initialDraft(connection, account), ...now[uid] }) } };
+      const draft = { ...initialDraft(connection, account, savedOf(account)), ...now[uid] };
+      return { ...now, [uid]: { ...now[uid], ...change(draft) } };
     });
 
   const choose = async (account: LinkedAccount, target: string) => {
     const read = (reads.current.get(account.uid) ?? 0) + 1;
     reads.current.set(account.uid, read);
-    const saved = savedSettings(account);
+    const saved = savedOf(account);
     const draft = draftOf(account);
     const looking = readsStart(saved, draft.own, target);
     const given = target === DONT_IMPORT ? undefined : ownStart(saved, draft.own, target);
@@ -163,7 +206,6 @@ export function FoundAccounts({
     };
     const last =
       (target === DONT_IMPORT ? undefined : shownAt(target)) ?? draft.last ?? shownAt(saved.target) ?? saved.importFrom;
-    // Kept in the draft, as the bank account may be linked elsewhere meanwhile; on that very account, the one saved shows.
     const found = given === undefined ? undefined : { date: given };
     // A first try links a new account under another id, and the next try still needs the start it was given.
     const own = found && target === NEW_ACCOUNT ? { ...draft.own, [target]: found.date } : draft.own;
@@ -218,7 +260,7 @@ export function FoundAccounts({
     app.reopened &&
     linkedBanks(app.connections).length > 0 &&
     accounts.every((a) => {
-      const [saved, d] = [savedSettings(a), draftOf(a)];
+      const [saved, d] = [savedOf(a), draftOf(a)];
       return (
         accountState(a) !== 'toLink' && d.target === saved.target && d.importFrom === saved.importFrom && !undated(d)
       );
@@ -229,15 +271,16 @@ export function FoundAccounts({
     linkingRef.current = true;
     setLinking(true);
     try {
-      await app.linkAccounts(
+      const { outcome, uid, written } = await app.linkAccounts(
         sessionId,
-        accounts.flatMap((a): Array<{ uid: string; patch: Parameters<BankSync['saveAccount']>[2] }> => {
+        accounts.flatMap((a): AccountChoice[] => {
           const d = draftOf(a);
+          const choice = { uid: a.uid, shown: withoutPause(savedOf(a)) };
           if (d.target === '') return [];
-          if (d.target === DONT_IMPORT) return [{ uid: a.uid, patch: { ignored: true } }];
+          if (d.target === DONT_IMPORT) return [{ ...choice, patch: { ignored: true } }];
           return [
             {
-              uid: a.uid,
+              ...choice,
               patch: {
                 accountId: d.target,
                 importFrom: d.importFrom || undefined,
@@ -247,6 +290,11 @@ export function FoundAccounts({
           ];
         }),
       );
+      if (!shown.current) return;
+      // Written here: a new try starts from it, the choices of the accounts still to save kept.
+      setBases((now) => ({ ...now, ...written }));
+      setDropped((now) => new Set([...now].filter((u) => !(u in written))));
+      if (outcome === 'changed' && uid) setRefused({ uid });
     } finally {
       linkingRef.current = false;
       if (shown.current) setLinking(false);
@@ -276,6 +324,7 @@ export function FoundAccounts({
             const existing = links(d) && d.target !== NEW_ACCOUNT ? d.target : undefined;
             const warning = app.warningFor(existing, { button: true });
             const absence = absenceHint(account, d.target);
+            const changed = dropped.has(account.uid);
             const described = !!accountFacts(account, accounts, text) || !!accountNumber(account, accounts);
             const linked = links(d);
             const dated = linked && starts(d);
@@ -284,6 +333,7 @@ export function FoundAccounts({
             // Two accounts may share a name: what tells them apart on screen tells them apart when read aloud.
             const whoId = `${id}-${account.uid}-who`;
             const factsId = `${id}-${account.uid}-facts`;
+            const changedId = `${id}-${account.uid}-changed`;
             return (
               <li key={account.uid} className={`ebs-found-row${linked ? ' linked' : ''}`}>
                 <div className="ebs-found-who">
@@ -313,7 +363,9 @@ export function FoundAccounts({
                       id={menuId}
                       className="ebs-select"
                       aria-label={t('addBank.found.menuFor', { account: named(account) })}
-                      aria-describedby={described ? factsId : undefined}
+                      aria-describedby={
+                        [described && factsId, changed && changedId].filter(Boolean).join(' ') || undefined
+                      }
                     >
                       <SelectValue>{labelIn(options)}</SelectValue>
                     </SelectTrigger>
@@ -372,8 +424,22 @@ export function FoundAccounts({
                     )}
                   </div>
                 )}
-                {(d.target === NEW_ACCOUNT || absence || proposal || warning) && (
+                {(changed || d.target === NEW_ACCOUNT || absence || proposal || warning) && (
                   <div className="ebs-col ebs-found-more">
+                    {changed && (
+                      <div id={changedId} role="status">
+                        <Note tone="info">
+                          <span>
+                            <Sentences
+                              wording={sentences(
+                                msg('changedElsewhere.accountOnPage'),
+                                msg('changedElsewhere.accountReplaced'),
+                              )}
+                            />
+                          </span>
+                        </Note>
+                      </div>
+                    )}
                     {absence && (
                       <Note tone="warn">
                         <span>

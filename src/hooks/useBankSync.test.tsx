@@ -5,6 +5,7 @@ import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { resources } from '../i18n';
 import { translate } from '../i18n/format';
+import { savedSettings } from '../lib/account-draft';
 import { autoSyncIfDue } from '../lib/auto-sync';
 import { ApiError, TransactionsPeriodError, UnreachableError } from '../lib/client';
 import { formatEnglish, msg } from '../lib/message';
@@ -19,11 +20,11 @@ import { AccountsUnreadError } from '../lib/sync';
 import { MissingCredentialsError } from '../lib/token';
 import { leftToImport } from '../lib/first-import';
 import { updateAccount } from '../lib/bank';
-import { refreshConnections, updateConnections, type Connection } from '../lib/state';
+import { refreshConnections, updateConnections, type Connection, type LinkedAccount } from '../lib/state';
 import { leaveSteps } from '../components/BankSteps';
 import { installTestI18n } from '../test-utils/i18n';
 import { wealthfolio } from '../test-utils/wealthfolio';
-import { useBankSync, type BankSync, type Dialog } from './useBankSync';
+import { useBankSync, type AccountChoice, type BankSync, type Dialog } from './useBankSync';
 
 const createSession = vi.fn();
 const deleteSession = vi.fn();
@@ -140,6 +141,27 @@ afterEach(cleanup);
  * the first read, the mount load's, released by `release()`. The setup guide is done unless `newUser`, so it stays
  * out of the tests about anything else.
  */
+/** What the screen shows of an account, as it hands it over with a change. */
+const shownOf = (app: BankSync, sessionId: string, uid: string) =>
+  savedSettings(
+    app.connections.find((c) => c.sessionId === sessionId)?.accounts.find((a) => a.uid === uid) ?? {
+      uid,
+      name: '',
+      currency: 'EUR',
+    },
+  );
+type Patch = AccountChoice['patch'];
+const save = (app: BankSync, sessionId: string, uid: string, patch: Patch) =>
+  app.saveAccount(sessionId, uid, patch, shownOf(app, sessionId, uid));
+const link = (app: BankSync, sessionId: string, choices: ReadonlyArray<{ uid: string; patch: Patch }>) =>
+  app.linkAccounts(
+    sessionId,
+    choices.map(({ uid, patch }) => {
+      const { target, importFrom } = shownOf(app, sessionId, uid);
+      return { uid, patch, shown: { target, importFrom } };
+    }),
+  );
+
 /** Runs `answer`, then waits until the change it asks for has read the list, and had the time to write it. */
 async function listReadAfter(api: ReturnType<typeof makeCtx>['api'], answer: () => unknown) {
   const reads = () => api.storage.get.mock.calls.filter(([key]) => key === 'eb-connections').length;
@@ -864,7 +886,7 @@ describe('useBankSync: every change applies to the stored bank list', () => {
       syncing = result.current.sync({}, 'manual');
     });
     await waitFor(() => expect(deps.getTransactions).toHaveBeenCalled());
-    await act(() => result.current.saveAccount('sess-a', 'a-2', { accountId: 'wf-2' }));
+    await act(() => save(result.current, 'sess-a', 'a-2', { accountId: 'wf-2' }));
     await act(async () => {
       release();
       await syncing;
@@ -879,12 +901,12 @@ describe('useBankSync: every change applies to the stored bank list', () => {
   it.each<[string, (app: BankSync) => Promise<unknown>, Connection[]]>([
     [
       'links an account',
-      (app) => app.saveAccount('sess-a', 'a-2', { accountId: 'wf-2' }),
+      (app) => save(app, 'sess-a', 'a-2', { accountId: 'wf-2' }),
       [{ ...BANK_A, accounts: [BANK_A.accounts[0], { ...BANK_A.accounts[1], accountId: 'wf-2' }] }, BANK_B],
     ],
     [
       'pauses an account',
-      (app) => app.saveAccount('sess-a', 'a-1', { syncEnabled: false }),
+      (app) => save(app, 'sess-a', 'a-1', { syncEnabled: false }),
       [{ ...BANK_A, accounts: [{ ...BANK_A.accounts[0], syncEnabled: false }, BANK_A.accounts[1]] }, BANK_B],
     ],
     ['changes a color', (app) => app.setColor('sess-a', '#8a1c14'), [{ ...BANK_A, color: '#8a1c14' }, BANK_B]],
@@ -1118,7 +1140,7 @@ describe('useBankSync: what an auto sync leaves on screen', () => {
       }),
     );
 
-    await act(() => result.current.saveAccount('sess-a', 'a-1', { accountId: 'wf-2' }));
+    await act(() => save(result.current, 'sess-a', 'a-1', { accountId: 'wf-2' }));
     await waitFor(() => expect(result.current.stats['a-1']).toEqual({ imported: 2, recent: 2 }));
     await act(async () => answerFormer());
 
@@ -1243,7 +1265,7 @@ describe('useBankSync: a change on a bank another tab renewed or removed', () =>
       await new Promise((resolve) => setTimeout(resolve, 20));
     });
 
-  it.each<[string, string, Parameters<BankSync['saveAccount']>[2], string]>([
+  it.each<[string, string, Patch, string]>([
     ['links', 'a-2', { accountId: 'wf-2' }, 'a2-2'],
     ['unlinks', 'a-1', { accountId: undefined }, 'a2-1'],
     ['pauses', 'a-1', { syncEnabled: false }, 'a2-1'],
@@ -1256,7 +1278,7 @@ describe('useBankSync: a change on a bank another tab renewed or removed', () =>
 
       let outcome: unknown;
       await act(async () => {
-        outcome = await result.current.saveAccount('sess-a', uid, patch);
+        outcome = await save(result.current, 'sess-a', uid, patch);
       });
 
       expect(outcome).toBe('gone');
@@ -1315,7 +1337,7 @@ describe('useBankSync: a change on a bank another tab renewed or removed', () =>
     const { result, data } = await showing({ kind: 'account', sessionId: 'sess-a', uid: 'a-1', from: 'bank' });
     data.set('eb-connections', JSON.stringify([RENEWED]));
 
-    await act(() => result.current.saveAccount('sess-a', 'a-1', { syncEnabled: false }));
+    await act(() => save(result.current, 'sess-a', 'a-1', { syncEnabled: false }));
 
     expect(result.current.dialog).toEqual({ kind: 'account', sessionId: 'sess-a2', uid: 'a2-1', from: 'bank' });
   });
@@ -1324,7 +1346,7 @@ describe('useBankSync: a change on a bank another tab renewed or removed', () =>
     const { result, data } = await showing({ kind: 'account', sessionId: 'sess-a', uid: 'a-2', from: 'bank' });
     data.set('eb-connections', JSON.stringify([{ ...RENEWED, accounts: [RENEWED.accounts[1]] }]));
 
-    await act(() => result.current.saveAccount('sess-a', 'a-2', { accountId: 'wf-2' }));
+    await act(() => save(result.current, 'sess-a', 'a-2', { accountId: 'wf-2' }));
 
     expect(result.current.dialog).toEqual({ kind: 'bank', sessionId: 'sess-a2' });
   });
@@ -1345,7 +1367,7 @@ describe('useBankSync: a change on a bank another tab renewed or removed', () =>
 
     let outcome: unknown;
     await act(async () => {
-      outcome = await result.current.saveAccount('sess-a', 'a-1', { syncEnabled: false });
+      outcome = await save(result.current, 'sess-a', 'a-1', { syncEnabled: false });
     });
 
     expect(outcome).toBe('gone');
@@ -1360,7 +1382,7 @@ describe('useBankSync: a change on a bank another tab renewed or removed', () =>
     const without = { ...RENEWED, accounts: [RENEWED.accounts[1]] };
     data.set('eb-connections', JSON.stringify([without]));
 
-    await act(() => result.current.saveAccount('sess-a', 'a-2', { accountId: 'wf-2' }));
+    await act(() => save(result.current, 'sess-a', 'a-2', { accountId: 'wf-2' }));
 
     expect(stored(data)).toEqual([without]);
     expect(result.current.dialog).toBeNull();
@@ -1375,7 +1397,7 @@ describe('useBankSync: a change on a bank another tab renewed or removed', () =>
 
     let outcome: unknown;
     await act(async () => {
-      outcome = await result.current.saveAccount('sess-a', 'a-2', { accountId: 'new' });
+      outcome = await save(result.current, 'sess-a', 'a-2', { accountId: 'new' });
     });
 
     expect(outcome).toBe('saved');
@@ -1388,7 +1410,7 @@ describe('useBankSync: a change on a bank another tab renewed or removed', () =>
     const { result, api, data } = await showing({ kind: 'account', sessionId: 'sess-a', uid: 'a-2' });
 
     await act(async () => {
-      await result.current.saveAccount('sess-a', 'a-2', { accountId: 'new', name: 'Daily savings' });
+      await save(result.current, 'sess-a', 'a-2', { accountId: 'new', name: 'Daily savings' });
     });
 
     expect(api.accounts.create).toHaveBeenCalledWith(expect.objectContaining({ name: 'Daily savings' }));
@@ -1401,7 +1423,7 @@ describe('useBankSync: a change on a bank another tab renewed or removed', () =>
 
     let outcome: unknown;
     await act(async () => {
-      outcome = await result.current.saveAccount('sess-a', 'a-2', { accountId: 'new' });
+      outcome = await save(result.current, 'sess-a', 'a-2', { accountId: 'new' });
     });
 
     expect(outcome).toBe('gone');
@@ -1422,7 +1444,7 @@ describe('useBankSync: a change on a bank another tab renewed or removed', () =>
 
     let saving: Promise<unknown> = Promise.resolve();
     act(() => {
-      saving = result.current.saveAccount('sess-a', 'a-2', { accountId: 'new' });
+      saving = save(result.current, 'sess-a', 'a-2', { accountId: 'new' });
     });
     await waitFor(() => expect(api.accounts.create).toHaveBeenCalled());
     data.set('eb-connections', JSON.stringify([RENEWED]));
@@ -1451,7 +1473,7 @@ describe('useBankSync: a change on a bank another tab renewed or removed', () =>
 
     let saving: Promise<unknown> = Promise.resolve();
     act(() => {
-      saving = result.current.saveAccount('sess-a', 'a-2', { accountId: 'new' });
+      saving = save(result.current, 'sess-a', 'a-2', { accountId: 'new' });
     });
     await waitFor(() => expect(api.accounts.create).toHaveBeenCalled());
     data.set('eb-connections', JSON.stringify([RENEWED]));
@@ -1478,7 +1500,7 @@ describe('useBankSync: a change on a bank another tab renewed or removed', () =>
 
     let saving: Promise<unknown> = Promise.resolve();
     act(() => {
-      saving = result.current.saveAccount('sess-a', 'a-2', { accountId: 'new' });
+      saving = save(result.current, 'sess-a', 'a-2', { accountId: 'new' });
     });
     await waitFor(() => expect(api.accounts.getAll).toHaveBeenCalledTimes(2));
     data.set('eb-connections', JSON.stringify([RENEWED]));
@@ -1505,7 +1527,7 @@ describe('useBankSync: a change on a bank another tab renewed or removed', () =>
 
     let saving: Promise<unknown> = Promise.resolve();
     act(() => {
-      saving = result.current.saveAccount('sess-a', 'a-1', { syncEnabled: false });
+      saving = save(result.current, 'sess-a', 'a-1', { syncEnabled: false });
     });
     await waitFor(() => expect(stored(data)[0].accounts[0].syncEnabled).toBe(false));
     // The renewal there read the saved pause and carried it.
@@ -1539,11 +1561,11 @@ describe('useBankSync: a change on a bank another tab renewed or removed', () =>
     let first: Promise<unknown> = Promise.resolve();
     let second: Promise<unknown> = Promise.resolve();
     act(() => {
-      first = result.current.saveAccount('sess-a', 'a-2', { accountId: 'new' });
+      first = save(result.current, 'sess-a', 'a-2', { accountId: 'new' });
     });
     await waitFor(() => expect(api.accounts.create).toHaveBeenCalledTimes(1));
     act(() => {
-      second = result.current.saveAccount('sess-a', 'a-2', { accountId: 'new', name: 'Typed again' });
+      second = save(result.current, 'sess-a', 'a-2', { accountId: 'new', name: 'Typed again' });
     });
     // The second save reaches the creation while the first one still waits on it.
     await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
@@ -1562,15 +1584,231 @@ describe('useBankSync: a change on a bank another tab renewed or removed', () =>
     const { result, api, data } = await showing({ kind: 'account', sessionId: 'sess-a', uid: 'a-2' });
     api.storage.set.mockRejectedValueOnce(new Error('Storage is full'));
 
-    await act(() => result.current.saveAccount('sess-a', 'a-2', { accountId: 'new' }));
+    await act(() => save(result.current, 'sess-a', 'a-2', { accountId: 'new' }));
     let outcome: unknown;
     await act(async () => {
-      outcome = await result.current.saveAccount('sess-a', 'a-2', { accountId: 'new' });
+      outcome = await save(result.current, 'sess-a', 'a-2', { accountId: 'new' });
     });
 
     expect(outcome).toBe('saved');
     expect(api.accounts.create).toHaveBeenCalledTimes(1);
     expect(stored(data)[0].accounts[1].accountId).toBe('wf-new');
+  });
+
+  /** Bank A once another tab changed its account `uid`. */
+  const elsewhere = (uid: string, change: Partial<LinkedAccount>): Connection[] => [
+    { ...BANK_A, accounts: BANK_A.accounts.map((a) => (a.uid === uid ? { ...a, ...change } : a)) },
+  ];
+
+  it('writes nothing over an account changed in another tab, and shows what is saved there', async () => {
+    const { result, api, data } = await showing({ kind: 'account', sessionId: 'sess-a', uid: 'a-1' });
+    const other = elsewhere('a-1', { accountId: 'wf-2', importFrom: '2026-09-01' });
+    data.set('eb-connections', JSON.stringify(other));
+
+    let outcome: unknown;
+    await act(async () => {
+      outcome = await save(result.current, 'sess-a', 'a-1', { accountId: 'wf-1', syncEnabled: false });
+    });
+
+    expect(outcome).toBe('changed');
+    expect(stored(data)).toEqual(other);
+    expect(api.storage.set).not.toHaveBeenCalledWith('eb-connections', expect.anything());
+    expect(result.current.connections).toEqual(other);
+    expect(result.current.dialog).toEqual({ kind: 'account', sessionId: 'sess-a', uid: 'a-1' });
+    // The dialog says it, beside what is saved.
+    expect(api.toast.warning).not.toHaveBeenCalled();
+    expect(api.toast.error).not.toHaveBeenCalled();
+  });
+
+  it('saves over a sync another tab recorded meanwhile, which it keeps', async () => {
+    const { result, data } = await showing({ kind: 'account', sessionId: 'sess-a', uid: 'a-1' });
+    data.set('eb-connections', JSON.stringify(elsewhere('a-1', { lastSyncedAt: SYNCED_AT })));
+
+    await act(() => save(result.current, 'sess-a', 'a-1', { accountId: 'wf-1', syncEnabled: false }));
+
+    expect(stored(data)[0].accounts[0]).toMatchObject({ syncEnabled: false, lastSyncedAt: SYNCED_AT });
+  });
+
+  it('creates no Wealthfolio account for one linked in another tab first', async () => {
+    const { result, api, data } = await showing({ kind: 'account', sessionId: 'sess-a', uid: 'a-2' });
+    const other = elsewhere('a-2', { accountId: 'wf-2' });
+    data.set('eb-connections', JSON.stringify(other));
+
+    let outcome: unknown;
+    await act(async () => {
+      outcome = await save(result.current, 'sess-a', 'a-2', { accountId: 'new' });
+    });
+
+    expect(outcome).toBe('changed');
+    expect(api.accounts.create).not.toHaveBeenCalled();
+    expect(stored(data)).toEqual(other);
+    expect(api.toast.warning).not.toHaveBeenCalled();
+  });
+
+  it('names the account it created when another tab linked the bank account meanwhile, and links it on a new try', async () => {
+    const { result, api, data } = await showing({ kind: 'account', sessionId: 'sess-a', uid: 'a-2' });
+    const other = elsewhere('a-2', { accountId: 'wf-2' });
+    api.accounts.create.mockImplementationOnce(async (payload) => {
+      data.set('eb-connections', JSON.stringify(other));
+      return { id: 'wf-new', name: payload.name };
+    });
+
+    let outcome: unknown;
+    await act(async () => {
+      outcome = await save(result.current, 'sess-a', 'a-2', { accountId: 'new' });
+    });
+
+    expect(outcome).toBe('changed');
+    expect(stored(data)).toEqual(other);
+    expect(api.toast.warning).toHaveBeenCalledExactlyOnceWith(
+      'Bank A Savings was created in Wealthfolio but not linked, as Bank A changed in another tab.',
+    );
+
+    await act(async () => {
+      outcome = await save(result.current, 'sess-a', 'a-2', { accountId: 'new' });
+    });
+    expect(outcome).toBe('saved');
+    expect(api.accounts.create).toHaveBeenCalledTimes(1);
+    expect(stored(data)[0].accounts[1].accountId).toBe('wf-new');
+  });
+
+  it('still links the account created after a save that left the bank account as it was', async () => {
+    const { result, api, data } = await showing({ kind: 'account', sessionId: 'sess-a', uid: 'a-2' });
+    api.accounts.create.mockImplementationOnce(async (payload) => {
+      data.set('eb-connections', JSON.stringify(elsewhere('a-2', { accountId: 'wf-2' })));
+      return { id: 'wf-new', name: payload.name };
+    });
+    await act(() => save(result.current, 'sess-a', 'a-2', { accountId: 'new' }));
+    await act(() => save(result.current, 'sess-a', 'a-2', { accountId: 'wf-2' }));
+
+    await act(() => save(result.current, 'sess-a', 'a-2', { accountId: 'new' }));
+
+    expect(api.accounts.create).toHaveBeenCalledTimes(1);
+    expect(stored(data)[0].accounts[1].accountId).toBe('wf-new');
+  });
+
+  it('gives the start of the second of two saves that waited for the same creation to the account created', async () => {
+    const { result, api, data } = await showing({ kind: 'account', sessionId: 'sess-a', uid: 'a-2' });
+    let create: () => void = () => {};
+    api.accounts.create.mockImplementationOnce(
+      (payload: { name: string }) =>
+        new Promise((resolve) => (create = () => resolve({ id: 'wf-new', name: payload.name }))),
+    );
+    let first: Promise<unknown> = Promise.resolve();
+    let second: Promise<unknown> = Promise.resolve();
+    act(() => {
+      first = save(result.current, 'sess-a', 'a-2', { accountId: 'new' });
+    });
+    await waitFor(() => expect(api.accounts.create).toHaveBeenCalledTimes(1));
+    act(() => {
+      second = save(result.current, 'sess-a', 'a-2', { accountId: 'new', importFrom: '2026-06-01' });
+    });
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+    await act(async () => {
+      create();
+      await Promise.all([first, second]);
+    });
+
+    expect([await first, await second]).toEqual(['saved', 'saved']);
+    expect(api.accounts.create).toHaveBeenCalledTimes(1);
+    expect(stored(data)[0].accounts[1]).toMatchObject({ accountId: 'wf-new', importFrom: '2026-06-01' });
+    expect(api.toast.warning).not.toHaveBeenCalled();
+  });
+
+  it('links again an account whose Wealthfolio account was deleted, whose link storage still holds', async () => {
+    const { ctx, api, data } = makeCtx();
+    data.set('eb-connections', JSON.stringify([BANK_A]));
+    api.accounts.getAll.mockResolvedValue([{ id: 'wf-2', name: 'Savings', accountType: 'CASH' }]);
+    const { result } = renderHook(() => useBankSync(ctx, ''));
+    await waitFor(() => expect(result.current.connections[0]?.accounts[0].absent).toBe('deleted'));
+
+    let outcome: unknown;
+    await act(async () => {
+      outcome = await save(result.current, 'sess-a', 'a-1', { accountId: 'wf-2' });
+    });
+
+    expect(outcome).toBe('saved');
+    expect(stored(data)[0].accounts[0].accountId).toBe('wf-2');
+  });
+
+  it('writes and creates nothing for several accounts once one of them changed in another tab', async () => {
+    const { result, api, data } = await showing(null);
+    const other = elsewhere('a-2', { accountId: 'wf-9' });
+    data.set('eb-connections', JSON.stringify(other));
+
+    let outcome: unknown;
+    await act(async () => {
+      outcome = await link(result.current, 'sess-a', [
+        { uid: 'a-1', patch: { accountId: 'new' } },
+        { uid: 'a-2', patch: { accountId: 'wf-2' } },
+      ]);
+    });
+
+    expect(outcome).toEqual({ outcome: 'changed', uid: 'a-2', written: {} });
+    expect(api.accounts.create).not.toHaveBeenCalled();
+    expect(stored(data)).toEqual(other);
+    expect(result.current.busy).toBeNull();
+    expect(result.current.arrival).toBeUndefined();
+  });
+
+  it('stops at an account changed in another tab while the first one is saved, and says what it wrote', async () => {
+    const { result, api, data } = await showing(null);
+    api.spending.getContext.mockImplementationOnce(async () => {
+      const [bank] = stored(data);
+      const accounts = bank.accounts.map((a) => (a.uid === 'a-2' ? { ...a, accountId: 'wf-9' } : a));
+      data.set('eb-connections', JSON.stringify([{ ...bank, accounts }]));
+      return null;
+    });
+
+    let outcome: unknown;
+    await act(async () => {
+      outcome = await link(result.current, 'sess-a', [
+        { uid: 'a-1', patch: { accountId: 'wf-1', importFrom: '2026-01-01' } },
+        { uid: 'a-2', patch: { accountId: 'wf-2' } },
+      ]);
+    });
+
+    expect(outcome).toEqual({
+      outcome: 'changed',
+      uid: 'a-2',
+      written: { 'a-1': { target: 'wf-1', syncEnabled: true, importFrom: '2026-01-01' } },
+    });
+    expect(stored(data)[0].accounts.map((a) => a.accountId)).toEqual(['wf-1', 'wf-9']);
+    expect(result.current.busy).toBeNull();
+  });
+
+  it('leaves alone an account the user did not touch, changed in another tab, and links the others', async () => {
+    const { result, data } = await showing(null);
+    syncDeps = async () => {
+      throw new Error('Not in this test');
+    };
+    data.set('eb-connections', JSON.stringify(elsewhere('a-1', { accountId: 'wf-9', syncEnabled: false })));
+
+    let outcome: unknown;
+    await act(async () => {
+      outcome = await link(result.current, 'sess-a', [
+        { uid: 'a-1', patch: { accountId: 'wf-1' } },
+        { uid: 'a-2', patch: { accountId: 'wf-2' } },
+      ]);
+    });
+
+    expect(outcome).toMatchObject({ outcome: 'saved' });
+    expect(stored(data)[0].accounts.map((a) => a.accountId)).toEqual(['wf-9', 'wf-2']);
+  });
+
+  it('writes nothing when the list cannot be read before the choices are saved', async () => {
+    const { result, api, data } = await showing(null);
+    api.storage.get.mockRejectedValueOnce(new Error('Storage unavailable'));
+
+    let outcome: unknown;
+    await act(async () => {
+      outcome = await link(result.current, 'sess-a', [{ uid: 'a-2', patch: { accountId: 'wf-2' } }]);
+    });
+
+    expect(outcome).toEqual({ outcome: 'failed', written: {} });
+    expect(api.toast.error).toHaveBeenCalledExactlyOnceWith('Storage unavailable');
+    expect(stored(data)).toEqual([BANK_A]);
+    expect(result.current.linking).toBeUndefined();
   });
 
   it('keeps the color of a consent renewed in another tab, and reopens the bank on the new one', async () => {
@@ -1590,7 +1828,7 @@ describe('useBankSync: a change on a bank another tab renewed or removed', () =>
 
     let outcome: unknown;
     await act(async () => {
-      outcome = await result.current.saveAccount('sess-a', 'a-1', { syncEnabled: false });
+      outcome = await save(result.current, 'sess-a', 'a-1', { syncEnabled: false });
     });
 
     expect(outcome).toBe('saved');
@@ -1604,7 +1842,7 @@ describe('useBankSync: a change on a bank another tab renewed or removed', () =>
 
     let outcome: unknown;
     await act(async () => {
-      outcome = await result.current.saveAccount('sess-a', 'a-1', { syncEnabled: false });
+      outcome = await save(result.current, 'sess-a', 'a-1', { syncEnabled: false });
     });
 
     expect(outcome).toBe('failed');
@@ -1617,7 +1855,7 @@ describe('useBankSync: a change on a bank another tab renewed or removed', () =>
     const { result, api, data } = await showing(null);
     data.set('eb-connections', JSON.stringify([RENEWED]));
 
-    await act(() => result.current.saveAccount('sess-a', 'a-2', { accountId: 'wf-2' }));
+    await act(() => save(result.current, 'sess-a', 'a-2', { accountId: 'wf-2' }));
 
     expect(stored(data)).toEqual([RENEWED]);
     expect(result.current.connections).toEqual([RENEWED]);
@@ -5935,7 +6173,7 @@ describe('useBankSync: a linked Wealthfolio account archived or deleted', () => 
     expect(stored(data)).toEqual([LINKED]);
 
     await act(async () => {
-      await result.current.saveAccount('sess-a', 'a-1', { accountId: 'wf-3', importFrom: '2026-06-01' });
+      await save(result.current, 'sess-a', 'a-1', { accountId: 'wf-3', importFrom: '2026-06-01' });
     });
     expect(seen()).toEqual([undefined, undefined]);
     expect(stored(data)[0].accounts[0]).toEqual({
@@ -5948,7 +6186,7 @@ describe('useBankSync: a linked Wealthfolio account archived or deleted', () => 
   it('keeps the pause of one archived when its other settings are saved', async () => {
     const { result, data } = await showing([held('wf-1', true), held('wf-2')]);
     await act(async () => {
-      await result.current.saveAccount('sess-a', 'a-1', { accountId: 'wf-1', importFrom: '2026-07-01' });
+      await save(result.current, 'sess-a', 'a-1', { accountId: 'wf-1', importFrom: '2026-07-01' });
     });
     expect(stored(data)[0].accounts[0]).toEqual({ ...LINKED.accounts[0], importFrom: '2026-07-01' });
   });
@@ -6132,7 +6370,7 @@ describe('useBankSync: an account left out of imports', () => {
 
     let outcome: unknown;
     await act(async () => {
-      outcome = await result.current.saveAccount('sess-a', 'a-1', { ignored: true });
+      outcome = await save(result.current, 'sess-a', 'a-1', { ignored: true });
     });
 
     expect(outcome).toBe('saved');
@@ -6154,7 +6392,7 @@ describe('useBankSync: an account left out of imports', () => {
     const { result } = renderHook(() => useBankSync(ctx, ''));
     await waitFor(() => expect(result.current.connections).toHaveLength(1));
 
-    await act(() => result.current.saveAccount('sess-a', 'a-3', { accountId: 'wf-3' }));
+    await act(() => save(result.current, 'sess-a', 'a-3', { accountId: 'wf-3' }));
 
     expect(stored(data)[0].accounts[2]).toEqual({ uid: 'a-3', name: 'Shares', currency: 'EUR', accountId: 'wf-3' });
   });
@@ -6439,7 +6677,7 @@ describe('useBankSync: Add a bank, from the bank answer to what comes next', () 
     const { result } = renderHook(() => useBankSync(ctx, ''));
     await waitFor(() => expect(result.current.connections).toHaveLength(1));
 
-    await act(() => result.current.saveAccount(BANK_A.sessionId, 'a-2', { accountId: 'new' }));
+    await act(() => save(result.current, BANK_A.sessionId, 'a-2', { accountId: 'new' }));
 
     expect(api.accounts.create).toHaveBeenCalledWith(expect.objectContaining({ name: 'Bank A JANE DOE 9999' }));
   });
@@ -6481,9 +6719,7 @@ describe('useBankSync: Add a bank, from the bank answer to what comes next', () 
     await waitFor(() => expect(result.current.flow).toEqual({ step: 'accounts', sessionId: 'sess-1' }));
 
     await act(() =>
-      result.current.linkAccounts('sess-1', [
-        { uid: 'uid-1', patch: { accountId: 'new', name: 'Demo Bank JANE DOE' } },
-      ]),
+      link(result.current, 'sess-1', [{ uid: 'uid-1', patch: { accountId: 'new', name: 'Demo Bank JANE DOE' } }]),
     );
 
     expect(api.accounts.create).toHaveBeenCalledWith(expect.objectContaining({ name: 'Demo Bank JANE DOE' }));
@@ -6502,7 +6738,7 @@ describe('useBankSync: Add a bank, from the bank answer to what comes next', () 
     await waitFor(() => expect(result.current.flow).toEqual({ step: 'accounts', sessionId: 'sess-1' }));
     api.accounts.create.mockRejectedValueOnce(new Error('Wealthfolio refused the account'));
 
-    await act(() => result.current.linkAccounts('sess-1', [{ uid: 'uid-1', patch: { accountId: 'new' } }]));
+    await act(() => link(result.current, 'sess-1', [{ uid: 'uid-1', patch: { accountId: 'new' } }]));
 
     expect(result.current.view).toBe('add');
     expect(result.current.flow).toEqual({ step: 'accounts', sessionId: 'sess-1' });
@@ -6532,9 +6768,9 @@ describe('useBankSync: Add a bank, from the bank answer to what comes next', () 
       .mockRejectedValueOnce(new Error('Wealthfolio refused the account'))
       .mockResolvedValueOnce({ id: 'wf-b', name: 'Demo Bank JANE DOE CARD' });
 
-    await act(() => result.current.linkAccounts('sess-1', choices));
+    await act(() => link(result.current, 'sess-1', choices));
     expect(result.current.flow).toEqual({ step: 'accounts', sessionId: 'sess-1' });
-    await act(() => result.current.linkAccounts('sess-1', choices));
+    await act(() => link(result.current, 'sess-1', choices));
 
     expect(api.accounts.create).toHaveBeenCalledTimes(3);
     expect(stored(data)[0].accounts.map((a) => a.accountId)).toEqual(['wf-a', 'wf-b']);
@@ -6777,7 +7013,7 @@ describe('useBankSync: the bank flow at its edges', () => {
     });
     expect(result.current.arrival).toMatchObject({ linked: 1, toLink: 1 });
 
-    await act(() => result.current.saveAccount('sess-1', 'uid-2', { accountId: 'wf-2' }));
+    await act(() => save(result.current, 'sess-1', 'uid-2', { accountId: 'wf-2' }));
 
     expect(result.current.arrival).toMatchObject({ kind: 'renewed', linked: 2, toLink: 0 });
   });
@@ -6997,9 +7233,9 @@ describe('useBankSync: the bank flow at its edges', () => {
         new Promise((resolve) => (create = () => resolve({ id: 'wf-new', name: payload.name }))),
     );
 
-    let linking: Promise<boolean> = Promise.resolve(true);
+    let linking: Promise<unknown> = Promise.resolve();
     act(() => {
-      linking = result.current.linkAccounts('sess-1', [{ uid: 'uid-1', patch: { accountId: 'new', name: 'X' } }]);
+      linking = link(result.current, 'sess-1', [{ uid: 'uid-1', patch: { accountId: 'new', name: 'X' } }]);
     });
     await waitFor(() => expect(api.accounts.create).toHaveBeenCalled());
     expect(result.current.linking).toBe('sess-1');
@@ -7028,14 +7264,14 @@ describe('useBankSync: the bank flow at its edges', () => {
       .mockResolvedValueOnce({ id: 'wf-a', name: 'Demo Bank JANE DOE' })
       .mockRejectedValueOnce(new Error('Wealthfolio refused the account'));
     await act(() =>
-      result.current.linkAccounts('sess-1', [
+      link(result.current, 'sess-1', [
         { uid: 'uid-1', patch: { accountId: 'new' } },
         { uid: 'uid-2', patch: { accountId: 'new' } },
       ]),
     );
 
     await act(() =>
-      result.current.linkAccounts('sess-1', [
+      link(result.current, 'sess-1', [
         { uid: 'uid-1', patch: { accountId: 'new', importFrom: '2026-11-01' } },
         { uid: 'uid-2', patch: { ignored: true } },
       ]),
@@ -7067,14 +7303,14 @@ describe('useBankSync: the bank flow at its edges', () => {
       return null;
     });
     await act(() =>
-      result.current.linkAccounts('sess-1', [
+      link(result.current, 'sess-1', [
         { uid: 'uid-1', patch: { accountId: 'new' } },
         { uid: 'uid-2', patch: { accountId: 'new' } },
       ]),
     );
 
     await act(() =>
-      result.current.linkAccounts('sess-1', [
+      link(result.current, 'sess-1', [
         { uid: 'uid-1', patch: { accountId: 'new', importFrom: '2026-11-01' } },
         { uid: 'uid-2', patch: { ignored: true } },
       ]),
@@ -7134,9 +7370,9 @@ describe('useBankSync: the bank flow at its edges', () => {
       (payload: { name: string }) =>
         new Promise((resolve) => (create = () => resolve({ id: 'wf-new', name: payload.name }))),
     );
-    let linking: Promise<boolean> = Promise.resolve(true);
+    let linking: Promise<unknown> = Promise.resolve();
     act(() => {
-      linking = result.current.linkAccounts('sess-1', [{ uid: 'uid-1', patch: { accountId: 'new', name: 'X' } }]);
+      linking = link(result.current, 'sess-1', [{ uid: 'uid-1', patch: { accountId: 'new', name: 'X' } }]);
     });
     await waitFor(() => expect(api.accounts.create).toHaveBeenCalled());
 
@@ -7198,14 +7434,14 @@ describe('useBankSync: the bank flow at its edges', () => {
     await waitFor(() => expect(result.current.flow).toEqual({ step: 'accounts', sessionId: 'sess-1' }));
     api.accounts.create.mockRejectedValueOnce(new Error('Wealthfolio refused the account'));
     await act(() =>
-      result.current.linkAccounts('sess-1', [
+      link(result.current, 'sess-1', [
         { uid: 'uid-1', patch: { accountId: 'wf-1' } },
         { uid: 'uid-2', patch: { accountId: 'new' } },
       ]),
     );
 
     await act(() =>
-      result.current.linkAccounts('sess-1', [
+      link(result.current, 'sess-1', [
         { uid: 'uid-1', patch: { accountId: 'new', name: 'Fresh' } },
         { uid: 'uid-2', patch: { ignored: true } },
       ]),
@@ -7236,7 +7472,7 @@ describe('useBankSync: the bank flow at its edges', () => {
     const { result } = renderHook(() => useBankSync(ctx, '?code=c&state=s'));
     try {
       await waitFor(() => expect(stored(data)[0]?.sessionId).toBe('sess-1'));
-      await act(() => result.current.saveAccount('sess-1', 'uid-2', { accountId: 'wf-2' }));
+      await act(() => save(result.current, 'sess-1', 'uid-2', { accountId: 'wf-2' }));
     } finally {
       release();
     }
@@ -9298,7 +9534,7 @@ describe('useBankSync: the bank and the import in the setup guide', () => {
     act(() => result.current.setFlow({ step: 'accounts', sessionId: 'sess-a' }));
 
     await act(async () => {
-      await result.current.linkAccounts('sess-a', [{ uid: 'old-1', patch: { accountId: 'wf-1' } }]);
+      await link(result.current, 'sess-a', [{ uid: 'old-1', patch: { accountId: 'wf-1' } }]);
     });
     await tick();
     expect(result.current).toMatchObject({ view: 'guide', guide: 4, guideOpen: true, flow: { step: 'choose' } });
@@ -9330,7 +9566,7 @@ describe('useBankSync: the bank and the import in the setup guide', () => {
     act(() => result.current.setFlow({ step: 'accounts', sessionId: 'sess-a' }));
 
     await act(async () => {
-      const linking = result.current.linkAccounts('sess-a', [{ uid: 'old-1', patch: { accountId: 'wf-1' } }]);
+      const linking = link(result.current, 'sess-a', [{ uid: 'old-1', patch: { accountId: 'wf-1' } }]);
       await updateConnections(api.storage, (list) =>
         list.map((c) =>
           c.sessionId === 'sess-b' ? { ...c, accounts: c.accounts.map((x) => ({ ...x, lastSyncedAt: SYNCED_AT })) } : c,
@@ -9352,7 +9588,7 @@ describe('useBankSync: the bank and the import in the setup guide', () => {
     act(() => result.current.setFlow({ step: 'accounts', sessionId: 'sess-a' }));
     refuseWrites(api, 'eb-connections');
     await act(async () => {
-      await result.current.linkAccounts('sess-a', [{ uid: 'old-1', patch: { accountId: 'wf-1' } }]);
+      await link(result.current, 'sess-a', [{ uid: 'old-1', patch: { accountId: 'wf-1' } }]);
     });
     expect(result.current).toMatchObject({ view: 'add', guideOpen: true, flow: { step: 'accounts' } });
   });
@@ -9433,7 +9669,7 @@ describe('useBankSync: the bank and the import in the setup guide', () => {
     const create = async (id: string, name: string) => {
       api.accounts.create.mockResolvedValueOnce({ id, name });
       await act(async () => {
-        await result.current.linkAccounts('sess-a', [{ uid: 'old-1', patch: { accountId: 'new', name } }]);
+        await link(result.current, 'sess-a', [{ uid: 'old-1', patch: { accountId: 'new', name } }]);
       });
       return stored(data)[0].accounts[0].accountId;
     };
@@ -9661,7 +9897,7 @@ describe("useBankSync: the setup guide's import", () => {
     // The account that failed is left out instead: nothing is left to import.
     act(() => result.current.openGuide(3));
     await act(async () => {
-      await result.current.linkAccounts('sess-a', [{ uid: 'old-1', patch: { accountId: undefined, ignored: true } }]);
+      await link(result.current, 'sess-a', [{ uid: 'old-1', patch: { accountId: undefined, ignored: true } }]);
     });
     expect(result.current).toMatchObject({ view: 'guide', guide: 4, guideOpen: true });
     getTransactions.mockClear();
@@ -10163,7 +10399,7 @@ describe('useBankSync: the setup guide reopened from Settings', () => {
   it('imports an account linked to another Wealthfolio account since it synced', async () => {
     const { result, deps } = await reopened([SYNCED]);
     await act(async () => {
-      await result.current.linkAccounts('sess-a', [{ uid: 'a-1', patch: { accountId: 'wf-9' } }]);
+      await link(result.current, 'sess-a', [{ uid: 'a-1', patch: { accountId: 'wf-9' } }]);
     });
     expect(result.current).toMatchObject({ view: 'guide', guide: 4, reopened: true });
     await act(() => result.current.startImport());
@@ -10174,9 +10410,7 @@ describe('useBankSync: the setup guide reopened from Settings', () => {
     const FROM = { ...SYNCED, accounts: [{ ...SYNCED.accounts[0], importFrom: '2026-06-01' }] };
     const moveBack = (result: { current: BankSync }) =>
       act(async () => {
-        await result.current.linkAccounts('sess-a', [
-          { uid: 'a-1', patch: { accountId: 'wf-1', importFrom: '2025-01-01' } },
-        ]);
+        await link(result.current, 'sess-a', [{ uid: 'a-1', patch: { accountId: 'wf-1', importFrom: '2025-01-01' } }]);
       });
     const left = ({ connections, starts }: BankSync) => leftToImport(connections, starts).ready;
 
@@ -10213,7 +10447,7 @@ describe('useBankSync: the setup guide reopened from Settings', () => {
     act(() => result.current.openGuide(3));
     act(() => result.current.setFlow({ step: 'accounts', sessionId: 'sess-a' }));
     await act(async () => {
-      await result.current.linkAccounts('sess-a', [{ uid: 'a-2', patch: { accountId: 'wf-2' } }]);
+      await link(result.current, 'sess-a', [{ uid: 'a-2', patch: { accountId: 'wf-2' } }]);
     });
     expect(result.current).toMatchObject({ view: 'guide', guide: 4, flow: { step: 'choose' } });
     expect(deps.getTransactions).not.toHaveBeenCalled();
