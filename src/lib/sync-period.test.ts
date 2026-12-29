@@ -41,6 +41,27 @@ describe('a bank that refuses the requested period', () => {
     expect(result.outcomes[0].lastSyncedOn).toBe('2026-11-27');
   });
 
+  it.each([
+    ['nothing from before its start date', ['2026-12-01'], true],
+    [
+      'a transaction from before its start date, so nothing it imports is missing',
+      ['2026-11-30', '2026-12-01'],
+      undefined,
+    ],
+  ])('counts the history as limited by what the account would have imported: %s', async (_name, days, limited) => {
+    const given = days.map((day) => ({
+      entry_reference: day,
+      transaction_amount: { amount: '1.00', currency: 'EUR' },
+      credit_debit_indicator: 'DBIT',
+      booking_date: day,
+    }));
+    const getTransactions = vi.fn().mockRejectedValueOnce(periodError()).mockResolvedValueOnce(given);
+    const result = await syncConnection(connection({ importFrom: '2026-12-01' }), deps(getTransactions));
+
+    expect(result.reports[0].failure).toBeUndefined();
+    expect(result.reports[0].limited).toBe(limited);
+  });
+
   it('reports a refused period when even the bank default is refused', async () => {
     const getTransactions = vi.fn().mockRejectedValue(periodError());
     const result = await syncConnection(connection(), deps(getTransactions));

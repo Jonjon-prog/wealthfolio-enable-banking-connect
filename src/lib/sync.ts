@@ -65,9 +65,11 @@ export interface AccountReport {
   fetched?: number;
   imported?: number;
   duplicates?: number;
+  /**
+   * The bank gave less than its whole history, and what is missing would have been imported: a transaction from before
+   * the start date of the account shows that nothing after it is missing.
+   */
   limited?: boolean;
-  /** Entries the bank returned that were booked before the account start date. */
-  beforeStart?: number;
   failure?: AccountFailure;
 }
 
@@ -338,8 +340,7 @@ export async function syncConnection(
         fetched: transactions.length + unreadable.length,
         imported: summary.imported,
         duplicates,
-        ...(limited && { limited }),
-        ...(rows.length < mapped.length && { beforeStart: mapped.length - rows.length }),
+        ...(limited && rows.length === mapped.length && { limited }),
       });
       outcomes.push({
         sessionId: connection.sessionId,

@@ -311,7 +311,7 @@ describe('syncConnection', () => {
     const { reports } = await syncConnection(fromDecember, d);
 
     expect(checkImport.mock.calls[0][0].map((r) => r.sourceRecordId)).toEqual(['new']);
-    expect(reports[0]).toMatchObject({ fetched: 2, beforeStart: 1 });
+    expect(reports[0]).toMatchObject({ fetched: 2 });
   });
 
   it('skips entries the addon already imported under its former id, and counts them as known', async () => {
