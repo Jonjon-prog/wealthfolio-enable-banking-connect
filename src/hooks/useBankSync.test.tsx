@@ -1731,6 +1731,94 @@ describe('useBankSync: a change on a bank another tab renewed or removed', () =>
     },
   );
 
+  /** The account `wf-x` left without a link, and a-2 to link again. */
+  const leftAlone = async () => {
+    const made = await refusedCreate();
+    made.data.set('eb-connections', JSON.stringify([BANK_A]));
+    await act(() => refreshConnections(made.api.storage));
+    return made;
+  };
+  const accountsOf = (...ids: string[]) => ids.map((id) => ({ id, name: '', accountType: 'CASH', isArchived: false }));
+
+  it('creates no second account when two saves link the one left without a link at the same time', async () => {
+    const { result, api, data } = await leftAlone();
+    const app = result.current;
+    let release: () => void = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    api.accounts.getAll
+      .mockResolvedValueOnce(accountsOf('wf-1', 'wf-x'))
+      .mockImplementationOnce(() => held.then(() => accountsOf('wf-1', 'wf-x')));
+
+    try {
+      await act(async () => {
+        const first = save(app, 'sess-a', 'a-2', { accountId: 'new' });
+        const second = save(app, 'sess-a', 'a-2', { accountId: 'new' });
+        await first;
+        release();
+        await second;
+      });
+    } finally {
+      release();
+    }
+
+    expect(api.accounts.create).toHaveBeenCalledTimes(1);
+    expect(stored(data)[0].accounts[1].accountId).toBe('wf-x');
+  });
+
+  it('creates one account for two saves at the same time once the one left was deleted, a late read included', async () => {
+    const { result, api, data } = await leftAlone();
+    const app = result.current;
+    let late: () => void = () => {};
+    let after: () => void = () => {};
+    const lateRead = new Promise<void>((resolve) => (late = resolve));
+    const readAfter = new Promise<void>((resolve) => (after = resolve));
+    api.accounts.getAll
+      .mockResolvedValueOnce(accountsOf('wf-1'))
+      .mockImplementationOnce(() => lateRead.then(() => accountsOf('wf-1')))
+      .mockImplementationOnce(() => readAfter.then(() => accountsOf('wf-1', 'wf-new')));
+
+    try {
+      await act(async () => {
+        const saves = [1, 2].map(() => save(app, 'sess-a', 'a-2', { accountId: 'new' }));
+        await waitFor(() => expect(api.accounts.create).toHaveBeenCalledTimes(2));
+        await listReadAfter(api, late);
+        after();
+        await Promise.all(saves);
+      });
+    } finally {
+      late();
+      after();
+    }
+
+    expect(api.accounts.create).toHaveBeenCalledTimes(2);
+    expect(stored(data)[0].accounts[1].accountId).toBe('wf-new');
+  });
+
+  it('creates another account once another tab linked the one left while the Wealthfolio accounts were read', async () => {
+    const { result, api, data } = await leftAlone();
+    api.accounts.getAll.mockImplementationOnce(async () => {
+      data.set('eb-connections', JSON.stringify(elsewhere('a-1', { accountId: 'wf-x' })));
+      return accountsOf('wf-1', 'wf-x');
+    });
+
+    await act(() => save(result.current, 'sess-a', 'a-2', { accountId: 'new' }));
+
+    expect(stored(data)[0].accounts.map((a) => a.accountId)).toEqual(['wf-x', 'wf-new']);
+  });
+
+  it('creates another account when the one left is chosen for another bank account in the same click', async () => {
+    const { result, data } = await leftAlone();
+
+    await act(() =>
+      link(result.current, 'sess-a', [
+        { uid: 'a-2', patch: { accountId: 'new' } },
+        { uid: 'a-1', patch: { accountId: 'wf-x' } },
+      ]),
+    );
+
+    expect(stored(data)[0].accounts.map((a) => a.accountId)).toEqual(['wf-x', 'wf-new']);
+  });
+
   it('names the account an earlier try created once the bank is renewed in another tab before the next one', async () => {
     const { result, api, data } = await showing(null);
     act(() => result.current.setFlow({ step: 'accounts', sessionId: 'sess-a' }));
@@ -1811,7 +1899,7 @@ describe('useBankSync: a change on a bank another tab renewed or removed', () =>
       ]);
     });
 
-    expect(outcome).toEqual({ outcome: 'changed', uid: 'a-2', written: {} });
+    expect(outcome).toEqual({ outcome: 'changed', uid: 'a-2', others: ['a-1'], written: {} });
     expect(api.accounts.create).not.toHaveBeenCalled();
     expect(stored(data)).toEqual(other);
     expect(result.current.busy).toBeNull();
@@ -1838,6 +1926,7 @@ describe('useBankSync: a change on a bank another tab renewed or removed', () =>
     expect(outcome).toEqual({
       outcome: 'changed',
       uid: 'a-2',
+      others: [],
       written: { 'a-1': { target: 'wf-1', syncEnabled: true, importFrom: '2026-01-01' } },
     });
     expect(stored(data)[0].accounts.map((a) => a.accountId)).toEqual(['wf-1', 'wf-9']);
@@ -7385,6 +7474,96 @@ describe('useBankSync: the bank flow at its edges', () => {
 
     expect(api.accounts.create).toHaveBeenCalledTimes(2);
     expect(stored(data)[0].accounts[0]).toMatchObject({ accountId: 'wf-a', importFrom: '2026-11-01' });
+  });
+
+  /** A bank of three accounts to link, on its found accounts. */
+  const threeToLink = async () => {
+    const made = makeCtx();
+    syncDeps = quietSync();
+    const accounts = ['a-1', 'a-2', 'a-3'].map((uid) => ({ uid, name: uid, currency: 'EUR' }));
+    made.data.set('eb-connections', JSON.stringify([{ ...BANK_A, accounts }]));
+    const { result } = renderHook(() => useBankSync(made.ctx, ''));
+    await waitFor(() => expect(result.current.connections).toHaveLength(1));
+    return { ...made, result };
+  };
+
+  it('leaves the account an earlier try created to its bank account when another one is linked to it too', async () => {
+    const { result, api, data } = await threeToLink();
+    const refused = new Error('Wealthfolio refused the account');
+    api.accounts.create
+      .mockResolvedValueOnce({ id: 'wf-a', name: 'First' })
+      .mockRejectedValueOnce(refused)
+      .mockRejectedValueOnce(refused);
+    const create = { accountId: 'new' };
+    await act(() =>
+      link(
+        result.current,
+        'sess-a',
+        ['a-1', 'a-2'].map((uid) => ({ uid, patch: create })),
+      ),
+    );
+    const choices = [
+      { uid: 'a-1', patch: create },
+      { uid: 'a-2', patch: { accountId: 'wf-a' } },
+      { uid: 'a-3', patch: create },
+    ];
+    await act(() => link(result.current, 'sess-a', choices));
+
+    await act(() => link(result.current, 'sess-a', choices));
+
+    expect(api.accounts.create).toHaveBeenCalledTimes(4);
+    expect(stored(data)[0].accounts.map((a) => a.accountId)).toEqual(['wf-a', 'wf-a', 'wf-new']);
+  });
+
+  it.each(['before', 'while'])(
+    'tells the other choices left unsaved by an account changed elsewhere %s the choices are saved',
+    async (when) => {
+      const { result, api, data } = await threeToLink();
+      const change = () =>
+        updateConnections(api.storage, (list) => updateAccount(list, 'sess-a', 'a-2', { accountId: 'wf-9' }));
+      const choices = [
+        { uid: 'a-1', patch: { accountId: 'wf-1' } },
+        { uid: 'a-2', patch: { accountId: 'wf-2' } },
+        { uid: 'a-3', patch: { accountId: 'wf-3' } },
+      ];
+      const app = result.current;
+      if (when === 'before')
+        data.set('eb-connections', JSON.stringify(updateAccount(stored(data), 'sess-a', 'a-2', { accountId: 'wf-9' })));
+      else
+        api.spending.getContext.mockImplementationOnce(async () => {
+          await change();
+          return null;
+        });
+
+      let outcome: unknown;
+      await act(async () => {
+        outcome = await link(app, 'sess-a', choices);
+      });
+
+      expect(outcome).toMatchObject({
+        outcome: 'changed',
+        uid: 'a-2',
+        others: when === 'before' ? ['a-1', 'a-3'] : ['a-3'],
+      });
+    },
+  );
+
+  it('does not count as unsaved a choice that is what is saved already', async () => {
+    const { result, data } = await threeToLink();
+    data.set('eb-connections', JSON.stringify(updateAccount(stored(data), 'sess-a', 'a-1', { accountId: 'wf-1' })));
+    await act(() => result.current.linkAccounts('sess-a', []));
+    const app = result.current;
+    data.set('eb-connections', JSON.stringify(updateAccount(stored(data), 'sess-a', 'a-2', { accountId: 'wf-9' })));
+
+    let outcome: unknown;
+    await act(async () => {
+      outcome = await link(app, 'sess-a', [
+        { uid: 'a-1', patch: { accountId: 'wf-1' } },
+        { uid: 'a-2', patch: { accountId: 'wf-2' } },
+      ]);
+    });
+
+    expect(outcome).toMatchObject({ outcome: 'changed', uid: 'a-2', others: [] });
   });
 
   it('creates again on a retry the account an earlier try created, deleted in Wealthfolio since', async () => {

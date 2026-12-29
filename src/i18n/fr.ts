@@ -579,6 +579,7 @@ export const fr = {
     accountOnPage: 'Ce compte a changé pendant que cette page était ouverte.',
     notSaved:
       'Le compte {{account}} a changé ailleurs, donc votre modification n’a pas été enregistrée : vérifiez, puis refaites-la si vous le souhaitez toujours.',
+    othersNotSaved: 'Pas enregistré non plus : {{accounts}}.',
     accountReplaced:
       'Ce qui est enregistré a remplacé votre modification : vérifiez, puis refaites-la si vous le souhaitez toujours.',
     renewed:

@@ -1435,6 +1435,20 @@ describe('Add a bank: the accounts found', () => {
         );
       });
 
+      it('names with it the other accounts it left unsaved', async () => {
+        let end = (_outcome: unknown) => {};
+        const linkAccounts = vi.fn(() => new Promise((resolve) => (end = resolve)));
+        const { user, app } = live({ linkAccounts: linkAccounts as unknown as BankSync['linkAccounts'] });
+        await pick(user, 'JANE DOE', 'Savings');
+        await linkOn();
+        await user.click(linkButton());
+        cleanup();
+        await act(async () => end({ outcome: 'changed', uid: 'uid-1', others: ['uid-2'], written: {} }));
+        expect(app.api.toast.warning).toHaveBeenCalledExactlyOnceWith(
+          'JANE DOE · EUR changed elsewhere, so your change was not saved: check it, then make your change again if you still want to. Not saved either: JANE DOE CARD · EUR.',
+        );
+      });
+
       it('tells a change that came after its own save from that save', async () => {
         const written = { 'uid-1': { target: 'wf-2', syncEnabled: true, importFrom: '2026-12-01' } };
         let end = (_outcome: unknown) => {};

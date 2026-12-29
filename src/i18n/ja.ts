@@ -499,6 +499,7 @@ export const ja = {
     accountOnPage: 'このページを開いている間に、この口座が変更されました。',
     notSaved:
       '{{account}} が別の場所で変更されたため、変更は保存されませんでした。内容を確認し、必要であればもう一度変更してください。',
+    othersNotSaved: '次の口座も保存されていません: {{accounts}}。',
     accountReplaced:
       '行った変更は、保存されている内容に置き換えられました。内容を確認し、必要であればもう一度変更してください。',
     renewed:
