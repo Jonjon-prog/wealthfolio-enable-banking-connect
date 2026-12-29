@@ -224,6 +224,8 @@ export async function createDemoContext(scenario: Scenario): Promise<AddonContex
   };
 
   type Texts = Pick<ActivityImport, 'description' | 'payee' | 'comment'>;
+  /** How many accounts were created: an id is never given again, even after a deletion. */
+  let created = 0;
   /** A day as the host returns it. */
   const hostDay = (date: unknown) => `${String(date).slice(0, 10)}T00:00:00+00:00`;
   const activities = world.connections.flatMap((c) =>
@@ -302,7 +304,10 @@ export async function createDemoContext(scenario: Scenario): Promise<AddonContex
         continue;
       }
       const sourceRecordId = `${SOURCE_PREFIX}${row.sourceRecordId}`;
-      if (checked === 'duplicate' || activities.some((a) => a.sourceRecordId === sourceRecordId)) {
+      if (
+        checked === 'duplicate' ||
+        activities.some((a) => a.accountId === row.accountId && a.sourceRecordId === sourceRecordId)
+      ) {
         duplicates++;
         continue;
       }
@@ -477,16 +482,16 @@ export async function createDemoContext(scenario: Scenario): Promise<AddonContex
     accounts: {
       getAll: async (includeArchived?: boolean) => hostAccounts.get().filter((a) => includeArchived || !a.isArchived),
       create: async (payload: { name: string; currency?: string }) => {
-        const created = {
-          id: `wf-created-${hostAccounts.get().length}`,
+        const account = {
+          id: `wf-created-${++created}`,
           name: payload.name,
           accountType: 'CASH',
           currency: payload.currency ?? 'EUR',
           isActive: true,
           isArchived: false,
         };
-        hostAccounts.set([...hostAccounts.get(), created]);
-        return created;
+        hostAccounts.set([...hostAccounts.get(), account]);
+        return account;
       },
     },
     activities: {
