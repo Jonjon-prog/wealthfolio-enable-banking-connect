@@ -35,6 +35,33 @@ describe('the demo host, on an archived or deleted account', () => {
     expect((await api.activities.getAll('wf-joint')).length).toBeGreaterThan(0);
   });
 
+  it('never gives the id of an account to another one, even after a deletion', async () => {
+    const api = await open('accounts-gone');
+    const create = async (name: string) =>
+      (await api.accounts.create({ name } as Parameters<typeof api.accounts.create>[0])).id;
+    const first = await create('First');
+    const [deleted] = hostAccounts.get();
+    hostAccounts.set(hostAccounts.get().filter((a) => a !== deleted));
+    expect(await create('Second')).not.toBe(first);
+  });
+
+  it('imports into the account linked after a deletion what the deleted one held', async () => {
+    const api = await open('accounts-gone');
+    const row = (accountId: string) =>
+      ({
+        accountId,
+        activityType: 'WITHDRAWAL',
+        sourceRecordId: 'same',
+        amount: 1,
+        date: '2026-12-01',
+      }) as unknown as ActivityImport;
+    const { id } = await api.accounts.create({ name: 'Next' } as Parameters<typeof api.accounts.create>[0]);
+    hostAccounts.set(hostAccounts.get().map((a) => ({ ...a, isArchived: false })));
+    expect((await api.activities.import([row('wf-joint')])).summary).toMatchObject({ imported: 1, duplicates: 0 });
+    expect((await api.activities.import([row(id)])).summary).toMatchObject({ imported: 1, duplicates: 0 });
+    expect((await api.activities.import([row(id)])).summary).toMatchObject({ imported: 0, duplicates: 1 });
+  });
+
   it('has every other scenario link its banks to accounts that are there', () => {
     const absent = SCENARIOS.filter((s) => {
       const world = baseWorld();
