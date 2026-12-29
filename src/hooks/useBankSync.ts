@@ -780,6 +780,8 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
   const [unclosed, setUnclosed] = useState<UnclosedConsent[]>([]);
   // Each read outdates the ones before it, as for the sign-ins above.
   const unclosedReads = useRef(0);
+  // Closed here, but storage may still hold them: never told as open, and only taken out of storage again.
+  const closedRef = useRef(new Set<string>());
   /** Why the last try the user asked for left consents open. */
   const [unclosedProblem, setUnclosedProblem] = useState<Wording>();
   const readUnclosed = useCallback(async () => {
@@ -791,9 +793,12 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
       api.logger.warn('The consents left open could not be read');
       return;
     }
+    const over = list.filter((c) => closedRef.current.has(c.sessionId)).map((c) => c.sessionId);
+    if (over.length) void dropUnclosed(api.storage, over).catch(() => undefined);
     if (mine !== unclosedReads.current) return;
-    setUnclosed(list);
-    if (!list.length) setUnclosedProblem(undefined);
+    const open = list.filter((c) => !over.includes(c.sessionId));
+    setUnclosed(open);
+    if (!open.length) setUnclosedProblem(undefined);
   }, [api]);
 
   /** What is saved of the credentials, never the key itself. */
@@ -1347,7 +1352,8 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
           const keptNow = await keepUnclosed(api.storage, { ...consent, ...(unknown && { unknown }) }, Date.now());
           return { error: closingError(error, sessionId), kept: keptNow || keptBefore };
         }
-        // One left there is found closed by the next try.
+        closedRef.current.add(sessionId);
+        // One left there goes at a later read.
         await dropUnclosed(api.storage, [sessionId]).catch(() => undefined);
         return null;
       } finally {
@@ -1376,8 +1382,10 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
           client: () => createClient(api),
           now: Date.now,
           unknown: asked,
+          over: closedRef.current,
         });
-        for (const { bank } of outcome.closed) {
+        for (const { sessionId, bank } of outcome.closed) {
+          closedRef.current.add(sessionId);
           await writeLog({
             at: Date.now(),
             kind: 'bank',
@@ -1420,9 +1428,10 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
       setUnclosedProblem(closingProblem(outcome));
       // A state the overview tells, with the way to Settings.
       if (outcome.error instanceof MissingCredentialsError) setConfigured(false);
-      const banks = [...new Set(outcome.closed.map((c) => c.bank.name))];
-      if (banks.length) {
-        api.toast.success(text(msg('unclosed.closed', { count: banks.length, banks: andList(banks) })));
+      const count = outcome.closed.length;
+      if (count) {
+        const banks = andList([...new Set(outcome.closed.map((c) => c.bank.name))]);
+        api.toast.success(text(msg('unclosed.closed', { count, banks })));
       }
     } finally {
       retryingRef.current = false;
@@ -2491,6 +2500,8 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
         api.storage,
         leftOpen.map((c) => c.sessionId),
       );
+      // It was about them: one hidden meanwhile may show later.
+      setUnclosedProblem(undefined);
     } catch (e) {
       fail(e);
     }

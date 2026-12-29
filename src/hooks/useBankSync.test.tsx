@@ -7264,6 +7264,88 @@ describe('useBankSync: a consent left open, tried again', () => {
     expect(result.current.leftOpen.map((c) => c.sessionId)).toEqual(['next']);
   });
 
+  it('counts two consents of one bank as two in the toast', async () => {
+    const made = makeCtx();
+    const { result, api, data } = await loaded(made);
+    data.set(KEY, JSON.stringify([LEFT, { ...LEFT, sessionId: 'left-2' }]));
+    await act(() => result.current.retryUnclosed());
+    expect(api.toast.success).toHaveBeenCalledExactlyOnceWith('The consents at Bank L are closed.');
+  });
+
+  it('forgets why the last try failed once the user ignores its consents, even with one left hidden', async () => {
+    const made = makeCtx();
+    const { result, data } = await loaded(made);
+    const hidden = { ...LEFT, sessionId: 'hidden', bank: { name: 'Bank Y', country: 'FR' }, closing: Date.now() };
+    data.set(KEY, JSON.stringify([LEFT, hidden]));
+    deleteSession.mockRejectedValue(down());
+    await act(() => result.current.retryUnclosed());
+    expect(result.current.unclosedProblem).toBeDefined();
+
+    await act(() => result.current.ignoreUnclosed());
+
+    expect(kept(data).map((c) => c.sessionId)).toEqual(['hidden']);
+    expect(result.current.unclosedProblem).toBeUndefined();
+  });
+
+  it('keeps why the last try failed when the consents could not be ignored', async () => {
+    const made = makeCtx();
+    const { result, api, data } = await loaded(made);
+    data.set(KEY, JSON.stringify([LEFT]));
+    deleteSession.mockRejectedValue(down());
+    await act(() => result.current.retryUnclosed());
+    api.storage.delete.mockRejectedValueOnce(new Error('Storage unavailable'));
+
+    await act(() => result.current.ignoreUnclosed());
+
+    expect(result.current.leftOpen).toEqual([LEFT]);
+    expect(result.current.unclosedProblem).toBeDefined();
+  });
+
+  it('no longer shows a consent it closed but could not take out of storage, and only tries that again', async () => {
+    const made = makeCtx();
+    const { result, api, data } = await loaded(made);
+    data.set(KEY, JSON.stringify([LEFT]));
+    const remove = api.storage.delete.getMockImplementation()!;
+    api.storage.delete.mockImplementation(async (key: string) => {
+      if (key === KEY) throw new Error('Storage unavailable');
+      return remove(key);
+    });
+
+    await act(() => result.current.retryUnclosed());
+    expect(result.current.leftOpen).toEqual([]);
+    expect(kept(data)).toEqual([LEFT]);
+    await act(() => result.current.retryUnclosed());
+    expect(deleteSession).toHaveBeenCalledTimes(1);
+    expect(log(data)).toHaveLength(1);
+    expect(api.toast.success).toHaveBeenCalledTimes(1);
+
+    deleteSession.mockClear();
+    api.storage.delete.mockImplementation(remove);
+    act(() => void window.dispatchEvent(new Event('focus')));
+    await waitFor(() => expect(data.has(KEY)).toBe(false));
+    expect(deleteSession).not.toHaveBeenCalled();
+  });
+
+  it('does not show a previous consent it closed at a renewal but could not take out of storage', async () => {
+    const { ctx, api, data } = makeCtx();
+    data.set('eb-connections', JSON.stringify([{ ...BANK_A, sessionId: 'old', aspsp: DEMO }]));
+    await savePending(api.storage, 's', DEMO);
+    const remove = api.storage.delete.getMockImplementation()!;
+    api.storage.delete.mockImplementation(async (key: string) => {
+      if (key === KEY) throw new Error('Storage unavailable');
+      return remove(key);
+    });
+    const { result } = renderHook(() => useBankSync(ctx, '?code=c&state=s'));
+    await landed(result);
+    expect(kept(data)).toHaveLength(1);
+
+    // Past the time a closing may take, when nothing else hides it.
+    vi.setSystemTime(Date.now() + 3 * 60_000);
+    act(() => void window.dispatchEvent(new Event('focus')));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+    expect(result.current.leftOpen).toEqual([]);
+  });
+
   it('closes once for a double click', async () => {
     const made = makeCtx();
     made.data.set(KEY, JSON.stringify([{ ...LEFT, unknown: true }]));
