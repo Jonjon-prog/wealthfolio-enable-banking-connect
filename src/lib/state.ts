@@ -192,12 +192,19 @@ export function watchConnections(watcher: Watcher): () => void {
 
 /**
  * Applies `change` to the list storage holds, never to a copy kept elsewhere, once the changes asked before
- * have ended, then tells the watchers. `change` stays pure: a call to the host belongs before, out of the lock.
+ * have ended, then tells the watchers. `change` stays pure: a call to the host belongs before, out of the lock. One
+ * that gives the list back as it is writes nothing, as a write could only undo what another tab just wrote; it tells
+ * the list it read, unless a newer one was told meanwhile.
  */
 export function updateConnections(store: KeyValueStore, change: (connections: Connection[]) => Connection[]) {
   const run = changesTail.then(async () => {
+    const startedAt = ++clock;
     const previous = await loadConnections(store);
     const list = change(previous);
+    if (list === previous) {
+      if (toldAt <= startedAt) tell(list, previous, startedAt);
+      return { previous, list };
+    }
     await saveConnections(store, list);
     tell(list, previous, ++clock);
     return { previous, list };
