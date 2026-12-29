@@ -667,6 +667,39 @@ function threeAccounts(world: DemoWorld) {
 }
 
 /**
+ * Three banks that take their time, five accounts in all: Example Bank with something new on two of its three accounts,
+ * a bank that does not answer, and one with a new transaction.
+ */
+function slowBanks(world: DemoWorld) {
+  threeAccounts(world);
+  const now = Date.now();
+  const other = (id: string, name: string, country: string, days: number, color: string): Connection => {
+    const [uid, accountId] = [`uid-${id}`, `wf-${id}`];
+    world.wfAccounts = [...world.wfAccounts, { ...world.wfAccounts[0], id: accountId, name: `${name} · Checking` }];
+    world.transactions[uid] = fakeTransactions(id === 'credit' ? '9700' : '9800', 14);
+    world.spending.accountIds.push(accountId);
+    return {
+      sessionId: `demo-session-${id}`,
+      aspsp: { name, country },
+      validUntil: new Date(now + days * DAY).toISOString(),
+      color,
+      accounts: [{ uid, name: 'JANE DOE', currency: 'EUR', accountId, ...synced(world.lastAutoSync!) }],
+    };
+  };
+  world.connections = [
+    ...world.connections,
+    other('credit', 'Demo Credit Union', 'DE', 120, '#8a5a2b'),
+    other('sample', 'Sample Online Bank', 'NL', 50, '#0f766e'),
+  ];
+  world.notImported = { ...world.notImported, 'uid-sample': 1 };
+  world.delayMs = (request) => (isTransactions(request) ? 3_000 : 0);
+  world.fail = (request) =>
+    isTransactions(request) && request.path.includes('uid-credit')
+      ? apiError(400, 'Error interacting with ASPSP', 'ASPSP_ERROR')
+      : undefined;
+}
+
+/**
  * The same three accounts, the card one linked to a credit card account of Wealthfolio, with a payment and a refund
  * the bank just gave.
  */
@@ -1880,10 +1913,27 @@ export const SCENARIOS: Scenario[] = [
     id: 'slow-sync',
     title: 'Slow sync',
     description:
-      'Connected, but the bank takes 4 seconds per account to answer: Sync shows the band and the lines syncing, their icon turning, then +2 and +1.',
+      'Connected, but the bank takes 4 seconds per account to answer: Sync shows each line waiting, syncing, then what it brought, +2 and +1, and the band counts the accounts done.',
     apply(world) {
       connected(world);
       world.delayMs = (request) => (isTransactions(request) ? 4_000 : 0);
+    },
+  },
+  {
+    id: 'slow-banks',
+    title: 'Slow sync of three banks, one fails',
+    description:
+      'Five accounts in three banks, 3 seconds each: Sync goes from line to line, and the band counts to 5. Demo Credit Union does not answer: its line says so at once, and the band only once every account is done.',
+    apply: slowBanks,
+  },
+  {
+    id: 'one-new',
+    title: 'One new transaction',
+    description:
+      'Connected, with one new transaction: Sync says "Imported 1 new transaction", and a second one "No new transactions".',
+    apply(world) {
+      connected(world);
+      world.notImported = { 'uid-joint': 1 };
     },
   },
   {
