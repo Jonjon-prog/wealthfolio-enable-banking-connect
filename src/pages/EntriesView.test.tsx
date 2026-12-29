@@ -1188,6 +1188,15 @@ describe('EntriesView: the amount of the bank restored', () => {
     expect(button(RESTORE)!.disabled).toBe(false);
   });
 
+  it('no longer says so once the activity is deleted', async () => {
+    const shown = await openChanged();
+    await shown.user.click(button(RESTORE)!);
+    again(shown, { items: [BACK] });
+    expect(screen.getByText(DONE)).toBeTruthy();
+    again(shown, { items: [missing('ref-1')] });
+    expect(screen.queryByText(DONE)).toBeNull();
+  });
+
   it('is off, and says why, while Wealthfolio could not be read again', async () => {
     await openChanged({}, [changed({}, { outdated: true })]);
     expect(button(RESTORE)!.disabled).toBe(true);
@@ -1311,8 +1320,29 @@ describe('EntriesView: the amount of the bank restored', () => {
       await act(async () => slow.release(LINK));
       expect(button(RESTORE)).toBeNull();
       expect(read).toHaveBeenCalledTimes(2);
-      again(shown, { items: [TRANSFER, second] }, { readLink: read, visit: {} });
+      again(shown, { items: [TRANSFER, { ...second, activity: { ...second.activity! } }] }, { readLink: read });
       expect(read).toHaveBeenCalledTimes(3);
+    });
+
+    it('looks at the other side again each time the activities are read, after a failed read or a write refused', async () => {
+      const readLink = vi.fn<() => Promise<Link>>().mockResolvedValueOnce({ state: 'unread' }).mockResolvedValue(LINK);
+      const more = { readLink, restoreAmount: vi.fn(async () => ({ state: 'moved' })) };
+      const shown = await openChanged(more, [TRANSFER]);
+      expect(button(RESTORE)!.disabled).toBe(true);
+      again(shown, { items: [changed(LEG)] }, more);
+      await waitFor(() => expect(button(RESTORE)!.disabled).toBe(false));
+
+      // Changed in another tab: the write is refused, and the next question tells the new amount.
+      const ask = async () => shown.user.click(button(RESTORE)!);
+      await ask();
+      await shown.user.click(within(dialog()!).getByRole('button', { name: 'Restore both amounts' }));
+      const now: Link = { state: 'linked', other: { ...OTHER, amount: '14' } };
+      readLink.mockResolvedValue(now);
+      again(shown, { items: [changed(LEG)] }, more);
+      await waitFor(() => expect(dialog()).toBeNull());
+      await ask();
+      expect(dialog()!.textContent).toContain('which goes from €14.00 to €12.00 too.');
+      expect(readLink).toHaveBeenCalledTimes(3);
     });
 
     it('closes the question with the line it is about', async () => {
