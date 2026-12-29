@@ -1,3 +1,4 @@
+import type { AutoSyncClaim } from './auto-sync-claim';
 import { autoSyncPause } from './bank';
 import { appendLog } from './log';
 import { formatEnglish, wordingOf } from './message';
@@ -26,6 +27,8 @@ export interface AutoSyncDeps {
   log(message: string): void;
   /** Whether api.enablebanking.com is known to be unapproved; false or absent when approved or unknown. Never throws. */
   apiHostBlocked?(): Promise<boolean>;
+  /** Keeps the other tabs of Wealthfolio web from running the same pass. */
+  claim?: AutoSyncClaim;
 }
 
 let running = false;
@@ -89,15 +92,18 @@ export async function autoSyncIfDue({
   now,
   log,
   apiHostBlocked,
+  claim,
 }: AutoSyncDeps): Promise<boolean> {
   if (running) return false;
   running = true;
   let ran = false;
-  try {
+  const isDue = async () => {
     const settings = await loadSettings(storage);
     const lastRaw = await storage.get(LAST_RUN_KEY);
-    if (!settings.autoSync || !isSyncDue(lastRaw ? Number(lastRaw) : undefined, now(), settings.intervalHours))
-      return false;
+    return settings.autoSync && isSyncDue(lastRaw ? Number(lastRaw) : undefined, now(), settings.intervalHours);
+  };
+  try {
+    if (!(await isDue())) return false;
     // Paused: nothing to run, and no run recorded, so a bank that can sync again is not kept waiting by an empty pass.
     if (autoSyncPause(await loadConnections(storage), now())) return false;
     // Every call would be refused, a state the overview tells: wait as for a pause. Wealthfolio reloads the addon once
@@ -113,6 +119,8 @@ export async function autoSyncIfDue({
       if (error instanceof MissingCredentialsError || error instanceof AccountsUnreadError) return false;
       throw error;
     }
+    // Last, so that a wait claims nothing. Another tab may have ended its pass since this one read when the last ran.
+    if (claim && !((await claim.take()) && (await isDue()))) return false;
     // Read again once ready, which may wait on a credentials change: a link saved meanwhile is the one to sync.
     const connections = withAbsent(await loadConnections(storage), syncDeps.absent ?? new Map());
     if (autoSyncPause(connections, now())) return false;
@@ -122,6 +130,7 @@ export async function autoSyncIfDue({
     const totals = { imported: 0, duplicates: 0, limited: false };
 
     for (const connection of connections) {
+      await claim?.renew();
       const sentAt = now();
       try {
         const result = await syncConnection(connection, syncDeps, undefined, true);
@@ -154,6 +163,7 @@ export async function autoSyncIfDue({
     });
     return true;
   } finally {
+    await claim?.release();
     running = false;
     if (ran) tellWatchers();
   }
