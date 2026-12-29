@@ -4860,6 +4860,26 @@ describe('useBankSync: an Enable Banking error during a manual sync', () => {
     );
   });
 
+  it.each([
+    ['nothing new', 0, 'No new transactions'],
+    ['one new transaction', 1, 'Imported 1 new transaction'],
+  ])('tells a sync that brought %s', async (_name, imported, told) => {
+    const { ctx, api, data } = makeCtx();
+    data.set('eb-connections', JSON.stringify([BANK_A]));
+    syncDeps = {
+      ...failingSync(),
+      getTransactions: vi.fn(async () => []),
+      importActivities: vi.fn(async () => ({ summary: { imported, duplicates: 7, skipped: 7, success: true } })),
+    };
+    const { result } = renderHook(() => useBankSync(ctx, ''));
+    await waitFor(() => expect(result.current.connections).toHaveLength(1));
+
+    await act(() => result.current.sync({}, 'manual'));
+
+    expect(api.toast.success).toHaveBeenCalledExactlyOnceWith(told);
+    expect(lastEntry(data)).toMatchObject({ detail: `New: ${imported}, already in Wealthfolio: 7` });
+  });
+
   it('tells the transactions Wealthfolio refused, in the log and in the toast', async () => {
     const { ctx, api, data } = makeCtx();
     data.set('eb-connections', JSON.stringify([BANK_A]));

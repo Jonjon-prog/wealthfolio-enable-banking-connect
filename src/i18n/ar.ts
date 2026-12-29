@@ -52,6 +52,7 @@ export const ar = {
     imported_few: 'تم استيراد {{count}} معاملات جديدة',
     imported_many: 'تم استيراد {{count}} معاملة جديدة',
     imported_other: 'تم استيراد {{count}} معاملة جديدة',
+    nothingNew: 'لا توجد معاملات جديدة',
     refused_zero: 'لم يرفض Wealthfolio أي معاملة.',
     refused_one: 'رفض Wealthfolio معاملة واحدة.',
     refused_two: 'رفض Wealthfolio معاملتين.',

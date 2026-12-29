@@ -47,6 +47,7 @@ export const ja = {
   },
   sync: {
     imported_other: '新しい取引を {{count}} 件インポートしました',
+    nothingNew: '新しい取引はありません',
     refused_other: 'Wealthfolio が取引を {{count}} 件拒否しました。',
     unreadable_other: '読み取れない取引 {{count}} 件はインポートされませんでした。',
     errors: '{{errors}}',

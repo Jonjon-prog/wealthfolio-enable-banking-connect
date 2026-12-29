@@ -47,6 +47,7 @@ export const zhHant = {
   },
   sync: {
     imported_other: '已匯入 {{count}} 筆新交易',
+    nothingNew: '沒有新交易',
     refused_other: 'Wealthfolio 拒絕了 {{count}} 筆交易。',
     unreadable_other: '有 {{count}} 筆無法讀取的交易未匯入。',
     errors: '{{errors}}',

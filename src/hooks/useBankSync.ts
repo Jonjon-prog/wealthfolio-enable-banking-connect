@@ -2928,7 +2928,13 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
       if (toasted.length) api.toast.error(text(msg('sync.errors', { errors: failureMessages(toasted) })));
       else if (summary.ok && !steps) {
         api.toast.success(
-          text(totals.limited || leftOut ? summary.detail : msg('sync.imported', { count: totals.imported })),
+          text(
+            totals.limited || leftOut
+              ? summary.detail
+              : totals.imported
+                ? msg('sync.imported', { count: totals.imported })
+                : msg('sync.nothingNew'),
+          ),
         );
       }
       await loadStats(list);
