@@ -33,7 +33,7 @@ import {
 import { bankInitials, connectionColor } from '../lib/bank';
 import { calendarDate, isoDay } from '../lib/formatting';
 import { ownStart, readsStart, startRead, type ImportStart, type OwnStarts } from '../lib/import-start';
-import { msg } from '../lib/message';
+import { andList, msg } from '../lib/message';
 import { absenceHint, sentences } from '../lib/overview';
 import { linkedBanks } from '../lib/setup-guide';
 import { accountState, type Connection, type LinkedAccount } from '../lib/state';
@@ -271,7 +271,7 @@ export function FoundAccounts({
     linkingRef.current = true;
     setLinking(true);
     try {
-      const { outcome, uid, written } = await app.linkAccounts(
+      const { outcome, uid, others, written } = await app.linkAccounts(
         sessionId,
         accounts.flatMap((a): AccountChoice[] => {
           const d = draftOf(a);
@@ -293,8 +293,12 @@ export function FoundAccounts({
       if (!shown.current) {
         // The user left the page, which cannot say it.
         const at = outcome === 'changed' && accounts.find((a) => a.uid === uid);
-        if (at)
-          app.api.toast.warning(text(msg('changedElsewhere.notSaved', { account: accountWithCurrency(at, accounts) })));
+        if (at) {
+          const why = msg('changedElsewhere.notSaved', { account: accountWithCurrency(at, accounts) });
+          const left = accounts.filter((a) => others?.includes(a.uid)).map((a) => accountWithCurrency(a, accounts));
+          const more = left.length > 0 && msg('changedElsewhere.othersNotSaved', { accounts: andList(left) });
+          app.api.toast.warning(text(more ? sentences(why, more) : why));
+        }
         return;
       }
       // Written here: a new try starts from it, the choices of the accounts still to save kept.

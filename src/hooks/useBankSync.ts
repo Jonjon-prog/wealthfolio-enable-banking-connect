@@ -36,6 +36,7 @@ import {
   setBankColor,
   successor,
   resumeAll,
+  updateAccount,
 } from '../lib/bank';
 import { closedAll, closedTo, dialogOn, sameDialog, type Dialog } from '../lib/dialog';
 import { ApiError, type Aspsp, type Session } from '../lib/client';
@@ -188,6 +189,8 @@ export interface LinkOutcome {
   outcome: ChangeOutcome;
   /** The account it stopped at. */
   uid?: string;
+  /** Once `changed`: the other accounts whose choice was not saved either. */
+  others?: readonly string[];
   written: Readonly<Record<string, AccountSettings>>;
 }
 /** An application Enable Banking accepted, and the saved one it would replace, for the user to confirm. */
@@ -1123,10 +1126,17 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
   // Wealthfolio accounts the found accounts' "create" made and linked, by session and bank account: only those
   // count as made by an earlier try, never a link to an existing account or one made elsewhere.
   const linkedNewRef = useRef(new Map<string, string>());
-  /** Forgets those that another bank account feeds: linked to theirs too, both would import into the same one. */
+  /**
+   * Forgets those that another bank account feeds: linked to theirs too, both would import into the same one. One its
+   * own bank account still feeds stays, or a new try would move that link to another new account.
+   */
   const forgetTaken = (list: readonly Connection[]) => {
-    const takenFrom = (key: string, id: string) =>
-      list.some((c) => c.accounts.some((a) => a.accountId === id && `${c.sessionId}:${a.uid}` !== key));
+    const takenFrom = (key: string, id: string) => {
+      const feeding = list.flatMap((c) =>
+        c.accounts.filter((a) => a.accountId === id).map((a) => `${c.sessionId}:${a.uid}`),
+      );
+      return feeding.length > 0 && !feeding.includes(key);
+    };
     for (const [key, { id }] of createdRef.current) if (takenFrom(key, id)) createdRef.current.delete(key);
     for (const [key, id] of linkedNewRef.current) if (takenFrom(key, id)) linkedNewRef.current.delete(key);
   };
@@ -2312,10 +2322,23 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
     return 'gone';
   };
 
-  /** Whether a Wealthfolio account created by an earlier try can still be linked: the user may have deleted it since. */
-  const stillThere = async (accountId: string) => {
+  /**
+   * Forgets the Wealthfolio accounts an earlier try created for these bank accounts that the user deleted or archived
+   * since. To call before the bank list is read: once it is, nothing may be awaited until one of them is linked or
+   * another is created, or a save at the same time would create a second one.
+   */
+  const forgetDeleted = async (keys: readonly string[]) => {
+    const made = keys.map((key) => ({ key, left: createdRef.current.get(key), linked: linkedNewRef.current.get(key) }));
+    if (made.every(({ left, linked }) => !left && linked === undefined)) return;
     await readAccounts();
-    return hostRef.current.accounts.some((a) => a.id === accountId && !a.isArchived);
+    const there = (id: string) => hostRef.current.accounts.some((a) => a.id === id && !a.isArchived);
+    // Only what this read was asked for: one created meanwhile may be missing from it.
+    for (const { key, left, linked } of made) {
+      if (left && createdRef.current.get(key) === left && !there(left.id)) createdRef.current.delete(key);
+      if (linked !== undefined && linkedNewRef.current.get(key) === linked && !there(linked)) {
+        linkedNewRef.current.delete(key);
+      }
+    }
   };
 
   /**
@@ -2344,6 +2367,7 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
         let accountId = 'ignored' in settings ? undefined : settings.accountId;
         let created: string | undefined;
         if (accountId === NEW_ACCOUNT) {
+          await forgetDeleted([key]);
           const stored = (await refreshConnections(api.storage)) ?? connectionsRef.current;
           const connection = stored.find((c) => c.sessionId === sessionId);
           const source = connection?.accounts.find((a) => a.uid === uid);
@@ -2360,11 +2384,10 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
             creatingRef.current.set(key, creating);
             return creating;
           };
-          const earlier = createdRef.current.get(key);
-          if (earlier && !(await stillThere(earlier.id))) createdRef.current.delete(key);
-          const account = createdRef.current.get(key) ?? (await (creatingRef.current.get(key) ?? create()));
+          const left = createdRef.current.get(key);
+          const account = left ?? (await (creatingRef.current.get(key) ?? create()));
           createdRef.current.set(key, account);
-          await readAccounts();
+          if (!left) await readAccounts();
           accountId = account.id;
           created = account.name;
         }
@@ -2440,25 +2463,39 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
    */
   const linkAccounts = async (sessionId: string, choices: readonly AccountChoice[]): Promise<LinkOutcome> => {
     const written: Record<string, AccountSettings> = {};
+    const unsaved = new Set<string>();
+    const changed = (uid: string): LinkOutcome => ({
+      outcome: 'changed',
+      uid,
+      others: [...unsaved].filter((u) => u !== uid),
+      written,
+    });
     setLinking(sessionId);
     try {
       const asked: AccountChoice[] = [];
       // Within `changing`, so a bank renewed or removed meanwhile is told here, with the account an earlier try created.
       const stopped = await changing(sessionId, async (): Promise<LinkOutcome | undefined> => {
         const before = connectionsRef.current.find((c) => c.sessionId === sessionId);
+        const creating = ({ patch }: AccountChoice) => 'accountId' in patch && patch.accountId === NEW_ACCOUNT;
         try {
+          await forgetDeleted(choices.filter(creating).map(({ uid }) => `${sessionId}:${uid}`));
           const list = (await refreshConnections(api.storage)) ?? connectionsRef.current;
+          // One left by an earlier try may be chosen here for another bank account.
+          forgetTaken(
+            choices.reduce(
+              (now, { uid, patch }) =>
+                'accountId' in patch && patch.accountId && patch.accountId !== NEW_ACCOUNT
+                  ? updateAccount(now, sessionId, uid, { accountId: patch.accountId })
+                  : now,
+              list,
+            ),
+          );
+          let first: string | undefined;
           for (const choice of choices) {
-            const key = `${sessionId}:${choice.uid}`;
             const { name: _name, ...rest } = choice.patch;
-            const creates = 'accountId' in rest && rest.accountId === NEW_ACCOUNT;
             // Created and linked by an earlier try that stopped at a later account: another would be a duplicate, so
             // the rest of the choice goes to the account it created.
-            let made = creates ? linkedNewRef.current.get(key) : undefined;
-            if (made !== undefined && !(await stillThere(made))) {
-              linkedNewRef.current.delete(key);
-              made = undefined;
-            }
+            const made = creating(choice) ? linkedNewRef.current.get(`${sessionId}:${choice.uid}`) : undefined;
             const patch = made === undefined ? choice.patch : { ...rest, accountId: made };
             const { absent } = hostRef.current;
             const { verdict } = saveOver(list, { ...choice, sessionId, patch, absent });
@@ -2470,9 +2507,11 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
               createdRef.current.delete(leftKey);
               return { outcome: tellGone(sessionId, before, list, { uid: left.uid, created }), uid: left.uid, written };
             }
-            if (verdict === 'changed') return { outcome: 'changed', uid: choice.uid, written };
+            if (verdict === 'changed') first ??= choice.uid;
+            if (verdict !== 'kept') unsaved.add(choice.uid);
             asked.push({ ...choice, patch });
           }
+          if (first !== undefined) return changed(first);
         } catch (e) {
           fail(e);
           return { outcome: 'failed', written };
@@ -2485,7 +2524,9 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
           written[uid] = settings;
           if (created !== undefined) linkedNewRef.current.set(`${sessionId}:${uid}`, created);
         });
+        if (outcome === 'changed') return changed(uid);
         if (outcome !== 'saved') return { outcome, uid, written };
+        unsaved.delete(uid);
       }
       // All saved: nothing is left to try again. The setup guide leads back here, where another account asked for
       // is another one to create.

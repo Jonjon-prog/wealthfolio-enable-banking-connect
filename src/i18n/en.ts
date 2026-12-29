@@ -531,6 +531,7 @@ export const en = {
     accountOnPage: 'This account changed while this page was open.',
     notSaved:
       '{{account}} changed elsewhere, so your change was not saved: check it, then make your change again if you still want to.',
+    othersNotSaved: 'Not saved either: {{accounts}}.',
     accountReplaced: 'What is saved replaced your change: check it, then make your change again if you still want to.',
     renewed:
       'The consent for {{bank}} was renewed in another tab, so nothing was changed: check the new consent, then make your change again if you still want to.',

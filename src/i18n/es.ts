@@ -576,6 +576,7 @@ export const es = {
     accountOnPage: 'Esta cuenta cambió mientras esta página estaba abierta.',
     notSaved:
       '{{account}} cambió en otro lugar, por lo que su cambio no se guardó: compruébelo y vuelva a hacer el cambio si todavía lo desea.',
+    othersNotSaved: 'Tampoco se guardó lo siguiente: {{accounts}}.',
     accountReplaced:
       'Lo que está guardado reemplazó tu cambio: revísalo y vuelve a hacer el cambio si todavía quieres hacerlo.',
     renewed:
