@@ -30,6 +30,11 @@ describe('translate', () => {
     expect(translate(resources, 'fr', 'rules', { count: 0 })).toBe('0 règle');
   });
 
+  it('shows the values of `replace`, and still picks the plural form from count, as i18next does', () => {
+    expect(translate(resources, 'en', 'rules', { count: 1, replace: { count: 'one' } })).toBe('one rule');
+    expect(translate(resources, 'fr', 'rules', { count: 1234, replace: { count: '1 234' } })).toBe('1 234 règles');
+  });
+
   it('falls back to en for a missing key or language', () => {
     expect(translate(resources, 'fr', 'onlyEn')).toBe('English only');
     expect(translate(resources, 'fr', 'nested.greeting', { name: 'Ada' })).toBe('Hello Ada');
