@@ -2,7 +2,8 @@ import type { AddonTranslationBundle, AddonTranslationResources } from '@wealthf
 
 /*
  * The part of i18next the addon relies on, outside the Wealthfolio sandbox: nested keys,
- * `{{name}}` placeholders, `_one`/`_other` plurals driven by `count`, and the `en` fallback.
+ * `{{name}}` placeholders, `_one`/`_other` plurals driven by `count`, `replace` for the values shown when they are not
+ * the options themselves, and the `en` fallback.
  * Inside Wealthfolio the host's i18next does this; values are not escaped there either.
  */
 
@@ -43,5 +44,6 @@ export function translate(
     resolve(resources[language], language, key, options.count) ??
     resolve(resources[FALLBACK_LANGUAGE], FALLBACK_LANGUAGE, key, options.count);
   if (template === undefined) return key;
-  return template.replace(PLACEHOLDER, (_, name: string) => (options[name] === undefined ? '' : String(options[name])));
+  const values = (options.replace ?? options) as Record<string, unknown>;
+  return template.replace(PLACEHOLDER, (_, name: string) => (values[name] === undefined ? '' : String(values[name])));
 }

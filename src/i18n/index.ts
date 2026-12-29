@@ -1,5 +1,5 @@
 import { useAddonTranslation, type AddonTranslationResources } from '@wealthfolio/addon-sdk';
-import { useDateFormatting, useDirection, useLocalizationSettings } from '@wealthfolio/ui';
+import { useDateFormatting, useDirection, useLocalizationSettings, useNumberFormatting } from '@wealthfolio/ui';
 import { useCallback, useMemo } from 'react';
 import type { FormatSettings } from '../lib/formatting';
 import { render, sentenceBlocks, type SentenceBlock, type Wording } from '../lib/message';
@@ -15,6 +15,7 @@ import { ko } from './ko';
 import { pt } from './pt';
 import { zh } from './zh';
 import { zhHant } from './zh-hant';
+import { withFormattedNumbers } from './numbers';
 
 // One bundle per Wealthfolio language, under the exact code its settings use. `en` is the source.
 export const resources: AddonTranslationResources = { en, ar, de, es, fr, it, ja, ko, pt, zh, 'zh-Hant': zhHant };
@@ -34,8 +35,8 @@ export type Translate = (key: TranslationKey, options?: Record<string, unknown>)
 
 /**
  * `useAddonTranslation`, with `t` limited to the keys of the `en` bundle, and `text` for
- * what `src/lib` returns: a message of ours, translated, or a raw string, as is. Dates take
- * the user's region and relative times the interface language, from the host's
+ * what `src/lib` returns: a message of ours, translated, or a raw string, as is. Numbers
+ * (`numbers.ts`) and dates take the user's region and relative times the interface language, from the host's
  * `FormattingProvider`. In a right-to-left language, inserted values are isolated (`bidi.ts`), each item of a list
  * on its own.
  */
@@ -48,7 +49,11 @@ export function useI18n(): {
 } {
   const { t: translate, language } = useAddonTranslation();
   const direction = useDirection();
-  const t = useMemo(() => withIsolatedValues(translate, direction), [translate, direction]);
+  const { formatDecimal } = useNumberFormatting();
+  const t = useMemo(
+    () => withIsolatedValues(withFormattedNumbers(translate, formatDecimal), direction),
+    [translate, formatDecimal, direction],
+  );
   const { uiLocale } = useLocalizationSettings();
   const { formatCalendarDate, formatDate, formatTime } = useDateFormatting();
   const format = useMemo<FormatSettings>(
