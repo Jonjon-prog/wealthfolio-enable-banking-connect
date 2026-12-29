@@ -47,7 +47,8 @@ const MONEY_TYPES: readonly string[] = [
 
 /** The asset Wealthfolio may give an activity that is only cash. */
 const CASH_ASSET = /^\$?CASH[-_:][A-Z]{3}$/i;
-const isCash = ({ assetId }: HostActivity) => !assetId?.trim() || CASH_ASSET.test(assetId.trim());
+const hasAsset = ({ assetId }: HostActivity) => !!assetId?.trim();
+const isCash = (activity: HostActivity) => !hasAsset(activity) || CASH_ASSET.test(activity.assetId.trim());
 
 const isTransfer = ({ activityType }: HostActivity) =>
   activityType === 'TRANSFER_IN' || activityType === 'TRANSFER_OUT';
@@ -107,7 +108,8 @@ export function linkOf(activity: HostActivity, all: readonly HostActivity[], to:
   if (sides.length !== 2 || !other || !sides.some((a) => a.id === activity.id)) return unclear;
   if (!isTransfer(other) || other.activityType === activity.activityType) return unclear;
   if (other.accountId === activity.accountId) return unclear;
-  if (!sides.every((a) => isCash(a) && isInternal(a, group))) return unclear;
+  // With an asset on either side, even cash, Wealthfolio would change this side alone.
+  if (!sides.every((a) => !hasAsset(a) && isInternal(a, group))) return unclear;
 
   const { id, accountId, accountName, currency, amount } = other;
   const side = { id, accountId, accountName, currency, amount };

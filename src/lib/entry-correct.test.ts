@@ -178,6 +178,9 @@ describe('linkOf: the other side of a linked transfer', () => {
     expect(link(mine, other({ metadata: { flow: { is_external: true } } }))).toEqual({ state: 'unclear' });
     expect(link(mine, other({ metadata: undefined }))).toEqual({ state: 'unclear' });
     expect(link(mine, other({ assetId: 'sec-1' }))).toEqual({ state: 'unclear' });
+    // Wealthfolio leaves the other side as it is once either has an asset, cash included.
+    expect(link(mine, other({ assetId: 'CASH:EUR' }))).toEqual({ state: 'unclear' });
+    expect(link({ ...mine, assetId: 'CASH:EUR' }, other())).toEqual({ state: 'unclear' });
   });
 });
 
