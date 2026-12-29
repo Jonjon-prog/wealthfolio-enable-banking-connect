@@ -2441,7 +2441,7 @@ export const SCENARIOS: Scenario[] = [
     id: 'entries-changed',
     title: "Transactions: amounts to set back to the bank's",
     description:
-      "Open each line of yesterday. The amount of GARDEN CENTER was changed in Wealthfolio: Restore the bank's amount writes it back; the one of CINEMA fails, by a toast if its detail is closed first. The transfer to HOUSEHOLD BUDGET is linked, so a dialog tells first what changes in the other account, and the one to TRAVEL IN DOLLARS changes in proportion there. HOTEL ABROAD is in dollars in Wealthfolio, and goes back to euros with its amount. The other side of the transfer to A CLOSED ACCOUNT cannot be found, so it has no button.",
+      "Open each line of yesterday, tagged Different amount. The amount of GARDEN CENTER was changed in Wealthfolio: Restore the bank's amount writes it back; the one of CINEMA fails, by a toast if its detail is closed first. The transfer to HOUSEHOLD BUDGET is linked, so a dialog tells first what changes in the other account, and the one to TRAVEL IN DOLLARS changes in proportion there. HOTEL ABROAD is in dollars in Wealthfolio, and goes back to euros with its amount. The other side of the transfer to A CLOSED ACCOUNT cannot be found, so it has no button.",
     entries: true,
     apply: changedAmounts,
   },

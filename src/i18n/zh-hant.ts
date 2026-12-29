@@ -550,6 +550,7 @@ export const zhHant = {
     reference: '參考編號',
     notLinked: '帳戶未連結',
     beforeStartTag: '早於開始日期',
+    amountDiffers: '金額不一致',
     accountOption: '{{account}} · {{bank}}',
     archived_other: '以下帳戶已在 Wealthfolio 中封存，其交易未顯示：{{accounts}}。',
     notFound_other: '在 Wealthfolio 中找不到以下帳戶，其交易未顯示：{{accounts}}。',

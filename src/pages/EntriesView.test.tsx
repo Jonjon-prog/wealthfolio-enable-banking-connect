@@ -1115,6 +1115,31 @@ describe('EntriesView: the amount of the bank restored', () => {
     return shown;
   }
 
+  it('is told on the line by a tag, for the amount or its currency alone, never in the color of a line to import', () => {
+    const lines = [
+      [CHANGED, true],
+      [changed({ amount: '12', currency: 'USD' }), true],
+      [changed({ activityType: 'FEE' }), true],
+      [BACK, false],
+      [changed({ amount: '12', date: '2026-12-08T00:00:00Z' }), false],
+      [missing('ref-1'), false],
+    ] as const;
+    for (const [line, told] of lines) {
+      show({ items: [line] });
+      expect(within(rows()[0]).queryAllByText('Different amount')).toHaveLength(told ? 1 : 0);
+      if (told) expect(document.querySelector('.ebs-tx-item.todo')).toBeNull();
+      cleanup();
+    }
+  });
+
+  it('has its tag no more once restored, even when Wealthfolio could not be read again', async () => {
+    const shown = await openChanged();
+    expect(within(rows()[0]).getByText('Different amount')).toBeTruthy();
+    await shown.user.click(button(RESTORE)!);
+    again(shown, { items: [{ ...CHANGED, outdated: true }] });
+    expect(within(rows()[0]).queryByText('Different amount')).toBeNull();
+  });
+
   it('says nothing on the activity of another account of what came of the former one', async () => {
     const relinked = (more: object = {}) => ({
       ...changed({ id: 'act-9', accountId: 'wf-2', ...more }, { outdated: true }),

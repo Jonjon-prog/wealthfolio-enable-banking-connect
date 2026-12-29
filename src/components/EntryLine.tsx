@@ -3,7 +3,7 @@ import { useId, type RefObject } from 'react';
 import type { BankSync } from '../hooks/useBankSync';
 import type { OpenEntry } from '../hooks/useOpenEntry';
 import { useI18n } from '../i18n';
-import { REASONS } from '../lib/entry-detail';
+import { changedSince, REASONS } from '../lib/entry-detail';
 import type { EntryItem } from '../lib/entry-list';
 import { calendarDate, signedAmount } from '../lib/formatting';
 import { EntryDetail } from './EntryDetail';
@@ -34,6 +34,7 @@ export function EntryLine({
   const reason = just ? undefined : item.reason;
   // The start date is the user's own choice: nothing to do about it.
   const todo = reason !== undefined && reason !== 'beforeStart';
+  const differs = !reason && !open?.restore.done && changedSince(item).includes('amount');
   const words = [counterparty, remittance === counterparty ? '' : remittance].filter(Boolean);
   const account = text(item.account);
 
@@ -64,7 +65,8 @@ export function EntryLine({
               {text(REASONS[reason])}
             </span>
           )}
-          {just && (
+          {differs && <span className="ebs-badge ebs-tx-why warn">{t('entries.amountDiffers')}</span>}
+          {just && !differs && (
             <span className="ebs-tx-why ebs-tx-done">
               <Icons.Check aria-hidden="true" />
               {t('entries.detail.justImported')}

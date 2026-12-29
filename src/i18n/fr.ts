@@ -657,6 +657,7 @@ export const fr = {
     reference: 'Référence',
     notLinked: 'Compte non lié',
     beforeStartTag: 'Antérieure à la date de début',
+    amountDiffers: 'Montant différent',
     accountOption: '{{account}} · {{bank}}',
     archived_one: 'Transactions non affichées, compte archivé dans Wealthfolio : {{accounts}}.',
     archived_many: 'Transactions non affichées, comptes archivés dans Wealthfolio : {{accounts}}.',
