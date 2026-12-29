@@ -1115,6 +1115,36 @@ describe('EntriesView: the amount of the bank restored', () => {
     return shown;
   }
 
+  it('says nothing on the activity of another account of what came of the former one', async () => {
+    const relinked = (more: object = {}) => ({
+      ...changed({ id: 'act-9', accountId: 'wf-2', ...more }, { outdated: true }),
+      accountId: 'wf-2',
+    });
+    // Linked to another one after the write, then during it.
+    const shown = await openChanged();
+    await shown.user.click(button(RESTORE)!);
+    expect(shown.app.restoreAmount).toHaveBeenCalledOnce();
+    again(shown, { items: [relinked()] });
+    expect(screen.queryByText(DONE)).toBeNull();
+    expect(value('Amount')).toEqual(['-€12.00', '€15.00 €12.00 at the bank']);
+    cleanup();
+    const { promise, release } = held<RestoreOutcome>();
+    const restoreAmount = vi.fn(() => promise);
+    const during = await openChanged({ restoreAmount });
+    await during.user.click(button(RESTORE)!);
+    again(during, { items: [relinked()] }, { restoreAmount });
+    await act(async () => release({ state: 'moved' }));
+    expect(alert()).toBeNull();
+    expect(during.app.api.toast.error).toHaveBeenCalledOnce();
+  });
+
+  it('does not say it of an activity made again meanwhile', async () => {
+    const shown = await openChanged();
+    await shown.user.click(button(RESTORE)!);
+    again(shown, { items: [changed({ id: 'act-9' }, { outdated: true })] });
+    expect(screen.queryByText(DONE)).toBeNull();
+  });
+
   it('is offered beside the difference, outlined, with what it does to a split', async () => {
     const { app, user, container } = await openChanged();
     expect(button(RESTORE)!.className).not.toContain('primary');
@@ -1352,6 +1382,10 @@ describe('EntriesView: the amount of the bank restored', () => {
       expect(dialog()).toBeTruthy();
       again(shown, { items: [] }, more);
       await waitFor(() => expect(dialog()).toBeNull());
+      // Nor asks it again on its own, once the line is back.
+      again(shown, { items: [TRANSFER] }, more);
+      expect(await screen.findByRole('button', { name: RESTORE })).toBeTruthy();
+      expect(dialog()).toBeNull();
       expect(shown.app.restoreAmount).not.toHaveBeenCalled();
     });
   });

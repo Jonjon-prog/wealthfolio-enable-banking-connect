@@ -145,7 +145,14 @@ export interface CorrectDeps {
 
 /** What the user saw of the activity, and acted on. */
 const asShown = (a: HostActivity) =>
-  JSON.stringify([readAmount(a.amount) ?? null, a.currency, a.date, a.activityType, groupOf(a) ?? null]);
+  JSON.stringify([
+    readAmount(a.amount) ?? null,
+    a.currency,
+    a.date,
+    a.activityType,
+    groupOf(a) ?? null,
+    a.assetId?.trim() || null,
+  ]);
 const otherAsShown = ({ id, accountId, currency, amount }: OtherSide) =>
   JSON.stringify([id, accountId, currency, readAmount(amount) ?? null]);
 

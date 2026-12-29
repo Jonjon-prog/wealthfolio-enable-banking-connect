@@ -179,7 +179,9 @@ its note and its category. Three things to know:
 - There is no button either on a linked transfer whose currency differs, as Wealthfolio refuses to
   change it there, nor once the activity became one that moves a security.
 
-Nothing is written if the activity changed in Wealthfolio since the detail showed it.
+The activity is read again just before the write: nothing is written if its amount, currency, date
+or type changed in Wealthfolio since the detail showed it, or its transfer. A note or a category
+changed meanwhile stops nothing, and stays.
 
 Type in the search field, then press Enter: it looks in the name of the other party, the
 bank's text and the bank reference. The number on each tab follows the search and the
