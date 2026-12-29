@@ -7326,6 +7326,30 @@ describe('useBankSync: a consent left open, tried again', () => {
     expect(deleteSession).not.toHaveBeenCalled();
   });
 
+  it('does not show a consent it just closed but could not take out of storage while it closes the next one', async () => {
+    const made = makeCtx();
+    const { result, api, data } = await loaded(made);
+    const next = { ...LEFT, sessionId: 'next', bank: { name: 'Bank N', country: 'FR' } };
+    data.set(KEY, JSON.stringify([LEFT, next]));
+    refuseWrites(api, KEY);
+    let release = () => {};
+    deleteSession.mockImplementation((id: string) =>
+      id === 'next' ? new Promise<void>((resolve) => (release = resolve)) : Promise.resolve(),
+    );
+
+    let retry = Promise.resolve();
+    act(() => void (retry = result.current.retryUnclosed()));
+    await waitFor(() => expect(deleteSession).toHaveBeenCalledWith('next'));
+    act(() => void window.dispatchEvent(new Event('focus')));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+    const shown = result.current.leftOpen.map((c) => c.sessionId);
+    release();
+    await act(() => retry);
+
+    expect(shown).toEqual(['next']);
+    expect(result.current.leftOpen).toEqual([]);
+  });
+
   it('does not show a previous consent it closed at a renewal but could not take out of storage', async () => {
     const { ctx, api, data } = makeCtx();
     data.set('eb-connections', JSON.stringify([{ ...BANK_A, sessionId: 'old', aspsp: DEMO }]));

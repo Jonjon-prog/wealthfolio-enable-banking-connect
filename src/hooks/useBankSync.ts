@@ -1384,8 +1384,7 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
           unknown: asked,
           over: closedRef.current,
         });
-        for (const { sessionId, bank } of outcome.closed) {
-          closedRef.current.add(sessionId);
+        for (const { bank } of outcome.closed) {
           await writeLog({
             at: Date.now(),
             kind: 'bank',
