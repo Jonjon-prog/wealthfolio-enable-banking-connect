@@ -241,13 +241,13 @@ const startingOn = (page: View, started: Map<string, StartedSignIn>, latest: num
   [...started.values()].some((s) => s.startingOn === page && (s.attempt === undefined || s.attempt === latest));
 
 /** Focus and visibility come together on a return: the second finds the read of the first under way. */
-const once = (read: () => Promise<void>) => {
+const once = <A extends unknown[]>(read: (...args: A) => Promise<void>) => {
   let reading = false;
-  return async () => {
+  return async (...args: A) => {
     if (reading) return;
     reading = true;
     try {
-      await read();
+      await read(...args);
     } finally {
       reading = false;
     }
@@ -450,7 +450,8 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
   const [spending, setSpending] = useState<SpendingContextLike | null>(null);
   const [log, setLog] = useState<LogEntry[]>([]);
   const [lastAutoRun, setLastAutoRun] = useState<number>();
-  const lastAutoRunRef = useRef<number>(undefined);
+  /** The same, or null until it is read. */
+  const lastAutoRunRef = useRef<number | null | undefined>(null);
   const showLastAutoRun = useCallback((at: number | undefined) => {
     lastAutoRunRef.current = at;
     setLastAutoRun(at);
@@ -880,24 +881,29 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
   /**
    * What the auto sync of another tab did, read again when the user comes back: this one gave way to it, and nothing
    * tells it here. The totals ask for every activity: they are read only once a pass ran, on the bank list as it left
-   * it, or when the last read of them failed.
+   * it, or when the last read of them failed. That pass ends the arrival, as any sync does, unless `keepArrival`: this
+   * return just told it.
    */
-  const readAutoSyncBack = useCallback(async () => {
-    try {
-      await readLog();
-      const shown = lastAutoRunRef.current;
-      const raw = await api.storage.get(LAST_AUTO_KEY);
-      const last = raw ? Number(raw) : undefined;
-      const ran = last !== shown;
-      if (ran) await refreshConnections(api.storage);
-      // A pass of this tab ended meanwhile, and reads all this again itself.
-      if (lastAutoRunRef.current !== shown) return;
-      if (ran) showLastAutoRun(last);
-      if (ran || statsFailed.current > statsShown.current) await loadStats(connectionsRef.current);
-    } catch {
-      api.logger.warn('What the auto sync did could not be read back');
-    }
-  }, [api, loadStats, readLog, showLastAutoRun]);
+  const readAutoSyncBack = useCallback(
+    async (keepArrival: boolean) => {
+      try {
+        await readLog();
+        const shown = lastAutoRunRef.current;
+        const raw = await api.storage.get(LAST_AUTO_KEY);
+        const last = raw ? Number(raw) : undefined;
+        const ran = last !== shown;
+        if (ran) await refreshConnections(api.storage);
+        // A pass of this tab ended meanwhile, and reads all this again itself.
+        if (lastAutoRunRef.current !== shown) return;
+        if (ran) showLastAutoRun(last);
+        if (ran && shown !== null && !keepArrival) setArrival(undefined);
+        if (ran || statsFailed.current > statsShown.current) await loadStats(connectionsRef.current);
+      } catch {
+        api.logger.warn('What the auto sync did could not be read back');
+      }
+    },
+    [api, loadStats, readLog, setArrival, showLastAutoRun],
+  );
 
   /** Where the guide would have opened without the bank's answer read on load. */
   const guideStartRef = useRef<GuideScreen>(undefined);
@@ -2449,9 +2455,12 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
       void readSetupOnce();
       clearTimeout(timer);
       void watch(++run, RECHECKS)
-        .then((outcome) => (outcome === 'connected' ? undefined : readList()))
-        // Last, as it may read the list too: a sign-in finished in another tab is told from the list shown before.
-        .then(readAutoSyncOnce)
+        .then(async (outcome) => {
+          const connected = outcome === 'connected';
+          if (!connected) await readList();
+          // Last, as it may read the list too: a sign-in finished in another tab is told from the list shown before.
+          await readAutoSyncOnce(connected);
+        })
         .catch(fail);
     };
     document.addEventListener('visibilitychange', check);
@@ -2485,7 +2494,7 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
     void readPending();
     void readUnclosed();
     void readSetupBack();
-    void readAutoSyncBack();
+    void readAutoSyncBack(true);
   }, [visit, readAccountsBack, readSpending, readPending, readUnclosed, readSetupBack, readAutoSyncBack, setArrival]);
 
   /** A new sign-in, with a new state, since the provider ties each link to one state. */
