@@ -25,7 +25,7 @@ export function ManageBankDialog({ app, sessionId, closing }: { app: BankSync; s
   return (
     <HostDialog closing={closing} wide keep={false} onClose={close}>
       <DialogTitle className="sr-only">{t('manageBank.label')}</DialogTitle>
-      <div className="ebs-row" style={{ flexWrap: 'nowrap', gap: '0.75rem' }}>
+      <div className="ebs-row ebs-bank-id" style={{ flexWrap: 'nowrap', gap: '0.75rem' }}>
         <BankMark initials={bankInitials(bank)} color={color} style={{ width: '2.5rem', height: '2.5rem' }} />
         <div className="ebs-col" style={{ gap: '0.125rem', minWidth: 0 }}>
           <strong style={{ fontSize: '1.0625rem' }}>{bank}</strong>
@@ -74,12 +74,14 @@ export function ManageBankDialog({ app, sessionId, closing }: { app: BankSync; s
                 </div>
                 {state === 'linked' ? (
                   <span className="ebs-bkl-e">
-                    <span className="ebs-muted">{feeds || t('common.feedsUnnamed')}</span>
-                    {a.absent && (
-                      <span className="ebs-badge warn">
-                        {a.absent === 'archived' ? t('common.archived') : t('common.notFound')}
-                      </span>
-                    )}
+                    <span className="ebs-bkl-n">
+                      <span className="ebs-muted">{feeds || t('common.feedsUnnamed')}</span>
+                      {a.absent && (
+                        <span className="ebs-badge warn">
+                          {a.absent === 'archived' ? t('common.archived') : t('common.notFound')}
+                        </span>
+                      )}
+                    </span>
                     <button
                       className="ebs-btn ebs-btn-ghost ebs-ib"
                       aria-label={t('overview.account.edit', { account: name })}
@@ -110,7 +112,7 @@ export function ManageBankDialog({ app, sessionId, closing }: { app: BankSync; s
         {currency && <p className="ebs-muted ebs-small">{text(currency)}</p>}
       </div>
 
-      <div className="ebs-row ebs-between" style={{ flexWrap: 'nowrap', alignItems: 'flex-start' }}>
+      <div className="ebs-remove">
         <div className="ebs-col" style={{ gap: '0.125rem' }}>
           <strong>{t('manageBank.removeTitle')}</strong>
           <span className="ebs-muted ebs-small">{t('manageBank.removeNote')}</span>

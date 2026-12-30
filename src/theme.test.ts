@@ -253,8 +253,158 @@ describe('host theme', () => {
   });
 
   it('holds the switch and the choice of the schedule still while the settings are read', () => {
-    const still = '.ebs-still .ebs-switch,.ebs-still .ebs-switch::after,.ebs-still .ebs-seg{transition:none}';
+    const still = '.ebs-still .ebs-switch,.ebs-still .ebs-switch::after,.ebs-still .ebs-seg button{transition:none}';
     expect(STYLES).toContain(still);
+  });
+
+  // A narrow screen with large text, the theme's mono font on top: what cannot wrap or shrink leaves its card.
+  describe('on a narrow screen with large text', () => {
+    // Every block of the narrow page: the overview has one, and so has Transactions.
+    const narrow = [...STYLES.matchAll(/@container ebs-page \(max-width:34rem\)\{([\s\S]*?)\n\}/g)]
+      .map((m) => m[1])
+      .join('\n');
+    const rule = (selector: string) => rulesOf(selector).join(';');
+    const source = (file: string) => readFileSync(new URL(file, root), 'utf8');
+
+    it('wraps the label of a button that reopens a bank', () => {
+      expect(rule('.ebs-pending-actions>.ebs-btn')).toContain('max-width:100%');
+      expect(rule('.ebs-pending-actions>.ebs-btn')).toContain('white-space:normal');
+    });
+
+    it.each(['components/PendingCard.tsx', 'components/BankWait.tsx'])(
+      '%s puts the button under the address field when both do not fit',
+      (file) => {
+        expect(source(file)).toContain('className="ebs-paste"');
+        expect(source(file)).not.toContain("flexWrap: 'nowrap'");
+        expect(rule('.ebs-paste')).toContain('flex-wrap:wrap');
+        expect(rule('.ebs-paste>.ebs-input')).toContain('flex:1 1 6rem');
+        expect(rule('.ebs-paste>.ebs-input')).toContain('width:auto');
+      },
+    );
+
+    it('puts Link under the state of an account in Manage bank', () => {
+      expect(rule('.ebs-bkl-e:has(>.ebs-btn-sm)')).toContain('flex-wrap:wrap');
+      // The pencil of a linked account is a button too: it stays beside the name it goes with.
+      expect(STYLES).not.toMatch(/\.ebs-bkl-e(:has\(>\.ebs-btn\))?\{[^}]*flex-wrap:wrap/);
+    });
+
+    it('shrinks the bank colors rather than letting them out of the dialog, still on one line', () => {
+      expect(rule('.ebs-swatches')).toContain('flex-wrap:nowrap');
+      expect(rule('.ebs-swatch')).toContain('flex:0 1 1.5rem');
+      expect(rule('.ebs-swatch')).toContain('min-width:0');
+      expect(rule('.ebs-swatch')).toContain('aspect-ratio:1');
+    });
+
+    it('keeps the bank name of Manage bank clear of the close cross', () => {
+      expect(source('components/ManageBankDialog.tsx')).toContain('ebs-bank-id');
+      expect(rule('.ebs-dialog .ebs-bank-id')).toContain('padding-inline-end:2.5rem');
+      expect(rule('.ebs-bank-id strong')).toContain('overflow-wrap:anywhere');
+    });
+
+    it('puts Remove under its explanation when both do not fit', () => {
+      expect(source('components/ManageBankDialog.tsx')).toContain('className="ebs-remove"');
+      expect(rule('.ebs-remove')).toContain('flex-wrap:wrap');
+      expect(rule('.ebs-remove>div')).toContain('flex:1 1 8rem');
+    });
+
+    it('puts Renew under the gauge of a consent', () => {
+      expect(narrow).toMatch(/\.ebs-consent>\.ebs-line-r\{[^}]*flex-wrap:wrap/);
+      // Only when the gauge at its narrowest and Renew do not fit: a wider basis would send Renew down sooner.
+      expect(rule('.ebs-days')).toContain('min-width:7.5rem');
+      expect(narrow).toMatch(/\.ebs-days\{flex:1 1 7\.5rem;/);
+    });
+
+    it('breaks a card title longer than its card, so the switch beside it stays in', () => {
+      expect(rule('.ebs-ph h2')).toContain('min-width:0');
+      expect(rule('.ebs-ph h2')).toContain('overflow-wrap:break-word');
+      expect(rule('.ebs-ph h2')).toContain('hyphens:auto');
+    });
+
+    it('lets a choice of interval grow with its label', () => {
+      expect(rule('.ebs-seg button')).toContain('min-height:2rem');
+      expect(rule('.ebs-seg button')).not.toMatch(/(?:^|;)height:/);
+    });
+
+    it('sends the time of a history entry under its title rather than over it', () => {
+      expect(rule('.ebs-hist-h')).toContain('flex-wrap:wrap');
+      expect(rule('.ebs-hist-h strong')).toContain('flex:1 1 8rem');
+      expect(rule('.ebs-hist-h strong')).toContain('overflow-wrap:break-word');
+      expect(rule('.ebs-hist-h .ebs-when')).toContain('margin-inline-start:auto');
+      // A hyphen here would recut titles that fit on their lines: a long word goes on its own line instead.
+      expect(rule('.ebs-hist-h strong')).not.toContain('hyphens');
+    });
+
+    // Wealthfolio's own trigger cuts its label with no ellipsis.
+    it('wraps the label chosen in a menu', () => {
+      expect(rule('.ebs-select')).toContain('height:auto');
+      expect(rule('.ebs-select')).toContain('min-height:2.75rem');
+      expect(rule('.ebs-select [data-slot=select-value]')).toContain('white-space:normal');
+      expect(rule('.ebs-select [data-slot=select-value]')).toContain('display:block');
+    });
+
+    it('stacks the two filters of Transactions before cutting their labels', () => {
+      expect(narrow).toMatch(/\.ebs-tx-menu\{flex:1 1 max-content;min-width:0;max-width:100%\}/);
+    });
+
+    it('breaks a word of the band wider than the band, a host name for one', () => {
+      expect(narrow).toMatch(/\.ebs-band-m\{[^}]*flex-wrap:nowrap;overflow-wrap:anywhere/);
+    });
+
+    // Stretched with the menu, the search would set its two icons below the middle of its field.
+    it('keeps the search of Transactions at its own height beside a menu of several lines', () => {
+      expect(rule('.ebs-tx-filters')).toContain('align-items:flex-start');
+    });
+
+    it('wraps the label of the button of an address field once alone on its line and still too wide', () => {
+      expect(rule('.ebs-paste>.ebs-btn')).toContain('max-width:100%');
+      expect(rule('.ebs-paste>.ebs-btn')).toContain('white-space:normal');
+    });
+
+    it('wraps the label of the button of the empty card', () => {
+      expect(rule('.ebs-empty .ebs-btn')).toContain('max-width:100%');
+      expect(rule('.ebs-empty .ebs-btn')).toContain('white-space:normal');
+    });
+
+    it('breaks a bank name longer than its card', () => {
+      expect(rule('.ebs-bank-t h2')).toContain('overflow-wrap:break-word');
+    });
+
+    // Up to 1024 px Wealthfolio's globals.css fades every button: a transition here would replace it, and the thumb
+    // would jump.
+    it('leaves the fade of a choice of interval to Wealthfolio', () => {
+      expect(rule('.ebs-seg button')).not.toContain('transition');
+    });
+
+    it('keeps a label of two lines off the edges of its thumb', () => {
+      expect(rule('.ebs-seg button')).toContain('padding:.25rem .5rem');
+    });
+
+    it('sends the tag of an archived account under its name rather than crush the name', () => {
+      expect(source('components/ManageBankDialog.tsx')).toContain('className="ebs-bkl-n"');
+      expect(rule('.ebs-bkl-n')).toContain('flex-wrap:wrap');
+      expect(rule('.ebs-bkl-n')).toContain('min-width:0');
+    });
+
+    // Wealthfolio's globals.css sets break-word on every span up to 1024 px, over what a span would inherit.
+    it('breaks a word wider than the band in its sentences too', () => {
+      expect(narrow).toContain('.ebs-band-m span{overflow-wrap:anywhere}');
+    });
+
+    it('breaks a long word of a Wealthfolio account name rather than push its pencil out', () => {
+      expect(rule('.ebs-bkl-n>.ebs-muted')).toContain('overflow-wrap:anywhere');
+    });
+
+    // Under the name only: beside it, a tag that may wrap would let its column shrink.
+    it('wraps a tag of an account wider than its line', () => {
+      expect(narrow).toContain('.ebs-tags .ebs-badge{max-width:100%;white-space:normal}');
+    });
+  });
+
+  // A choice that is switched off stays clickable, so its text keeps the contrast of a text.
+  it('never dims the choice of interval of an auto sync that is off', () => {
+    const off = [...STYLES.matchAll(/([^{}\n]*\.ebs-seg\.off[^{}\n]*)\{([^{}]*)\}/g)];
+    expect(off.map((m) => m[2]).join(';')).not.toContain('opacity');
+    expect(rulesOf('.ebs-seg.off button[aria-pressed=false]').join()).toBe('color:var(--muted-foreground)');
   });
 
   it('keeps the title and the text of a dialog clear of its close cross, on both sides where they are centered', () => {
