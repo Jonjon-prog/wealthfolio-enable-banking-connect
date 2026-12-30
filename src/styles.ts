@@ -859,6 +859,13 @@ button.ebs-adv-toggle{cursor:pointer}
 .ebs-tx-fields dd{margin-block-end:.375rem}
 }
 @container ebs-page (min-width:56rem){.ebs-tx-cols{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (min-height:640px){@container ebs-page (min-width:56rem){
+.ebs-tx .ebs-af-head{position:sticky;inset-block-start:0;z-index:10;margin-block:-1rem;padding-block:1rem}
+.ebs-tx .ebs-af-head::before{content:'';position:absolute;z-index:-1;inset-block:0;inset-inline-start:50%;width:100cqi;margin-inline-start:-50cqi;border-block-end:1px solid transparent;background-color:color-mix(in oklab,var(--background) 80%,transparent);-webkit-backdrop-filter:blur(1.5rem);backdrop-filter:blur(1.5rem);transition:border-color .2s}
+@supports (backdrop-filter:blur(0)){.ebs-tx .ebs-af-head::before{background-color:color-mix(in oklab,var(--background) 60%,transparent)}}
+.ebs-tx .ebs-af-head[data-stuck]::before{border-color:var(--border)}
+.ebs-tx :is(button,input,h2,pre):not(.ebs-af-head *){scroll-margin-block-start:5.5rem}
+}}
 @container ebs-page (min-width:80rem){
 .ebs-tx .ebs-af-wrap{max-width:none;padding-inline:2.5rem}
 .ebs-tx-search{flex:0 1 28rem}

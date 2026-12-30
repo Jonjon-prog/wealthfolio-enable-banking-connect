@@ -12,6 +12,7 @@ import { AlertBox } from '../components/AlertBox';
 import { CopyButton } from '../components/CopyField';
 import { EntryLine } from '../components/EntryLine';
 import { RestoreDialog } from '../components/RestoreDialog';
+import { toTop } from '../components/to-top';
 import { Details, Sentences } from '../components/ui';
 import type { BankSync } from '../hooks/useBankSync';
 import { useOpenEntry } from '../hooks/useOpenEntry';
@@ -45,6 +46,17 @@ export function EntriesView({ app }: { app: BankSync }) {
   const notImported = useRef<HTMLButtonElement>(null);
   const search = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLUListElement>(null);
+  const top = useRef<HTMLDivElement>(null);
+  const header = useRef<HTMLElement>(null);
+  // Set on the element, as a state would draw the whole list again each time the page leaves its top.
+  useEffect(() => {
+    if (!top.current || typeof IntersectionObserver === 'undefined') return;
+    const watch = new IntersectionObserver((seen) =>
+      header.current?.toggleAttribute('data-stuck', !seen.at(-1)?.isIntersecting),
+    );
+    watch.observe(top.current);
+    return () => watch.disconnect();
+  }, []);
   /** The first line "Show more" adds, which takes the focus once shown: the button goes away with the last ones. */
   const firstNew = useRef<number>(undefined);
   useEffect(() => {
@@ -116,8 +128,9 @@ export function EntriesView({ app }: { app: BankSync }) {
 
   return (
     <div className="ebs-af ebs-tx" data-busy={busy ? '' : undefined}>
+      <div ref={top} aria-hidden="true" />
       <div className="ebs-af-wrap">
-        <header className="ebs-af-head">
+        <header ref={header} className="ebs-af-head">
           <button
             className="ebs-btn ebs-btn-ghost ebs-ib ebs-back"
             aria-label={t('common.backToOverview')}
@@ -137,6 +150,8 @@ export function EntriesView({ app }: { app: BankSync }) {
             disabled={busy || !entries.accounts.length}
             onClick={() => {
               setDone([]);
+              // What the reload brings, or why it failed, is told there.
+              toTop(header.current);
               void entries.reload();
             }}
           >
