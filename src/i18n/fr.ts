@@ -700,8 +700,8 @@ export const fr = {
     unreadable_one: '{{count}} transaction illisible, non affichée\u00a0: {{accounts}}.',
     unreadable_many: '{{count}} de transactions illisibles, non affichées\u00a0: {{accounts}}.',
     unreadable_other: '{{count}} transactions illisibles, non affichées\u00a0: {{accounts}}.',
-    reloadedAt: 'Liste chargée à {{time}}',
-    reloadedOn: 'Liste chargée le {{date}} à {{time}}',
+    reloadedAt: 'Liste mise à jour à {{time}}',
+    reloadedOn: 'Liste mise à jour le {{date}} à {{time}}',
     listAt: 'Liste de {{time}}',
     listOn: 'Liste du {{date}} à {{time}}',
     searchedAll_one:
