@@ -118,7 +118,7 @@ export function ManageBankDialog({ app, sessionId, closing }: { app: BankSync; s
           <span className="ebs-muted ebs-small">{t('manageBank.removeNote')}</span>
         </div>
         <button
-          className="ebs-btn ebs-btn-danger"
+          className="ebs-btn ebs-btn-warn"
           aria-haspopup="dialog"
           onClick={() => app.setDialog({ kind: 'remove', sessionId })}
         >

@@ -62,7 +62,11 @@ const HOST_VARIABLES = new Set([
   'button-image',
   'button-shadow',
   'button-weight',
+  'control-size',
+  'button-destructive-bg',
   'button-destructive-border',
+  'button-destructive-foreground',
+  'button-destructive-hover-bg',
   'button-destructive-shadow',
   'button-outline-bg',
   'button-outline-border',
@@ -177,21 +181,107 @@ describe('host theme', () => {
     expect(STYLES).toContain('.ebs-badge.plain{');
   });
 
-  it('gives the pencil of Manage bank the color of the overview one', () => {
-    const color = (selector: string) =>
-      STYLES.match(
-        new RegExp(`(?:^|[},])(?:[^{}]*,)?${selector}(?:,[^{]*)?\\{(?:[^}]*;)?color:var\\(--([a-z-]+)\\)`, 'm'),
-      )?.[1];
-    expect(color('\\.ebs-bkl \\.ebs-ib')).toBe(color('\\.ebs-ov \\.ebs-ib'));
-    expect(color('\\.ebs-bkl \\.ebs-ib:enabled:hover')).toBe(color('\\.ebs-ov \\.ebs-ib:enabled:hover'));
-  });
+  // The selectors, one by one, of every rule that sets a property, a list in :is() or :not() kept whole.
+  const settersOf = (property: string) =>
+    [...STYLES.matchAll(/([^{}\n]*)\{([^{}]*)\}/g)]
+      .filter(([, , css]) => new RegExp(`(?:^|;)${property}:`).test(css))
+      .flatMap(([, selectors]) => selectors.split(/,(?![^(]*\))/));
 
-  // Manage bank lives in a portal outside .ebs-ov, so the overview's button rules miss its Link.
-  it('sets the icon of a button in Manage bank before its text, at the size of the overview', () => {
-    const rule = (selector: string) => STYLES.match(new RegExp(`(?:^|[},])${selector}[,{][^}]*}`, 'm'))?.[0] ?? '';
-    expect(rule('\\.ebs-bkl \\.ebs-btn')).toMatch(/display:inline-flex/);
-    expect(rule('\\.ebs-bkl \\.ebs-btn')).toMatch(/align-items:center/);
-    expect(rule('\\.ebs-bkl \\.ebs-btn svg')).toMatch(/width:1rem;height:1rem/);
+  describe('buttons', () => {
+    const wide = STYLES.slice(0, STYLES.indexOf('@media (width<64rem),(pointer:coarse){'));
+    const touch = STYLES.match(/@media \(width<64rem\),\(pointer:coarse\)\{\n([\s\S]*?)\n\}/)?.[1] ?? '';
+    const rule = (selector: string, css = STYLES) =>
+      css
+        .split('\n')
+        .filter((line) => line.startsWith(`${selector}{`))
+        .map((line) => line.slice(selector.length + 1, -1))
+        .join(';');
+
+    it('have one small size in the whole addon, the one of the pages of Wealthfolio', () => {
+      expect(rule('.ebs-btn-sm', wide)).toContain('min-height:2.25rem');
+      expect(rule('.ebs-btn.ebs-ib', wide)).toContain('width:2.25rem;height:2.25rem');
+      const sized = [...settersOf('min-height'), ...settersOf('height')];
+      expect(sized.filter((one) => /\.ebs-(btn|ib|tx-reload|all)\S*$/.test(one)).sort()).toEqual([
+        '.ebs-btn',
+        '.ebs-btn-sm',
+        '.ebs-btn.ebs-ib',
+        '.ebs-btn.ebs-ib',
+        '.ebs-btn:not(.ebs-btn-sm,.ebs-ib)',
+      ]);
+      expect(settersOf('width').filter((one) => /\.ebs-ib$/.test(one))).toEqual(['.ebs-btn.ebs-ib']);
+    });
+
+    it('take the height of a control from the theme, and 44 px on a narrow or a touch screen as in Wealthfolio', () => {
+      expect(rule('.ebs-btn', wide)).toContain('min-height:var(--control-size)');
+      expect(rule('.ebs-btn:not(.ebs-btn-sm,.ebs-ib)', touch)).toBe('min-height:2.75rem');
+    });
+
+    it('answer a finger on 44 px when small, without growing to the eye', () => {
+      expect(rule(':is(.ebs-btn-sm,.ebs-ib)::after', touch)).toBe("content:'';position:absolute;inset:-.25rem");
+      expect(rule('.ebs-btn', wide)).toContain('position:relative');
+      expect(rule('.ebs-btn-sm', touch)).toBe('');
+    });
+
+    it('never share a point between the two buttons of an account', () => {
+      const rem = (css: string, property: string) =>
+        Number(css.match(new RegExp(`(?:^|;)${property}:(-?[\\d.]+)rem`))?.[1]);
+      const beyond = -rem(rule('.ebs-act>.ebs-ib::after'), 'inset-inline');
+      expect(beyond).toBeGreaterThan(0);
+      expect(rem(rule('.ebs-act'), 'gap')).toBeGreaterThanOrEqual(2 * beyond);
+    });
+
+    it('keep a label of two lines clear of their edges', () => {
+      expect(rule('.ebs-btn')).toContain('padding:.375rem 1.25rem');
+      expect(rule('.ebs-btn')).toContain('text-align:center');
+      expect(rule('.ebs-btn')).not.toContain('white-space');
+      expect(rule('.ebs-btn-sm')).toContain('padding:.25rem 1rem');
+      expect(settersOf('padding-block').filter((one) => /\.ebs-btn\S*$/.test(one))).toEqual([]);
+    });
+
+    it('set their icon before their text, at one size', () => {
+      expect(rule('.ebs-btn')).toMatch(/display:inline-flex;align-items:center;/);
+      expect(rule('.ebs-btn svg')).toBe('flex:none;width:1rem;height:1rem');
+      expect(settersOf('width').filter((one) => /\.ebs-(btn|ib)\S* svg$/.test(one))).toEqual(['.ebs-btn svg']);
+    });
+
+    // Without a frame, its text is what the eye lines up: .5rem of margin and .5rem of padding are the 1rem of the card.
+    it('line up the text of the button of the history with its title', () => {
+      expect(rule('.ebs-all')).toBe('margin:.25rem .5rem .625rem;padding-inline:.5rem');
+      expect(rule('.ebs-ph')).toContain('padding:.875rem 1rem .625rem');
+    });
+
+    it('draw an icon alone in one color, whatever the page or the dialog', () => {
+      expect(rule('.ebs-btn.ebs-ib')).toContain('color:var(--muted-foreground)');
+      expect(settersOf('color').filter((one) => one.includes('.ebs-ib'))).toEqual([
+        '.ebs-btn.ebs-ib',
+        '.ebs-ov .ebs-btn.ebs-ib.running',
+      ]);
+    });
+
+    it('show the focus as Wealthfolio does', () => {
+      const focus = STYLES.split('\n').find((line) => line.startsWith(':is(.ebs-btn,')) ?? '';
+      expect(focus).toMatch(/:focus-visible\{outline:2px solid var\(--ring\);outline-offset:2px\}$/);
+      expect(focus).toContain('.ebs-link');
+    });
+
+    // Filled red where the theme says so: a pale one on Cupertino.
+    it('confirm a removal in the red of the theme, hovered too', () => {
+      const filled = rule('.ebs-btn.ebs-btn-danger');
+      expect(filled).toContain('background-color:var(--button-destructive-bg)');
+      expect(filled).toContain('color:var(--button-destructive-foreground)');
+      expect(filled).toContain('box-shadow:var(--button-destructive-shadow)');
+      const hover = rule('.ebs-dialog .ebs-btn-danger:enabled:hover');
+      expect(hover).toContain('background-color:var(--button-destructive-hover-bg)');
+      expect(hover).toContain('color:var(--button-destructive-foreground)');
+    });
+
+    it('open that confirmation from an outlined button, as nothing is removed yet', () => {
+      const opener = rule('.ebs-btn.ebs-btn-warn');
+      expect(opener).toContain('border-color:var(--border)');
+      expect(opener).toContain('background:none');
+      expect(opener).toContain('color:var(--destructive-subtle-foreground)');
+      expect(opener).not.toContain('--button-destructive');
+    });
   });
 
   it('gives the tabs of Transactions and their numbers the shapes of the host', () => {
@@ -334,10 +424,6 @@ describe('host theme', () => {
     it('sends Retry under the error of the form of the guide rather than over it', () => {
       expect(rule('.ebs-kv>dd')).toContain('flex-wrap:wrap');
       expect(rule('.ebs-kv>dd>.ebs-lgrow:has(>.ebs-note)')).toContain('flex-basis:8rem');
-    });
-
-    it('keeps the label of a button of the guide clear of its edges once it wraps', () => {
-      expect(rule('.ebs-guide .ebs-btn')).toContain('padding-block:.375rem');
     });
 
     it('sends how long the setup takes under its title rather than breaking the title', () => {

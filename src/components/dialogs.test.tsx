@@ -1757,6 +1757,13 @@ describe('Remove bank dialog', () => {
     expect(app.removeBank).not.toHaveBeenCalled();
   });
 
+  it('opens from an outlined button, as the filled red one is the one that removes', async () => {
+    const { user } = await openRemoval();
+    await user.click(screen.getByRole('button', { name: 'Keep it' }));
+    const opener = await screen.findByRole('button', { name: 'Remove…' });
+    expect(opener.className).toBe('ebs-btn ebs-btn-warn');
+  });
+
   it('removes the bank from its destructive button', async () => {
     const { user, app } = await openRemoval();
     const confirm = screen.getByRole('button', { name: 'Remove Demo Bank' });
