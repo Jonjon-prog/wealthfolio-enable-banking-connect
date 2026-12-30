@@ -390,13 +390,15 @@ describe('the end of the setup guide', () => {
     expect(container.scrollTop).toBe(0);
   });
 
-  it('leaves the page where it is when another page cut it short', async () => {
+  it('opens at its top another page that cuts it short, and leaves it the focus', async () => {
     const { container } = open([done(79), done(0), done(49)]);
     container.scrollTop = 400;
     finish();
     await wait(300);
+    const title = vi.spyOn(HTMLHeadingElement.prototype, 'focus');
     act(() => update({ view: 'settings', guideOpen: false }));
-    expect(container.scrollTop).toBe(400);
+    expect(container.scrollTop).toBe(0);
+    expect(title).not.toHaveBeenCalled();
   });
 
   it('keeps the focus where the user is, elsewhere in Wealthfolio', async () => {
