@@ -53,6 +53,9 @@ const HOST_VARIABLES = new Set([
   'card-border',
   'card-radius',
   'card-shadow',
+  'card-title-case',
+  'card-title-size',
+  'card-title-tracking',
   'badge-radius',
   'control-radius',
   'field-border',
@@ -339,6 +342,29 @@ describe('host theme', () => {
       const tight = STYLES.match(/@container ebs-page \(width<20rem\)\{\n(\.ebs-lctl-m[\s\S]*?)\n\}/)?.[1] ?? '';
       expect(tight).toContain('.ebs-lctl-m{gap:.5rem}');
       expect(tight).toContain('.ebs-lctl.boxed,.ebs-kv .ebs-lctl{padding-inline:.625rem}');
+    });
+  });
+
+  describe('card titles', () => {
+    const TITLES = ':is(.ebs-bank-t,.ebs-ph,.ebs-lcard) h2';
+
+    // Newspaper and Poster set them small, spaced and in capitals.
+    it('take the size, the spacing and the case of the theme', () => {
+      const title = STYLES.split('\n').find((line) => line.startsWith(`${TITLES}{`)) ?? '';
+      expect(title).toContain('letter-spacing:var(--card-title-tracking)');
+      expect(title).toContain('text-transform:var(--card-title-case)');
+      expect(title).toContain('font-family:inherit');
+    });
+
+    // The size of the theme alone, 20 px on most, is the one of the title of the page.
+    it('stay under the title of the page: 16 px at most on the overview, 18 px in Settings', () => {
+      expect(rulesOf('.ebs-lcard h2').join()).toContain('font-size:min(var(--card-title-size),1.125rem)');
+      const sizes = [...STYLES.matchAll(/var\(--card-title-size\)[^)]*\)/g)].map((m) => m[0]);
+      expect(sizes).toEqual(['var(--card-title-size),1rem)', 'var(--card-title-size),1.125rem)']);
+    });
+
+    it('break a title of Settings longer than its card', () => {
+      expect(rulesOf('.ebs-lcard h2').join()).toContain('overflow-wrap:break-word');
     });
   });
 
