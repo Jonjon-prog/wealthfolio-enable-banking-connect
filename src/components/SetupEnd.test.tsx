@@ -479,6 +479,14 @@ describe('the end of the setup guide', () => {
       expect(overview()!.classList).not.toContain('calm');
     });
 
+    it('lets the page opened next open at its top', () => {
+      const { container } = open([done(79), done(0), done(49)]);
+      finish();
+      container.scrollTop = 400;
+      act(() => update({ view: 'settings' }));
+      expect(container.scrollTop).toBe(0);
+    });
+
     it('leaves out "all set" beside an account to link', () => {
       const toLink = { uid: 'uid-4', name: 'ACCOUNT 4', currency: 'EUR' };
       open([done(79), done(0), done(49)], { connections: [{ ...BANK, accounts: [...BANK.accounts, toLink] }] });
