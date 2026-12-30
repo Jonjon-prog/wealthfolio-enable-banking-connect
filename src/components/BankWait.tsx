@@ -143,7 +143,7 @@ export function BankWait({ app, entry }: { app: BankSync; entry: HandoffEntry })
                   <label className="ebs-label" htmlFor={`${id}-paste`}>
                     {t('addBank.wait.paste')}
                   </label>
-                  <div className="ebs-row" style={{ flexWrap: 'nowrap', gap: '0.5rem' }}>
+                  <div className="ebs-paste">
                     <input
                       id={`${id}-paste`}
                       className="ebs-input"
