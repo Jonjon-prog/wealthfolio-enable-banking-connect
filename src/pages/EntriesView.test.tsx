@@ -170,6 +170,59 @@ describe('EntriesView: the header', () => {
   });
 });
 
+describe('EntriesView: the header kept in view', () => {
+  /** The browser telling whether the top of the page is on screen. */
+  const watched = () => {
+    const page = { top: (..._: boolean[]) => {}, watching: 0 };
+    vi.stubGlobal(
+      'IntersectionObserver',
+      class {
+        constructor(tell: (entries: Array<{ isIntersecting: boolean }>) => void) {
+          page.top = (...seen) => tell(seen.map((isIntersecting) => ({ isIntersecting })));
+        }
+        observe = () => page.watching++;
+        disconnect = () => page.watching--;
+      },
+    );
+    return page;
+  };
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('is marked once the page is scrolled, and no more once back at the top', () => {
+    const page = watched();
+    const { unmount } = show();
+    const header = screen.getByRole('banner');
+    page.top(true);
+    expect(header.hasAttribute('data-stuck')).toBe(false);
+    page.top(false);
+    expect(header.hasAttribute('data-stuck')).toBe(true);
+    page.top(true);
+    expect(header.hasAttribute('data-stuck')).toBe(false);
+    unmount();
+    expect(page.watching).toBe(0);
+  });
+
+  // The browser may tell several changes at once, the oldest first.
+  it('follows the last of the changes told together', () => {
+    const page = watched();
+    show();
+    const header = screen.getByRole('banner');
+    page.top(true, false);
+    expect(header.hasAttribute('data-stuck')).toBe(true);
+    page.top(false, true);
+    expect(header.hasAttribute('data-stuck')).toBe(false);
+  });
+
+  // A failure is told by an alert there, and a reload brings the newest transactions there too.
+  it('goes back to the top of the page on Reload', async () => {
+    const { app, user, container } = show({ items: [item('1')] });
+    container.scrollTop = 300;
+    await user.click(screen.getByRole('button', { name: 'Reload from banks' }));
+    expect(container.scrollTop).toBe(0);
+    expect(app.entries.reload).toHaveBeenCalledOnce();
+  });
+});
+
 describe('EntriesView: a line', () => {
   it('names the account and its bank in the tip of the bundle, each kept in its own direction in Arabic', () => {
     const tip = () => document.querySelector('.ebs-tx-account')!.getAttribute('title');

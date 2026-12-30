@@ -391,6 +391,40 @@ describe('host theme', () => {
     });
   });
 
+  describe('the header of Transactions', () => {
+    const WIDE = '@media (min-height:640px){@container ebs-page (min-width:56rem){\n';
+    const [before, after = ''] = STYLES.split(WIDE);
+    const kept = after.slice(0, after.indexOf('\n}}\n'));
+
+    // On a phone or in a low window it would take the room of the list.
+    it('stays in view on that page alone, in a window high and wide enough', () => {
+      expect(kept).toContain('.ebs-tx .ebs-af-head{position:sticky;inset-block-start:0;');
+      for (const line of kept.split('\n')) expect(line).toMatch(/^(@supports \([^{]*\)\{)?\.ebs-tx /);
+      expect(before + after.slice(kept.length)).not.toContain('position:sticky');
+    });
+
+    it('lets the list show through as the header of Wealthfolio, less where nothing blurs it', () => {
+      const [plain, blurred] = kept.split('@supports (backdrop-filter:blur(0)){');
+      expect(plain).toContain('background-color:color-mix(in oklab,var(--background) 80%,transparent)');
+      expect(plain).toContain('-webkit-backdrop-filter:blur(1.5rem);backdrop-filter:blur(1.5rem)');
+      expect(blurred).toContain('background-color:color-mix(in oklab,var(--background) 60%,transparent)');
+    });
+
+    it('draws its line only once the page is scrolled', () => {
+      expect(kept).toContain('border-block-end:1px solid transparent');
+      expect(kept).toContain('.ebs-tx .ebs-af-head[data-stuck]::before{border-color:var(--border)}');
+    });
+
+    // The browser scrolls to what takes the focus, and would leave it under the header. The buttons of the header
+    // itself are on screen already: with that margin, the list would move each time one of them takes the focus.
+    it('never covers what takes the focus, nor moves the list for its own buttons', () => {
+      const margins = kept.split('\n').filter((line) => line.includes('scroll-margin'));
+      expect(margins).toEqual([
+        '.ebs-tx :is(button,input,h2,pre):not(.ebs-af-head *){scroll-margin-block-start:5.5rem}',
+      ]);
+    });
+  });
+
   // .ebs button{color:inherit} wins over one class alone: the color of the theme has to outweigh it.
   it('shows a link in the color of the theme, underlined without a hover, as a finger never hovers', () => {
     const link = rulesOf('.ebs-link').join(';');
