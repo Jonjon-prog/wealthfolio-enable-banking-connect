@@ -26,11 +26,12 @@ export function BankSyncApp({ ctx, search, visit }: { ctx: AddonContext; search:
   useEffect(() => {
     const before = last.current;
     last.current = { view, reopened, ending };
-    if (ending) return;
+    if (before.view !== view) toTop(root.current);
+    if (ending || before.ending) return;
     // The link to the guide is at the bottom of Settings, and the way out at the bottom of each step.
-    const guide = !before.ending && ((before.view === 'settings' && app.guideOpen) || (before.reopened && !reopened));
-    if (guide || before.view !== view) toTop(root.current);
-    if (guide && document.hasFocus()) root.current?.querySelector('h1')?.focus({ preventScroll: true });
+    if (!(before.view === 'settings' && app.guideOpen) && !(before.reopened && !reopened)) return;
+    toTop(root.current);
+    if (document.hasFocus()) root.current?.querySelector('h1')?.focus({ preventScroll: true });
   }, [view, reopened, ending, app.guideOpen]);
   const banking = app.view === 'add' || app.view === 'renew';
   // Over the bank's answer read on load, nothing shows either until the guide is known open or not.
