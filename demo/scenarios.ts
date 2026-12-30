@@ -1075,6 +1075,12 @@ function readyToImport(world: DemoWorld) {
   world.delayMs = (request) => (isTransactions(request) ? 1_500 : slowCheck(request));
 }
 
+/** A securities account in Wealthfolio, which Spending cannot track. */
+function addBroker(world: DemoWorld) {
+  const broker = { ...world.wfAccounts[0], id: 'wf-broker', name: 'Broker account', accountType: 'SECURITIES' };
+  world.wfAccounts = [...world.wfAccounts, broker];
+}
+
 /**
  * The setup over for long, its first two accounts up to date, and the card one linked since, never synced: the bank
  * takes a moment to give its transactions.
@@ -1309,8 +1315,12 @@ export const SCENARIOS: Scenario[] = [
     id: 'guide-import',
     title: 'Setup guide: the import',
     description:
-      'Three accounts linked, never synced, one tracked by Spending: the guide opens on step 4. Start the first sync imports them one after the other on the page, then tells what each brought and offers the auto sync. Finish says what came, then opens the overview, where a pill carries to each account what it received.',
-    apply: readyToImport,
+      'Three accounts linked, never synced, one tracked by Spending and one feeding a securities account, which Spending cannot track and its card leaves out: the guide opens on step 4. Start the first sync imports them one after the other on the page, then tells what each brought and offers the auto sync. Finish says what came, then opens the overview, where a pill carries to each account what it received.',
+    apply(world) {
+      readyToImport(world);
+      addBroker(world);
+      world.connections[0].accounts[2].accountId = 'wf-broker';
+    },
   },
   {
     id: 'guide-import-empty',
@@ -1843,9 +1853,14 @@ export const SCENARIOS: Scenario[] = [
   {
     id: 'spending-untracked',
     title: 'Account not tracked by Spending',
-    description: 'Connected, Spending on, but the joint account is not tracked.',
+    description:
+      'Connected, Spending on, but the joint account is not tracked. The card feeds a securities account, which Spending cannot track: nothing is said of it.',
     apply(world) {
       connected(world);
+      addBroker(world);
+      const bank = world.connections[0];
+      bank.accounts = [...bank.accounts, { ...pick(CARD), accountId: 'wf-broker', ...synced(world.lastAutoSync!) }];
+      world.sessionAccounts = [CHECKING, JOINT, CARD];
       world.spending = { enabled: true, accountIds: ['wf-checking'] };
     },
   },

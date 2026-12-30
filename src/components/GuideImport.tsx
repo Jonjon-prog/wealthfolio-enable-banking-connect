@@ -105,7 +105,7 @@ function Ready({ app, onBack, onFinish }: { app: BankSync; onBack: () => void; o
   const { t, text } = useI18n();
   // Its screen is on step 3, where a sign-in under way keeps the place of the ones left waiting.
   const waiting = app.waiting.length > 0 && app.flow.step !== 'signIn' && app.flow.step !== 'connecting';
-  const spending = spendingRows(app.spending, app.connections, app.accountNames);
+  const spending = spendingRows(app.spending, app.connections, app.accountNames, app.accounts);
   // Resumed, the accounts are no longer paused before their import starts: the screen the user clicked on stays.
   const [before, setBefore] = useState(app.connections);
   if (!app.resuming && before !== app.connections) setBefore(app.connections);

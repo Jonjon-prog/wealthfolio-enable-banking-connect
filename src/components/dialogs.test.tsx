@@ -369,6 +369,23 @@ describe('Account dialog: the Spending tracker', () => {
     await waitFor(() => expect(button).toHaveProperty('disabled', false));
   });
 
+  it.each(['SECURITIES', 'CRYPTOCURRENCY'])(
+    'says nothing of an account of type %s, which Spending cannot track',
+    async (accountType) => {
+      const accounts = [
+        { id: 'wf-1', name: 'Checking', accountType: 'CASH', isActive: true, isArchived: false },
+        { id: 'wf-2', name: 'Savings', accountType, isActive: true, isArchived: false },
+      ] as BankSync['accounts'];
+      const spending = { enabled: false, accountIds: [] };
+      const { user } = await open(ACCOUNT, fakeApp({ accounts, spending }));
+      expect(screen.getByText('Tracked in Spending.')).toBeTruthy();
+
+      await pick(user, 'Savings');
+
+      expect(screen.queryByText('Tracked in Spending.')).toBeNull();
+    },
+  );
+
   it('counts a paused sync as a change too', async () => {
     const { user } = await open(ACCOUNT, fakeApp({ warningFor: () => msg('spending.untracked') }));
     await user.click(screen.getByRole('switch', { name: 'Sync this account' }));

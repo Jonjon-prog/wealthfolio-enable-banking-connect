@@ -18,7 +18,7 @@ import {
 } from './overview';
 import { isSynced } from './setup';
 import { linkedBanks } from './setup-guide';
-import type { SpendingContextLike } from './spending-check';
+import { spendingCanTrack, type SpendingContextLike } from './spending-check';
 import {
   accountState,
   takesImports,
@@ -350,19 +350,22 @@ export interface SpendingRow {
 }
 
 /**
- * Whether Wealthfolio's Spending tracks each linked account, by the name Spending lists it under, and what to know of
- * those it does not. Nothing while its settings are unknown.
+ * Whether Wealthfolio's Spending tracks each linked account it can track, by the name Spending lists it under, and what
+ * to know of those it does not. Nothing while its settings are unknown.
  */
 export function spendingRows(
   context: SpendingContextLike | null | undefined,
   connections: readonly Connection[],
   names: ReadonlyMap<string, string>,
+  wealthfolio: ReadonlyArray<{ id: string; accountType: string }>,
 ): { rows: SpendingRow[]; note?: Message } | undefined {
   if (!context) return undefined;
+  const types = new Map(wealthfolio.map((a) => [a.id, a.accountType]));
   const rows = new Map<string, SpendingRow>();
   for (const { accounts } of linkedBanks(connections)) {
     for (const a of accounts) {
       if (!takesImports(a) || !a.accountId || rows.has(a.accountId)) continue;
+      if (!spendingCanTrack(types.get(a.accountId))) continue;
       const tracked = context.enabled && context.accountIds.includes(a.accountId);
       rows.set(a.accountId, { accountId: a.accountId, title: accountTitle(a, accounts, names), tracked });
     }
