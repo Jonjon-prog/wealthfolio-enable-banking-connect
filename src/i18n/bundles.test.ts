@@ -102,18 +102,34 @@ describe('a count of zero', () => {
   });
 });
 
-describe('the punctuation of French', () => {
-  const wrong = (pattern: RegExp) =>
-    [...leaves(resources.fr)].filter(([, text]) => pattern.test(text)).map(([key]) => key);
+const frenchKeys = (pattern: RegExp) =>
+  [...leaves(resources.fr)].filter(([, text]) => pattern.test(text)).map(([key]) => key);
 
+describe('the punctuation of French', () => {
   // Else the sign may start a line on its own.
   it('never follows a plain space, nor does one open a quotation', () => {
-    expect(wrong(/ [:;?!»]|« /)).toEqual([]);
+    expect(frenchKeys(/ [:;?!»]|« /)).toEqual([]);
   });
 
   it('takes a no-break space before a colon and inside quotation marks, a narrow one before the others', () => {
-    expect(wrong(/\u202f[:»]|«\u202f|\u00a0[;?!]/)).toEqual([]);
-    expect(wrong(/«(?!\u00a0)|(?<!\u00a0)»/)).toEqual([]);
+    expect(frenchKeys(/\u202f[:»]|«\u202f|\u00a0[;?!]/)).toEqual([]);
+    expect(frenchKeys(/«(?!\u00a0)|(?<!\u00a0)»/)).toEqual([]);
+  });
+});
+
+describe('the words of French', () => {
+  // Wealthfolio's French says "extension".
+  it('calls the addon an extension', () => {
+    expect(frenchKeys(/\badd-?ons?\b/i)).toEqual([]);
+  });
+
+  it('cuts "synchronisation" short on the label of the auto sync alone', () => {
+    expect(frenchKeys(/\bsynchros?\b/i).filter((key) => !key.startsWith('overview.auto.'))).toEqual([]);
+  });
+
+  // "Vous êtes prêt" would take the user for a man.
+  it('says that all is ready, not that the user is', () => {
+    expect(frenchKeys(/vous êtes prête?\b/i)).toEqual([]);
   });
 });
 

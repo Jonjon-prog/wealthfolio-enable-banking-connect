@@ -16,8 +16,9 @@ export const fr = {
     feedsUnnamed: 'alimente un compte Wealthfolio',
     syncThisAccount: 'Synchroniser ce compte',
     editAccount: 'Modifier le compte',
-    currencyAssumed: 'La banque n’envoie pas de devise\u00a0: l’addon suppose que c’est l’euro.',
-    currencyAssumedFor: 'La banque n’envoie pas de devise pour {{accounts}}\u00a0: l’addon suppose que c’est l’euro.',
+    currencyAssumed: 'La banque n’envoie pas de devise\u00a0: l’extension suppose que c’est l’euro.',
+    currencyAssumedFor:
+      'La banque n’envoie pas de devise pour {{accounts}}\u00a0: l’extension suppose que c’est l’euro.',
     unnamedAccount: 'Compte sans nom',
     unnamedAccountNumbered: 'Compte sans nom {{number}}',
     accountWithCurrency: '{{account}} · {{currency}}',
@@ -38,10 +39,10 @@ export const fr = {
     on: 'le {{date}}',
   },
   spending: {
-    disabled: 'Les dépenses sont désactivées\u00a0: activez-les dans Paramètres → Suivi des dépenses.',
+    disabled: 'Le suivi des dépenses est désactivé\u00a0: activez-le dans Paramètres → Suivi des dépenses.',
     untracked:
       'Ce compte n’est pas suivi dans Dépenses, ses transactions apparaissent donc dans Investissements. Activez-le dans Paramètres → Suivi des dépenses.',
-    disabledHere: 'Les dépenses sont désactivées dans Wealthfolio.',
+    disabledHere: 'Le suivi des dépenses est désactivé dans Wealthfolio.',
     untrackedHere: 'Ce compte n’est pas suivi dans Dépenses, ses transactions apparaissent donc dans Investissements.',
     open: 'Ouvrir le suivi des dépenses',
     saveAndOpen: 'Enregistrer et ouvrir le suivi des dépenses',
@@ -95,22 +96,22 @@ export const fr = {
     credentialsRefused: 'Enable Banking a refusé les identifiants de l’application.',
     hostNotApproved:
       'Wealthfolio a bloqué les requêtes\u00a0: api.enablebanking.com n’est pas approuvé pour cette extension.',
-    unreachable: 'Injoignable\u00a0: Enable Banking n’a pas pu être joint, ou Wealthfolio a refusé la requête.',
+    unreachable: 'Enable Banking n’a pas pu être joint, ou Wealthfolio a refusé la requête.',
   },
   errors: {
-    api: 'Enable Banking a répondu par l’erreur {{status}}. Détails\u00a0: {{detail}}',
+    api: 'Enable Banking a répondu avec l’erreur {{status}}. Détails\u00a0: {{detail}}',
     apiExplained: '{{explanation}} Détails\u00a0: erreur {{status}}, {{detail}}',
-    apiNoDetail: 'Enable Banking a répondu par l’erreur {{status}}.',
+    apiNoDetail: 'Enable Banking a répondu avec l’erreur {{status}}.',
     apiExplainedNoDetail: '{{explanation}} Détails\u00a0: erreur {{status}}.',
     apiProblem: {
       credentials: '{{problem}} Vérifiez les identifiants enregistrés dans les paramètres de l’extension.',
       bank: 'La banque n’a pas répondu à Enable Banking, ou a refusé la demande. Réessayez plus tard.',
       bankAccount:
-        'La banque n’a pas répondu à Enable Banking, ou a refusé la demande. Elle est peut-être indisponible pour un moment, ou son consentement a peut-être été remplacé par une autre connexion à la même banque. Réessayez plus tard\u202f; si l’erreur persiste, renouvelez le consentement de cette banque.',
+        'La banque n’a pas répondu à Enable Banking, ou a refusé la demande. Elle est peut-être momentanément indisponible, ou son consentement a peut-être été remplacé par une autre connexion à la même banque. Réessayez plus tard\u202f; si l’erreur persiste, renouvelez le consentement auprès de cette banque.',
       session:
-        'Le consentement de cette banque a expiré, a été révoqué ou n’existe plus chez Enable Banking. Renouvelez le consentement de cette banque.',
+        'Le consentement auprès de cette banque a expiré, a été révoqué ou n’existe plus chez Enable Banking. Renouvelez le consentement auprès de cette banque.',
       sessionOfABank:
-        'Le consentement d’une de vos banques a expiré, a été révoqué ou n’existe plus chez Enable Banking. Vérifiez vos banques et renouvelez le consentement de celles qui ne fonctionnent plus.',
+        'Le consentement auprès d’une de vos banques a expiré, a été révoqué ou n’existe plus chez Enable Banking. Vérifiez vos banques et renouvelez le consentement auprès de celles qui ne fonctionnent plus.',
       rateLimit: 'Trop de requêtes ont été envoyées à Enable Banking ou à la banque. Réessayez plus tard.',
       unavailable: 'Enable Banking est indisponible pour le moment. Réessayez plus tard.',
     },
@@ -122,7 +123,7 @@ export const fr = {
     importRejected: 'Wealthfolio a refusé au moins une transaction de ce compte, il n’en a donc importé aucune.',
     tooManyPages:
       'La banque a envoyé plus de {{pages}} pages de transactions, plus que ce que l’extension lit en une fois.',
-    consentExpired: 'Le consentement bancaire de {{bank}} a expiré le {{date}}\u202f; reconnectez la banque',
+    consentExpired: 'Le consentement auprès de {{bank}} a expiré le {{date}}\u202f; renouvelez-le',
     notConfigured: 'Les identifiants Enable Banking ne sont pas configurés',
     unreachable:
       'Impossible de joindre Enable Banking, ou Wealthfolio a refusé la requête. Vérifiez votre connexion et que api.enablebanking.com est coché\u00a0: dans les paramètres de Wealthfolio, ouvrez Extensions, choisissez Enable Banking Connect, puis Voir les permissions.',
@@ -169,14 +170,14 @@ export const fr = {
     allEntries: 'Toutes les transactions',
     settings: 'Paramètres de l’extension',
     auto: {
-      every_one: 'Automatique toutes les heures',
-      every_many: 'Automatique toutes les {{count}} heures',
-      every_other: 'Automatique toutes les {{count}} heures',
-      everyNext_one: 'Automatique toutes les heures · prochaine {{next}}',
-      everyNext_many: 'Automatique toutes les {{count}} heures · prochaine {{next}}',
-      everyNext_other: 'Automatique toutes les {{count}} heures · prochaine {{next}}',
-      off: 'Automatique désactivée',
-      paused: 'Automatique en pause',
+      every_one: 'Synchro auto toutes les heures',
+      every_many: 'Synchro auto toutes les {{count}} heures',
+      every_other: 'Synchro auto toutes les {{count}} heures',
+      everyNext_one: 'Synchro auto toutes les heures · prochaine {{next}}',
+      everyNext_many: 'Synchro auto toutes les {{count}} heures · prochaine {{next}}',
+      everyNext_other: 'Synchro auto toutes les {{count}} heures · prochaine {{next}}',
+      off: 'Synchro auto désactivée',
+      paused: 'Synchro auto en pause',
     },
     bank: {
       manage: 'Gérer {{bank}}',
@@ -211,10 +212,10 @@ export const fr = {
       transactions_one: '{{number}} transaction',
       transactions_many: '{{number}} de transactions',
       transactions_other: '{{number}} transactions',
-      justImported: '+{{number}} · importé à l’instant',
-      lastSuccessAgo: 'Dernière réussie {{when}}',
-      lastSuccessOn: 'Dernière réussie le {{date}}',
-      lastSuccessJustNow: 'Dernière réussie à l’instant',
+      justImported: '+{{number}} · à l’instant',
+      lastSuccessAgo: 'Dernière synchronisation réussie {{when}}',
+      lastSuccessOn: 'Dernière synchronisation réussie le {{date}}',
+      lastSuccessJustNow: 'Dernière synchronisation réussie à l’instant',
       syncedAgo: 'Synchronisé {{when}}',
       syncedOn: 'Synchronisé le {{date}}',
       syncedJustNow: 'Synchronisé à l’instant',
@@ -330,9 +331,9 @@ export const fr = {
       empty: 'Aucune synchronisation pour l’instant.',
       more: 'Tout l’historique',
       less: 'Réduire',
-      full_one: 'L’entrée la plus récente.',
-      full_many: 'Les {{count}} entrées les plus récentes.',
-      full_other: 'Les {{count}} entrées les plus récentes.',
+      full_one: 'Seule l’entrée la plus récente est gardée.',
+      full_many: 'Seules les {{count}} entrées les plus récentes sont gardées.',
+      full_other: 'Seules les {{count}} entrées les plus récentes sont gardées.',
     },
   },
   addBank: {
@@ -439,25 +440,25 @@ export const fr = {
     title: 'Renouveler {{bank}}',
   },
   pending: {
-    waiting_one: 'Une connexion à {{banks}} attend son retour.',
-    waiting_many: 'Des connexions à {{banks}} attendent leur retour.',
-    waiting_other: 'Des connexions à {{banks}} attendent leur retour.',
+    waiting_one: 'Une connexion à {{banks}} n’est pas terminée.',
+    waiting_many: 'Des connexions à {{banks}} ne sont pas terminées.',
+    waiting_other: 'Des connexions à {{banks}} ne sont pas terminées.',
     abandon: 'Abandonner',
   },
   unclosed: {
     note_one:
-      'L’addon n’a pas pu clôturer ce consentement, qu’il n’utilise plus. Il reste ouvert jusqu’à sa date de fin.',
+      'L’extension n’a pas pu clôturer ce consentement, qu’elle n’utilise plus. Il reste ouvert jusqu’à sa date de fin.',
     note_many:
-      'L’addon n’a pas pu clôturer ces consentements, qu’il n’utilise plus. Ils restent ouverts jusqu’à leur date de fin.',
+      'L’extension n’a pas pu clôturer ces consentements, qu’elle n’utilise plus. Ils restent ouverts jusqu’à leur date de fin.',
     note_other:
-      'L’addon n’a pas pu clôturer ces consentements, qu’il n’utilise plus. Ils restent ouverts jusqu’à leur date de fin.',
+      'L’extension n’a pas pu clôturer ces consentements, qu’elle n’utilise plus. Ils restent ouverts jusqu’à leur date de fin.',
     until: 'Ouvert jusqu’au {{date}}',
     unknown:
       'Enable Banking ne connaît pas ce consentement pour l’application enregistrée\u00a0: une autre l’a sans doute ouvert. Révoquez-le depuis votre banque, ou enregistrez de nouveau cette autre application pour réessayer.',
     retrying: 'Clôture…',
     ignore: 'Ignorer',
     problems: '{{problems}}',
-    banksUnread: 'La liste de vos banques n’a pas pu être lue, donc l’addon s’est arrêté là. Réessayez.',
+    banksUnread: 'La liste de vos banques n’a pas pu être lue, donc l’extension s’est arrêtée là. Réessayez.',
     closed_one: 'Le consentement auprès de {{banks}} est clôturé.',
     closed_many: 'Les consentements auprès de {{banks}} sont clôturés.',
     closed_other: 'Les consentements auprès de {{banks}} sont clôturés.',
@@ -469,23 +470,23 @@ export const fr = {
     restartHint: 'Cette connexion n’a pas abouti. Rouvrez votre banque pour en lancer une nouvelle.',
     connecting: 'Connexion…',
     declined:
-      'Vous avez choisi de ne pas ouvrir votre banque. Pour vous connecter quand même, copiez le lien dans votre navigateur, puis collez l’adresse vers laquelle votre banque vous renvoie.',
-    stopped: '{{reason}}. Vous pouvez encore coller l’adresse vers laquelle votre banque vous a renvoyé.',
+      'Vous avez choisi de ne pas ouvrir votre banque. Pour vous connecter quand même, copiez le lien dans votre navigateur, puis collez l’adresse affichée après votre banque.',
+    stopped: '{{reason}}. Vous pouvez encore coller l’adresse affichée après votre banque.',
     declinedRestart:
       'Vous avez choisi de ne pas ouvrir votre banque. Pour vous connecter quand même, rouvrez votre banque et confirmez.',
     stoppedRestart: '{{reason}}. Rouvrez votre banque pour lancer une nouvelle connexion.',
     stateMismatch: 'La réponse de la banque ne correspond pas à cette connexion',
     noAnswer: 'La banque n’a renvoyé aucune réponse',
     timedOut:
-      'La connexion n’a pas abouti dans les 10 minutes, Wealthfolio a donc cessé d’attendre. Si votre banque vous a envoyé vers votre page de redirection, collez son adresse ci-dessous\u202f; sinon, rouvrez votre banque.',
+      'La connexion n’a pas abouti dans les 10 minutes, Wealthfolio a donc cessé d’attendre. Si votre page relais s’est affichée après votre banque, collez son adresse ci-dessous\u202f; sinon, rouvrez votre banque.',
     timedOutRestart:
       'La connexion n’a pas abouti dans les 10 minutes, Wealthfolio a donc cessé d’attendre. Rouvrez votre banque pour lancer une nouvelle connexion.',
     hostStopped:
-      'Wealthfolio n’a pas pu récupérer la réponse de votre banque. Vous pouvez encore coller l’adresse vers laquelle votre banque vous a renvoyé.',
+      'Wealthfolio n’a pas pu récupérer la réponse de votre banque. Vous pouvez encore coller l’adresse affichée après votre banque.',
     hostStoppedRestart:
       'Wealthfolio n’a pas pu récupérer la réponse de votre banque. Rouvrez votre banque pour lancer une nouvelle connexion.',
     browserFailed:
-      'Wealthfolio n’a pas pu ouvrir votre banque. Copiez le lien dans votre navigateur, puis collez l’adresse vers laquelle votre banque vous renvoie.',
+      'Wealthfolio n’a pas pu ouvrir votre banque. Copiez le lien dans votre navigateur, puis collez l’adresse affichée après votre banque.',
     refused: {
       accessDenied:
         'L’accès a été refusé auprès de votre banque, aucun compte n’a donc été connecté. Rouvrez votre banque lorsque vous souhaitez autoriser l’accès.',
@@ -496,12 +497,12 @@ export const fr = {
       invalidRequestSandbox:
         'La banque Sandbox a refusé la demande de connexion. Mock ASPSP le fait quand aucun compte de test n’a été ajouté\u00a0: ajoutez-en un avant d’autoriser l’accès, puis rouvrez votre banque.',
       other:
-        'Enable Banking ou votre banque a interrompu la connexion, rien n’a donc été connecté. Rouvrez votre banque\u202f; si elle s’interrompt encore, réessayez plus tard.',
+        'Enable Banking ou votre banque a interrompu la connexion, rien n’a donc été connecté. Rouvrez votre banque\u202f; si la connexion s’interrompt encore, réessayez plus tard.',
     },
     details: 'Détails',
     unknownState: 'État d’autorisation inconnu\u202f; relancez la connexion',
     noAnswerInAddress:
-      'Cette adresse ne contient aucune réponse de la banque. Collez l’adresse complète de la page sur laquelle vous êtes revenu.',
+      'Cette adresse ne contient aucune réponse de la banque. Collez l’adresse complète de la page affichée après votre banque.',
   },
   arrival: {
     connected_one: '{{bank}} connectée. {{count}} compte lié.',
@@ -537,7 +538,7 @@ export const fr = {
     newCurrency: 'Créé en {{currency}} dans Wealthfolio, au moment d’enregistrer.',
     newSpending: 'Le suivi dans Dépenses se règle ensuite dans Wealthfolio.',
     ignoredHidden: 'Ce compte n’apparaît ni sur l’aperçu ni dans les transactions.',
-    ignoredUnread: 'L’addon n’en lit rien.',
+    ignoredUnread: 'L’extension n’en lit rien.',
     ignoredKept: 'Ses transactions déjà importées restent dans Wealthfolio.',
     spendingOn: 'Suivi dans Dépenses.',
     syncOn: 'Importé à chaque synchronisation.',
@@ -552,10 +553,10 @@ export const fr = {
     importFromSuggested_other:
       '{{account}} contient déjà {{count}} transactions importées autrement, la dernière datée du {{date}}. La date proposée est le lendemain, pour éviter les doublons.',
     more: 'En savoir plus',
-    less: 'Moins',
+    less: 'Réduire',
     moreDate:
       'Renseignez une date si ce compte contient déjà des transactions plus anciennes, importées autrement (un fichier CSV, par exemple)\u00a0: elles ne seront pas importées deux fois.',
-    moreNoDate: 'Sans date, l’addon remonte aussi loin que la banque le permet.',
+    moreNoDate: 'Sans date, l’extension remonte aussi loin que la banque le permet.',
     moreMove: 'Changer de compte Wealthfolio ne déplace pas les transactions déjà importées.',
     cancel: 'Annuler',
     save: 'Enregistrer',
@@ -581,7 +582,7 @@ export const fr = {
     revokeFailedKept:
       'Le consentement auprès de {{bank}} n’a pas pu être clôturé. Vous pouvez réessayer depuis l’aperçu.',
     renewedElsewhere:
-      'Le consentement pour {{bank}} a été renouvelé dans un autre onglet, donc rien n’a été supprimé. Vérifiez le nouveau consentement, puis supprimez de nouveau la banque si vous le souhaitez toujours.',
+      'Le consentement auprès de {{bank}} a été renouvelé dans un autre onglet, donc rien n’a été supprimé. Vérifiez le nouveau consentement, puis supprimez de nouveau la banque si vous le souhaitez toujours.',
     remove: 'Supprimer…',
     close: 'Fermer',
   },
@@ -601,7 +602,7 @@ export const fr = {
     lostSync_many: 'La synchronisation de ses {{count}} de comptes s’arrête.',
     lostSync_other: 'La synchronisation de ses {{count}} comptes s’arrête.',
     lostConnection: 'La connexion à la banque est oubliée.',
-    keep: 'La garder',
+    keep: 'Garder la banque',
     confirm: 'Supprimer {{bank}}',
   },
   changedElsewhere: {
@@ -613,10 +614,10 @@ export const fr = {
     accountReplaced:
       'Ce qui est enregistré a remplacé votre modification\u00a0: vérifiez, puis refaites-la si vous le souhaitez toujours.',
     renewed:
-      'Le consentement pour {{bank}} a été renouvelé dans un autre onglet, donc rien n’a été modifié\u00a0: vérifiez le nouveau consentement, puis refaites votre modification si vous le souhaitez toujours.',
+      'Le consentement auprès de {{bank}} a été renouvelé dans un autre onglet, donc rien n’a été modifié\u00a0: vérifiez le nouveau consentement, puis refaites votre modification si vous le souhaitez toujours.',
     removed: 'La banque {{bank}} a été supprimée dans un autre onglet, donc rien n’a été modifié.',
     accountGone:
-      'Le compte {{account}} ne fait pas partie du consentement renouvelé pour {{bank}}, donc rien n’a été modifié.',
+      'Le compte {{account}} ne fait pas partie du consentement renouvelé auprès de {{bank}}, donc rien n’a été modifié.',
     createdUnlinked:
       'Le compte {{account}} a été créé dans Wealthfolio mais pas lié, car la banque {{bank}} a changé dans un autre onglet.',
     afterSave:
@@ -699,8 +700,8 @@ export const fr = {
     unreadable_one: '{{count}} transaction illisible, non affichée\u00a0: {{accounts}}.',
     unreadable_many: '{{count}} de transactions illisibles, non affichées\u00a0: {{accounts}}.',
     unreadable_other: '{{count}} transactions illisibles, non affichées\u00a0: {{accounts}}.',
-    reloadedAt: 'Rechargée à {{time}}',
-    reloadedOn: 'Rechargée le {{date}} à {{time}}',
+    reloadedAt: 'Liste chargée à {{time}}',
+    reloadedOn: 'Liste chargée le {{date}} à {{time}}',
     listAt: 'Liste de {{time}}',
     listOn: 'Liste du {{date}} à {{time}}',
     searchedAll_one:
@@ -745,24 +746,24 @@ export const fr = {
       given: '{{value}} à la banque',
       differs: 'Cette activité ne correspond plus à ce que donne la banque\u00a0: montant, devise ou date.',
       restore: {
-        action: 'Remettre le montant de la banque',
-        busy: 'Remise du montant…',
-        done: 'Montant de la banque remis',
+        action: 'Rétablir le montant de la banque',
+        busy: 'Rétablissement du montant…',
+        done: 'Montant de la banque rétabli',
         split: 'Si cette transaction est ventilée dans Dépenses, sa ventilation sera effacée.',
-        unread: 'Wealthfolio n’a pas pu être relu\u00a0: le montant ne peut pas être remis pour l’instant.',
+        unread: 'Wealthfolio n’a pas pu être relu\u00a0: le montant ne peut pas être rétabli pour l’instant.',
         unclear:
           'L’autre côté de ce transfert est introuvable\u00a0: modifiez le montant depuis les activités de Wealthfolio.',
         confirm: {
-          title: 'Remettre les deux côtés de ce transfert\u202f?',
+          title: 'Rétablir les deux côtés de ce transfert\u202f?',
           here: 'Cette activité passera de {{from}} à {{to}}.',
           hereEmpty: 'Cette activité, qui n’a pas de montant, passera à {{to}}.',
           there: 'Elle est liée à une activité de {{account}}, qui passera elle aussi de {{from}} à {{to}}.',
           thereEmpty: 'Elle est liée à une activité de {{account}} sans montant, qui passera elle aussi à {{to}}.',
-          action: 'Remettre les deux montants',
+          action: 'Rétablir les deux montants',
         },
-        failed: 'Le montant n’a pas pu être remis.',
-        failedOne: 'Le montant de la transaction {{words}} du {{date}} n’a pas pu être remis.',
-        failedBare: 'Le montant de la transaction du {{date}} n’a pas pu être remis.',
+        failed: 'Le montant n’a pas pu être rétabli.',
+        failedOne: 'Le montant de la transaction {{words}} du {{date}} n’a pas pu être rétabli.',
+        failedBare: 'Le montant de la transaction du {{date}} n’a pas pu être rétabli.',
         moved: 'Cette activité a changé entre-temps dans Wealthfolio\u00a0: rien n’a été écrit.',
         gone: 'Cette activité n’est plus dans ce compte Wealthfolio\u00a0: rien n’a été écrit.',
         linkChanged: 'La liaison de ce compte a changé entre-temps\u00a0: rien n’a été écrit.',
@@ -780,7 +781,8 @@ export const fr = {
       paused: 'La synchronisation de ce compte est en pause\u00a0: elle n’importera pas cette transaction.',
       hostNotApproved: 'Aucune synchronisation n’est possible\u00a0: api.enablebanking.com n’est pas approuvé.',
       noCredentials: 'Aucune synchronisation n’est possible\u00a0: les identifiants Enable Banking manquent.',
-      consentEnded: 'Le consentement de {{bank}} a pris fin\u00a0: aucune synchronisation avant son renouvellement.',
+      consentEnded:
+        'Le consentement auprès de {{bank}} a pris fin\u00a0: aucune synchronisation avant son renouvellement.',
       lastFailed: 'La dernière synchronisation de ce compte a échoué.',
       nextSuccess: 'La prochaine qui réussira l’importera.',
       doubt:
@@ -814,7 +816,7 @@ export const fr = {
       allKeptAt: 'La liste garde les transactions chargées à {{time}}.',
       allKept: 'La liste garde les transactions déjà chargées et peut être incomplète.',
       statusTitle: 'Impossible de relire dans Wealthfolio l’état des transactions\u00a0: {{accounts}}.',
-      statusOld: 'Ce qui est affiché comme importé ou non peut dater.',
+      statusOld: 'L’état affiché de chaque transaction, importée ou non, n’est peut-être plus à jour.',
       problem: 'Erreur\u00a0: {{problem}}',
       other: 'Enable Banking a donné une réponse inattendue.',
     },
@@ -853,7 +855,7 @@ export const fr = {
     },
     titles: {
       application: 'Créer l’application',
-      key: 'Connecter l’addon',
+      key: 'Connecter l’extension',
       bank: 'Connecter votre banque',
       import: 'Importer',
     },
@@ -881,8 +883,8 @@ export const fr = {
       steps: 'Quatre étapes',
       duration: 'Environ 10 minutes',
       application: 'Créer l’application.',
-      applicationText: 'Sur le site d’Enable Banking. Il vous faut un compte, gratuit pour vos propres comptes.',
-      key: 'Connecter l’addon.',
+      applicationText: 'Sur le site d’Enable Banking. L’inscription est gratuite pour accéder à vos propres comptes.',
+      key: 'Connecter l’extension.',
       keyText: 'Vous lui donnez le fichier .pem que le Control Panel télécharge à l’étape 1.',
       bank: 'Connecter votre banque.',
       bankText: 'Vos identifiants se saisissent chez elle, jamais ici.',
@@ -896,12 +898,12 @@ export const fr = {
       formText: 'Créez un compte, puis une application. Voici ses champs, dans l’ordre.',
       description: 'Import personnel de mes transactions dans Wealthfolio.',
       yours: 'Le vôtre',
-      ownPage: 'Une adresse en https:// à vous',
+      ownPage: 'Une adresse https:// qui vous appartient',
       pagesNote:
         'Une courte page à vous suffit, par exemple pour dire que les données restent dans votre Wealthfolio. Enable Banking ne vérifie pas ces liens pour une application en mode restreint.',
       pem: 'À l’enregistrement, le Control Panel télécharge un fichier .pem. Gardez-le\u00a0: c’est lui que l’étape 2 demande.',
       enterText:
-        'Dans la ligne «\u00a0Allowed redirect URLs\u00a0». L’addon ne peut pas la tester\u00a0: il ne joint que les hôtes d’Enable Banking. L’étape 2 dira si elle est bien déclarée.',
+        'Dans la ligne «\u00a0Allowed redirect URLs\u00a0». L’extension ne peut pas la tester\u00a0: elle ne joint que les hôtes d’Enable Banking. L’étape 2 dira si elle est bien déclarée.',
       declare: 'Déclarez-la dans le Control Panel',
       declareText:
         'Copiez-la telle quelle dans le champ «\u00a0Allowed redirect URLs\u00a0» du formulaire, caractère pour caractère.',
@@ -914,7 +916,7 @@ export const fr = {
       saved: 'Votre clé est enregistrée.',
       everyLine: 'Pour continuer, chaque ligne ci-dessous doit être cochée.',
       inactiveNote:
-        'L’étape 3 vous redemandera une autorisation, c’est normal\u00a0: celle-ci active l’application, l’autre laisse l’addon lire vos comptes.',
+        'L’étape 3 vous redemandera une autorisation, c’est normal\u00a0: celle-ci active l’application, l’autre laisse l’extension lire vos comptes.',
       pointsLeft_one: 'Il reste {{count}} point à régler',
       pointsLeft_many: 'Il reste {{count}} de points à régler',
       pointsLeft_other: 'Il reste {{count}} points à régler',
@@ -941,7 +943,7 @@ export const fr = {
       ready_one: 'Tout est en place\u00a0: {{count}} compte lié chez {{banks}}.',
       ready_many: 'Tout est en place\u00a0: {{count}} de comptes liés chez {{banks}}.',
       ready_other: 'Tout est en place\u00a0: {{count}} comptes liés chez {{banks}}.',
-      start: 'Lancer la première synchro',
+      start: 'Lancer la première synchronisation',
       paused_one: 'Votre compte lié est en pause\u00a0: rien ne peut être importé.',
       paused_many: 'Vos comptes liés sont en pause\u00a0: rien ne peut être importé.',
       paused_other: 'Vos comptes liés sont en pause\u00a0: rien ne peut être importé.',
@@ -970,7 +972,7 @@ export const fr = {
       tracked: 'Suivi dans Dépenses',
       untracked: 'Non suivi',
       spendingNote:
-        'Le module Dépenses ne suit pas les nouveaux comptes, et l’addon ne peut pas l’activer à votre place. Il revérifie à votre retour.',
+        'Le module Dépenses ne suit pas les nouveaux comptes, et l’extension ne peut pas l’activer à votre place. Elle revérifie à votre retour.',
       running: 'Import en cours',
       runningText: 'Vous pouvez rester ici ou continuer dans Wealthfolio\u00a0: l’import ne s’arrête pas.',
       imported_one: '{{number}} transaction importée',
@@ -985,10 +987,10 @@ export const fr = {
       nothing: 'Aucune transaction à importer chez {{banks}}.',
       nothingSince: 'Aucune transaction à importer chez {{banks}} depuis les dates choisies.',
       limited: 'La banque limite l’historique\u00a0: les transactions les plus anciennes n’ont pas été récupérées.',
-      allKnown: 'Tout était déjà dans Wealthfolio.',
-      next_one: 'Votre compte est lié\u00a0: les prochaines transactions arriveront à la prochaine synchro.',
-      next_many: 'Vos comptes sont liés\u00a0: les prochaines transactions arriveront à la prochaine synchro.',
-      next_other: 'Vos comptes sont liés\u00a0: les prochaines transactions arriveront à la prochaine synchro.',
+      allKnown: 'Rien de nouveau\u00a0: Wealthfolio avait déjà tout.',
+      next_one: 'Votre compte est lié\u00a0: les prochaines transactions arriveront à la prochaine synchronisation.',
+      next_many: 'Vos comptes sont liés\u00a0: les prochaines transactions arriveront à la prochaine synchronisation.',
+      next_other: 'Vos comptes sont liés\u00a0: les prochaines transactions arriveront à la prochaine synchronisation.',
       away: 'Rien ne tourne en votre absence.',
       every_one: 'Toutes les heures',
       every_many: 'Toutes les {{count}} heures',
@@ -1015,13 +1017,13 @@ export const fr = {
       },
     },
     end: {
-      title: 'Vous êtes prêt',
-      transactions_one: 'Vous êtes prêt · {{number}} transaction',
-      transactions_many: 'Vous êtes prêt · {{number}} de transactions',
-      transactions_other: 'Vous êtes prêt · {{number}} transactions',
+      title: 'Tout est prêt',
+      transactions_one: 'Tout est prêt · {{number}} transaction',
+      transactions_many: 'Tout est prêt · {{number}} de transactions',
+      transactions_other: 'Tout est prêt · {{number}} transactions',
       noneYet: '0 transaction pour l’instant',
-      none: 'Vous êtes prêt · 0 transaction pour l’instant',
-      known: 'Vous êtes prêt. Tout était déjà dans Wealthfolio.',
+      none: 'Tout est prêt · 0 transaction pour l’instant',
+      known: 'Tout est prêt. Rien de nouveau\u00a0: Wealthfolio avait déjà tout.',
     },
   },
   settings: {
@@ -1055,7 +1057,7 @@ export const fr = {
     checkedOn: 'Vérifiée auprès d’Enable Banking le {{date}}',
     refusedAt: 'Refusés par Enable Banking le {{date}} à {{time}}',
     notRestored:
-      'Les identifiants n’ont pas pu être enregistrés, et les précédents n’ont pas pu être remis. L’identifiant et la clé enregistrés ne vont peut-être plus ensemble\u00a0: donnez de nouveau votre fichier .pem. Détails\u00a0: {{error}}',
+      'Les identifiants n’ont pas pu être enregistrés, et les précédents n’ont pas pu être rétablis. L’identifiant et la clé enregistrés ne vont peut-être plus ensemble\u00a0: donnez de nouveau votre fichier .pem. Détails\u00a0: {{error}}',
     environment: {
       production: 'Production',
       sandbox: 'Sandbox',
@@ -1066,7 +1068,7 @@ export const fr = {
     },
     inactive: {
       title: 'L’application n’est pas encore active',
-      text: 'Dans le Control Panel, cliquez sur «\u00a0Activate by linking accounts\u00a0» et autorisez tous les comptes à importer\u00a0: les autres n’apparaîtront pas dans l’addon. Cette activation passe par votre banque.',
+      text: 'Dans le Control Panel, cliquez sur «\u00a0Activate by linking accounts\u00a0» et autorisez tous les comptes à importer\u00a0: les autres n’apparaîtront pas dans l’extension. Cette activation passe par votre banque.',
     },
     checkFailed: {
       title: 'La vérification n’a pas abouti',
@@ -1074,7 +1076,7 @@ export const fr = {
     },
     form: {
       intro:
-        'Donnez à l’addon la clé privée de votre application. Elle est gardée dans le coffre de Wealthfolio et ne sera plus jamais affichée.',
+        'Donnez à l’extension la clé privée de votre application. Elle est gardée dans le coffre de Wealthfolio et ne sera plus jamais affichée.',
       way: 'Façon de donner la clé',
       file: 'Fichier .pem',
       paste: 'Coller le texte',
@@ -1098,7 +1100,7 @@ export const fr = {
         title: 'L’identifiant et la clé ne vont pas ensemble',
         text: 'Le fichier choisi s’appelle {{file}}\u00a0: c’est la clé d’une autre application. Le Control Panel nomme ce fichier d’après l’identifiant de son application.',
         hint: 'Saisi\u00a0: {{typed}} · attendu d’après le fichier\u00a0: {{file}}',
-        use: 'Prendre cet identifiant',
+        use: 'Utiliser cet identifiant',
       },
     },
     otherApplication: {
@@ -1127,7 +1129,7 @@ export const fr = {
       certificate:
         'Ceci est un certificat, pas la clé privée. Utilisez le fichier .pem téléchargé lors de l’enregistrement de l’application.',
       encrypted:
-        'Cette clé est chiffrée par une phrase secrète. Retirez d’abord la phrase secrète, puis utilisez-la ici.',
+        'Cette clé est protégée par une phrase secrète. Retirez d’abord cette protection, puis donnez de nouveau la clé.',
       notPem: 'Ceci n’est pas une clé privée PEM. Elle doit commencer par «\u00a0-----BEGIN PRIVATE KEY-----\u00a0».',
     },
     controlPanel: {
@@ -1176,14 +1178,14 @@ export const fr = {
         title: 'Comment ça marche',
         host: 'Hébergez la page relais',
         hostText:
-          'Enable Banking exige une adresse en https, et l’app Wealthfolio n’en a pas. Collez ce code dans une page d’un site à vous\u00a0: elle renvoie la réponse de la banque vers Wealthfolio, et nulle part ailleurs.',
+          'Enable Banking exige une adresse en https, et l’app Wealthfolio n’en a pas. Collez ce code dans une page de votre propre site\u00a0: elle renvoie la réponse de la banque vers Wealthfolio, et nulle part ailleurs.',
         copyCode: 'Copier le code de la page',
         code: 'Code de la page relais',
         codeBlocked: 'La copie est bloquée ici\u00a0: le code est sélectionné, appuyez sur Cmd+C ou Ctrl+C',
         deepLink: 'L’adresse que la page relais appelle, déjà dans son code',
         enter: 'Saisissez son adresse ci-dessus',
         enterText:
-          'Dans le champ ci-dessus, puis enregistrez. L’addon ne peut pas la tester\u00a0: il ne joint que les hôtes d’Enable Banking. La vérification dira si elle est bien déclarée.',
+          'Dans le champ ci-dessus, puis enregistrez. L’extension ne peut pas la tester\u00a0: elle ne joint que les hôtes d’Enable Banking. La vérification dira si elle est bien déclarée.',
         declare: 'Déclarez-la chez Enable Banking',
         declareText:
           'Dans le Control Panel, ajoutez-la dans «\u00a0Allowed redirect URLs\u00a0» de votre application, telle quelle.',
