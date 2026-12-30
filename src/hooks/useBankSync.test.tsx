@@ -11485,9 +11485,10 @@ describe('useBankSync: the setup guide reopened from Settings', () => {
     act(() => made.result.current.reopenGuide());
     return made;
   }
-  /** Reopened, then on to the import by the button of each step. */
+  /** Reopened, then on to the import by the button of its welcome and of each step. */
   async function onImport(...args: Parameters<typeof onSettings>) {
     const made = await reopened(...args);
+    act(() => made.result.current.continueGuide());
     act(() => made.result.current.continueGuide());
     act(() => made.result.current.continueGuide());
     act(() => made.result.current.continueFromBank());
@@ -11495,14 +11496,19 @@ describe('useBankSync: the setup guide reopened from Settings', () => {
     return made;
   }
 
-  it('shows the four steps in turn, writes nothing and asks no bank for its transactions', async () => {
+  it('shows its welcome, then the four steps in turn, writes nothing and asks no bank for its transactions', async () => {
     const { result, api, deps } = await onSettings([NEVER]);
     await act(async () => void (await new Promise((r) => setTimeout(r, 10))));
     const writes = [api.storage.set, api.storage.delete, api.secrets.set, api.secrets.delete, api.accounts.create];
     writes.forEach((write) => write.mockClear());
 
     act(() => result.current.reopenGuide());
-    expect(result.current).toMatchObject({ view: 'guide', guide: 1, guideOpen: true, reopened: true });
+    expect(result.current).toMatchObject({ view: 'guide', guide: 'welcome', guideOpen: true, reopened: true });
+    act(() => result.current.continueGuide());
+    expect(result.current).toMatchObject({ view: 'guide', guide: 1, reopened: true });
+    act(() => result.current.openGuide('welcome'));
+    expect(result.current).toMatchObject({ view: 'guide', guide: 'welcome', reopened: true, fromSettings: true });
+    act(() => result.current.continueGuide());
     act(() => result.current.continueGuide());
     expect(result.current).toMatchObject({ view: 'guide', guide: 2, reopened: true });
     act(() => result.current.continueGuide());
@@ -11522,22 +11528,27 @@ describe('useBankSync: the setup guide reopened from Settings', () => {
     const { result, ctx } = await reopened();
     for (const page of ['settings', 'overview', 'entries'] as const) {
       act(() => result.current.reopenGuide());
-      expect(result.current.reopened).toBe(true);
+      expect(result.current).toMatchObject({ reopened: true, fromSettings: true });
       act(() => result.current.setView(page));
-      expect(result.current).toMatchObject({ view: page, guideOpen: false, reopened: false });
+      expect(result.current).toMatchObject({ view: page, guideOpen: false, reopened: false, fromSettings: false });
     }
     act(() => result.current.reopenGuide());
     const { result: again } = renderHook(() => useBankSync(ctx, ''));
     await waitFor(() => expect(again.current.view).toBe('overview'));
-    expect(again.current).toMatchObject({ guideOpen: false, reopened: false });
+    expect(again.current).toMatchObject({ guideOpen: false, reopened: false, fromSettings: false });
   });
 
-  it('opens the usual guide on step 1 while the setup is not over', async () => {
+  it('opens the usual guide on its welcome while the setup is not over', async () => {
     const { result } = await onSettings([], { newUser: true });
     act(() => result.current.reopenGuide());
-    expect(result.current).toMatchObject({ view: 'guide', guide: 1, guideOpen: true, reopened: false });
+    expect(result.current).toMatchObject({ view: 'guide', guide: 'welcome', guideOpen: true, reopened: false });
+    act(() => result.current.continueGuide());
+    expect(result.current).toMatchObject({ view: 'guide', guide: 1, reopened: false, fromSettings: true });
     act(() => result.current.setView('overview'));
+    expect(result.current.fromSettings).toBe(false);
     expect(setupAside(result.current)).toEqual({ done: 2, next: 3 });
+    act(() => result.current.openGuide(1));
+    expect(result.current).toMatchObject({ view: 'guide', guide: 1, fromSettings: false });
   });
 
   it('opens once for two clicks', async () => {
@@ -11546,11 +11557,12 @@ describe('useBankSync: the setup guide reopened from Settings', () => {
       result.current.reopenGuide();
       result.current.reopenGuide();
     });
-    expect(result.current).toMatchObject({ view: 'guide', guide: 1, reopened: true });
+    expect(result.current).toMatchObject({ view: 'guide', guide: 'welcome', reopened: true });
   });
 
   it('stays open when Wealthfolio shows the page again', async () => {
     const { result, rerender } = await reopened();
+    act(() => result.current.continueGuide());
     act(() => result.current.continueGuide());
     await act(async () => rerender(1));
     expect(result.current).toMatchObject({ view: 'guide', guide: 2, reopened: true });
@@ -11758,7 +11770,7 @@ describe('useBankSync: the setup guide reopened from Settings', () => {
     });
 
     it('never leaves another step, where a toast tells it', async () => {
-      for (const step of [1, 2, 4] as const) {
+      for (const step of ['welcome', 1, 2, 4] as const) {
         const { result, api } = await reopened();
         act(() => result.current.openGuide(3));
         const state = await signIn(result);
@@ -11795,7 +11807,7 @@ describe('useBankSync: the setup guide reopened from Settings', () => {
       const state = await signIn(result);
       act(() => result.current.setView('settings'));
       act(() => result.current.reopenGuide());
-      expect(result.current).toMatchObject({ view: 'guide', guide: 1, reopened: true });
+      expect(result.current).toMatchObject({ view: 'guide', guide: 'welcome', reopened: true });
       act(() => result.current.openGuide(3));
       expect(result.current).toMatchObject({ view: 'add', flow: { step: 'signIn' } });
       await paste(result, state);

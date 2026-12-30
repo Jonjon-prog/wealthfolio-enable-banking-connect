@@ -1020,7 +1020,7 @@ export const es = {
     retry: 'Reintentar',
     guide: {
       open: 'Volver a ver la guía de configuración',
-      text: 'Se abre en el primer paso. No se borra nada: tus credenciales, tus bancos y tus transacciones siguen en su sitio.',
+      text: 'Puedes repasar todos los pasos sin perder nada: tus credenciales, tus bancos y tus transacciones siguen en su sitio.',
       unsaved: {
         title: '¿Abrir la guía sin guardar?',
         text: 'Lo que has introducido en los ajustes no está guardado y se perderá.',

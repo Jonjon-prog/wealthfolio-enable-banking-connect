@@ -52,6 +52,19 @@ export function guideScreen(saved: SavedSetup): GuideScreen | undefined {
   return setupProgress({ ...saved, redirectUrl }).current;
 }
 
+/**
+ * Whether Back of step 1 leads to the welcome. A first setup shows it only while nothing is saved; a guide opened from
+ * Settings (`fromSettings`) starts there, whatever is saved.
+ */
+export function backToWelcome({
+  fromSettings,
+  redirectUrl,
+  redirectUnread,
+  configured,
+}: Pick<AsideInput, 'redirectUrl' | 'redirectUnread' | 'configured'> & { fromSettings: boolean }): boolean {
+  return fromSettings || (!redirectUrl && !redirectUnread && configured === false);
+}
+
 /** What the hook knows of the setup, once the user left the guide or the addon opened on the overview. */
 export interface AsideInput extends SetupInput {
   /** The setup was read, and is not over. */
@@ -70,7 +83,7 @@ export interface SetupAside {
 
 /**
  * The setup left before its end, for the overview to offer to resume. Nothing while something it counts is unread: a
- * step would show as to do again. The welcome, which has no way out but on, was seen already.
+ * step would show as to do again. Never the welcome, seen already.
  */
 export function setupAside(state: AsideInput): SetupAside | undefined {
   const unread = state.savedUnread || state.redirectUnread || state.credentialsUnread || state.configured === undefined;

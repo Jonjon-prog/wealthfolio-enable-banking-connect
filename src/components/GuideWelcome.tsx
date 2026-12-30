@@ -20,8 +20,10 @@ const Wire = () => (
   </span>
 );
 
-/** What the addon does and the four steps ahead, before anything is saved. */
-export function GuideWelcome({ onStart }: { onStart: () => void }) {
+/**
+ * What the addon does and the four steps ahead. `again`: the setup is over, so how long it takes is no longer said.
+ */
+export function GuideWelcome({ again, onStart }: { again: boolean; onStart: () => void }) {
   const { t } = useI18n();
   const steps = [
     { icon: <AppWindow />, name: t('guide.welcome.application'), text: msg('guide.welcome.applicationText') },
@@ -53,10 +55,12 @@ export function GuideWelcome({ onStart }: { onStart: () => void }) {
       <section className="ebs-panel ebs-lcard">
         <div className="ebs-lrow">
           <h2 className="ebs-lgrow">{t('guide.welcome.steps')}</h2>
-          <span className="ebs-gw-time ebs-muted">
-            <Icons.Clock aria-hidden="true" />
-            {t('guide.welcome.duration')}
-          </span>
+          {!again && (
+            <span className="ebs-gw-time ebs-muted">
+              <Icons.Clock aria-hidden="true" />
+              {t('guide.welcome.duration')}
+            </span>
+          )}
         </div>
         <ol className="ebs-gw-steps">
           {steps.map(({ icon, name, text }) => (

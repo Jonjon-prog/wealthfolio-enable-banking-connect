@@ -1015,7 +1015,7 @@ export const pt = {
     retry: 'Tentar novamente',
     guide: {
       open: 'Rever o guia de configuração',
-      text: 'Ele abre na primeira etapa. Nada é apagado: suas credenciais, seus bancos e suas transações continuam no lugar.',
+      text: 'Você pode refazer todas as etapas sem perder nada: suas credenciais, seus bancos e suas transações continuam no lugar.',
       unsaved: {
         title: 'Abrir o guia sem salvar?',
         text: 'O que você digitou nas configurações não foi salvo e será perdido.',

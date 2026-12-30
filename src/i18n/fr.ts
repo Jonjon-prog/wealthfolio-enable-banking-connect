@@ -1032,7 +1032,7 @@ export const fr = {
     retry: 'Réessayer',
     guide: {
       open: 'Revoir le guide de démarrage',
-      text: 'Il se rouvre à la première étape. Rien n’est effacé\u00a0: vos identifiants, vos banques et vos transactions restent en place.',
+      text: 'Vous pouvez reprendre toutes les étapes sans rien perdre\u00a0: vos identifiants, vos banques et vos transactions restent en place.',
       unsaved: {
         title: 'Ouvrir le guide sans enregistrer\u202f?',
         text: 'Ce que vous avez saisi dans Paramètres n’est pas enregistré et sera perdu.',

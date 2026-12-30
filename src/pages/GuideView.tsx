@@ -20,13 +20,20 @@ import { sentences } from '../lib/overview';
 import { checkReturnAddress } from '../lib/return-address';
 import { credentialsState, returnAddressState } from '../lib/settings-page';
 import { setupProgress } from '../lib/setup';
-import { accountsChip, headerStates, linkedBanks, pointsLeft, type GuideScreen } from '../lib/setup-guide';
+import {
+  accountsChip,
+  backToWelcome,
+  headerStates,
+  linkedBanks,
+  pointsLeft,
+  type GuideScreen,
+} from '../lib/setup-guide';
 
 /**
- * The setup guide, one step at a time under its header: a welcome while nothing is saved, the application to create,
- * the key, the bank, whose steps are those of Add a bank, then the import. What the user gave for the first two and did
- * not save yet stays from a step to the other, as long as the page lives. `onFinish`: every account is imported, and
- * the user ends the guide, which the end screen then covers.
+ * The setup guide, one step at a time under its header: a welcome while nothing is saved or as the guide opens from
+ * Settings, the application to create, the key, the bank, whose steps are those of Add a bank, then the import. What
+ * the user gave for the first two and did not save yet stays from a step to the other, as long as the page lives.
+ * `onFinish`: every account is imported, and the user ends the guide, which the end screen then covers.
  */
 export function GuideView({ app, covered, onFinish }: { app: BankSync; covered: boolean; onFinish: () => void }) {
   const { t, text } = useI18n();
@@ -123,8 +130,14 @@ export function GuideView({ app, covered, onFinish }: { app: BankSync; covered: 
     else if (await store(checked.url)) app.continueGuide();
   };
 
-  /** Once an account is imported, Finish leads to the overview instead. */
-  const skippable = !importing && !imported?.some((l) => l.progress.state === 'done');
+  /** Once an account is imported, Finish leads to the overview instead. The welcome of a first setup only leads on. */
+  const skippable =
+    guide === 'welcome' ? app.fromSettings : !importing && !imported?.some((l) => l.progress.state === 'done');
+  const leave = skippable && (
+    <button className="ebs-link ebs-g-skip" disabled={locked} onClick={() => leaveSteps(app)}>
+      {app.reopened ? t('guide.leave') : t('guide.skip')}
+    </button>
+  );
 
   let head: { title: string; intro: Message } | undefined;
   let body: ReactNode;
@@ -135,7 +148,8 @@ export function GuideView({ app, covered, onFinish }: { app: BankSync; covered: 
       <div className="ebs-af ebs-set ebs-guide">
         <div className="ebs-g-wrap">
           <div ref={stage} className={moved ? 'ebs-g-stage moved' : 'ebs-g-stage'}>
-            <GuideWelcome onStart={app.continueGuide} />
+            <GuideWelcome again={app.reopened} onStart={app.continueGuide} />
+            {leave}
           </div>
         </div>
       </div>
@@ -198,9 +212,8 @@ export function GuideView({ app, covered, onFinish }: { app: BankSync; covered: 
       />
     );
     const missing = !web && !app.redirectUnread && !value.trim();
-    const nothingSaved = !app.reopened && !redirectUrl && !app.redirectUnread && app.configured === false;
     actions = (
-      <GuideActions locked={locked} onBack={nothingSaved ? () => app.openGuide('welcome') : undefined}>
+      <GuideActions locked={locked} onBack={backToWelcome(app) ? () => app.openGuide('welcome') : undefined}>
         <GuideContinue
           hint={missing ? { id: `${id}-missing`, text: t('guide.application.needAddress') } : undefined}
           disabled={locked || missing || app.redirectUnread}
@@ -297,11 +310,7 @@ export function GuideView({ app, covered, onFinish }: { app: BankSync; covered: 
           {head && <StepHead app={app} title={head.title} intro={head.intro} />}
           {body}
           {actions}
-          {skippable && (
-            <button className="ebs-link ebs-g-skip" disabled={locked} onClick={() => leaveSteps(app)}>
-              {app.reopened ? t('guide.leave') : t('guide.skip')}
-            </button>
-          )}
+          {leave}
         </div>
       </div>
     </div>

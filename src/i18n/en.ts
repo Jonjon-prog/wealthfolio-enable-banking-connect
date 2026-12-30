@@ -930,7 +930,7 @@ export const en = {
     retry: 'Retry',
     guide: {
       open: 'Go through the setup guide again',
-      text: 'It opens at the first step. Nothing is erased: your credentials, your banks and your transactions stay in place.',
+      text: 'You can go through every step again without losing anything: your credentials, your banks and your transactions stay in place.',
       unsaved: {
         title: 'Open the guide without saving?',
         text: 'What you entered in Settings is not saved and will be lost.',

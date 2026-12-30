@@ -668,10 +668,9 @@ describe('SettingsView: the setup guide again', () => {
   const replaceKey = () => userEvent.click(press(credentials(), 'Replace'));
   const rulesCard = () => within(screen.getByText('Description rewrite').closest('section') as HTMLElement);
 
-  it('opens at once, saying that nothing is erased, while nothing typed would be lost', async () => {
+  it('opens at once, saying that nothing is lost, while nothing typed would be lost', async () => {
     const { app } = show();
-    expect(screen.getByText(/^It opens at the first step\./)).toBeTruthy();
-    expect(screen.getByText(/^Nothing is erased: /)).toBeTruthy();
+    expect(screen.getByText(/^You can go through every step again without losing anything: /)).toBeTruthy();
     expect(link().className).not.toContain('ebs-btn-primary');
     await userEvent.click(link());
     expect(asked()).toBeNull();

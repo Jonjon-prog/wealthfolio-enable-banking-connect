@@ -312,6 +312,11 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
    */
   const [reopened, showReopened] = useState(false);
   const reopenedRef = useRef(false);
+  /**
+   * The guide was opened from Settings, on its welcome, the setup over (`reopened`) or not: that welcome has a way out,
+   * and step 1 leads back to it. In memory alone, and only until the guide closes.
+   */
+  const [fromSettings, setFromSettings] = useState(false);
   /** The start each account was imported from: one moved back since is asked for again, although it synced. */
   const [starts, showStarts] = useState(NO_STARTS);
   const startsRef = useRef(NO_STARTS);
@@ -331,7 +336,9 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
     (next: boolean) => {
       guideOpenRef.current = next;
       showGuideOpen(next);
-      if (!next) setReopened(false);
+      if (next) return;
+      setReopened(false);
+      setFromSettings(false);
     },
     [setReopened],
   );
@@ -523,13 +530,14 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
     },
     [setGuideOpen, setView, settleImport],
   );
-  /** From Settings: the guide again from its first step, or the setup itself while it is not over. */
+  /** From Settings: the guide again from its welcome, or the setup itself while it is not over. */
   const reopenGuide = () => {
     if (!setupUnfinished) {
       setReopened(true);
       setStarts(importedStarts(NO_STARTS, [], connectionsRef.current));
     }
-    openGuide(1);
+    setFromSettings(true);
+    openGuide('welcome');
   };
   /** Where the guide goes on from `from`: back to its own import, even once an account of it synced. */
   const nextInGuide = useCallback(
@@ -3360,6 +3368,7 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
     askHostRedirectUri: hostRedirectUriOnce,
     guideOpen,
     reopened,
+    fromSettings,
     starts,
     reopenGuide,
     setupUnfinished,
