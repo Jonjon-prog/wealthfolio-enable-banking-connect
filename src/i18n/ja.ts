@@ -743,7 +743,7 @@ export const ja = {
       readOnly: '読み取り専用',
       title: '銀行の取引を Wealthfolio にインポート',
       text: '取引は、ご自身の Enable Banking アクセスを通じて現金口座に届きます。支払い、振込、銀行側の変更は一切できません。',
-      diagram: '銀行、Enable Banking、Wealthfolio の順。読み取り専用で、データはお使いのデバイスに残ります',
+      diagram: '銀行、Enable Banking、Wealthfolio の順。読み取り専用で、データはご自身の Wealthfolio に残ります',
       yourBank: 'あなたの銀行',
       ownAccess: 'ご自身のアクセス',
       staysHere: 'データはここに残ります',

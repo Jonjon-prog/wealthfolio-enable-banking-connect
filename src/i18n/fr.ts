@@ -876,7 +876,7 @@ export const fr = {
       title: 'Importez vos transactions bancaires dans Wealthfolio',
       text: 'Vos transactions arrivent dans vos comptes espèces, par votre accès Enable Banking. Il ne peut ni payer, ni virer, ni rien modifier chez votre banque.',
       diagram:
-        'Votre banque, puis Enable Banking, puis Wealthfolio\u00a0: lecture seule, vos données restent sur votre appareil',
+        'Votre banque, puis Enable Banking, puis Wealthfolio\u00a0: lecture seule, vos données restent dans votre Wealthfolio',
       yourBank: 'Votre banque',
       ownAccess: 'Votre propre accès',
       staysHere: 'Vos données restent ici',

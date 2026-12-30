@@ -996,7 +996,7 @@ export const ar = {
       readOnly: 'للقراءة فقط',
       title: 'استورد معاملاتك البنكية إلى Wealthfolio',
       text: 'تصل معاملاتك إلى حساباتك النقدية عبر وصولك الخاص إلى Enable Banking. لا يمكنه الدفع ولا التحويل ولا تغيير أي شيء لدى بنكك.',
-      diagram: 'بنكك، ثم Enable Banking، ثم Wealthfolio: للقراءة فقط، وتبقى بياناتك على جهازك',
+      diagram: 'بنكك، ثم Enable Banking، ثم Wealthfolio: للقراءة فقط، وتبقى بياناتك في Wealthfolio لديك',
       yourBank: 'بنكك',
       ownAccess: 'وصولك الخاص',
       staysHere: 'بياناتك تبقى هنا',
