@@ -59,7 +59,7 @@ describe('withFormattedNumbers', () => {
   it('leaves a text as it is, a number formatted by a component included', () => {
     const t = inRegion('fr', 'fr-FR');
     expect(t('overview.account.transactions', { count: 1234, number: '1.234' })).toBe('1.234 transactions');
-    expect(t('overview.account.justImported', { number: '1234' })).toBe('+1234 · importé à l’instant');
+    expect(t('overview.account.justImported', { number: '1234' })).toBe('+1234 · à l’instant');
   });
 
   it('leaves an error code, a step and the rank of an account as they are', () => {
