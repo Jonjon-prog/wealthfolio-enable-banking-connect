@@ -1507,7 +1507,7 @@ export const SCENARIOS: Scenario[] = [
     id: 'guide-reopened',
     title: 'Setup guide reopened: all imported',
     description:
-      'The harness opens the guide again by its link in Settings, on step 1. Continue leads through each step: step 3 chooses no bank, and step 4 says everything is already imported. Leave the guide goes back to Settings. There, type an address or a rule before the link: it asks first.',
+      'The harness opens the guide again by its link in Settings, on its welcome, which gives no duration. Get started, then Continue, lead through each step: step 3 chooses no bank, and step 4 says everything is already imported. Leave the guide goes back to Settings. There, type an address or a rule before the link: it asks first.',
     reopened: true,
     apply: connected,
   },

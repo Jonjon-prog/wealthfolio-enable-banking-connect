@@ -961,7 +961,7 @@ export const de = {
     retry: 'Erneut versuchen',
     guide: {
       open: 'Einrichtungsanleitung erneut ansehen',
-      text: 'Sie öffnet sich beim ersten Schritt. Es wird nichts gelöscht: Ihre Zugangsdaten, Ihre Banken und Ihre Transaktionen bleiben erhalten.',
+      text: 'Sie können alle Schritte erneut durchgehen, ohne etwas zu verlieren: Ihre Zugangsdaten, Ihre Banken und Ihre Transaktionen bleiben erhalten.',
       unsaved: {
         title: 'Anleitung öffnen, ohne zu speichern?',
         text: 'Ihre Eingaben in den Einstellungen sind nicht gespeichert und gehen verloren.',

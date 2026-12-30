@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { CheckedApplication } from './credentials';
 import {
   accountsChip,
+  backToWelcome,
   guideNext,
   guideOver,
   guideScreen,
@@ -114,6 +115,25 @@ describe('guideScreen', () => {
   });
 });
 
+describe('backToWelcome', () => {
+  const nothing = { fromSettings: false, redirectUrl: '', redirectUnread: false, configured: false };
+
+  it('leads back to the welcome of a first setup only while nothing is saved', () => {
+    expect(backToWelcome(nothing)).toBe(true);
+    expect(backToWelcome({ ...nothing, redirectUrl: URL_A })).toBe(false);
+    expect(backToWelcome({ ...nothing, redirectUnread: true })).toBe(false);
+    expect(backToWelcome({ ...nothing, configured: true })).toBe(false);
+    expect(backToWelcome({ ...nothing, configured: undefined })).toBe(false);
+  });
+
+  it('always does in a guide opened from Settings, which starts there', () => {
+    const fromSettings = { ...nothing, fromSettings: true };
+    expect(backToWelcome(fromSettings)).toBe(true);
+    expect(backToWelcome({ ...fromSettings, redirectUrl: URL_A, configured: true })).toBe(true);
+    expect(backToWelcome({ ...fromSettings, redirectUnread: true, configured: undefined })).toBe(true);
+  });
+});
+
 describe('setupAside', () => {
   const state = (over: Partial<AsideInput> = {}): AsideInput => ({
     configured: true,
@@ -194,6 +214,7 @@ describe('guideNext', () => {
 
   it('shows each step in turn once reopened, the bank included, whatever synced', () => {
     const reopened = { reopened: true };
+    expect(guideNext('welcome', [SYNCED], reopened)).toBe(1);
     expect(guideNext(1, [SYNCED], reopened)).toBe(2);
     expect(guideNext(2, [SYNCED], reopened)).toBe(3);
     expect(guideNext(3, [SYNCED], reopened)).toBe(4);

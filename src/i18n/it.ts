@@ -1031,7 +1031,7 @@ export const it = {
     retry: 'Riprova',
     guide: {
       open: 'Rivedi la guida alla configurazione',
-      text: 'Si riapre dal primo passaggio. Non viene cancellato nulla: le tue credenziali, le tue banche e le tue transazioni restano al loro posto.',
+      text: 'Puoi ripercorrere tutti i passaggi senza perdere nulla: le tue credenziali, le tue banche e le tue transazioni restano al loro posto.',
       unsaved: {
         title: 'Aprire la guida senza salvare?',
         text: 'Ciò che hai inserito nelle impostazioni non è salvato e andrà perso.',

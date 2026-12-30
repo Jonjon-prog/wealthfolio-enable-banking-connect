@@ -111,7 +111,9 @@ describe('GuideView: the page', () => {
     expect(screen.getByRole('img', { name: /^Your bank, then Enable Banking, then Wealthfolio/ })).toBeTruthy();
     expect(screen.getAllByRole('listitem')).toHaveLength(4);
     expect(screen.queryByRole('navigation')).toBeNull();
+    expect(screen.getByText('About 10 minutes')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Skip for now' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Leave the guide' })).toBeNull();
     await userEvent.click(button('Get started'));
     expect(app.continueGuide).toHaveBeenCalled();
   });
@@ -119,6 +121,7 @@ describe('GuideView: the page', () => {
   it('has one filled button on each screen at most', () => {
     const states: Array<Partial<BankSync>> = [
       { guide: 'welcome', ...NOTHING },
+      { guide: 'welcome', fromSettings: true, ...NOTHING },
       { guide: 1, ...NOTHING },
       { guide: 1, hostRedirectUri: WEB_RETURN, redirectUrl: OLD_ROUTE },
       { guide: 1, hostRedirectUri: undefined, ...NOTHING },
@@ -655,6 +658,24 @@ describe('GuideView: step 2', () => {
   });
 });
 
+describe('GuideView: opened from Settings while the setup is not over', () => {
+  it('is skipped to the overview from its welcome, which still gives the duration', async () => {
+    const app = fakeApp({ fromSettings: true, guide: 'welcome', ...NO_KEY });
+    render(<GuideView app={app} />);
+    expect(screen.getByText('About 10 minutes')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Leave the guide' })).toBeNull();
+    await userEvent.click(button('Skip for now'));
+    expect(app.setView).toHaveBeenCalledExactlyOnceWith('overview');
+  });
+
+  it('goes back to its welcome from step 1, with an address saved too', async () => {
+    const app = fakeApp({ fromSettings: true, guide: 1, ...NO_KEY });
+    render(<GuideView app={app} />);
+    await userEvent.click(button('Back'));
+    expect(app.openGuide).toHaveBeenCalledExactlyOnceWith('welcome');
+  });
+});
+
 describe('GuideView: reopened from Settings', () => {
   const synced = {
     sessionId: 'session-1',
@@ -667,13 +688,36 @@ describe('GuideView: reopened from Settings', () => {
       .getAttribute('aria-label')!
       .replace(/^.*, /, '');
 
-  it('is left for Settings, with no way back to the welcome', async () => {
-    const app = fakeApp({ reopened: true, connections: [synced], ...NOTHING });
+  const reopened: Partial<BankSync> = { reopened: true, fromSettings: true, connections: [synced] };
+
+  it.each(['welcome', 1] as const)('is left for Settings from %s', async (guide) => {
+    const app = fakeApp({ ...reopened, guide });
     render(<GuideView app={app} />);
-    expect(screen.queryByRole('button', { name: 'Back' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Skip for now' })).toBeNull();
+    expect(filled()).toHaveLength(1);
     await userEvent.click(button('Leave the guide'));
     expect(app.setView).toHaveBeenCalledExactlyOnceWith('settings');
+  });
+
+  it('goes from the welcome to step 1 and back, keeping an address typed and not saved', async () => {
+    render(<Live start={{ ...reopened, guide: 'welcome' }} />);
+    expect(title()).toBe('Import your bank transactions into Wealthfolio');
+    await userEvent.click(button('Get started'));
+    expect(title()).toBe('Create the application');
+    expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1 }));
+    await userEvent.clear(relayField());
+    await userEvent.type(relayField(), 'https://exa');
+    await userEvent.click(button('Back'));
+    expect(title()).toBe('Import your bank transactions into Wealthfolio');
+    expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1 }));
+    await userEvent.click(button('Get started'));
+    expect(relayField().value).toBe('https://exa');
+  });
+
+  it('gives no duration to who has set everything up', () => {
+    render(<GuideView app={fakeApp({ ...reopened, guide: 'welcome' })} />);
+    expect(screen.getByRole('heading', { name: 'Four steps' })).toBeTruthy();
+    expect(screen.queryByText('About 10 minutes')).toBeNull();
   });
 
   it('shows the import done, or to do while a linked account never synced', () => {
