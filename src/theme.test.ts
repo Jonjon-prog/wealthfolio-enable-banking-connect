@@ -368,9 +368,58 @@ describe('host theme', () => {
     });
   });
 
-  it('gives the tabs of Transactions and their numbers the shapes of the host', () => {
-    expect(STYLES).toMatch(/^\.ebs-tx-tab\{[^}]*border-radius:var\(--button-radius\)/m);
-    expect(STYLES).toMatch(/^\.ebs-tx-tab>span\{[^}]*border-radius:var\(--badge-radius\)/m);
+  describe('the tabs of Transactions', () => {
+    const rule = (selector: string) => rulesOf(selector).join(';');
+
+    // Filled in --foreground, the chosen one passed for a second filled button on the page.
+    it('are drawn as a segmented choice of Wealthfolio, never as a filled button', () => {
+      expect(rule('.ebs-tx-tabs')).toContain('background-color:var(--muted)');
+      const chosen = rule('.ebs-tx-tab[aria-pressed=true]');
+      expect(chosen).toContain('background-color:var(--segmented-thumb)');
+      expect(chosen).toContain('background-image:var(--segmented-thumb-image)');
+      expect(chosen).toContain('box-shadow:var(--segmented-thumb-shadow)');
+      expect(chosen).not.toMatch(/background[^;]*var\(--(foreground|primary)\)/);
+      expect(rule('.ebs-tx-tab')).toContain('border-radius:var(--segmented-radius)');
+      expect(rule('.ebs-tx-tab>span')).toContain('border-radius:var(--badge-radius)');
+    });
+
+    // A full radius around two lines would draw a blob, its ends over the labels.
+    it('wrap on a narrow screen, in a frame that stays a frame', () => {
+      expect(rule('.ebs-tx-tabs')).toContain('flex-wrap:wrap');
+      expect(rule('.ebs-tx-tabs')).toContain('border-radius:min(var(--segmented-radius),1.125rem)');
+      expect(rule('.ebs-tx-tab')).not.toContain('white-space:nowrap');
+    });
+  });
+
+  // .ebs button{color:inherit} wins over one class alone: the color of the theme has to outweigh it.
+  it('shows a link in the color of the theme, underlined without a hover, as a finger never hovers', () => {
+    const link = rulesOf('.ebs-link').join(';');
+    expect(link).toContain('text-decoration:underline');
+    expect(link).not.toContain('color:var(');
+    expect(rulesOf('button.ebs-link')).toEqual(['color:var(--primary)']);
+    expect(rulesOf('.ebs-link:hover')).toEqual(['text-decoration-color:currentColor']);
+  });
+
+  it('keeps a link inside an alert in the color of the alert', () => {
+    for (const one of ['.ebs-det .ebs-link', '.ebs-lctl .ebs-link', '.ebs .ebs-tx-todo>.ebs-link']) {
+      expect(rulesOf(one).join(';')).toContain('color:inherit');
+    }
+  });
+
+  it('draws an empty list of Transactions as the empty card of the overview', () => {
+    const circle = rulesOf('.ebs-tx-empty>svg').join(';');
+    expect(circle).toContain('width:5rem;height:5rem');
+    expect(circle).toContain('background-color:var(--muted)');
+    expect(rulesOf('.ebs-tx-empty>strong').join(';')).toContain('font-size:1.25rem');
+  });
+
+  // 13 px is no size of Wealthfolio, which writes in 12 and 14 px.
+  it('writes in the sizes of Wealthfolio', () => {
+    expect(settersOf('font-size').length).toBeGreaterThan(0);
+    expect([...new Set(STYLES.match(/font-size:[\d.]+rem/g))]).not.toContain('font-size:.8125rem');
+    for (const muted of ['.ebs-bank-t p', '.ebs-line-l span', '.ebs-cnt', '.ebs-hist-d', '.ebs-tx-date']) {
+      expect(rulesOf(muted).join(';')).toContain('font-size:.75rem');
+    }
   });
 
   // --card-border is see-through on Signature and Cupertino, where only a card's shadow tells it from the page.
@@ -564,6 +613,9 @@ describe('host theme', () => {
       expect(rule('.ebs-hist-h strong')).toContain('flex:1 1 8rem');
       expect(rule('.ebs-hist-h strong')).toContain('overflow-wrap:break-word');
       expect(rule('.ebs-hist-h .ebs-when')).toContain('margin-inline-start:auto');
+      // Its longest word counts as its narrowest width, up to that of the card, so the time leaves before a word breaks.
+      expect(rule('.ebs-hist-h strong')).toContain('max-width:100%');
+      expect(rule('.ebs-hist-h strong')).not.toContain('min-width');
       // A hyphen here would recut titles that fit on their lines: a long word goes on its own line instead.
       expect(rule('.ebs-hist-h strong')).not.toContain('hyphens');
     });
@@ -631,6 +683,13 @@ describe('host theme', () => {
     // One that cannot wrap scrolled the whole list sideways.
     it('wraps the tag of a bank already connected in the list of banks', () => {
       expect(rule('.ebs-bx-who .ebs-badge')).toBe('max-width:100%;white-space:normal');
+    });
+
+    // At 14 px, "Description" broke in the theme's mono font; a wider column would break the dates and the amounts.
+    it('writes the names of the fields of a transaction small, on the line of their values', () => {
+      expect(rule('.ebs-tx-fields dt')).toContain('font-size:.75rem');
+      expect(rule('.ebs-tx-fields')).toContain('align-items:baseline');
+      expect(narrow).toContain('.ebs-tx-fields{grid-template-columns:minmax(0,2fr) minmax(0,3fr)}');
     });
 
     // Under the name only: beside it, a tag that may wrap would let its column shrink.
