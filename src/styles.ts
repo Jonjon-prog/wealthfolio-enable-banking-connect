@@ -67,10 +67,6 @@ export const STYLES = `
 .ebs-menu [data-slot=select-item]{overflow-wrap:anywhere;white-space:normal}
 .ebs-swatch[aria-pressed=true]{box-shadow:0 0 0 2px var(--background),0 0 0 4px var(--foreground)}
 .ebs-pre{margin:0;border:1px solid var(--input);background:var(--background);border-radius:var(--radius);padding:.875rem;font-size:.75rem;line-height:1.6;white-space:pre-wrap;word-break:break-word}
-.ebs-switch{flex:none;position:relative;width:var(--switch-width);height:var(--switch-height);border-radius:9999px;border:2px solid transparent;padding:0;cursor:pointer;background:var(--switch-off);transition:background-color .12s}
-.ebs-switch[aria-checked=true]{background:var(--switch-on)}
-.ebs-switch::after{content:'';position:absolute;top:50%;inset-inline-start:0;width:var(--switch-thumb-size);height:var(--switch-thumb-size);transform:translateY(-50%);border-radius:50%;background:var(--switch-thumb);box-shadow:var(--switch-thumb-shadow);transition:inset-inline-start .12s}
-.ebs-switch[aria-checked=true]::after{inset-inline-start:calc(var(--switch-width) - var(--switch-thumb-size) - .25rem)}
 .ebs.ebs-flush{padding:0;max-width:none}
 .ebs-ov{container:ebs-page/inline-size;font-size:.875rem;line-height:1.25rem}
 .ebs-ov-wrap{display:flex;flex-direction:column;gap:1rem;max-width:67rem;margin-inline:auto;padding:1.5rem 1.5rem 3rem}
@@ -191,7 +187,7 @@ export const STYLES = `
 .ebs-ph h2{min-width:0;overflow-wrap:break-word;-webkit-hyphens:auto;hyphens:auto}
 .ebs-pad{padding:0 1rem .875rem}
 .ebs-seg{display:flex;gap:.25rem;padding:.125rem;border-radius:var(--segmented-radius);background-color:var(--muted)}
-.ebs-still .ebs-switch,.ebs-still .ebs-switch::after,.ebs-still .ebs-seg button{transition:none}
+.ebs-still [role=switch],.ebs-still [role=switch] *,.ebs-still .ebs-seg button{transition:none}
 .ebs-seg button{flex:1;min-height:2rem;padding:.25rem .5rem;border:0;border-radius:var(--segmented-radius);background:transparent;color:color-mix(in oklab,var(--foreground) 90%,transparent);font:inherit;font-weight:500;cursor:pointer}
 .ebs-seg button[aria-pressed=true]{background-color:var(--segmented-thumb);background-image:var(--segmented-thumb-image);box-shadow:var(--segmented-thumb-shadow);color:var(--foreground)}
 .ebs-seg button:focus-visible{outline:2px solid var(--ring);outline-offset:-2px}

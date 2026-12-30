@@ -46,7 +46,7 @@ const HOST_VARIABLES = new Set([
   'input-bg',
   'ring',
   'color-black',
-  // Shapes, as the @wealthfolio/ui Button, Card, Badge, Input and Switch read them.
+  // Shapes, as the @wealthfolio/ui Button, Card, Badge and Input read them.
   'radius',
   'card-bg',
   'card-border',
@@ -69,13 +69,6 @@ const HOST_VARIABLES = new Set([
   'button-outline-hover-bg',
   'button-outline-image',
   'button-outline-shadow',
-  'switch-on',
-  'switch-off',
-  'switch-thumb',
-  'switch-thumb-shadow',
-  'switch-thumb-size',
-  'switch-width',
-  'switch-height',
   // The segmented control, as the @wealthfolio/ui AnimatedToggleGroup reads it.
   'segmented-radius',
   'segmented-thumb',
@@ -135,14 +128,13 @@ describe('host theme', () => {
     expect(fixed).toEqual([]);
   });
 
-  it('draws the switch with the host switch variables', () => {
-    const rules = STYLES.split('\n').filter((line) => line.startsWith('.ebs-switch'));
-    const css = rules.join('\n');
-    expect(rules.length).toBeGreaterThan(0);
-    for (const name of ['switch-off', 'switch-on', 'switch-thumb', 'switch-thumb-shadow', 'switch-thumb-size']) {
-      expect(css).toContain(`var(--${name})`);
-    }
-    expect(css).not.toMatch(/var\(--(?:input|background|primary)\)/);
+  // Its own rules came after the host's utilities and won over them, reduced motion included.
+  it("leaves the look and the motion of the switch to Wealthfolio's own", () => {
+    expect(readFileSync(new URL('components/ui.tsx', root), 'utf8')).toMatch(
+      /import \{[^}]*\bSwitch\b[^}]*\} from '@wealthfolio\/ui'/,
+    );
+    const rules = STYLES.split('\n').filter((line) => /ebs-switch|role=switch|data-slot=switch/.test(line));
+    expect(rules).toEqual([expect.stringMatching(/^\.ebs-still [^{]*\{transition:none\}$/)]);
   });
 
   // A container width can be fractional (scaling, zoom, text size): a step written as max-width:34rem and
@@ -252,9 +244,12 @@ describe('host theme', () => {
     expect(rulesOf('.ebs-led').join()).not.toContain('transition');
   });
 
+  // The thumb slides on its own, inside the switch.
   it('holds the switch and the choice of the schedule still while the settings are read', () => {
-    const still = '.ebs-still .ebs-switch,.ebs-still .ebs-switch::after,.ebs-still .ebs-seg button{transition:none}';
-    expect(STYLES).toContain(still);
+    const still = [...STYLES.matchAll(/([^{}\n]*)\{transition:none\}/g)].flatMap((m) => m[1].split(','));
+    for (const part of ['[role=switch]', '[role=switch] *', '.ebs-seg button']) {
+      expect(still).toContain(`.ebs-still ${part}`);
+    }
   });
 
   // A narrow screen with large text, the theme's mono font on top: what cannot wrap or shrink leaves its card.

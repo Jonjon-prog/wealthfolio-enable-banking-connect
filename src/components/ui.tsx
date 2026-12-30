@@ -1,4 +1,4 @@
-import { Dialog, DialogContent } from '@wealthfolio/ui';
+import { Dialog, DialogContent, Switch as HostSwitch } from '@wealthfolio/ui';
 import { Fragment, useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import type { BankSync } from '../hooks/useBankSync';
 import { useI18n } from '../i18n';
@@ -38,9 +38,7 @@ export const BankLabel = ({ color, children }: { color: string; children: ReactN
 );
 
 export function Switch({ on, label, onChange }: { on: boolean; label: string; onChange: (next: boolean) => void }) {
-  return (
-    <button role="switch" aria-checked={on} aria-label={label} className="ebs-switch" onClick={() => onChange(!on)} />
-  );
+  return <HostSwitch checked={on} aria-label={label} onCheckedChange={(next) => onChange(next)} />;
 }
 
 /** Past the longest closing animation of Wealthfolio, 300 ms for the bottom sheet. */
