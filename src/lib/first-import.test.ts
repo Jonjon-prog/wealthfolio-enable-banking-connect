@@ -548,9 +548,14 @@ describe('lineReason', () => {
 
 describe('spendingRows', () => {
   const connections = [bank([JANE, CARD, { uid: 'u3', name: 'LEFT', currency: 'EUR', ignored: true }])];
+  const typed = (first: string, second: string) => [
+    { id: 'wf-1', accountType: first },
+    { id: 'wf-2', accountType: second },
+  ];
+  const cash = typed('CASH', 'CREDIT_CARD');
 
   it('says which linked accounts Spending tracks, by their Wealthfolio name', () => {
-    const view = spendingRows({ enabled: true, accountIds: ['wf-1'] }, connections, names)!;
+    const view = spendingRows({ enabled: true, accountIds: ['wf-1'] }, connections, names, cash)!;
     expect(view.rows).toEqual([
       { accountId: 'wf-1', title: 'Checking', tracked: true },
       { accountId: 'wf-2', title: 'Card', tracked: false },
@@ -561,23 +566,49 @@ describe('spendingRows', () => {
   });
 
   it('has nothing left to say once every account is tracked', () => {
-    expect(spendingRows({ enabled: true, accountIds: ['wf-1', 'wf-2'] }, connections, names)).not.toHaveProperty(
+    expect(spendingRows({ enabled: true, accountIds: ['wf-1', 'wf-2'] }, connections, names, cash)).not.toHaveProperty(
       'note',
     );
   });
 
   it('tracks nothing, and says why, while Spending is off', () => {
-    const view = spendingRows({ enabled: false, accountIds: ['wf-1'] }, connections, names)!;
+    const view = spendingRows({ enabled: false, accountIds: ['wf-1'] }, connections, names, cash)!;
     expect(view.rows.map((r) => r.tracked)).toEqual([false, false]);
     expect(formatEnglish(view.note!)).toBe('Spending is disabled in Wealthfolio.');
   });
 
   it('shows a Wealthfolio account fed twice once', () => {
     const shared = [bank([JANE, { ...CARD, accountId: 'wf-1' }])];
-    expect(spendingRows({ enabled: true, accountIds: [] }, shared, names)!.rows).toHaveLength(1);
+    expect(spendingRows({ enabled: true, accountIds: [] }, shared, names, cash)!.rows).toHaveLength(1);
   });
 
   it('says nothing while Spending could not be read', () => {
-    expect(spendingRows(null, connections, names)).toBeUndefined();
+    expect(spendingRows(null, connections, names, cash)).toBeUndefined();
+  });
+
+  it.each(['SECURITIES', 'CRYPTOCURRENCY'])(
+    'has no line, nor a note, for an account of type %s, which Spending cannot track',
+    (type) => {
+      const view = spendingRows({ enabled: true, accountIds: ['wf-1'] }, connections, names, typed('CASH', type))!;
+      expect(view).toEqual({ rows: [{ accountId: 'wf-1', title: 'Checking', tracked: true }] });
+    },
+  );
+
+  it.each(['CASH', 'CREDIT_CARD', 'A_TYPE_TO_COME'])('keeps the line of an account of type %s', (type) => {
+    const view = spendingRows({ enabled: true, accountIds: [] }, connections, names, typed(type, type))!;
+    expect(view.rows.map((r) => r.accountId)).toEqual(['wf-1', 'wf-2']);
+    expect(view.note).toBeDefined();
+  });
+
+  it('keeps the line of an account whose type is unknown', () => {
+    const view = spendingRows({ enabled: true, accountIds: [] }, connections, names, [])!;
+    expect(view.rows.map((r) => r.accountId)).toEqual(['wf-1', 'wf-2']);
+  });
+
+  it('is absent without any account Spending can track, even while it is off', () => {
+    const investments = typed('SECURITIES', 'CRYPTOCURRENCY');
+    for (const enabled of [true, false]) {
+      expect(spendingRows({ enabled, accountIds: [] }, connections, names, investments)).toBeUndefined();
+    }
   });
 });

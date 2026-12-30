@@ -142,7 +142,7 @@ describe('an account whose Wealthfolio account is gone, in the setup guide', () 
   it('has no line in what Spending tracks, and no card without any line', () => {
     const context = { enabled: true, accountIds: [] } as unknown as Parameters<typeof spendingRows>[0];
     const list = seen('archived', account('main'), account('savings'));
-    expect(spendingRows(context, list, new Map())!.rows.map((r) => r.accountId)).toEqual(['wf-main']);
-    expect(spendingRows(context, seen('archived', account('savings')), new Map())).toBeUndefined();
+    expect(spendingRows(context, list, new Map(), [])!.rows.map((r) => r.accountId)).toEqual(['wf-main']);
+    expect(spendingRows(context, seen('archived', account('savings')), new Map(), [])).toBeUndefined();
   });
 });

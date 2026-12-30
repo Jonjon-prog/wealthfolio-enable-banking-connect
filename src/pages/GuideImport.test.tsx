@@ -125,6 +125,14 @@ describe('GuideView: the import, before it starts', () => {
     expect(filled()).toEqual(['Start the first sync']);
   });
 
+  it('leaves out of what Spending tracks an account it cannot track', () => {
+    show({ accounts: [{ id: 'wf-2', name: 'Card', accountType: 'SECURITIES' }] as BankSync['accounts'] });
+    const card = screen.getByRole('heading', { name: 'Tracking in Spending' }).closest('section')!;
+    expect(within(card).getByText('Checking')).toBeDefined();
+    expect(within(card).queryByText('Card')).toBeNull();
+    noButton('Open Spending tracker');
+  });
+
   it('warns that the whole history is only given for a while, unless each start leaves it out', () => {
     const warning =
       'Many banks give their whole history only for about an hour after the sign-in, then only the last 90 days.';

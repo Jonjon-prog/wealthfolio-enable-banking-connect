@@ -1,10 +1,38 @@
 import { describe, expect, it } from 'vitest';
 import { formatEnglish } from './message';
-import { spendingWarning } from './spending-check';
+import { spendingCanTrack, spendingWarning } from './spending-check';
 
 const english = (warning: ReturnType<typeof spendingWarning>) => warning && formatEnglish(warning);
 
+describe('spendingCanTrack', () => {
+  it.each(['CASH', 'CREDIT_CARD', 'A_TYPE_TO_COME', undefined])('takes an account of type %s', (type) => {
+    expect(spendingCanTrack(type)).toBe(true);
+  });
+
+  it.each(['SECURITIES', 'CRYPTOCURRENCY'])('takes no account of type %s', (type) => {
+    expect(spendingCanTrack(type)).toBe(false);
+  });
+});
+
 describe('spendingWarning', () => {
+  it.each(['CASH', 'CREDIT_CARD', 'A_TYPE_TO_COME', undefined])(
+    'warns of an untracked account of type %s, and of Spending turned off',
+    (accountType) => {
+      expect(spendingWarning({ enabled: true, accountIds: [] }, 'a1', { accountType })).not.toBeNull();
+      expect(spendingWarning({ enabled: false, accountIds: [] }, 'a1', { accountType })).not.toBeNull();
+      expect(spendingWarning({ enabled: true, accountIds: ['a1'] }, 'a1', { accountType })).toBeNull();
+    },
+  );
+
+  it.each(['SECURITIES', 'CRYPTOCURRENCY'])(
+    'says nothing of an account of type %s, which Spending cannot track',
+    (accountType) => {
+      expect(spendingWarning({ enabled: true, accountIds: [] }, 'a1', { accountType })).toBeNull();
+      expect(spendingWarning({ enabled: false, accountIds: [] }, 'a1', { accountType })).toBeNull();
+      expect(spendingWarning({ enabled: false, accountIds: [] }, 'a1', { accountType, button: true })).toBeNull();
+    },
+  );
+
   it('warns when Spending is disabled', () => {
     expect(english(spendingWarning({ enabled: false, accountIds: [] }, 'a1'))).toBe(
       'Spending is disabled: enable it in Settings → Spending tracker.',

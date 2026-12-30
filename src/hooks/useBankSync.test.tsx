@@ -6553,6 +6553,31 @@ describe('useBankSync: the Spending tracker', () => {
     return { ...made, ...hook, context };
   }
 
+  it('says nothing of an account Spending cannot track, from its type as read on each return', async () => {
+    const made = makeCtx();
+    made.data.set('eb-connections', JSON.stringify([BANK_A]));
+    let accountType = 'SECURITIES';
+    made.api.accounts.getAll.mockImplementation(async () => [
+      { id: 'wf-1', name: 'Main', accountType, isArchived: false },
+    ]);
+    made.api.spending.getContext.mockImplementation((async () => UNTRACKED) as never);
+    const { result, rerender } = renderHook(({ visit }) => useBankSync(made.ctx, '', visit), {
+      initialProps: { visit: {} },
+    });
+    // An account of an unknown type is warned about: the Spending context is read.
+    await waitFor(() => expect(result.current.warningFor('wf-other')).not.toBeNull());
+    expect(result.current.accountNames.get('wf-1')).toBe('Main');
+    expect(result.current.warningFor('wf-1')).toBeNull();
+
+    accountType = 'CASH';
+    rerender({ visit: {} });
+    await waitFor(() => expect(result.current.warningFor('wf-1')).not.toBeNull());
+
+    accountType = 'CRYPTOCURRENCY';
+    await comeBack('focus');
+    expect(result.current.warningFor('wf-1')).toBeNull();
+  });
+
   it('opens the Spending tracker settings, and only logs a refusal to open them', async () => {
     const navigate = vi.fn(async () => Promise.reject(new Error('Navigation failed')));
     const { ctx, api } = makeCtx({ navigation: { navigate } });

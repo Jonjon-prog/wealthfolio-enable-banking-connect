@@ -33,6 +33,7 @@ import { calendarDate, isoDay } from '../lib/formatting';
 import { ownStart, readsStart, startRead, type ImportStart, type OwnStarts } from '../lib/import-start';
 import { msg } from '../lib/message';
 import { absenceHint, sentences } from '../lib/overview';
+import { spendingCanTrack } from '../lib/spending-check';
 import { AccountFacts } from './AccountFacts';
 import { HostDialog, Note, Sentences, Switch } from './ui';
 
@@ -143,6 +144,8 @@ export function EditAccountDialog({
   // The Wealthfolio account chosen in the menu, whose Spending tracking the dialog tells.
   const chosen = target && !ignoring && !creating ? target : undefined;
   const warning = app.warningFor(chosen);
+  // No warning is no proof of tracking: nothing is said of an account Spending cannot track.
+  const canTrack = spendingCanTrack(app.accounts.find((a) => a.id === chosen)?.accountType);
   const absence = absenceHint(account, target);
   const edited = !sameSettings({ target, syncEnabled, importFrom }, saved);
   const ready = target !== '' && !looking && (!creating || name.trim() !== '');
@@ -346,7 +349,7 @@ export function EditAccountDialog({
             </button>
           </>
         )}
-        {chosen && !absence && !warning && app.spending && (
+        {chosen && !absence && !warning && canTrack && app.spending && (
           <span className="ebs-small ebs-muted">{t('editAccount.spendingOn')}</span>
         )}
       </div>

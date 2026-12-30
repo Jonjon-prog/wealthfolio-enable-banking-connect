@@ -3332,8 +3332,11 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
     );
   }, [refusal, refusedAt, api]);
 
-  const warningFor = (accountId?: string, options?: { button?: boolean }) =>
-    accountId && !absent.has(accountId) ? spendingWarning(spending, accountId, options) : null;
+  const warningFor = (accountId?: string, options?: { button?: boolean }) => {
+    if (!accountId || absent.has(accountId)) return null;
+    const accountType = accounts.find((a) => a.id === accountId)?.accountType;
+    return spendingWarning(spending, accountId, { ...options, accountType });
+  };
   const wfAccountName = (accountId?: string) => accounts.find((a) => a.id === accountId)?.name;
 
   return {
