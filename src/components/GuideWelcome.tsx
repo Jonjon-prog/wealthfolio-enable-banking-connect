@@ -54,7 +54,7 @@ export function GuideWelcome({ again, onStart }: { again: boolean; onStart: () =
       </div>
       <section className="ebs-panel ebs-lcard">
         <div className="ebs-lrow">
-          <h2 className="ebs-lgrow">{t('guide.welcome.steps')}</h2>
+          <h2 className="ebs-gw-h">{t('guide.welcome.steps')}</h2>
           {!again && (
             <span className="ebs-gw-time ebs-muted">
               <Icons.Clock aria-hidden="true" />
