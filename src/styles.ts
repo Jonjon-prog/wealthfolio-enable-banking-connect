@@ -378,6 +378,7 @@ export const STYLES = `
 .ebs-bx-bank:has(:focus-visible){outline:2px solid var(--ring);outline-offset:-2px}
 .ebs-bx-who{display:flex;flex:1;flex-wrap:wrap;align-items:center;gap:.125rem .625rem;min-width:0}
 .ebs-bx-name{flex:1 1 7rem;min-width:0;overflow-wrap:anywhere}
+.ebs-bx-who .ebs-badge{max-width:100%;white-space:normal}
 .ebs-bx-days{flex:none;color:var(--muted-foreground);font-size:.75rem}
 .ebs-wait{align-items:center;gap:1rem;text-align:center}
 .ebs-wait-wheel{display:flex;align-items:center;justify-content:center;width:2.5rem;height:2.5rem;border-radius:9999px;background-color:var(--muted);color:var(--muted-foreground)}

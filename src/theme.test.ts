@@ -628,6 +628,11 @@ describe('host theme', () => {
       expect(rule('.ebs-bkl-n>.ebs-muted')).toContain('overflow-wrap:anywhere');
     });
 
+    // One that cannot wrap scrolled the whole list sideways.
+    it('wraps the tag of a bank already connected in the list of banks', () => {
+      expect(rule('.ebs-bx-who .ebs-badge')).toBe('max-width:100%;white-space:normal');
+    });
+
     // Under the name only: beside it, a tag that may wrap would let its column shrink.
     it('wraps a tag of an account wider than its line', () => {
       expect(narrow).toContain('.ebs-tags .ebs-badge{max-width:100%;white-space:normal}');
