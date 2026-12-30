@@ -821,7 +821,7 @@ export const de = {
       title: 'Importieren Sie Ihre Banktransaktionen in Wealthfolio',
       text: 'Ihre Transaktionen gelangen über Ihren eigenen Zugang zu Enable Banking auf Ihre Bargeldkonten. Er kann bei Ihrer Bank weder zahlen noch überweisen noch etwas ändern.',
       diagram:
-        'Ihre Bank, dann Enable Banking, dann Wealthfolio: nur Lesezugriff, und Ihre Daten bleiben auf Ihrem Gerät',
+        'Ihre Bank, dann Enable Banking, dann Wealthfolio: nur Lesezugriff, und Ihre Daten bleiben in Ihrem Wealthfolio',
       yourBank: 'Ihre Bank',
       ownAccess: 'Ihr eigener Zugang',
       staysHere: 'Ihre Daten bleiben hier',

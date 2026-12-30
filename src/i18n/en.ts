@@ -794,7 +794,7 @@ export const en = {
       readOnly: 'Read only',
       title: 'Import your bank transactions into Wealthfolio',
       text: 'Your transactions arrive in your cash accounts, through your own Enable Banking access. It cannot pay, transfer or change anything at your bank.',
-      diagram: 'Your bank, then Enable Banking, then Wealthfolio: read only, and your data stays on your device',
+      diagram: 'Your bank, then Enable Banking, then Wealthfolio: read only, and your data stays in your Wealthfolio',
       yourBank: 'Your bank',
       ownAccess: 'Your own access',
       staysHere: 'Your data stays here',

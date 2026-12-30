@@ -721,7 +721,7 @@ export const zh = {
       readOnly: '只读',
       title: '将您的银行交易导入 Wealthfolio',
       text: '您的交易会通过您自己的 Enable Banking 访问权限进入您的现金账户。它无法付款、转账，也无法更改您银行中的任何内容。',
-      diagram: '您的银行，然后是 Enable Banking，然后是 Wealthfolio：只读，您的数据保留在您的设备上',
+      diagram: '您的银行，然后是 Enable Banking，然后是 Wealthfolio：只读，您的数据保留在您的 Wealthfolio 中',
       yourBank: '您的银行',
       ownAccess: '您自己的访问权限',
       staysHere: '您的数据留在这里',

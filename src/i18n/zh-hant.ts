@@ -722,7 +722,7 @@ export const zhHant = {
       readOnly: '唯讀',
       title: '將您的銀行交易匯入 Wealthfolio',
       text: '您的交易會透過您自己的 Enable Banking 存取權進入您的現金帳戶。它無法付款、轉帳，也無法變更您銀行中的任何內容。',
-      diagram: '您的銀行，然後是 Enable Banking，然後是 Wealthfolio：唯讀，您的資料保留在您的裝置上',
+      diagram: '您的銀行，然後是 Enable Banking，然後是 Wealthfolio：唯讀，您的資料保留在您的 Wealthfolio 中',
       yourBank: '您的銀行',
       ownAccess: '您自己的存取權',
       staysHere: '您的資料留在這裡',

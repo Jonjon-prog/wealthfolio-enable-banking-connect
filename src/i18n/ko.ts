@@ -736,7 +736,7 @@ export const ko = {
       readOnly: '읽기 전용',
       title: '은행 거래를 Wealthfolio로 가져오기',
       text: '거래는 본인의 Enable Banking 액세스를 통해 현금 계좌로 들어옵니다. 이 액세스로는 결제나 이체를 하거나 은행에서 무언가를 변경할 수 없습니다.',
-      diagram: '은행, Enable Banking, Wealthfolio 순서: 읽기 전용이며 데이터는 기기에 남습니다',
+      diagram: '은행, Enable Banking, Wealthfolio 순서: 읽기 전용이며 데이터는 본인의 Wealthfolio에 남습니다',
       yourBank: '내 은행',
       ownAccess: '본인의 액세스',
       staysHere: '데이터는 여기에 남습니다',
