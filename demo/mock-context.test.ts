@@ -70,7 +70,7 @@ describe('the demo host, on an archived or deleted account', () => {
       const there = new Set(world.wfAccounts.filter((a) => !a.isArchived).map((a) => a.id));
       return world.connections.some((c) => c.accounts.some((a) => a.accountId && !there.has(a.accountId)));
     });
-    expect(absent.map((s) => s.id)).toEqual(['accounts-gone', 'guide-account-archived']);
+    expect(absent.map((s) => s.id)).toEqual(['guide-reopened-archived', 'accounts-gone', 'guide-account-archived']);
   });
 });
 

@@ -922,6 +922,9 @@ export const en = {
       noneYet: '0 transactions for now',
       none: "You're all set · 0 transactions for now",
       known: "You're all set. Everything was already in Wealthfolio.",
+      synced_one: 'Your linked account has already synced.',
+      synced_other: 'Your linked accounts have already synced.',
+      finished: 'Guide finished',
     },
   },
   settings: {

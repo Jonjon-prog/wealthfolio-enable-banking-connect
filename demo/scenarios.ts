@@ -1507,7 +1507,7 @@ export const SCENARIOS: Scenario[] = [
     id: 'guide-reopened',
     title: 'Setup guide reopened: all imported',
     description:
-      'The harness opens the guide again by its link in Settings, on its welcome, which gives no duration. Get started, then Continue, lead through each step: step 3 chooses no bank, and step 4 says everything is already imported. Leave the guide goes back to Settings. There, type an address or a rule before the link: it asks first.',
+      'The harness opens the guide again by its link in Settings, on its welcome, which gives no duration. Get started, then Continue, lead through each step: step 3 chooses no bank, and step 4 says everything is already imported: Finish plays the end, which says the accounts have already synced. Leave the guide goes back to Settings. There, type an address or a rule before the link: it asks first.',
     reopened: true,
     apply: connected,
   },
@@ -1515,7 +1515,7 @@ export const SCENARIOS: Scenario[] = [
     id: 'guide-reopened-left',
     title: 'Setup guide reopened: an account never synced',
     description:
-      'The same, with a third account linked but never synced: step 4 imports that one alone, then Finish opens the overview, whose band says what came.',
+      'The same, with a third account linked but never synced: step 4 imports that one alone, then Finish plays the end of a first setup, with one pill.',
     reopened: true,
     apply: cardNeverSynced,
   },
@@ -1523,11 +1523,22 @@ export const SCENARIOS: Scenario[] = [
     id: 'guide-reopened-paused',
     title: 'Setup guide reopened: that account paused',
     description:
-      'The same account, paused: step 4 says there is nothing to import for now. Finish leaves it so, Resume and import lifts its pause alone.',
+      'The same account, paused: step 4 says there is nothing to import for now. Finish leaves it so and plays the end, which only says that the guide is finished. Resume and import lifts its pause alone.',
     reopened: true,
     apply(world) {
       cardNeverSynced(world);
       world.connections[0].accounts[2].syncEnabled = false;
+    },
+  },
+  {
+    id: 'guide-reopened-archived',
+    title: 'Setup guide reopened: an account archived',
+    description:
+      'Every account synced, and the Wealthfolio account of the joint one is archived: step 4 says everything is already imported but that one. Finish plays the end, which only says that the guide is finished.',
+    reopened: true,
+    apply(world) {
+      connected(world);
+      world.wfAccounts = world.wfAccounts.map((a) => (a.id === 'wf-joint' ? { ...a, isArchived: true } : a));
     },
   },
   {

@@ -826,6 +826,8 @@ export const zh = {
       noneYet: '暂时 0 笔交易',
       none: '全部就绪 · 暂时 0 笔交易',
       known: '全部就绪。所有交易都已在 Wealthfolio 中。',
+      synced_other: '您已关联的账户均已同步过。',
+      finished: '向导已完成',
     },
   },
   settings: {

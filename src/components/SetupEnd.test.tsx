@@ -4,9 +4,9 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { useSyncExternalStore } from 'react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BankSync } from '../hooks/useBankSync';
-import { importLines, type FirstImport, type ImportProgress } from '../lib/first-import';
+import { importLines, NO_STARTS, type FirstImport, type ImportProgress } from '../lib/first-import';
 import { msg } from '../lib/message';
-import type { Connection } from '../lib/state';
+import type { Connection, LinkedAccount } from '../lib/state';
 import { BankSyncApp } from '../pages/BankSyncApp';
 import { installTestI18n } from '../test-utils/i18n';
 
@@ -48,21 +48,24 @@ const update = (over: Partial<BankSync>) => {
 };
 
 const finishImport = vi.fn((end?: 'shown' | 'told') => {
-  const lines = (store.app as BankSync).firstImport!.lines;
+  const lines = (store.app as BankSync).firstImport?.lines ?? [];
+  const imported = lines.some(({ progress }) => progress.state === 'done');
   update({
     view: 'overview',
     guideOpen: false,
+    reopened: false,
     firstImport: undefined,
-    ...(end === 'told' && {
-      arrival: {
-        kind: 'ready',
-        ending: {
-          total: lines.reduce((sum, { progress: p }) => sum + (p.state === 'done' ? p.imported : 0), 0),
-          known: false,
-          accounts: [],
+    ...(end === 'told' &&
+      imported && {
+        arrival: {
+          kind: 'ready',
+          ending: {
+            total: lines.reduce((sum, { progress: p }) => sum + (p.state === 'done' ? p.imported : 0), 0),
+            known: false,
+            accounts: [],
+          },
         },
-      },
-    }),
+      }),
   });
 });
 
@@ -484,6 +487,185 @@ describe('the end of the setup guide', () => {
       expect(band).toContain('1 item needs attention');
       expect(band).toContain('128 transactions imported');
       expect(band).not.toContain('all set');
+    });
+  });
+
+  describe('in a guide reopened from Settings', () => {
+    /** The guide on its import, not started, over `accounts`. */
+    const idle = (accounts: LinkedAccount[] = BANK.accounts, overrides: Partial<BankSync> = {}) =>
+      open([done(79), done(0), done(49)], {
+        reopened: true,
+        starts: NO_STARTS,
+        firstImport: undefined,
+        connections: [{ ...BANK, accounts }],
+        ...overrides,
+      });
+    const [first, second, third] = BANK.accounts;
+    const never = { ...third, lastSyncedAt: undefined };
+    const synced = "You're all setYour linked accounts have already synced.";
+    const title = () =>
+      cover()!
+        .querySelector('.ebs-end-h p')!
+        .textContent!.replace(/(set|finished) /, '$1');
+
+    it('plays the end of a first setup after an import, its pills included', async () => {
+      open([done(79), done(0), done(49)], { reopened: true, starts: NO_STARTS });
+      finish();
+      await wait(700);
+      expect(finishImport).toHaveBeenCalledWith('shown');
+      expect(cover()!.textContent).toContain("You're all set · 128 transactions");
+      expect(pills()).toEqual(['+79', '+49']);
+      await wait(2_300);
+      expectOverview();
+    });
+
+    it('says that all is synced when it had nothing to import, without a pill nor a number', async () => {
+      idle();
+      finish();
+      expect(said()).toBe("You're all set. Your linked accounts have already synced.");
+      await wait(700);
+      expect(title()).toBe(synced);
+      expect(pills()).toEqual([]);
+      expect(counts()).toEqual(whole);
+      await wait(1_000);
+      expect(cover()!.classList).not.toContain('open');
+      await wait(1_299);
+      expect(cover()).not.toBeNull();
+      await wait(1);
+      expectOverview();
+      expect(said()).toBe('');
+      expect(document.querySelector('.land')).toBeNull();
+    });
+
+    it.each<[string, LinkedAccount[], string[]]>([
+      ['paused and never synced', [first, second, { ...never, syncEnabled: false }], ['79', '0', '49']],
+      ['archived in Wealthfolio', [{ ...first, absent: 'archived' }], []],
+      ['not found there', [{ ...first, absent: 'unknown' }], []],
+      ['archived beside others that synced', [first, second, { ...third, absent: 'archived' }], ['79', '0']],
+    ])('never says that all is set with an account %s', async (_which, accounts, numbers) => {
+      idle(accounts);
+      finish();
+      expect(said()).toBe('Guide finished. Nothing to import for now.');
+      await wait(700);
+      expect(title()).toBe('Guide finishedNothing to import for now');
+      await wait(2_300);
+      expectOverview(numbers.map((n) => `${n} transactions`));
+    });
+
+    it('says what came before a failure, once another sync brought the rest', async () => {
+      const [a, b, c] = over(done(79), done(0), { state: 'failed', failure: { cause: 'bank' } }).lines;
+      idle(undefined, { firstImport: { stage: 'ready', lines: [a, b, c] } });
+      finish();
+      await wait(700);
+      expect(cover()!.textContent).toContain("You're all set · 79 transactions");
+      expect(pills()).toEqual(['+79']);
+      await wait(2_300);
+      expectOverview();
+    });
+
+    it.each([
+      ['with an import', () => open([done(79), done(0), done(49)], { reopened: true, starts: NO_STARTS })],
+      ['without one', () => idle()],
+    ])('gives the focus to the title of the overview once, as the screen goes, %s', async (_how, show) => {
+      const { container } = show();
+      const focused: string[] = [];
+      container.addEventListener('focusin', (e) => {
+        const { className, tagName } = e.target as HTMLElement;
+        if (tagName !== 'BUTTON') focused.push(tagName === 'H1' ? 'title' : className.split(' ')[0]);
+      });
+      container.scrollTop = 400;
+      finish();
+      await wait(2_999);
+      expect(focused).toEqual(['ebs-end']);
+      await wait(1);
+      expectOverview();
+      expect(focused).toEqual(['ebs-end', 'title']);
+      expect(container.scrollTop).toBe(0);
+    });
+
+    it('plays once for a double-click on Finish', async () => {
+      idle();
+      const button = screen.getByRole('button', { name: 'Finish' });
+      fireEvent.click(button, { detail: 1 });
+      fireEvent.click(button, { detail: 2 });
+      fireEvent.click(cover()!, { detail: 2 });
+      expect(cover()).not.toBeNull();
+      await wait(3_000);
+      expectOverview();
+    });
+
+    // Before the overview is under the screen, then once it is, then as it opens.
+    describe.each([300, 900, 2_300])('cut short after %i ms, nothing imported', (at) => {
+      it.each([
+        ['a click', () => fireEvent.click(cover()!, { detail: 1 })],
+        ['Escape', () => fireEvent.keyDown(document.body, { key: 'Escape' })],
+        [
+          'the page hidden',
+          () => {
+            hidden = true;
+            fireEvent(document, new Event('visibilitychange'));
+          },
+        ],
+        ['a sync that starts', () => act(() => update({ busy: 'all' }))],
+      ])('by %s, shows the overview at once', async (_by, cut) => {
+        idle();
+        finish();
+        await wait(at);
+        const title = vi.spyOn(HTMLHeadingElement.prototype, 'focus');
+        cut();
+        expectOverview();
+        expect(title).toHaveBeenCalledTimes(1);
+        await wait(5_000);
+        expectOverview();
+        expect(title).toHaveBeenCalledTimes(1);
+      });
+
+      it('by the page shown again by Wealthfolio', async () => {
+        const { rerender } = idle();
+        finish();
+        await wait(at);
+        rerender(page('again'));
+        expectOverview();
+      });
+    });
+
+    it('plays nothing after a partial failure, nor on the way out', () => {
+      open([done(79), { state: 'failed', failure: { cause: 'bank' } }, done(49)], {
+        reopened: true,
+        starts: NO_STARTS,
+      });
+      finish();
+      expect(cover()).toBeNull();
+      expect(finishImport).toHaveBeenCalledWith();
+      cleanup();
+
+      const setView = vi.fn();
+      idle(undefined, { setView, setFlow: vi.fn() });
+      fireEvent.click(screen.getByRole('button', { name: 'Leave the guide' }));
+      expect(cover()).toBeNull();
+      expect(said()).toBe('');
+      expect(setView).toHaveBeenCalledWith('settings');
+    });
+
+    it.each([
+      ['an import', true, "You're all set · 128 transactions"],
+      ['nothing to import', false, "You're all set. Your linked accounts have already synced."],
+    ])('only fades the overview in where nothing may move, after %s', (_what, imported, sentence) => {
+      calm = true;
+      const { container } = imported
+        ? open([done(79), done(0), done(49)], { reopened: true, starts: NO_STARTS })
+        : idle();
+      const title = vi.spyOn(HTMLHeadingElement.prototype, 'focus');
+      container.scrollTop = 400;
+      finish();
+      expect(finishImport).toHaveBeenCalledExactlyOnceWith('told');
+      expectOverview();
+      expect(overview()!.classList).toContain('calm');
+      expect(said()).toBe(sentence);
+      expect(document.querySelector('.ebs-band-m')!.textContent!.includes(sentence)).toBe(imported);
+      expect(title).toHaveBeenCalledTimes(1);
+      expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1 }));
+      expect(container.scrollTop).toBe(0);
     });
   });
 });

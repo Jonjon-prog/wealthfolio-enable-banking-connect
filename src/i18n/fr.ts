@@ -1024,6 +1024,10 @@ export const fr = {
       noneYet: '0 transaction pour l’instant',
       none: 'Tout est prêt · 0 transaction pour l’instant',
       known: 'Tout est prêt. Rien de nouveau\u00a0: Wealthfolio avait déjà tout.',
+      synced_one: 'Votre compte lié a déjà été synchronisé.',
+      synced_many: 'Vos comptes liés ont déjà été synchronisés.',
+      synced_other: 'Vos comptes liés ont déjà été synchronisés.',
+      finished: 'Guide terminé',
     },
   },
   settings: {

@@ -198,7 +198,7 @@ export type SignInArrival =
 
 /**
  * What the band tells once in place of the last sync: a sign-in, the end of the setup guide where nothing moves, or
- * what a guide reopened imported.
+ * what a guide reopened imported, finished after a partial failure.
  */
 export type Arrival = SignInArrival | { kind: 'ready'; ending: Ending } | { kind: 'imported'; ending: Ending };
 

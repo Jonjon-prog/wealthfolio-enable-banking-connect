@@ -843,6 +843,8 @@ export const ko = {
       noneYet: '아직 거래 0건',
       none: '모든 준비가 끝났습니다 · 아직 거래 0건',
       known: '모든 준비가 끝났습니다. 모두 이미 Wealthfolio에 있었습니다.',
+      synced_other: '연결된 계좌는 이미 동기화되었습니다.',
+      finished: '가이드가 끝났습니다',
     },
   },
   settings: {
