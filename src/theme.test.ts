@@ -44,6 +44,7 @@ const HOST_VARIABLES = new Set([
   'border',
   'input',
   'input-bg',
+  'input-height',
   'ring',
   'color-black',
   // Shapes, as the @wealthfolio/ui Button, Card, Badge and Input read them.
@@ -57,6 +58,7 @@ const HOST_VARIABLES = new Set([
   'field-border',
   'field-shadow',
   'field-glow',
+  'surface-highlight',
   'button-radius',
   'button-border',
   'button-image',
@@ -284,6 +286,62 @@ describe('host theme', () => {
     });
   });
 
+  describe('fields, notes and alerts', () => {
+    const BORDER = 'border:1px solid color-mix(in oklab,currentColor 12%,transparent)';
+    const rule = (selector: string) =>
+      STYLES.split('\n')
+        .filter((line) => line.startsWith(`${selector}{`))
+        .map((line) => line.slice(selector.length + 1, -1))
+        .join(';');
+
+    it('write a field at the size of Wealthfolio, larger under 768 px, where iOS zooms on a smaller one', () => {
+      expect(rule('.ebs-input,.ebs-textarea')).toContain('font-size:.875rem;line-height:1.25rem');
+      expect(STYLES).toContain('@media (width<768px){.ebs-input,.ebs-textarea{font-size:1rem;line-height:1.5rem}}');
+      const sized = settersOf('font-size').filter((one) => /\.ebs-(input|textarea|url|mono)$/.test(one));
+      // An address to copy is never typed in: larger, it would only take more lines.
+      expect(new Set(sized)).toEqual(new Set(['.ebs-input', '.ebs-textarea', '.ebs-input.ebs-url']));
+    });
+
+    it('take the height of a field from the theme', () => {
+      expect(rule('.ebs-input')).toContain('min-height:var(--input-height)');
+    });
+
+    it('show the example of a field in the muted color, whole, as it has to be read', () => {
+      expect(rule(':is(.ebs-input,.ebs-textarea)::placeholder')).toBe('color:var(--muted-foreground);opacity:1');
+    });
+
+    it('frame a note and an alert as the alerts of Wealthfolio', () => {
+      for (const one of ['.ebs-note', '.ebs-lctl.boxed,.ebs-kv .ebs-lctl', '.ebs-tx-alert', '.ebs-tx-todo']) {
+        expect(rule(one)).toContain(BORDER);
+      }
+      expect(rule('.ebs-note')).toContain('padding:.75rem 1rem;font-size:.875rem;line-height:1.25rem');
+    });
+
+    // Its edges are those of the card: a frame of its own would draw a second border along them.
+    it('leave a note against the edges of a card without a frame, but for the line above it', () => {
+      expect(rule('.ebs-lcard>.ebs-note')).toContain('border-width:0;border-radius:0;box-shadow:none');
+      expect(rule('.ebs-lcard>*+.ebs-note')).toBe('border-block-start-width:1px');
+    });
+
+    it('keep the color of an alert for its title, and write its sentences in the color of a text', () => {
+      expect(rule('.ebs-lctl-m strong~span')).toBe('color:color-mix(in oklab,var(--foreground) 90%,transparent)');
+      expect(rule('.ebs-lctl-m>svg')).toContain('background-color:color-mix(in oklab,currentColor 15%,transparent)');
+    });
+
+    it('write a dialog and the label of a field as Wealthfolio, never in capitals', () => {
+      expect(rule('.ebs-dialog')).toBe('font-size:.875rem;line-height:1.25rem');
+      expect(rule('.ebs-label')).toBe('font-size:.875rem;line-height:1.25rem;font-weight:500');
+      expect(STYLES).not.toContain('text-transform:uppercase');
+    });
+
+    // The circle around its icon takes room a word needs there.
+    it('narrow the sides of an alert on the narrowest page', () => {
+      const tight = STYLES.match(/@container ebs-page \(width<20rem\)\{\n(\.ebs-lctl-m[\s\S]*?)\n\}/)?.[1] ?? '';
+      expect(tight).toContain('.ebs-lctl-m{gap:.5rem}');
+      expect(tight).toContain('.ebs-lctl.boxed,.ebs-kv .ebs-lctl{padding-inline:.625rem}');
+    });
+  });
+
   it('gives the tabs of Transactions and their numbers the shapes of the host', () => {
     expect(STYLES).toMatch(/^\.ebs-tx-tab\{[^}]*border-radius:var\(--button-radius\)/m);
     expect(STYLES).toMatch(/^\.ebs-tx-tab>span\{[^}]*border-radius:var\(--badge-radius\)/m);
@@ -487,7 +545,7 @@ describe('host theme', () => {
     // Wealthfolio's own trigger cuts its label with no ellipsis.
     it('wraps the label chosen in a menu', () => {
       expect(rule('.ebs-select')).toContain('height:auto');
-      expect(rule('.ebs-select')).toContain('min-height:2.75rem');
+      expect(rule('.ebs-select')).toContain('min-height:var(--input-height)');
       expect(rule('.ebs-select [data-slot=select-value]')).toContain('white-space:normal');
       expect(rule('.ebs-select [data-slot=select-value]')).toContain('display:block');
     });
