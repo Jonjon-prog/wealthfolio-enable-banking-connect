@@ -282,6 +282,68 @@ describe('host theme', () => {
       },
     );
 
+    // Under 20rem of page, which the default text size never meets on a screen of 320 px.
+    describe('of an account line and the guide', () => {
+      const tight = [...STYLES.matchAll(/@container ebs-page \(width<20rem\)\{([\s\S]*?)\n\}/g)]
+        .map((m) => m[1])
+        .join('\n');
+      const tightRule = (selector: string) =>
+        [...tight.matchAll(/([^{}\n]*)\{([^{}]*)\}/g)]
+          .filter(([, s]) => s.split(',').includes(selector))
+          .map((m) => m[2])
+          .join(';');
+
+      it('puts the buttons of an account under its text, which takes the whole line', () => {
+        // With and without its last sync, so that the buttons stay in place as a sync starts.
+        for (const line of ['.ebs-acct', '.ebs-acct.has-last']) {
+          expect(tightRule(line)).toContain('grid-template-areas:"l l" "cnt act" "last last" "tags tags"');
+        }
+      });
+
+      it('puts the button of an account to link beside its tag, or under it when both do not fit', () => {
+        expect(tightRule('.ebs-acct.warn')).toContain('display:flex');
+        expect(tightRule('.ebs-acct.warn>.ebs-line-l')).toContain('flex:1 0 100%');
+        expect(tightRule('.ebs-acct.warn>.ebs-act')).toContain('margin-inline-start:auto');
+        expect(rule('.ebs-line')).toContain('flex-wrap:wrap');
+      });
+
+      // Its label turns to "Copied", of another width: where it goes must not follow from it, or a click moves the page.
+      it('puts Copy under its value in the form of the guide, whatever its label', () => {
+        expect(tightRule('.ebs-kv>dd>.ebs-lgrow')).toBe('flex-basis:100%');
+        expect(rule('.ebs-kv>dd>.ebs-lgrow')).toBe('flex-basis:100%');
+      });
+
+      it('leaves the title of the auto sync room beside its switch', () => {
+        expect(tightRule('.ebs-g-switch')).toContain('gap:.5rem');
+      });
+
+      it('shortens the wires of the diagram before a name breaks', () => {
+        expect(rule('.ebs-gw-node')).toContain('min-width:min-content');
+        expect(rule('.ebs-gw-node')).toContain('overflow-wrap:normal');
+        expect(tightRule('.ebs-gw-wire')).toContain('min-width:.5rem');
+      });
+    });
+
+    it('keeps the room of a total on two lines while the line shows what it just imported', () => {
+      expect(narrow).toMatch(/\.ebs-cnt\.flash\[data-held\]\{display:grid;/);
+      expect(narrow).toMatch(/\.ebs-cnt\.flash\[data-held\]::before\{content:attr\(data-held\);[^}]*visibility:hidden/);
+    });
+
+    it('sends Retry under the error of the form of the guide rather than over it', () => {
+      expect(rule('.ebs-kv>dd')).toContain('flex-wrap:wrap');
+      expect(rule('.ebs-kv>dd>.ebs-lgrow:has(>.ebs-note)')).toContain('flex-basis:8rem');
+    });
+
+    it('keeps the label of a button of the guide clear of its edges once it wraps', () => {
+      expect(rule('.ebs-guide .ebs-btn')).toContain('padding-block:.375rem');
+    });
+
+    it('sends how long the setup takes under its title rather than breaking the title', () => {
+      expect(source('components/GuideWelcome.tsx')).toContain('className="ebs-gw-h"');
+      expect(rule('.ebs-gw-h')).toContain('flex:1 0 auto');
+      expect(rule('.ebs-gw-h')).toContain('max-width:100%');
+    });
+
     it('puts Link under the state of an account in Manage bank', () => {
       expect(rule('.ebs-bkl-e:has(>.ebs-btn-sm)')).toContain('flex-wrap:wrap');
       // The pencil of a linked account is a button too: it stays beside the name it goes with.
