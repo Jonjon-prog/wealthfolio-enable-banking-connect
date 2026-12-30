@@ -149,7 +149,7 @@ export const STYLES = `
 .dark .ebs-bank-badge:hover .ebs-mark{box-shadow:0 0 0 2px var(--card),0 0 0 3.5px var(--bank-ink-dark)}
 .ebs-bank-badge:focus-visible{outline:2px solid var(--ring);outline-offset:2px}
 .ebs-bank-t{flex:1;min-width:0}
-.ebs-bank-t h2,.ebs-ph h2{font-size:.9375rem;line-height:1.25rem;font-weight:600}
+:is(.ebs-bank-t,.ebs-ph,.ebs-lcard) h2{font-family:inherit;font-size:min(var(--card-title-size),1rem);line-height:1.35;font-weight:600;letter-spacing:var(--card-title-tracking);text-transform:var(--card-title-case)}
 .ebs-bank-t h2{overflow-wrap:break-word}
 .ebs-bank-t p{color:var(--muted-foreground);font-size:.8125rem}
 .ebs-rows{margin:0;padding:0;list-style:none}
@@ -431,7 +431,7 @@ export const STYLES = `
 .ebs-two{display:grid;grid-template-columns:minmax(0,1fr);align-items:start;gap:1rem}
 .ebs-lcard{overflow:hidden}
 .ebs-lcard>*+*,.ebs-focus>*+*{border-block-start:1px solid var(--border)}
-.ebs-lcard h2{font-size:.9375rem;line-height:1.25rem;font-weight:600}
+.ebs-lcard h2{font-size:min(var(--card-title-size),1.125rem);overflow-wrap:break-word;-webkit-hyphens:auto;hyphens:auto}
 .ebs-lcard>.ebs-note{margin:0;border-width:0;border-radius:0;box-shadow:none;padding:.875rem 1.5rem}
 .ebs-lcard>*+.ebs-note{border-block-start-width:1px}
 ul.ebs-lcard,.ebs-lrows{margin:0;padding:0;list-style:none}
