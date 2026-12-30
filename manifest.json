@@ -4,6 +4,7 @@
   "version": "2.0.0",
   "description": "Sync bank transactions from any bank supported by Enable Banking into Wealthfolio cash accounts",
   "author": "Jonjon-prog",
+  "repository": "https://github.com/Jonjon-prog/wealthfolio-enable-banking-connect",
   "main": "dist/addon.js",
   "sdkVersion": "3.14.1",
   "minWealthfolioVersion": "3.14.0",

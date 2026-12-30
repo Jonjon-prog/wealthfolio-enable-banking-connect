@@ -20,6 +20,11 @@ describe('release consistency', () => {
     expect(manifest.minWealthfolioVersion).toBe('3.14.0');
   });
 
+  it('names the repository of package.json, as Wealthfolio reads it at install', () => {
+    expect(manifest.repository).toBe('https://github.com/Jonjon-prog/wealthfolio-enable-banking-connect');
+    expect(pkg.repository.url).toBe(`git+${manifest.repository}.git`);
+  });
+
   it('declares the addon id, its route and its sidebar link with the id the code uses', () => {
     expect(manifest.id).toBe(ADDON_ID);
     expect(manifest.contributes.routes.map((r: { id: string }) => r.id)).toEqual([ADDON_ID]);
