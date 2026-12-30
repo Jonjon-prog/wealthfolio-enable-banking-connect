@@ -18,20 +18,20 @@ export function BankSyncApp({ ctx, search, visit }: { ctx: AddonContext; search:
   const { language } = useI18n();
   const root = useRef<HTMLDivElement>(null);
   const end = useSetupEnd(app, visit, root);
-  const { reopened } = app;
-  const settings = app.view === 'settings';
+  const { reopened, view } = app;
   // The end of the guide gives the focus itself, once its screen is gone.
   const ending = end.view.covered || end.view.calm;
-  const last = useRef({ settings, reopened, ending });
-  // The link to the guide is at the bottom of Settings, and the way out at the bottom of each step.
+  const last = useRef({ view, reopened, ending });
+  // Every page scrolls in the same document, so one would open where the page before it was left.
   useEffect(() => {
     const before = last.current;
-    last.current = { settings, reopened, ending };
-    if (ending || before.ending) return;
-    if (!(before.settings && app.guideOpen) && !(before.reopened && !reopened)) return;
-    toTop(root.current);
-    if (document.hasFocus()) root.current?.querySelector('h1')?.focus({ preventScroll: true });
-  }, [settings, reopened, ending, app.guideOpen]);
+    last.current = { view, reopened, ending };
+    if (ending) return;
+    // The link to the guide is at the bottom of Settings, and the way out at the bottom of each step.
+    const guide = !before.ending && ((before.view === 'settings' && app.guideOpen) || (before.reopened && !reopened));
+    if (guide || before.view !== view) toTop(root.current);
+    if (guide && document.hasFocus()) root.current?.querySelector('h1')?.focus({ preventScroll: true });
+  }, [view, reopened, ending, app.guideOpen]);
   const banking = app.view === 'add' || app.view === 'renew';
   // Over the bank's answer read on load, nothing shows either until the guide is known open or not.
   const opening = app.view === 'opening' || app.guideOpen === undefined;

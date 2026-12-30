@@ -25,6 +25,7 @@ vi.mock('./OverviewView', () => ({
     </>
   ),
 }));
+vi.mock('./EntriesView', () => ({ EntriesView: () => <h1 tabIndex={-1}>Transactions</h1> }));
 vi.mock('./OpeningView', () => ({ OpeningView: () => <p>opening</p> }));
 vi.mock('./SettingsView', () => ({ SettingsView: () => <h1 tabIndex={-1}>Settings</h1> }));
 vi.mock('../components/OpenDialog', () => ({ OpenDialog: () => null }));
@@ -57,20 +58,44 @@ describe('BankSyncApp', () => {
     expect(shown('renew', undefined)).toEqual(['opening']);
   });
 
-  describe('the guide reopened from Settings', () => {
-    /** The page, scrolled down to the link of Settings or to the last button of a step. */
-    const open = (app: Partial<BankSync>) => {
-      hook.app = app;
-      const root = document.createElement('div');
-      document.body.append(root);
-      const at = (next: Partial<BankSync>) => {
-        hook.app = next;
-        view.rerender(<BankSyncApp ctx={{} as AddonContext} search="" />);
-      };
-      const view = render(<BankSyncApp ctx={{} as AddonContext} search="" />, { container: root });
-      const down = () => (root.scrollTop = 300);
-      return { root, at, down };
+  /** The page, which can be scrolled down, to the link of Settings or to the last button of a step for one. */
+  const open = (app: Partial<BankSync>) => {
+    hook.app = app;
+    const root = document.createElement('div');
+    document.body.append(root);
+    const at = (next: Partial<BankSync>) => {
+      hook.app = next;
+      view.rerender(<BankSyncApp ctx={{} as AddonContext} search="" />);
     };
+    const view = render(<BankSyncApp ctx={{} as AddonContext} search="" />, { container: root });
+    const down = () => (root.scrollTop = 300);
+    return { root, at, down };
+  };
+
+  // All the pages scroll in one document, so each would open where the one before was left.
+  it('opens each page at its top, and leaves the focus alone', () => {
+    const focused = vi.spyOn(document, 'hasFocus').mockReturnValue(true);
+    try {
+      const { root, at, down } = open({ view: 'overview', guideOpen: false });
+      for (const view of ['entries', 'overview', 'add', 'overview', 'renew', 'overview', 'settings'] as const) {
+        down();
+        at({ view, guideOpen: false });
+        expect([view, root.scrollTop]).toEqual([view, 0]);
+        expect(document.activeElement).toBe(document.body);
+      }
+    } finally {
+      focused.mockRestore();
+    }
+  });
+
+  it('leaves a page where it is while what it shows changes', () => {
+    const { root, at, down } = open({ view: 'entries', guideOpen: false, busy: undefined });
+    down();
+    at({ view: 'entries', guideOpen: false, connections: [] });
+    expect(root.scrollTop).toBe(300);
+  });
+
+  describe('the guide reopened from Settings', () => {
     const title = () => screen.getByRole('heading', { level: 1 });
 
     it('opens and closes at the top of the page, the focus on its title', () => {
