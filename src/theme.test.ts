@@ -329,6 +329,13 @@ describe('host theme', () => {
       expect(narrow).toMatch(/\.ebs-cnt\.flash\[data-held\]::before\{content:attr\(data-held\);[^}]*visibility:hidden/);
     });
 
+    // The flash is bolder than the total: a hidden copy in its weight wraps where the total does not.
+    it('measures the room of a total in the weight of the total, on narrow and wide pages', () => {
+      const copies = rulesOf('.ebs-cnt.flash[data-held]::before');
+      expect(copies).toHaveLength(2);
+      for (const copy of copies) expect(copy).toContain('font-weight:400');
+    });
+
     it('sends Retry under the error of the form of the guide rather than over it', () => {
       expect(rule('.ebs-kv>dd')).toContain('flex-wrap:wrap');
       expect(rule('.ebs-kv>dd>.ebs-lgrow:has(>.ebs-note)')).toContain('flex-basis:8rem');

@@ -251,7 +251,7 @@ export const STYLES = `
 .ebs-acct{grid-template-columns:minmax(min(8rem,100%),1fr) auto auto;grid-template-areas:"l cnt act" "tags tags tags"}
 .ebs-cnt,.ebs-last{white-space:normal;text-align:end}
 .ebs-cnt.flash[data-held]{display:grid;grid-template-columns:minmax(0,1fr);min-width:6.5rem}
-.ebs-cnt.flash[data-held]::before{content:attr(data-held);grid-area:1/1;visibility:hidden}
+.ebs-cnt.flash[data-held]::before{content:attr(data-held);grid-area:1/1;font-weight:400;visibility:hidden}
 .ebs-cnt.flash[data-held]>span{grid-area:1/1;align-self:center;width:0;min-width:100%}
 .ebs-acct.has-last{grid-template-areas:"n cnt act" "s last act" "d d act" "tags tags tags"}
 .ebs-acct.has-last .ebs-tags{align-self:auto}
@@ -275,7 +275,7 @@ export const STYLES = `
 .ebs-cnt,.ebs-last{justify-self:start;text-align:start;white-space:normal}
 .ebs-cnt.flash{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ebs-cnt.flash[data-held]{display:grid;grid-template-columns:minmax(0,1fr);white-space:normal}
-.ebs-cnt.flash[data-held]::before{content:attr(data-held);grid-area:1/1;visibility:hidden}
+.ebs-cnt.flash[data-held]::before{content:attr(data-held);grid-area:1/1;font-weight:400;visibility:hidden}
 .ebs-cnt.flash[data-held]>span{grid-area:1/1;align-self:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ebs-tags{margin-block-start:.25rem}
 .ebs-tags .ebs-badge{max-width:100%;white-space:normal}
