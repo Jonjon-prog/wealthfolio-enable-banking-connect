@@ -443,7 +443,7 @@ function HistoryCard({ app }: { app: BankSync }) {
         <p className="ebs-histnone">{t('overview.history.empty')}</p>
       )}
       {view.toggle && (
-        <button className="ebs-btn ebs-btn-ghost ebs-btn-xs ebs-all" aria-expanded={expanded} onClick={toggle}>
+        <button className="ebs-btn ebs-btn-ghost ebs-btn-sm ebs-all" aria-expanded={expanded} onClick={toggle}>
           {view.toggle === 'more' ? t('overview.history.more') : t('overview.history.less')}
         </button>
       )}
