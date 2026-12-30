@@ -1,9 +1,19 @@
-import type { ImportLine } from './first-import';
+import {
+  importedTotal,
+  leftToImport,
+  outNote,
+  type FirstImport,
+  type ImportedStarts,
+  type ImportLine,
+} from './first-import';
 import { msg, type Message } from './message';
+import { sentences } from './overview';
+import { takesImports, type Connection } from './state';
 
 /*
  * The end of the setup guide: once every account is imported, Finish opens the overview under a screen that says what
- * came, whose pills carry to each account what it received. What is computed is here; `SetupEnd` shows it.
+ * came, whose pills carry to each account what it received. A guide reopened may have had nothing to import: the screen
+ * then says so, without a pill. What is computed is here; `SetupEnd` shows it.
  */
 
 /** What the guide's import brought, kept from the click on Finish, as leaving the guide forgets the import. */
@@ -12,6 +22,11 @@ export interface Ending {
   /** Nothing came, as Wealthfolio already had everything. */
   known: boolean;
   accounts: EndAccount[];
+  /**
+   * The guide asked nothing of a bank: the number of accounts linked, all synced before, or `left` when one of them
+   * cannot be imported for now, paused before its first sync, or archived or not found in Wealthfolio.
+   */
+  idle?: number | 'left';
 }
 
 export interface EndAccount {
@@ -32,21 +47,55 @@ export function endingOf(lines: readonly ImportLine[]): Ending {
   return { total, known, accounts };
 }
 
-/** What came, under the title of the end screen. `number`: the total in the user's format. */
-export const endNote = ({ total, known }: Ending, number: string): Message =>
-  total
-    ? msg('overview.account.transactions', { count: total, number })
-    : known
-      ? msg('guide.import.allKnown')
-      : msg('guide.end.noneYet');
+/**
+ * The end Finish shows: what the guide's import brought, once over. In a guide reopened with nothing left to import,
+ * what came before a failure, if anything, else why there was nothing. None in the first guide until its import is over.
+ */
+export function guideEnding({
+  firstImport,
+  connections,
+  reopened,
+  starts,
+}: {
+  firstImport?: FirstImport;
+  connections: readonly Connection[];
+  reopened: boolean;
+  starts?: ImportedStarts;
+}): Ending | undefined {
+  if (firstImport?.stage === 'over') return endingOf(firstImport.lines);
+  if (!reopened) return undefined;
+  if (firstImport && importedTotal(firstImport.lines)) return endingOf(firstImport.lines);
+  const { ready, paused } = leftToImport(connections, starts);
+  const linked = connections.flatMap((c) => c.accounts).filter(takesImports).length;
+  const left = ready > 0 || paused > 0 || outNote(connections) !== undefined;
+  return { total: 0, known: false, accounts: [], idle: left ? 'left' : linked };
+}
+
+/** "All set" would be false beside an account that cannot be imported: the guide is only finished. */
+export const endTitle = ({ idle }: Ending): Message =>
+  idle === 'left' ? msg('guide.end.finished') : msg('guide.end.title');
+
+/** What came, under the title of the end screen, or why nothing did. `number`: the total in the user's format. */
+export function endNote({ total, known, idle }: Ending, number: string): Message {
+  if (idle !== undefined) {
+    return idle === 'left' ? msg('guide.import.nothingNow') : msg('guide.end.synced', { count: idle });
+  }
+  if (total) return msg('overview.account.transactions', { count: total, number });
+  return known ? msg('guide.import.allKnown') : msg('guide.end.noneYet');
+}
+
+const asSentence = (text: Message) => msg('common.asSentence', { text });
 
 /** The end screen in a sentence, for a screen reader, and for the band when nothing may move. */
-export const endSentence = ({ total, known }: Ending, number: string): Message =>
-  total
-    ? msg('guide.end.transactions', { count: total, number })
-    : known
-      ? msg('guide.end.known')
-      : msg('guide.end.none');
+export function endSentence(ending: Ending, number: string): Message {
+  const { total, known, idle } = ending;
+  if (idle !== undefined) {
+    const note = endNote(ending, number);
+    return sentences(asSentence(endTitle(ending)), idle === 'left' ? asSentence(note) : note);
+  }
+  if (total) return msg('guide.end.transactions', { count: total, number });
+  return known ? msg('guide.end.known') : msg('guide.end.none');
+}
 
 /** The same beside something left to see to, where "all set" would contradict it. */
 export const endCount = (ending: Ending, number: string): Message =>

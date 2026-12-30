@@ -1007,6 +1007,10 @@ export const pt = {
       noneYet: '0 transações por enquanto',
       none: 'Tudo pronto · 0 transações por enquanto',
       known: 'Tudo pronto. Tudo já estava no Wealthfolio.',
+      synced_one: 'Sua conta vinculada já foi sincronizada.',
+      synced_many: 'Suas contas vinculadas já foram sincronizadas.',
+      synced_other: 'Suas contas vinculadas já foram sincronizadas.',
+      finished: 'Guia concluído',
     },
   },
   settings: {

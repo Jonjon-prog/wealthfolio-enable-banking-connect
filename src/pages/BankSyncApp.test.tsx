@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import type { AddonContext } from '@wealthfolio/addon-sdk';
-import { act, cleanup, render, screen } from '@testing-library/react';
+import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { BankSync } from '../hooks/useBankSync';
 import { installTestI18n } from '../test-utils/i18n';
@@ -9,11 +9,10 @@ import { BankSyncApp } from './BankSyncApp';
 const hook = vi.hoisted(() => ({ app: {} as unknown }));
 vi.mock('../hooks/useBankSync', () => ({ useBankSync: () => hook.app }));
 vi.mock('./GuideView', () => ({
-  GuideView: ({ onFinish }: { onFinish: () => void }) => (
+  GuideView: () => (
     <>
       <h1 tabIndex={-1}>Guide</h1>
       <p>the guide</p>
-      <button onClick={onFinish}>Finish</button>
     </>
   ),
 }));
@@ -110,13 +109,6 @@ describe('BankSyncApp', () => {
       } finally {
         focused.mockRestore();
       }
-    });
-
-    it('ends on Finish without the end screen of a first setup', () => {
-      const finishImport = vi.fn();
-      open({ view: 'guide', guideOpen: true, reopened: true, finishImport });
-      act(() => screen.getByRole('button', { name: 'Finish' }).click());
-      expect(finishImport).toHaveBeenCalledExactlyOnceWith();
     });
   });
 });

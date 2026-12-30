@@ -11568,18 +11568,39 @@ describe('useBankSync: the setup guide reopened from Settings', () => {
     expect(result.current).toMatchObject({ view: 'guide', guide: 2, reopened: true });
   });
 
-  it('imports only the account that never synced, and the band then says what came', async () => {
+  it('imports only the account that never synced, and the band tells the last sync once the end said what came', async () => {
     const { result, deps, data } = await onImport([NEVER]);
     await act(() => Promise.all([result.current.startImport(), result.current.startImport()]));
     expect(deps.getTransactions.mock.calls.map(([uid]) => uid)).toEqual(['a-2']);
     expect(result.current.firstImport).toMatchObject({ stage: 'over', lines: [{ uid: 'a-2' }] });
     expect(stored(data)[0].accounts[0].lastSyncedAt).toBe(SYNCED_AT);
-    act(() => result.current.finishImport());
+    act(() => result.current.finishImport('shown'));
+    expect(result.current).toMatchObject({ view: 'overview', reopened: false, arrival: undefined });
+  });
+
+  it('tells in the band what came where nothing may move, as after a first setup', async () => {
+    const { result } = await onImport([NEVER]);
+    await act(() => result.current.startImport());
+    act(() => result.current.finishImport('told'));
     expect(result.current).toMatchObject({
       view: 'overview',
       reopened: false,
-      arrival: { kind: 'imported', ending: { total: 3 } },
+      arrival: { kind: 'ready', ending: { total: 3 } },
     });
+  });
+
+  it('finishes with nothing imported without a write, a call to a bank nor a word in the band', async () => {
+    for (const end of ['shown', 'told'] as const) {
+      const { result, api, deps } = await onImport();
+      await act(async () => void (await new Promise((r) => setTimeout(r, 10))));
+      const writes = [api.storage.set, api.storage.delete, api.secrets.set, api.secrets.delete];
+      writes.forEach((write) => write.mockClear());
+      act(() => result.current.finishImport(end));
+      await act(async () => void (await new Promise((r) => setTimeout(r, 10))));
+      expect(result.current).toMatchObject({ view: 'overview', reopened: false, arrival: undefined });
+      writes.forEach((write) => expect(write).not.toHaveBeenCalled());
+      expect(deps.getTransactions).not.toHaveBeenCalled();
+    }
   });
 
   it('asks nothing of a bank with nothing left to import', async () => {
@@ -11656,8 +11677,37 @@ describe('useBankSync: the setup guide reopened from Settings', () => {
     expect(result.current.firstImport!.lines.map((l) => l.progress.state)).toEqual(['done', 'failed']);
     await act(() => result.current.startImport());
     expect(deps.getTransactions.mock.calls.map(([uid]) => uid)).toEqual(['a-2', 'a-3', 'a-3']);
+    act(() => result.current.finishImport('told'));
+    expect(result.current.arrival).toMatchObject({ kind: 'ready', ending: { total: 6 } });
+  });
+
+  it('says nothing in the band of an import that brought nothing before a failure, once another sync did', async () => {
+    const two = { ...NEVER, accounts: [...NEVER.accounts, { ...NEVER.accounts[1], uid: 'a-3', accountId: 'wf-3' }] };
+    const { result, deps, api } = await onImport([two], { imported: 0 });
+    deps.getTransactions
+      .mockImplementationOnce(async () => [])
+      .mockRejectedValueOnce(new UnreachableError(msg('errors.unreachable')));
+    await act(() => result.current.startImport());
+    act(() => result.current.leaveImport());
+    await act(async () => {
+      await updateConnections(api.storage, (list) =>
+        list.map((c) => ({ ...c, accounts: c.accounts.map((a) => ({ ...a, lastSyncedAt: SYNCED_AT })) })),
+      );
+    });
+    expect(result.current.firstImport).toMatchObject({ stage: 'ready' });
+    act(() => result.current.finishImport('told'));
+    expect(result.current).toMatchObject({ view: 'overview', arrival: undefined });
+  });
+
+  it('says in the band what came before a failure, finished without the end screen', async () => {
+    const two = { ...NEVER, accounts: [...NEVER.accounts, { ...NEVER.accounts[1], uid: 'a-3', accountId: 'wf-3' }] };
+    const { result, deps } = await onImport([two]);
+    deps.getTransactions
+      .mockImplementationOnce(async () => [])
+      .mockRejectedValueOnce(new UnreachableError(msg('errors.unreachable')));
+    await act(() => result.current.startImport());
     act(() => result.current.finishImport());
-    expect(result.current.arrival).toMatchObject({ kind: 'imported', ending: { total: 6 } });
+    expect(result.current.arrival).toMatchObject({ kind: 'imported', ending: { total: 3 } });
   });
 
   it('resumes only the paused account that never synced', async () => {

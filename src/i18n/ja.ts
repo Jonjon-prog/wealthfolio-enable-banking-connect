@@ -853,6 +853,8 @@ export const ja = {
       noneYet: '取引は今のところ 0 件',
       none: '準備が整いました · 取引は今のところ 0 件',
       known: '準備が整いました。すべてすでに Wealthfolio にありました。',
+      synced_other: '連携済みの口座はすでに同期済みです。',
+      finished: 'ガイドが完了しました',
     },
   },
   settings: {

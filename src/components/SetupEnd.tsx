@@ -6,10 +6,11 @@ import { useI18n } from '../i18n';
 import {
   END_MS,
   endColor,
-  endingOf,
   endNote,
   endSentence,
+  endTitle,
   flightDelay,
+  guideEnding,
   LAND_MS,
   landDelay,
   leftIn,
@@ -133,7 +134,8 @@ const aimedAt = ({ connections, stats, busy, waiting, leftOpen, accountNames, wa
   ]);
 
 /**
- * The end of the setup guide, from the click on Finish to the overview: `start` is that click. Three seconds at most,
+ * The end of the setup guide, from the click on Finish to the overview: `start` is that click, in a guide reopened as
+ * in the first one, with or without an import. Three seconds at most,
  * that a click or Escape cuts short, and so does any change the pills could miss: a timer ends it, never the end of a
  * motion, which a hidden page may hold back.
  */
@@ -182,8 +184,8 @@ export function useSetupEnd(
 
   const start = () => {
     const root = page.current;
-    if (running || !root || app.firstImport?.stage !== 'over') return;
-    const ending = endingOf(app.firstImport.lines);
+    const ending = guideEnding(app);
+    if (running || !root || !ending) return;
     setSaid(text(endSentence(ending, formatDecimal(ending.total, { maximumFractionDigits: 0 }))));
     if (window.matchMedia?.('(prefers-reduced-motion:reduce)').matches) {
       setCalm(true);
@@ -383,6 +385,8 @@ function EndScreen({
   /** When a pill appears, then, once the overview opens, when it goes. */
   const appears = (i: number, gone: number) => `${360 + 30 * i}ms${open ? `,${gone}ms` : ''}`;
   const lines = (pills?.own.length ?? 0) + (pills?.rest ? 1 : 0);
+  /** A sentence, on its own line, rather than a number after the title. */
+  const apart = ending.known || ending.idle !== undefined;
 
   return (
     <>
@@ -412,9 +416,9 @@ function EndScreen({
                 </svg>
               </span>
               <p>
-                <strong>{t('guide.end.title')}</strong>{' '}
-                <span className={ending.known ? 'ebs-end-n own' : 'ebs-end-n'}>
-                  {!ending.known && <span className="ebs-end-dot">· </span>}
+                <strong>{text(endTitle(ending))}</strong>{' '}
+                <span className={apart ? 'ebs-end-n own' : 'ebs-end-n'}>
+                  {!apart && <span className="ebs-end-dot">· </span>}
                   {text(endNote(ending, number(ending.total)))}
                 </span>
               </p>

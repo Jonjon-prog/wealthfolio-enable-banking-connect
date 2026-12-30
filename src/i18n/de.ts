@@ -953,6 +953,9 @@ export const de = {
       noneYet: '0 Transaktionen bisher',
       none: 'Alles bereit · 0 Transaktionen bisher',
       known: 'Alles bereit. Alles war bereits in Wealthfolio.',
+      synced_one: 'Ihr verknüpftes Konto wurde bereits synchronisiert.',
+      synced_other: 'Ihre verknüpften Konten wurden bereits synchronisiert.',
+      finished: 'Anleitung abgeschlossen',
     },
   },
   settings: {

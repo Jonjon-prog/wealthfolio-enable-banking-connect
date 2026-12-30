@@ -1,14 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import type { ImportLine, ImportProgress } from './first-import';
-import { msg } from './message';
+import type { FirstImport, ImportLine, ImportProgress } from './first-import';
+import { formatEnglish, msg } from './message';
 import {
   chroma,
   END_MS,
   endColor,
   endCount,
   endingOf,
+  endNote,
   endSentence,
+  endTitle,
   flightDelay,
+  guideEnding,
   leftIn,
   openingMs,
   openMs,
@@ -17,7 +20,7 @@ import {
   shownTotal,
   type Box,
 } from './setup-end';
-import type { Connection } from './state';
+import type { Connection, LinkedAccount } from './state';
 
 const connection = { sessionId: 's1' } as Connection;
 const line = (uid: string, progress: ImportProgress, accountId = `w-${uid}`): ImportLine => ({
@@ -250,5 +253,106 @@ describe('where a pill lands', () => {
     expect(spot([box(412, 110, 150, 40)], { rtl: true })).toEqual({ x: 260, y: 130 });
     const above = spot([box(412, 110, 150, 40), box(16, 110, 250, 40)], { rtl: true });
     expect(above.x - size.width / 2).toBe(count.left);
+  });
+});
+
+describe('the end of the guide, from what is saved and what it imported', () => {
+  const account = (uid: string, over: Partial<LinkedAccount> = {}): LinkedAccount => ({
+    uid,
+    name: uid,
+    currency: 'EUR',
+    accountId: `w-${uid}`,
+    lastSyncedAt: 1,
+    ...over,
+  });
+  const never = { lastSyncedAt: undefined };
+  const bank = (...accounts: LinkedAccount[]): Connection[] => [
+    {
+      sessionId: 's1',
+      aspsp: { name: 'Demo Bank', country: 'FR' },
+      validUntil: '2027-05-01T00:00:00Z',
+      accounts,
+    },
+  ];
+  const held = (stage: FirstImport['stage'], ...lines: ImportLine[]): FirstImport => ({ stage, lines });
+  const failed: ImportProgress = { state: 'failed', failure: { cause: 'bank' } };
+  const told = (ending: ReturnType<typeof guideEnding>) =>
+    ending &&
+    [endTitle(ending), endNote(ending, `${ending.total}`), endSentence(ending, `${ending.total}`)].map(english);
+  const english = (message: Parameters<typeof formatEnglish>[0]) => formatEnglish(message);
+
+  it('is what the import brought, in a guide reopened as in the first one', () => {
+    const firstImport = held('over', line('a', done(79)), line('b', done(0)));
+    for (const reopened of [false, true]) {
+      expect(guideEnding({ firstImport, connections: bank(account('a')), reopened })).toEqual(
+        endingOf(firstImport.lines),
+      );
+    }
+  });
+
+  it('is none in the first guide until its import is over', () => {
+    for (const firstImport of [undefined, held('ready', line('a', done(3))), held('running', line('a', done(3)))]) {
+      expect(guideEnding({ firstImport, connections: bank(account('a')), reopened: false })).toBeUndefined();
+    }
+  });
+
+  it.each([
+    ['one account', [account('a')], 'Your linked account has already synced.'],
+    ['two', [account('a'), account('b')], 'Your linked accounts have already synced.'],
+    // It synced before its pause.
+    ['one paused since', [account('a', { syncEnabled: false })], 'Your linked account has already synced.'],
+    // Neither is linked.
+    [
+      'one to link and one left out',
+      [account('a'), account('b', { accountId: undefined }), account('c', { accountId: undefined, ignored: true })],
+      'Your linked account has already synced.',
+    ],
+  ])('says that all is set with %s synced before, never a number of transactions', (_which, accounts, note) => {
+    const ending = guideEnding({ connections: bank(...accounts), reopened: true });
+    expect(ending).toMatchObject({ total: 0, accounts: [] });
+    expect(told(ending)).toEqual(["You're all set", note, `You're all set. ${note}`]);
+  });
+
+  it.each([
+    ['paused and never synced', [account('a', { ...never, syncEnabled: false })]],
+    ['the same beside one that synced', [account('a'), account('b', { ...never, syncEnabled: false })]],
+    ['archived in Wealthfolio', [account('a', { absent: 'archived' })]],
+    ['not found there', [account('a', { absent: 'unknown' })]],
+    ['archived beside one that synced', [account('a'), account('b', { absent: 'archived' })]],
+  ] as Array<[string, LinkedAccount[]]>)('only says that the guide is finished with one %s', (_which, accounts) => {
+    expect(told(guideEnding({ connections: bank(...accounts), reopened: true }))).toEqual([
+      'Guide finished',
+      'Nothing to import for now',
+      'Guide finished. Nothing to import for now.',
+    ]);
+  });
+
+  // The guide brought nothing: what another sync brought since the failure would contradict a number, or "already there".
+  it.each([
+    ['had none', done(0)],
+    ['had only what Wealthfolio held', done(0, { duplicates: 12 })],
+  ])('leaves out an import that failed for one account when the other %s', (_what, progress) => {
+    const firstImport = held('ready', line('a', progress), line('b', failed));
+    const connections = bank(account('a'), account('b'));
+    expect(told(guideEnding({ firstImport, connections, reopened: true }))).toEqual([
+      "You're all set",
+      'Your linked accounts have already synced.',
+      "You're all set. Your linked accounts have already synced.",
+    ]);
+    // Told as it is while it is what Finish follows.
+    const over = held('over', line('a', progress));
+    expect(guideEnding({ firstImport: over, connections, reopened: true })!.idle).toBeUndefined();
+  });
+
+  it('is what came before a failure, once nothing is left to import', () => {
+    const firstImport = held('ready', line('a', done(79)), line('b', failed));
+    const connections = bank(account('a'), account('b'));
+    expect(guideEnding({ firstImport, connections, reopened: true })).toMatchObject({ total: 79, known: false });
+    // Nothing came: the import failed for each, and another sync brought them since.
+    expect(
+      told(
+        guideEnding({ firstImport: held('ready', line('a', failed)), connections: bank(account('a')), reopened: true }),
+      ),
+    ).toEqual(["You're all set", 'Your linked account has already synced.', expect.any(String)]);
   });
 });

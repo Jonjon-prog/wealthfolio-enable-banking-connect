@@ -141,7 +141,7 @@ import {
   loadSetupDone,
   type GuideScreen,
 } from '../lib/setup-guide';
-import { endingOf } from '../lib/setup-end';
+import { guideEnding } from '../lib/setup-end';
 import { awaitsHashes, HASHES_WAIT_MS, isReadable, sessionAccounts, withAccountHashes } from '../lib/session-accounts';
 import { DEFAULT_SETTINGS, loadSettings, patchSettings, type Settings } from '../lib/settings';
 import { spendingWarning, type SpendingContextLike } from '../lib/spending-check';
@@ -2895,20 +2895,24 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
   /**
    * The user finishes the guide. The overview tells the bank connected after an import that left an account behind;
    * once every one is imported, nothing when the end screen said what came (`shown`), else that itself (`told`).
-   * After a guide reopened, whose banks may be connected for long, it tells what came, if anything was imported.
+   * After a guide reopened, whose banks may be connected for long, it tells what came in place of the bank connected,
+   * and nothing when nothing was imported.
    */
   const finishImport = (end?: 'shown' | 'told') => {
-    if (reopenedRef.current) {
-      const lines = firstImportRef.current?.lines ?? [];
-      setView('overview');
-      if (lines.some((l) => l.progress.state === 'done')) setArrival({ kind: 'imported', ending: endingOf(lines) });
-      return;
-    }
-    const last = linkedBanks(seen(connectionsRef.current)).at(-1);
-    const ending = end === 'told' && firstImportRef.current && endingOf(firstImportRef.current.lines);
+    const again = reopenedRef.current;
+    const connections = seen(connectionsRef.current);
+    const ending = guideEnding({
+      firstImport: firstImportRef.current,
+      connections,
+      reopened: again,
+      starts: startsRef.current,
+    });
+    const last = linkedBanks(connections).at(-1);
     setView('overview');
-    if (ending) setArrival({ kind: 'ready', ending });
-    else if (!end && last) setArrival(linkedArrival(last));
+    if (end === 'shown') return;
+    if (end === 'told' || again) {
+      if (ending && ending.idle === undefined) setArrival({ kind: end === 'told' ? 'ready' : 'imported', ending });
+    } else if (last) setArrival(linkedArrival(last));
   };
 
   /**
