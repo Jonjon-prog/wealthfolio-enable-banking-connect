@@ -190,11 +190,17 @@ function pair<A>(
   );
 }
 
-/** What the id of a transaction without a reference is made of, but for its number among those alike. */
-function hashOf(tx: BankTransaction, { counterparty, remittance }: BankText): string {
+/** What tells a transaction without a reference. */
+function fieldsOf(tx: BankTransaction, { counterparty, remittance }: BankText) {
   const { amount, currency } = tx.transaction_amount;
-  return [bookedOn(tx), tx.credit_debit_indicator, amount, currency, counterparty, remittance].join('|');
+  return [bookedOn(tx), tx.credit_debit_indicator, amount, currency, counterparty, remittance];
 }
+
+/**
+ * What its id is made of, but for its number among those alike. Two that differ may share it, as a bank may write a `|`
+ * itself, so compare the fields: this only stays as the ids are stored so.
+ */
+const hashOf = (fields: readonly unknown[]) => fields.join('|');
 
 /** As Wealthfolio stores it, without the spaces around. `isReadable` does not check this field, as no import needs it. */
 const transactionIdOf = ({ transaction_id: id }: BankTransaction) => (typeof id === 'string' ? id.trim() : '');
@@ -203,7 +209,7 @@ const transactionIdOf = ({ transaction_id: id }: BankTransaction) => (typeof id 
 interface Unreferenced<A> {
   raw: BankTransaction;
   content: Content;
-  hash: string;
+  fields: unknown[];
   former?: A;
   /** Its number among those alike. */
   rank: number;
@@ -214,7 +220,7 @@ interface Former<A> {
   activity: A;
   id: string;
   /** What the bank gave then. */
-  kept?: { hash: string; content: Content };
+  kept?: { fields: unknown[]; content: Content };
 }
 
 function formersOf<A extends StoredActivity>(activities: readonly A[], held: ReadonlySet<A | undefined>): Former<A>[] {
@@ -225,7 +231,7 @@ function formersOf<A extends StoredActivity>(activities: readonly A[], held: Rea
     if (!isReadable(kept)) return [{ activity, id }];
     // Under a reference, a hash or the id of another addon, the transaction it kept says nothing here.
     if (kept.entry_reference || transactionIdOf(kept) !== id) return [];
-    return [{ activity, id, kept: { hash: hashOf(kept, bankText(kept)), content: contentOf(kept) } }];
+    return [{ activity, id, kept: { fields: fieldsOf(kept, bankText(kept)), content: contentOf(kept) } }];
   });
 }
 
@@ -254,12 +260,12 @@ function recognize<A extends StoredActivity>(transactions: readonly Unreferenced
   };
   // Of two alike, the one of that id first, so that the line of the new one is the one to import.
   take(
-    ({ id, kept }) => kept && [id, kept.hash],
-    ({ raw, hash }) => [transactionIdOf(raw), hash],
+    ({ id, kept }) => kept && [id, kept.fields],
+    ({ raw, fields }) => [transactionIdOf(raw), fields],
   );
   take(
-    ({ kept }) => kept && [kept.hash],
-    ({ hash }) => [hash],
+    ({ kept }) => kept?.fields,
+    ({ fields }) => fields,
   );
   // Worded otherwise since.
   take(
@@ -337,7 +343,7 @@ export function identify<A extends StoredActivity>(
   const unreferenced = new Map(
     found.flatMap((one): Array<[typeof one, Unreferenced<A>]> => {
       const { raw, content, text } = one;
-      return raw.entry_reference ? [] : [[one, { raw, content, hash: hashOf(raw, text), rank: 0 }]];
+      return raw.entry_reference ? [] : [[one, { raw, content, fields: fieldsOf(raw, text), rank: 0 }]];
     }),
   );
   recognize([...unreferenced.values()], formersOf(activities, held));
@@ -347,8 +353,9 @@ export function identify<A extends StoredActivity>(
   for (const recognized of [true, false]) {
     for (const one of unreferenced.values()) {
       if (!!one.former !== recognized) continue;
-      one.rank = ranks.get(one.hash) ?? 0;
-      ranks.set(one.hash, one.rank + 1);
+      const hash = hashOf(one.fields);
+      one.rank = ranks.get(hash) ?? 0;
+      ranks.set(hash, one.rank + 1);
     }
   }
 
@@ -361,8 +368,8 @@ export function identify<A extends StoredActivity>(
       const doubt = doubtful(one, known.get(reference) ?? []);
       return { ...base, id: numbered(reference), ...(doubt && { doubt }) };
     }
-    const { hash, rank, former } = unreferenced.get(one)!;
-    const id = `h:${hash}#${rank}`;
+    const { fields, rank, former } = unreferenced.get(one)!;
+    const id = `h:${hashOf(fields)}#${rank}`;
     const stored = byId.get(id) ?? former;
     return { ...base, id: importedRef(stored?.sourceRecordId) ?? id, ...(stored && { activity: stored }) };
   });
