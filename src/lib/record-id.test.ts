@@ -788,6 +788,17 @@ describe('two transactions without a reference whose name and text only join int
     expect(await sync([OTHER, FIRST, FIRST])).toEqual([[0, 3]]);
   });
 
+  it.each([
+    ['a text', 3.8, '3.8'],
+    ['a number', '3.8', 3.8],
+  ])('are not two when the bank now gives the same amount as %s', async (_name, then, now) => {
+    const paidIn = (amount: unknown) =>
+      tx(null, amount as string, '2026-12-05', { transaction_id: null, remittance_information: ['CB BAKERY'] });
+    const { sync } = start();
+    expect(await sync([paidIn(then)])).toEqual([[1, 0]]);
+    expect(await sync([paidIn(now)])).toEqual([[0, 1]]);
+  });
+
   it('are known by their id when what the activity kept cannot be read', async () => {
     const { sync, held } = start();
     held.push(formerIn(FIRST, 'wf-1', { sourceRecordId: `${SOURCE_PREFIX}${HASH}#0`, metadata: {} }));
