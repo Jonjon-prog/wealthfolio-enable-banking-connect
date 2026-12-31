@@ -190,10 +190,10 @@ function pair<A>(
   );
 }
 
-/** What tells a transaction without a reference. */
+/** What tells a transaction without a reference: its amount as a text, whether the bank gives a number or not. */
 function fieldsOf(tx: BankTransaction, { counterparty, remittance }: BankText) {
   const { amount, currency } = tx.transaction_amount;
-  return [bookedOn(tx), tx.credit_debit_indicator, amount, currency, counterparty, remittance];
+  return [bookedOn(tx), tx.credit_debit_indicator, String(amount), currency, counterparty, remittance];
 }
 
 /**
