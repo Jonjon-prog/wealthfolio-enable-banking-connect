@@ -580,6 +580,15 @@ describe('a transaction 1.x imported under its transaction_id, as the bank gives
     expect(await sync([bare('T2', '3.80', 'CB COFFEE'), T])).toEqual([[1, 1]]);
   });
 
+  it('leaves another transaction to import whose name and text only join into the same words', async () => {
+    const { sync, texts, held } = start();
+    held.push(former({ ...bare('T1', '3.80', 'C'), creditor: { name: 'A|B' } }));
+    const other = { ...bare('T2', '3.80', 'B|C'), creditor: { name: 'A' } };
+    expect(await sync([other])).toEqual([[1, 0]]);
+    expect(texts()).toEqual(['B|C']);
+    expect(await sync([other])).toEqual([[0, 1]]);
+  });
+
   it('keeps what the bank said then over a transaction_id it gives to another one', async () => {
     const { sync, texts, held } = start();
     held.push(former(T));
