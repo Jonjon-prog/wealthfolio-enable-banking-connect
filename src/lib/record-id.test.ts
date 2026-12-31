@@ -745,6 +745,57 @@ describe('a transaction 1.x imported under its transaction_id, as the bank gives
   });
 });
 
+describe('two transactions without a reference whose name and text only join into the same words', () => {
+  const paid = (name: string, words: string) =>
+    tx(null, '10.99', '2026-12-05', { creditor: { name }, remittance_information: [words] });
+  const FIRST = paid('PAYPAL|SPOTIFY', 'PLAN');
+  const OTHER = paid('PAYPAL', 'SPOTIFY|PLAN');
+  const HASH = 'h:2026-12-05|DBIT|10.99|EUR|PAYPAL|SPOTIFY|PLAN';
+  const ids = (holds: Array<Array<string | undefined>>) => holds.map(([id]) => id);
+
+  it.each([
+    ['one', [FIRST, OTHER]],
+    ['the other', [OTHER, FIRST]],
+  ])('take the ids they always had when the bank gives %s first', async (_name, both) => {
+    const { sync, holds } = start();
+    expect(await sync(both)).toEqual([[2, 0]]);
+    expect(ids(holds())).toEqual([`${HASH}#0`, `${HASH}#1`]);
+    expect(await sync([...both].reverse())).toEqual([[0, 2]]);
+  });
+
+  it('are both imported when the bank gives the second one without the first', async () => {
+    const { sync, holds, texts } = start();
+    expect(await sync([FIRST])).toEqual([[1, 0]]);
+    expect(await sync([OTHER])).toEqual([[1, 0]]);
+    expect(ids(holds())).toEqual([`${HASH}#0`, `${HASH}#1`]);
+    expect(texts()).toEqual(['PLAN', 'SPOTIFY|PLAN']);
+    for (const again of [[OTHER], [FIRST], [OTHER, FIRST]]) expect(await sync(again)).toEqual([[0, again.length]]);
+  });
+
+  it('are both imported when 1.x imported the first one under its hash', async () => {
+    const { sync, holds, held } = start();
+    held.push(formerIn(FIRST, 'wf-1', { sourceRecordId: `${LEGACY_SOURCE_PREFIX}${HASH}#0` }));
+    expect(await sync([OTHER])).toEqual([[1, 0]]);
+    expect(ids(holds())).toEqual([`${LEGACY_SOURCE_PREFIX}${HASH}#0`, `${HASH}#1`]);
+    expect(await sync([FIRST, OTHER])).toEqual([[0, 2]]);
+  });
+
+  it('leave their number to each other when one more comes', async () => {
+    const { sync, holds } = start();
+    await sync([FIRST, OTHER]);
+    expect(await sync([FIRST, FIRST, OTHER])).toEqual([[1, 2]]);
+    expect(ids(holds())).toEqual([`${HASH}#0`, `${HASH}#1`, `${HASH}#2`]);
+    expect(await sync([OTHER, FIRST, FIRST])).toEqual([[0, 3]]);
+  });
+
+  it('are known by their id when what the activity kept cannot be read', async () => {
+    const { sync, held } = start();
+    held.push(formerIn(FIRST, 'wf-1', { sourceRecordId: `${SOURCE_PREFIX}${HASH}#0`, metadata: {} }));
+    expect(await sync([FIRST])).toEqual([[0, 1]]);
+    expect(await sync([OTHER])).toEqual([[0, 1]]);
+  });
+});
+
 describe('legacyRefs', () => {
   it('reads the references stored under the former id, in this addon’s format', () => {
     const refs = legacyRefs([
