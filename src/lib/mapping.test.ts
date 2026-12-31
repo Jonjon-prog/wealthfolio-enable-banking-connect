@@ -22,7 +22,7 @@ describe('mapTransactions', () => {
       activityType: 'WITHDRAWAL',
       amount: 12.5,
       currency: 'EUR',
-      date: '2026-11-20T12:00:00Z',
+      date: '2026-11-20T10:00:00Z',
       sourceRecordId: 'ref-1',
       payee: 'Boulangerie',
       description: 'CB BOULANGERIE 20/11',
@@ -81,21 +81,29 @@ describe('mapTransactions', () => {
     expect(row.amount).toBe(3);
   });
 
-  it('dates each row at noon UTC, so the day stays the same in every time zone from UTC-11 to UTC+11', () => {
-    const [row] = mapTransactions('w', [base]);
-    const dayIn = (timeZone: string) =>
-      new Intl.DateTimeFormat('en-CA', { timeZone }).format(new Date(row.date as string));
+  it.each([
+    ['Pacific/Honolulu', '2026-11-20'],
+    ['America/Los_Angeles', '2026-11-20'],
+    ['Europe/Paris', '2026-11-20'],
+    ['Asia/Tokyo', '2026-11-20'],
+    ['Pacific/Fiji', '2026-11-20'],
+    // Winter, then summer.
+    ['Pacific/Auckland', '2026-07-20'],
+    ['Pacific/Auckland', '2026-12-20'],
+    ['Pacific/Chatham', '2026-12-20'],
+  ])('dates each row at an hour of UTC that keeps the day of the bank in %s, on %s', (timeZone, day) => {
+    const [row] = mapTransactions('w', [{ ...base, booking_date: day }]);
+    expect(new Intl.DateTimeFormat('en-CA', { timeZone }).format(new Date(row.date as string))).toBe(day);
+  });
 
-    expect(['America/Los_Angeles', 'Europe/Paris', 'Asia/Tokyo'].map(dayIn)).toEqual([
-      '2026-11-20',
-      '2026-11-20',
-      '2026-11-20',
-    ]);
+  it('keeps the time of the bank when it gives one', () => {
+    const [row] = mapTransactions('w', [{ ...base, booking_date: '2026-11-20T23:30:00+13:00' }]);
+    expect(row.date).toBe('2026-11-20T23:30:00+13:00');
   });
 
   it('falls back to value_date when booking_date is missing', () => {
     const [row] = mapTransactions('w', [{ ...base, booking_date: undefined, value_date: '2026-11-19' }]);
-    expect(row.date).toBe('2026-11-19T12:00:00Z');
+    expect(row.date).toBe('2026-11-19T10:00:00Z');
   });
 
   it('never uses transaction_id as the id, because Enable Banking says it can change between fetches', () => {

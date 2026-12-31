@@ -84,7 +84,7 @@ describe('calendarDate', () => {
     expect(calendarDate('2026-12-06')).toEqual({ calendarDate: '2026-12-06' });
   });
 
-  it('reads a Date in UTC, as activities are stored at noon UTC', () => {
+  it('reads a Date in UTC, as activities are stored at an hour of the UTC day', () => {
     expect(calendarDate(new Date('2026-12-06T12:00:00Z'))).toEqual({ calendarDate: '2026-12-06' });
   });
 

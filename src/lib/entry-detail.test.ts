@@ -395,6 +395,10 @@ describe('an activity changed in Wealthfolio', () => {
     expect(changed({ amount: '19', date: '2026-12-14T00:00:00+00:00' })).toEqual(['amount', 'day']);
   });
 
+  it('is not told by the hour of its day, which earlier versions stored otherwise', () => {
+    for (const hour of ['00', '10', '12']) expect(changed({ date: `2026-12-15T${hour}:00:00+00:00` })).toEqual([]);
+  });
+
   it('is not told by its type, which the user corrects on purpose', () => {
     expect(changed({ activityType: 'TRANSFER_OUT' as ActivityDetails['activityType'] })).toEqual([]);
   });
