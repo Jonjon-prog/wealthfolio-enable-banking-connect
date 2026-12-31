@@ -1570,7 +1570,7 @@ export const SCENARIOS: Scenario[] = [
     id: 'no-return-address',
     title: 'No return address',
     description:
-      'Credentials saved on a newer web host, but no return address any more: Add a bank says so and the banks cannot be picked. Settings shows the address of Wealthfolio, read-only: Use this address saves it, Enter another address opens a field.',
+      'Credentials saved on a newer web host, but no return address any more: the overview says so, and Open settings leads there. Settings shows the address of Wealthfolio, read-only: Use this address saves it, Enter another address opens a field.',
     apply(world) {
       world.host = 'web';
       world.redirectUrl = null;
