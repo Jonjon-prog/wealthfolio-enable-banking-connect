@@ -1,4 +1,4 @@
-import { ADDON_ID } from './addon-id';
+import { ADDON_ID, LEGACY_ADDON_ID } from './addon-id';
 
 /** What the addon kept with an activity it imported, as the host hands it back. */
 export interface WithMetadata {
@@ -36,4 +36,14 @@ function ownMetadata(metadata: WithMetadata['metadata']): Record<string, unknown
 export function keptTransaction(activity: WithMetadata): Record<string, unknown> | undefined {
   const raw = ownMetadata(activity.metadata)?.raw;
   return isRecord(raw) ? raw : undefined;
+}
+
+/**
+ * The same for an activity imported up to 1.x, under the former id of the addon. Two other addons share that id, and
+ * keep something else there.
+ */
+export function formerTransaction(activity: WithMetadata): Record<string, unknown> | undefined {
+  const addons = storedMetadata(activity.metadata)?.addons;
+  const own = isRecord(addons) ? addons[LEGACY_ADDON_ID] : undefined;
+  return isRecord(own) && isRecord(own.raw) ? own.raw : undefined;
 }

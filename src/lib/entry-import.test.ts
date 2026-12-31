@@ -1,6 +1,6 @@
 import type { ActivityImport } from '@wealthfolio/addon-sdk';
 import { describe, expect, it, vi } from 'vitest';
-import { wealthfolio } from '../test-utils/wealthfolio';
+import { former, wealthfolio } from '../test-utils/wealthfolio';
 import { SOURCE_PREFIX } from './addon-id';
 import type { BankTransaction } from './bank-transaction';
 import { checkAlone, importAlone, type AloneDeps } from './entry-import';
@@ -110,6 +110,23 @@ describe('a transaction imported alone', () => {
     expect(await alone(second, [first, second])).toMatchObject({ state: 'imported' });
     expect(ids()).toEqual(['h:2026-12-10|DBIT|2.10|EUR||TEXT#1']);
     expect(await sync([first, second])).toEqual([1, 1]);
+  });
+
+  it('is held when 1.x imported it under its transaction_id, and goes in beside one alike it did', async () => {
+    const bare = (id: string) => ({ ...tx(null, '3.80', '2026-12-05'), transaction_id: id });
+    const [known, twin] = [bare('T1'), bare('T2')];
+    for (const list of [
+      [known, twin],
+      [twin, known],
+    ]) {
+      const { alone, sync, held, ids } = start();
+      held.push(former(known, 'wf-1'));
+      expect(await alone(known, list)).toEqual({ state: 'held' });
+      expect(await alone(twin, list)).toEqual({ state: 'imported', id: 'h:2026-12-05|DBIT|3.80|EUR||TEXT#1' });
+      expect(await alone(twin, list)).toEqual({ state: 'held' });
+      expect(await sync([bare('X1'), bare('X2')])).toEqual([0, 2]);
+      expect(ids()).toHaveLength(2);
+    }
   });
 
   it('is left to a sync when it may be one imported before the list starts', async () => {

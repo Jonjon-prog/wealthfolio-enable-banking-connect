@@ -1,5 +1,6 @@
 import type { ActivityImport, ActivityUpdate } from '@wealthfolio/addon-sdk';
-import { SOURCE_PREFIX } from '../lib/addon-id';
+import { LEGACY_SOURCE_PREFIX, SOURCE_PREFIX } from '../lib/addon-id';
+import type { BankTransaction } from '../lib/bank-transaction';
 import type { HostAccount } from '../lib/host-accounts';
 
 /** An activity as Wealthfolio stores it. */
@@ -12,6 +13,21 @@ export interface Held {
   activityType: string;
   metadata?: Record<string, unknown>;
 }
+
+/**
+ * The activity 1.x made of a debit the bank gave without a reference, as Wealthfolio stored it: its id and what it kept
+ * are both under the former id of the addon.
+ */
+export const former = (raw: BankTransaction, accountId: string, more: Partial<Held> = {}): Held => ({
+  id: `former-${raw.transaction_id}`,
+  accountId,
+  sourceRecordId: `${LEGACY_SOURCE_PREFIX}${raw.transaction_id}`,
+  date: `${raw.booking_date}T00:00:00+00:00`,
+  amount: String(Number(raw.transaction_amount.amount)),
+  activityType: 'WITHDRAWAL',
+  metadata: { addons: { 'enable-banking-sync': { source: 'enable-banking', raw } } },
+  ...more,
+});
 
 /**
  * Wealthfolio as it stores activities: an id once per account, whatever the user then changes, and the newest first.

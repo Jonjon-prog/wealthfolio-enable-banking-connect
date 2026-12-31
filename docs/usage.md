@@ -307,7 +307,9 @@ Up to 1.x this addon had the id `enable-banking-sync`, which two other Enable Ba
 - **Nothing carries over.** Storage and secrets belong to the old id. Enter your Enable Banking application and key again, connect each bank again, and link each bank account to the Wealthfolio account it already fed. Do not let the addon create new accounts.
 - **The return address changes** to `wealthfolio://addon/enable-banking-connect/callback`, and on a self-hosted Wealthfolio to `https://<your-wealthfolio-host>/addon-callback/enable-banking-connect`. Update your return page, or the whitelisted URL at Enable Banking.
 - **Activities already imported stay where they are**, stored as `addon:enable-banking-sync:<id>`. Wealthfolio only matches ids within one addon id, so on its own it would import them again. Before importing, the addon reads each linked account's activities and skips every transaction whose bank reference is already there under the old id, in the format of this addon or of the other Enable Banking Sync addon. The sync counts them as already known.
-- **Transactions without a bank reference** get a fingerprint instead, and only match when both addons computed the same one. Activities from any other addon, a CSV or manual entry are never matched. For those, set **Import from** on each account to the day of the last activity imported before.
+- **Transactions without a bank reference** were imported by this addon up to 1.x under the bank's `transaction_id`, which can change. The addon knows them again from the bank's data 1.x kept with each activity, even one you edited in Wealthfolio. One still comes in twice when the bank has since changed its day or its amount, changed both its text and its `transaction_id`, or given it a reference.
+- **Version 2.0.0 did not know those**, and imported them a second time. Nothing is deleted for you: remove one activity of each pair, and the next sync does not bring it back.
+- **What the other addon imported without a bank reference** is not matched, nor is a CSV or a manual entry. For those, set **Import from** on each account to the day of the last activity imported before.
 
 In this order:
 
