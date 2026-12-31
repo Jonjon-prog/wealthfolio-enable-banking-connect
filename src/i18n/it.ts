@@ -582,7 +582,7 @@ export const it = {
     revokeFailedKept: 'Non è stato possibile chiudere il consenso presso {{bank}}. Puoi riprovare dalla panoramica.',
     renewedElsewhere:
       'Il consenso per {{bank}} è stato rinnovato in un’altra scheda, quindi non è stato rimosso nulla. Controlla il nuovo consenso, poi rimuovi di nuovo la banca se lo desideri ancora.',
-    remove: 'Rimuovi…',
+    remove: 'Rimuovi',
     close: 'Chiudi',
   },
   removeBank: {

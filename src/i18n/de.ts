@@ -547,7 +547,7 @@ export const de = {
       'Die Einwilligung bei {{bank}} konnte nicht beendet werden. Sie können es in der Übersicht erneut versuchen.',
     renewedElsewhere:
       'Die Einwilligung für {{bank}} wurde in einem anderen Tab erneuert, daher wurde nichts entfernt. Prüfen Sie die neue Einwilligung und entfernen Sie die Bank dann erneut, wenn Sie das weiterhin möchten.',
-    remove: 'Entfernen…',
+    remove: 'Entfernen',
     close: 'Schließen',
   },
   removeBank: {

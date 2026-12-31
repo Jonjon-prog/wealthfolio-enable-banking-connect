@@ -583,7 +583,7 @@ export const fr = {
       'Le consentement auprès de {{bank}} n’a pas pu être clôturé. Vous pouvez réessayer depuis l’aperçu.',
     renewedElsewhere:
       'Le consentement auprès de {{bank}} a été renouvelé dans un autre onglet, donc rien n’a été supprimé. Vérifiez le nouveau consentement, puis supprimez de nouveau la banque si vous le souhaitez toujours.',
-    remove: 'Supprimer…',
+    remove: 'Supprimer',
     close: 'Fermer',
   },
   removeBank: {

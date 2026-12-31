@@ -577,7 +577,7 @@ export const es = {
     revokeFailedKept: 'No se pudo cerrar el consentimiento en {{bank}}. Puedes volver a intentarlo desde el resumen.',
     renewedElsewhere:
       'El consentimiento de {{bank}} se renovó en otra pestaña, así que no se eliminó nada. Revisa el nuevo consentimiento y vuelve a eliminar el banco si todavía quieres hacerlo.',
-    remove: 'Eliminar…',
+    remove: 'Eliminar',
     close: 'Cerrar',
   },
   removeBank: {

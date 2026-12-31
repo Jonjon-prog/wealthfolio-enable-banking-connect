@@ -496,7 +496,7 @@ export const ja = {
     revokeFailedKept: '{{bank}} での同意を終了できませんでした。概要からもう一度試せます。',
     renewedElsewhere:
       '{{bank}} の同意は別のタブで更新されたため、何も削除されませんでした。新しい同意を確認し、それでも削除する場合はもう一度銀行を削除してください。',
-    remove: '削除…',
+    remove: '削除',
     close: '閉じる',
   },
   removeBank: {
