@@ -261,6 +261,15 @@ describe('what the user did in Wealthfolio since', () => {
     }
   });
 
+  it('imports nothing again that a version up to 2.0 dated at noon', async () => {
+    const { sync, held } = start();
+    const all = [A, B, tx('S', '6.00', '2026-12-03'), tx(null, '5.00', '2026-12-02')];
+    await sync(all);
+    for (const h of held) h.date = `${h.date.slice(0, 10)}T12:00:00+00:00`;
+    expect(await sync(all)).toEqual([[0, 4]]);
+    expect(await sync([...all].reverse())).toEqual([[0, 4]]);
+  });
+
   it('knows an activity whose amount, date and type were changed', async () => {
     const { sync, held } = start();
     await sync([A, B]);

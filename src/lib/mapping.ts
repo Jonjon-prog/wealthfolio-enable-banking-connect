@@ -45,7 +45,7 @@ export function mapIdentified(
     return {
       accountId,
       activityType: activityTypeFor(entry.isCredit, accountType),
-      date: atNoonUtc(entry.date),
+      date: atTenUtc(entry.date),
       symbol: '',
       amount: amountOf(tx),
       currency: tx.transaction_amount.currency,
@@ -79,7 +79,11 @@ export function mapEntry(
   return mapTransactions(accountId, [raw], rewrites, accountType).map((row) => ({ ...row, sourceRecordId: ref }));
 }
 
-/** Banks give a day without a time; noon UTC keeps that day from UTC-11 to UTC+11, where midnight UTC moves it back in the Americas. */
-function atNoonUtc(day: string) {
-  return /^\d{4}-\d{2}-\d{2}$/.test(day) ? `${day}T12:00:00Z` : day;
+/**
+ * Banks give a day without a time. 10:00 UTC falls on that day from UTC-10 to UTC+13:45, the summer time of the Chatham
+ * Islands; noon would show the day after in New Zealand. A bare day is no way out: with no time zone set, Wealthfolio
+ * stores it at midnight UTC, the day before in the Americas.
+ */
+function atTenUtc(day: string) {
+  return /^\d{4}-\d{2}-\d{2}$/.test(day) ? `${day}T10:00:00Z` : day;
 }
