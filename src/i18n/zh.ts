@@ -480,7 +480,7 @@ export const zh = {
     revokeFailedKept: '无法关闭在 {{bank}} 的授权。您可以在概览中重试。',
     renewedElsewhere:
       '{{bank}} 的授权已在另一个标签页中续期，因此未移除任何内容。请检查新的授权，如仍需移除，请再次移除此银行。',
-    remove: '移除…',
+    remove: '移除',
     close: '关闭',
   },
   removeBank: {

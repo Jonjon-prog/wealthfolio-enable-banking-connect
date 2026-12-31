@@ -530,7 +530,7 @@ export const en = {
     revokeFailedKept: 'The consent at {{bank}} could not be closed. You can try again from the overview.',
     renewedElsewhere:
       'The consent for {{bank}} was renewed in another tab, so nothing was removed. Check the new consent, then remove the bank again if you still want to.',
-    remove: 'Remove…',
+    remove: 'Remove',
     close: 'Close',
   },
   removeBank: {

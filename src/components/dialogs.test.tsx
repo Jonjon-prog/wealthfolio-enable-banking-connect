@@ -1710,7 +1710,7 @@ describe('Remove bank dialog', () => {
 
   async function openRemoval(app = removable()) {
     const opened = await open(BANK, app);
-    await opened.user.click(screen.getByRole('button', { name: 'Remove…' }));
+    await opened.user.click(screen.getByRole('button', { name: 'Remove' }));
     await screen.findByRole('dialog', { name: 'Remove Demo Bank?' });
     return opened;
   }
@@ -1760,7 +1760,7 @@ describe('Remove bank dialog', () => {
   it('opens from an outlined button, as the filled red one is the one that removes', async () => {
     const { user } = await openRemoval();
     await user.click(screen.getByRole('button', { name: 'Keep it' }));
-    const opener = await screen.findByRole('button', { name: 'Remove…' });
+    const opener = await screen.findByRole('button', { name: 'Remove' });
     expect(opener.className).toBe('ebs-btn ebs-btn-warn');
   });
 

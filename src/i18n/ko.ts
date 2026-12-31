@@ -489,7 +489,7 @@ export const ko = {
     revokeFailedKept: '{{bank}}의 동의를 종료하지 못했습니다. 개요에서 다시 시도할 수 있습니다.',
     renewedElsewhere:
       '{{bank}}의 동의가 다른 탭에서 갱신되어 아무것도 제거되지 않았습니다. 새 동의를 확인한 뒤 그래도 제거하려면 은행을 다시 제거하세요.',
-    remove: '제거…',
+    remove: '제거',
     close: '닫기',
   },
   removeBank: {
