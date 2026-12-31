@@ -213,7 +213,7 @@ bank corrected: the detail then says that only a sync can tell.
 
 | Setting             | Where        | Default     | What it does                                                                                  |
 | ------------------- | ------------ | ----------- | --------------------------------------------------------------------------------------------- |
-| Sync automatically  | Overview     | off         | Syncs every linked account on a timer, **only while Wealthfolio is open in a browser tab**    |
+| Sync automatically  | Overview     | off         | Syncs every linked account on a timer, **only while Wealthfolio is open** ([Limits](#limits)) |
 | Frequency           | Overview     | 6 hours     | 6 or 24 hours                                                                                 |
 | Sync this account   | Edit account | on          | Pauses one account without unlinking it                                                       |
 | Import from         | Edit account | none        | Skips transactions booked before this date, for an account that already holds them from a CSV |
