@@ -201,6 +201,15 @@ function fieldsOf(tx: BankTransaction, { counterparty, remittance }: BankText) {
  * itself, so compare the fields: this only stays as the ids are stored so.
  */
 const hashOf = (fields: readonly unknown[]) => fields.join('|');
+const hashId = (fields: readonly unknown[], rank: number) => `h:${hashOf(fields)}#${rank}`;
+
+/** Whether the activity stored under the hash of these fields is of another transaction, which only shares it. */
+function holdsAnother(activity: StoredActivity | undefined, fields: readonly unknown[]): boolean {
+  const kept: unknown = activity && (keptTransaction(activity) ?? formerTransaction(activity));
+  if (!isReadable(kept)) return false;
+  const then = fieldsOf(kept, bankText(kept));
+  return hashOf(then) === hashOf(fields) && JSON.stringify(then) !== JSON.stringify(fields);
+}
 
 /** As Wealthfolio stores it, without the spaces around. `isReadable` does not check this field, as no import needs it. */
 const transactionIdOf = ({ transaction_id: id }: BankTransaction) => (typeof id === 'string' ? id.trim() : '');
@@ -348,14 +357,20 @@ export function identify<A extends StoredActivity>(
   );
   recognize([...unreferenced.values()], formersOf(activities, held));
   // Those 1.x imported take the first numbers: 2.0.0 imported them again under these, so an activity there may be the
-  // same transaction twice, and only a number past them is surely another one.
+  // same transaction twice, and only a number past them is surely another one. A number that another transaction holds
+  // under the same hash is passed over, or this one would be taken for it and lost.
+  const given = new Set<string>();
   const ranks = new Map<string, number>();
   for (const recognized of [true, false]) {
     for (const one of unreferenced.values()) {
       if (!!one.former !== recognized) continue;
-      const hash = hashOf(one.fields);
-      one.rank = ranks.get(hash) ?? 0;
-      ranks.set(hash, one.rank + 1);
+      const key = JSON.stringify(one.fields);
+      let rank = ranks.get(key) ?? 0;
+      let id = hashId(one.fields, rank);
+      while (given.has(id) || holdsAnother(byId.get(id), one.fields)) id = hashId(one.fields, ++rank);
+      one.rank = rank;
+      given.add(id);
+      ranks.set(key, rank + 1);
     }
   }
 
@@ -369,7 +384,7 @@ export function identify<A extends StoredActivity>(
       return { ...base, id: numbered(reference), ...(doubt && { doubt }) };
     }
     const { fields, rank, former } = unreferenced.get(one)!;
-    const id = `h:${hashOf(fields)}#${rank}`;
+    const id = hashId(fields, rank);
     const stored = byId.get(id) ?? former;
     return { ...base, id: importedRef(stored?.sourceRecordId) ?? id, ...(stored && { activity: stored }) };
   });
