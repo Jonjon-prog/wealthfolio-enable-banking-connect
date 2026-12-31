@@ -115,9 +115,10 @@ things are left to you in Wealthfolio:
 
 Versions up to 2.0 lost the credits of these accounts without a word. The first
 sync after the update brings them back, as far as the bank's history goes. If you
-typed some of them by hand, they would appear twice: **before you update**, set
-**Import from** to a date after the last one you typed. Auto sync may run as soon
-as the new version loads.
+typed some of them by hand, they would appear twice: **before you update**, still in
+version 2.0, click the pencil of the account and set **Import entries booked from** to a
+date after the last one you typed. That setting is now called **Import from**. Auto sync
+may run as soon as the new version loads.
 
 When Wealthfolio refuses some transactions, whatever the account, its line and the
 history count them, and each sync tries them again.
@@ -147,6 +148,8 @@ and import the former one twice. The first sync after the update brings back the
 missed, as far as the bank's history goes. The doubles stay until you delete them.
 
 ## Transactions
+
+![The list of transactions, one open: what the bank gave beside what Wealthfolio holds](img/transactions.png)
 
 **All transactions**, on the overview, lists what each bank returned over the last 30,
 90 or 365 days, and whether it is in Wealthfolio. A transaction that is not says why:
@@ -210,8 +213,8 @@ bank corrected: the detail then says that only a sync can tell.
 
 | Setting             | Where        | Default     | What it does                                                                                  |
 | ------------------- | ------------ | ----------- | --------------------------------------------------------------------------------------------- |
-| Auto sync           | Overview     | off         | Syncs every linked account on a timer, **only while Wealthfolio is open in a browser tab**    |
-| Interval            | Overview     | 6 h         | 6 or 24 hours                                                                                 |
+| Sync automatically  | Overview     | off         | Syncs every linked account on a timer, **only while Wealthfolio is open in a browser tab**    |
+| Frequency           | Overview     | 6 hours     | 6 or 24 hours                                                                                 |
 | Sync this account   | Edit account | on          | Pauses one account without unlinking it                                                       |
 | Import from         | Edit account | none        | Skips transactions booked before this date, for an account that already holds them from a CSV |
 | Bank color          | Manage bank  | by position | The badge that marks a bank in the overview                                                   |
@@ -284,9 +287,10 @@ duplicates does not change, so editing a rule never imports anything twice.
   Banking cannot be reached, its former consent is not closed. The overview shows
   it until it is, with **Retry**
   ([details](enable-banking.md#a-consent-that-could-not-be-closed)).
-- **New accounts are not tracked by Spending.** Wealthfolio does not let an addon
-  turn that on. Until you do, activities appear under Investments. The addon
-  warns you on each affected account.
+- **Spending may not track an account.** Check it in Wealthfolio's **Settings → Spending
+  tracker**, above all for a new account: an addon cannot turn the tracking on. Until an
+  account is tracked, its activities appear under Investments. The addon warns you on each
+  cash or credit card account that is not.
 - **Banks differ.** Some send no IBAN and no counterparty, only free text, so
   matching transfers between your own accounts has to work from the wording and
   amounts. Crédit Agricole is one of them.
@@ -316,6 +320,6 @@ In this order:
 1. Turn off auto sync in the old addon, or uninstall it. If both sync the same accounts, the old one imports again what the new one added. Uninstalling an addon leaves its activities in Wealthfolio.
 2. Install this addon and enter your application and key.
 3. Connect each bank and link its accounts to your existing Wealthfolio accounts, setting **Import from** where needed.
-4. Sync one account first, and check in **Transactions** that nothing appears twice.
+4. Sync one account first, and check in **All transactions** that nothing appears twice.
 
 See also [Connecting Enable Banking](enable-banking.md).
