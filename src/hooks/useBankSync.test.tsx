@@ -7146,6 +7146,36 @@ describe('useBankSync: a consent Enable Banking already closed', () => {
     expect(log(data)).toEqual([expect.objectContaining({ ok: true, title: 'Bank removed', detail: 'Bank A' })]);
   });
 
+  it.each([
+    ['first', [0, 1]],
+    ['last', [1, 0]],
+  ])('removes a bank once for two quick clicks, when the call that closes it answers %s', async (_when, order) => {
+    const { ctx, api, data } = makeCtx();
+    data.set('eb-connections', JSON.stringify([BANK_A, BANK_B]));
+    const calls: Array<{ resolve: () => void; reject: (error: Error) => void }> = [];
+    deleteSession.mockImplementation(() => new Promise<void>((resolve, reject) => calls.push({ resolve, reject })));
+    const answers = [() => calls[0].resolve(), () => calls[1].reject(alreadyClosed())];
+    const { result } = renderHook(() => useBankSync(ctx, ''));
+    await waitFor(() => expect(result.current.connections).toHaveLength(2));
+
+    let clicks: Promise<unknown> = Promise.resolve();
+    try {
+      act(
+        () => void (clicks = Promise.all([result.current.removeBank('sess-a'), result.current.removeBank('sess-a')])),
+      );
+      await waitFor(() => expect(calls).toHaveLength(2));
+      for (const i of order) await act(async () => answers[i]());
+    } finally {
+      for (const { resolve } of calls) resolve();
+      await act(() => clicks);
+    }
+
+    expect(stored(data).map((c) => c.sessionId)).toEqual(['sess-b']);
+    expect(log(data)).toEqual([expect.objectContaining({ ok: true, title: 'Bank removed', detail: 'Bank A' })]);
+    expect(api.toast.error).not.toHaveBeenCalled();
+    expect(api.toast.warning).not.toHaveBeenCalled();
+  });
+
   it('closes a session it could not record without a log entry when Enable Banking says it is already closed', async () => {
     const { ctx, api, data } = makeCtx();
     await savePending(api.storage, 's', DEMO);
