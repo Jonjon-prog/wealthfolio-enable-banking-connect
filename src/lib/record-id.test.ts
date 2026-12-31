@@ -652,6 +652,23 @@ describe('a transaction 1.x imported under its transaction_id, as the bank gives
       expect(await sync([bare('X1'), bare('X2')])).toEqual([[1, 1]]);
     });
 
+    it.each([
+      ['one of them', [T]],
+      ['both', [T, TWIN]],
+    ])(
+      'is not brought back when 1.x imported %s, 2.0.0 all again, and the user deletes those of 1.x',
+      async (_which, by1x) => {
+        for (const answer of [[T, TWIN], [TWIN, T], renamed]) {
+          const { sync, held } = start();
+          held.push(...by1x.map((raw) => former(raw)), doubled(T, 0), doubled(TWIN, 1));
+          expect(await sync(answer)).toEqual([[0, 2]]);
+          held.splice(0, by1x.length);
+          expect(await sync(answer)).toEqual([[0, 2]]);
+          expect(await sync([...answer, bare('T3')])).toEqual([[1, 2]]);
+        }
+      },
+    );
+
     it('lets it in as well under the words of a former one the bank changed since', async () => {
       const reworded = [bare('T1', '3.80', 'CB COFFEE'), bare('T2', '3.80', 'CB COFFEE')];
       for (const answer of [reworded, [...reworded].reverse()]) {
