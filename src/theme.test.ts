@@ -535,16 +535,16 @@ describe('host theme', () => {
     );
 
     // Under 20rem of page, which the default text size never meets on a screen of 320 px.
-    describe('of an account line and the guide', () => {
-      const tight = [...STYLES.matchAll(/@container ebs-page \(width<20rem\)\{([\s\S]*?)\n\}/g)]
-        .map((m) => m[1])
-        .join('\n');
-      const tightRule = (selector: string) =>
-        [...tight.matchAll(/([^{}\n]*)\{([^{}]*)\}/g)]
-          .filter(([, s]) => s.split(',').includes(selector))
-          .map((m) => m[2])
-          .join(';');
+    const tight = [...STYLES.matchAll(/@container ebs-page \(width<20rem\)\{([\s\S]*?)\n\}/g)]
+      .map((m) => m[1])
+      .join('\n');
+    const tightRule = (selector: string) =>
+      [...tight.matchAll(/([^{}\n]*)\{([^{}]*)\}/g)]
+        .filter(([, s]) => s.split(',').includes(selector))
+        .map((m) => m[2])
+        .join(';');
 
+    describe('of an account line and the guide', () => {
       it('puts the buttons of an account under its text, which takes the whole line', () => {
         // With and without its last sync, so that the buttons stay in place as a sync starts.
         for (const line of ['.ebs-acct', '.ebs-acct.has-last']) {
@@ -574,6 +574,50 @@ describe('host theme', () => {
         expect(rule('.ebs-gw-node')).toContain('overflow-wrap:normal');
         expect(tightRule('.ebs-gw-wire')).toContain('min-width:.5rem');
       });
+
+      it('puts Replace under the line of the saved key, on its side, rather than cut its words', () => {
+        expect(source('components/credentials-parts.tsx')).toMatch(
+          /className="ebs-lgrow">\{t\('settings\.keyHidden'\)\}<\/span>\s*<button [^>]*className="ebs-link"/,
+        );
+        expect(rule('.ebs-lrow')).toContain('flex-wrap:wrap');
+        expect(tightRule('.ebs-lrow>.ebs-lgrow:has(+.ebs-link)')).toBe('flex-basis:8rem');
+        expect(tightRule('.ebs-lrow>.ebs-lgrow+.ebs-link')).toBe('margin-inline-start:auto');
+      });
+    });
+
+    // The wire between two steps gets shorter than a chip with its sign beside its icon.
+    describe('of the header of the guide', () => {
+      const rem = (css: string, property: string) =>
+        Number(css.match(new RegExp(`(?:^|;)${property}:(-?[\\d.]+)rem`))?.[1]);
+
+      it('stands its chips up between two circles, clear of both', () => {
+        const chip = tightRule('.ebs-gh .ebs-gh-chip');
+        expect(chip).toContain('flex-direction:column');
+        const bubble = rem(tightRule('.ebs-gh-bub'), 'width');
+        const node = rem(tightRule('.ebs-gh-node'), 'width');
+        const wide = 0.875 + 2 * 0.3125 + 0.125;
+        expect(chip).toContain('padding:.25rem .3125rem');
+        // 320 px in the largest text, 130%, less the padding of the page and of the header.
+        const between = (320 / 20.8 - 2 - 2 * rem(tightRule('.ebs-gh'), 'padding-inline') - 3 * node) / 2;
+        expect(between).toBeGreaterThan(wide);
+        expect((between + node - bubble - wide) / 2).toBeGreaterThan(0.5);
+      });
+
+      it('keeps one height whatever the states: the circles and the wire set it, not the chips', () => {
+        const bubble = tightRule('.ebs-gh-bub');
+        expect(rem(bubble, 'height')).toBe(rem(bubble, 'width'));
+        // The circle and the padding of its button, at its middle.
+        expect(rem(tightRule('.ebs-gh-wire'), 'height')).toBe(rem(bubble, 'height') + 0.5);
+      });
+
+      it('stops a point before the chip, never over the circle it left', () => {
+        for (const move of ['stop', 'bounce']) {
+          expect(tightRule(`.ebs-gh-dots.${move}mid i`)).toBe(`animation-name:ebs-${move}-mid-tight`);
+          const frames = STYLES.match(new RegExp(`@keyframes ebs-${move}-mid-tight\\{.*`))?.[0] ?? '';
+          expect(frames).toContain('inset-inline-start:calc(50% - 1.2rem)');
+          expect(frames).not.toContain('2.25rem');
+        }
+      });
     });
 
     it('keeps the room of a total on two lines while the line shows what it just imported', () => {
@@ -593,10 +637,22 @@ describe('host theme', () => {
       expect(rule('.ebs-kv>dd>.ebs-lgrow:has(>.ebs-note)')).toContain('flex-basis:8rem');
     });
 
+    it.each(['components/CredentialsCard.tsx', 'components/GuideKey.tsx'])(
+      '%s sends Retry under the error of credentials that could not be read rather than over it',
+      (file) => {
+        expect(source(file)).toMatch(/className="ebs-lgrow">\s*<Note tone="bad">\{t\('settings\.unread'\)\}/);
+        expect(rule('.ebs-lrow>.ebs-lgrow:has(>.ebs-note)')).toBe('flex-basis:8rem');
+      },
+    );
+
     it('sends how long the setup takes under its title rather than breaking the title', () => {
       expect(source('components/GuideWelcome.tsx')).toContain('className="ebs-gw-h"');
       expect(rule('.ebs-gw-h')).toContain('flex:1 0 auto');
       expect(rule('.ebs-gw-h')).toContain('max-width:100%');
+    });
+
+    it('wraps how long the access to a bank lasts rather than let it out of its row', () => {
+      expect(rule('.ebs-bx-days')).toContain('flex:0 1 auto');
     });
 
     it('puts Link under the state of an account in Manage bank', () => {
