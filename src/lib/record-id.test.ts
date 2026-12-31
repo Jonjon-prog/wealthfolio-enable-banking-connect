@@ -4,7 +4,7 @@ import type { BankTransaction } from './bank-transaction';
 import { identify, legacyRefs } from './record-id';
 import type { Connection, LinkedAccount } from './state';
 import { recordSyncs, syncConnection } from './sync';
-import { wealthfolio, type Held } from '../test-utils/wealthfolio';
+import { former as formerIn, wealthfolio, type Held } from '../test-utils/wealthfolio';
 
 const tx = (ref: string | null, amount: string, day: string, more: Partial<BankTransaction> = {}): BankTransaction => ({
   entry_reference: ref,
@@ -515,6 +515,198 @@ describe('two bank accounts that feed one Wealthfolio account', () => {
       ['R', '10.00'],
       ['R', '20.00'],
     ]);
+  });
+});
+
+describe('a transaction 1.x imported under its transaction_id, as the bank gives no reference', () => {
+  const bare = (id: string | null, amount = '3.80', words = 'CB BAKERY', day = '2026-12-05') =>
+    tx(null, amount, day, { transaction_id: id, remittance_information: [words] });
+  const former = (raw: BankTransaction, more?: Partial<Held>) => formerIn(raw, 'wf-1', more);
+  const HASH = 'h:2026-12-05|DBIT|3.80|EUR||CB BAKERY';
+  /** What 2.0.0 made of it once more, under the hash. */
+  const doubled = (raw: BankTransaction, n: number): Held => ({
+    ...former(raw),
+    id: `twice-${n}`,
+    sourceRecordId: `${SOURCE_PREFIX}${HASH}#${n}`,
+    metadata: { addons: { 'enable-banking-connect': { source: 'enable-banking', raw } } },
+  });
+  const T = bare('T1');
+
+  it.each([
+    ['the same', T],
+    ['another one, for the same transaction', { ...T, transaction_id: 'T1-again' }],
+    ['none any more', { ...T, transaction_id: null }],
+    ['the same, spaces around it', { ...T, transaction_id: ' T1 ' }],
+    ['the same, for a transaction the bank words otherwise', bare('T1', '3.80', 'CARD PAYMENT BAKERY')],
+    ['the same, for an amount the bank writes otherwise', bare('T1', '-3.8')],
+  ])('is not imported again when the bank now gives %s', async (_name, now) => {
+    const { sync, holds, held } = start();
+    held.push(former(T));
+    expect(await sync([now])).toEqual([[0, 1]]);
+    expect(await sync([now])).toEqual([[0, 1]]);
+    expect(holds()).toHaveLength(1);
+  });
+
+  it('is shown as imported, with its activity', () => {
+    const activity = former(T);
+    expect(identify([{ ...T, transaction_id: 'T9' }], [activity])).toMatchObject([{ id: 'T1', activity }]);
+  });
+
+  it.each([
+    ['another amount', bare('T1', '4.20')],
+    ['another day', bare('T1', '3.80', 'CB BAKERY', '2026-12-06')],
+    ['another direction', { ...T, credit_debit_indicator: 'CRDT' as const }],
+    ['another currency', { ...T, transaction_amount: { amount: '3.80', currency: 'USD' } }],
+  ])('leaves a transaction of the same transaction_id but %s to import, under no such id', async (_name, now) => {
+    const { sync, held } = start();
+    held.push(former(T));
+    expect(await sync([now])).toEqual([[1, 0]]);
+    expect(held[1].sourceRecordId).toMatch(new RegExp(`^${SOURCE_PREFIX}h:`));
+    expect(await sync([now])).toEqual([[0, 1]]);
+  });
+
+  it('leaves a transaction of other words and another transaction_id to import', async () => {
+    const { sync, held } = start();
+    held.push(former(T));
+    expect(await sync([bare('T2', '3.80', 'CB COFFEE'), T])).toEqual([[1, 1]]);
+  });
+
+  it('keeps what the bank said then over a transaction_id it gives to another one', async () => {
+    const { sync, texts, held } = start();
+    held.push(former(T));
+    // Same day and amount: the words alone tell which one was imported.
+    expect(await sync([bare('T1', '3.80', 'CB COFFEE'), bare('T2')])).toEqual([[1, 1]]);
+    expect(texts()).toEqual(['CB COFFEE']);
+  });
+
+  describe('beside one alike of the same day', () => {
+    const TWIN = bare('T2');
+    const renamed = [bare('X1'), bare('X2')];
+
+    it.each([
+      ['the same ids', [T, TWIN]],
+      ['the same ids, the other way round', [TWIN, T]],
+      ['other ids', renamed],
+    ])('is not imported again when both were, given %s', async (_name, answer) => {
+      const { sync, held } = start();
+      held.push(former(T), former(TWIN));
+      expect(await sync(answer)).toEqual([[0, 2]]);
+      expect(await sync([...answer].reverse())).toEqual([[0, 2]]);
+      expect(await sync([answer[1]])).toEqual([[0, 1]]);
+      expect(await sync([...answer, bare('T3')])).toEqual([[1, 2]]);
+      expect(await sync([bare('T3'), ...answer])).toEqual([[0, 3]]);
+      expect(held).toHaveLength(3);
+    });
+
+    it.each([
+      ['the same ids', [T, TWIN]],
+      ['the same ids, the other way round', [TWIN, T]],
+      ['other ids', renamed],
+    ])('lets the new one in when it alone was imported, given %s', async (_name, answer) => {
+      const { sync, holds, held } = start();
+      held.push(former(T));
+      expect(await sync(answer)).toEqual([[1, 1]]);
+      expect(await sync([...answer].reverse())).toEqual([[0, 2]]);
+      expect(await sync(renamed)).toEqual([[0, 2]]);
+      expect(holds()[1][0]).toBe(`${HASH}#1`);
+    });
+
+    it('is told from the new one by its transaction_id, for as long as the bank keeps it', async () => {
+      const { sync, held } = start();
+      held.push(former(T));
+      await sync([TWIN, T]);
+      const { raw } = (held[1].metadata!.addons as Record<string, { raw: BankTransaction }>)['enable-banking-connect'];
+      expect(raw.transaction_id).toBe('T2');
+    });
+
+    it.each([
+      ['the same ids', [T, TWIN]],
+      ['the same ids, the other way round', [TWIN, T]],
+      ['other ids', renamed],
+    ])('lets the new one in where 2.0.0 imported the former one twice, given %s', async (_name, answer) => {
+      const { sync, holds, held } = start();
+      held.push(former(T), doubled(T, 0));
+      expect(await sync([answer[0]])).toEqual([[0, 1]]);
+      expect(await sync(answer)).toEqual([[1, 1]]);
+      expect(await sync([...answer].reverse())).toEqual([[0, 2]]);
+      expect(holds().map(([id]) => id)).toEqual([`${LEGACY_SOURCE_PREFIX}T1`, `${HASH}#0`, `${HASH}#1`]);
+    });
+
+    it.each([
+      ['1.x', 0],
+      ['2.0.0', 1],
+    ])('is not brought back when the user deletes the activity of %s, one of the two of 2.0.0', async (_by, which) => {
+      const { sync, held } = start();
+      held.push(former(T), doubled(T, 0));
+      held.splice(which, 1);
+      expect(await sync([bare('X1')])).toEqual([[0, 1]]);
+      expect(await sync([bare('X1'), bare('X2')])).toEqual([[1, 1]]);
+    });
+
+    it('lets it in as well under the words of a former one the bank changed since', async () => {
+      const reworded = [bare('T1', '3.80', 'CB COFFEE'), bare('T2', '3.80', 'CB COFFEE')];
+      for (const answer of [reworded, [...reworded].reverse()]) {
+        const { sync, held } = start();
+        held.push(former(T));
+        expect(await sync(answer)).toEqual([[1, 1]]);
+        expect(await sync([...answer].reverse())).toEqual([[0, 2]]);
+      }
+    });
+  });
+
+  it('gives the others the ids they always had', () => {
+    const others = [bare('T2', '4.20'), bare('T3', '4.20'), tx('R', '3.80', '2026-12-05')];
+    const ids = (activities: Held[]) => identify([T, ...others], activities).map(({ id }) => id);
+    expect(ids([former(T)]).slice(1)).toEqual(ids([]).slice(1));
+    expect(ids([])).toEqual([`${HASH}#0`, ...['#0', '#1'].map((n) => HASH.replace('3.80', '4.20') + n), 'R']);
+  });
+
+  it('is known after the user changed its amount and its day in Wealthfolio', async () => {
+    const { sync, held } = start();
+    held.push(former(T, { amount: '99', date: '2026-01-01T12:00:00+00:00', activityType: 'FEE' }));
+    expect(await sync([{ ...T, transaction_id: 'T9' }])).toEqual([[0, 1]]);
+  });
+
+  it.each([
+    ['nothing', undefined],
+    ['a text that is no JSON', '{'],
+    ['a transaction without an amount', { addons: { 'enable-banking-sync': { raw: { transaction_id: 'T1' } } } }],
+    ['the metadata of another addon', { addons: { 'enable-banking-sync': { transactionId: 'T1' } } }],
+  ])('is known by its transaction_id with its own day and amount when it kept %s', async (_name, metadata) => {
+    const one = former(T, { metadata: metadata as Held['metadata'] });
+    const { sync, held } = start();
+    held.push(one);
+    expect(await sync([T])).toEqual([[0, 1]]);
+
+    // One of these alone may be a chance: nothing would tell of a loss.
+    for (const other of [bare('T1', '4.20'), bare('T1', '3.80', 'CB BAKERY', '2026-12-06'), bare('T2')]) {
+      const beside = start();
+      beside.held.push(one);
+      expect(await beside.sync([other])).toEqual([[1, 0]]);
+    }
+  });
+
+  it('reads what it kept as JSON text too', async () => {
+    const one = former(T);
+    const { sync, held } = start();
+    held.push({ ...one, metadata: JSON.stringify(one.metadata) as unknown as Held['metadata'] });
+    expect(await sync([bare('T9')])).toEqual([[0, 1]]);
+  });
+
+  it('says nothing of an activity whose id is not the transaction_id it kept', async () => {
+    const { sync, held } = start();
+    held.push(former(T, { sourceRecordId: `${LEGACY_SOURCE_PREFIX}fp:0a1b2c:1` }));
+    expect(await sync([T])).toEqual([[1, 0]]);
+  });
+
+  it('covers one transaction alone, with or without a reference', async () => {
+    const { sync, held } = start();
+    held.push(former(T));
+    // The bank gives the former id as a reference to one, and keeps another alike without any.
+    expect(await sync([tx('T1', '3.80', '2026-12-05', { remittance_information: ['CB BAKERY'] }), T])).toEqual([
+      [1, 1],
+    ]);
+    expect(held).toHaveLength(2);
   });
 });
 

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { former } from '../test-utils/wealthfolio';
 import { activityTypeLabel, toEntryRows } from './entries';
 import { formatEnglish } from './message';
 import type { BankTransaction } from './bank-transaction';
@@ -90,6 +91,16 @@ describe('toEntryRows: what Wealthfolio holds', () => {
     const [before] = toEntryRows('u1', [first], []);
     const [after] = toEntryRows('u1', [first], [stored('R', first)]);
     expect(after.ref).toBe(before.ref);
+  });
+
+  it('counts what 1.x imported under a transaction_id, which is no reference of the bank', () => {
+    const given: BankTransaction = { ...tx(undefined, '1.00'), transaction_id: 'T1' };
+    const activity = former(given, 'wf-1');
+    const [again, alike] = toEntryRows('u1', [given, { ...given, transaction_id: 'T2' }], [activity]);
+    expect(again).toMatchObject({ status: 'imported', activity, ref: activity.sourceRecordId });
+    expect(again).not.toHaveProperty('reference');
+    expect(alike.status).toBe('not-imported');
+    expect(alike.ref).toMatch(/^h:.*#1$/);
   });
 
   it('gives the reference of the bank alone, never the id computed in its place', () => {

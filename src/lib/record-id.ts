@@ -1,4 +1,4 @@
-import { keptTransaction, type WithMetadata } from './activity-raw';
+import { formerTransaction, keptTransaction, type WithMetadata } from './activity-raw';
 import { LEGACY_SOURCE_PREFIX, SOURCE_PREFIX } from './addon-id';
 import {
   amountOf,
@@ -89,8 +89,19 @@ interface Known<A> {
   activity: A;
   kept?: Content;
   words?: string;
-  own: { amount?: number; day: string };
+  own: Own;
 }
+
+/** The amount and the day of an activity, both the user's to change. */
+interface Own {
+  amount?: number;
+  day: string;
+}
+
+const ownOf = ({ amount, date }: StoredActivity): Own => ({
+  amount: readAmount(amount),
+  day: (date instanceof Date ? date.toISOString() : (date ?? '')).slice(0, 10),
+});
 
 const group = <T>(groups: Map<string, T[]>, key: string): T[] => {
   const items = groups.get(key) ?? [];
@@ -113,10 +124,7 @@ function byReference<A extends StoredActivity>(activities: readonly A[], given: 
     group(found, reference).push({
       activity,
       ...(isReadable(kept) && { kept: contentOf(kept), words: wordsOf(bankText(kept)) }),
-      own: {
-        amount: readAmount(activity.amount),
-        day: (activity.date instanceof Date ? activity.date.toISOString() : (activity.date ?? '')).slice(0, 10),
-      },
+      own: ownOf(activity),
     });
   }
   return found;
@@ -182,6 +190,89 @@ function pair<A>(
   );
 }
 
+/** What the id of a transaction without a reference is made of, but for its number among those alike. */
+function hashOf(tx: BankTransaction, { counterparty, remittance }: BankText): string {
+  const { amount, currency } = tx.transaction_amount;
+  return [bookedOn(tx), tx.credit_debit_indicator, amount, currency, counterparty, remittance].join('|');
+}
+
+/** As Wealthfolio stores it, without the spaces around. `isReadable` does not check this field, as no import needs it. */
+const transactionIdOf = ({ transaction_id: id }: BankTransaction) => (typeof id === 'string' ? id.trim() : '');
+
+/** A transaction without a reference, and the activity 1.x made of it. */
+interface Unreferenced<A> {
+  raw: BankTransaction;
+  content: Content;
+  hash: string;
+  former?: A;
+  /** Its number among those alike. */
+  rank: number;
+}
+
+/** An activity 1.x imported under the `transaction_id` of a transaction, as the bank gave it no reference. */
+interface Former<A> {
+  activity: A;
+  id: string;
+  /** What the bank gave then. */
+  kept?: { hash: string; content: Content };
+}
+
+function formersOf<A extends StoredActivity>(activities: readonly A[], held: ReadonlySet<A | undefined>): Former<A>[] {
+  return activities.flatMap((activity) => {
+    const id = legacyId(activity.sourceRecordId);
+    if (!id || held.has(activity)) return [];
+    const kept: unknown = formerTransaction(activity);
+    if (!isReadable(kept)) return [{ activity, id }];
+    // Under a reference, a hash or the id of another addon, the transaction it kept says nothing here.
+    if (kept.entry_reference || transactionIdOf(kept) !== id) return [];
+    return [{ activity, id, kept: { hash: hashOf(kept, bankText(kept)), content: contentOf(kept) } }];
+  });
+}
+
+/**
+ * Finds the transactions 1.x imported under their `transaction_id`, each activity for one alone. Enable Banking says
+ * that this id can change, and names no transaction: what the bank gave then comes first, and the id alone never tells.
+ */
+function recognize<A extends StoredActivity>(transactions: readonly Unreferenced<A>[], formers: readonly Former<A>[]) {
+  const left = new Set(formers);
+  const take = (
+    ofFormer: (former: Former<A>) => unknown[] | undefined,
+    ofTransaction: (one: Unreferenced<A>) => unknown[],
+  ) => {
+    if (!left.size) return;
+    const waiting = new Map<string, Former<A>[]>();
+    for (const former of left) {
+      const key = ofFormer(former);
+      if (key) group(waiting, JSON.stringify(key)).push(former);
+    }
+    for (const one of transactions) {
+      const former = one.former ? undefined : waiting.get(JSON.stringify(ofTransaction(one)))?.shift();
+      if (!former) continue;
+      one.former = former.activity;
+      left.delete(former);
+    }
+  };
+  // Of two alike, the one of that id first, so that the line of the new one is the one to import.
+  take(
+    ({ id, kept }) => kept && [id, kept.hash],
+    ({ raw, hash }) => [transactionIdOf(raw), hash],
+  );
+  take(
+    ({ kept }) => kept && [kept.hash],
+    ({ hash }) => [hash],
+  );
+  // Worded otherwise since.
+  take(
+    ({ id, kept }) => kept && [id, kept.content],
+    ({ raw, content }) => [transactionIdOf(raw), content],
+  );
+  // Nothing kept: what the user sees of it, unless they changed it.
+  take(
+    ({ activity, id, kept }) => (kept ? undefined : [id, ownOf(activity)]),
+    ({ raw, content }) => [transactionIdOf(raw), { amount: amountOf(raw), day: content.day } satisfies Own],
+  );
+}
+
 /** A transaction of the bank with its id, and the activity Wealthfolio holds of it. */
 export interface Identified<A> extends BankText {
   raw: BankTransaction;
@@ -241,7 +332,26 @@ export function identify<A extends StoredActivity>(
     taken.add(id);
     return id;
   };
-  const alike = new Map<string, number>();
+
+  // transaction_id is left out: Enable Banking documents that it can change between fetches.
+  const unreferenced = new Map(
+    found.flatMap((one): Array<[typeof one, Unreferenced<A>]> => {
+      const { raw, content, text } = one;
+      return raw.entry_reference ? [] : [[one, { raw, content, hash: hashOf(raw, text), rank: 0 }]];
+    }),
+  );
+  recognize([...unreferenced.values()], formersOf(activities, held));
+  // Those 1.x imported take the first numbers: 2.0.0 imported them again under these, so an activity there may be the
+  // same transaction twice, and only a number past them is surely another one.
+  const ranks = new Map<string, number>();
+  for (const recognized of [true, false]) {
+    for (const one of unreferenced.values()) {
+      if (!!one.former !== recognized) continue;
+      one.rank = ranks.get(one.hash) ?? 0;
+      ranks.set(one.hash, one.rank + 1);
+    }
+  }
+
   return found.map((one) => {
     const { raw, date, text, activity } = one;
     const base = { raw, date, isCredit: raw.credit_debit_indicator === 'CRDT', ...text };
@@ -251,13 +361,9 @@ export function identify<A extends StoredActivity>(
       const doubt = doubtful(one, known.get(reference) ?? []);
       return { ...base, id: numbered(reference), ...(doubt && { doubt }) };
     }
-    // transaction_id is left out: Enable Banking documents that it can change between fetches.
-    const { amount, currency } = raw.transaction_amount;
-    const key = [date, raw.credit_debit_indicator, amount, currency, text.counterparty, text.remittance].join('|');
-    const occurrence = alike.get(key) ?? 0;
-    alike.set(key, occurrence + 1);
-    const id = `h:${key}#${occurrence}`;
-    const stored = byId.get(id);
-    return { ...base, id, ...(stored && { activity: stored }) };
+    const { hash, rank, former } = unreferenced.get(one)!;
+    const id = `h:${hash}#${rank}`;
+    const stored = byId.get(id) ?? former;
+    return { ...base, id: importedRef(stored?.sourceRecordId) ?? id, ...(stored && { activity: stored }) };
   });
 }

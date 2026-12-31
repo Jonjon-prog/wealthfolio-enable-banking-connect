@@ -1,6 +1,6 @@
 import type { ActivityImport } from '@wealthfolio/addon-sdk';
 import { describe, expect, it } from 'vitest';
-import { wealthfolio } from '../test-utils/wealthfolio';
+import { former, wealthfolio } from '../test-utils/wealthfolio';
 import { inAccountTurn } from './account-turn';
 import { LEGACY_SOURCE_PREFIX } from './addon-id';
 import type { FailureCause } from './api-problem';
@@ -484,7 +484,7 @@ describe('a sync that may ask for the recent transactions alone', () => {
     });
 
     /** An activity of the reference P that a former version imported, which kept nothing of the bank. */
-    const former = (day: string, value: string) => ({
+    const keptNothing = (day: string, value: string) => ({
       id: 'former',
       accountId: 'wf',
       sourceRecordId: `${LEGACY_SOURCE_PREFIX}P`,
@@ -498,7 +498,7 @@ describe('a sync that may ask for the recent transactions alone', () => {
       ['30.00', '2026-11-27', 'another day and amount'],
     ])('loses no transaction of %s to an activity that kept nothing of the bank, on %s, %s', async (value, day) => {
       const w = world([OLD, P('2026-02-01', '5.00')]);
-      w.host.held.push(former('2026-02-01', '5'));
+      w.host.held.push(keptNothing('2026-02-01', '5'));
       expect((await w.auto('2026-11-26')).imported).toBe(1);
       w.bank.list.push(P(day, value));
       expect(await w.auto('2026-11-27')).toMatchObject({ asked: [since('2026-09-27'), LONGEST], imported: 1 });
@@ -509,7 +509,7 @@ describe('a sync that may ask for the recent transactions alone', () => {
 
     it('asks the bank twice once a week alone for such an activity the user changed', async () => {
       const w = world([OLD, P('2026-11-10', '5.00')]);
-      w.host.held.push(former('2026-11-10', '12'));
+      w.host.held.push(keptNothing('2026-11-10', '12'));
       await w.auto('2026-11-19');
       const asked = [];
       for (let day = 20; day < 30; day++) asked.push((await w.auto(`2026-11-${day}`)).asked.length);
@@ -519,7 +519,7 @@ describe('a sync that may ask for the recent transactions alone', () => {
     it('loses none to such an activity of the same day either, whose transaction the bank leaves out', async () => {
       const first = P('2026-09-27', '5.00');
       const w = world([OLD, first]);
-      w.host.held.push(former('2026-09-27', '5'));
+      w.host.held.push(keptNothing('2026-09-27', '5'));
       await w.auto('2026-11-26');
       w.bank.gives = (one, from) => one !== first && ((one as BankTransaction).booking_date ?? '') >= from;
       w.bank.list.push(P('2026-09-27', '30.00'));
@@ -528,7 +528,7 @@ describe('a sync that may ask for the recent transactions alone', () => {
 
     it('asks nothing more for such an activity while it is still like its transaction', async () => {
       const w = world([OLD, P('2026-11-20', '5.00')]);
-      w.host.held.push(former('2026-11-20', '5'));
+      w.host.held.push(keptNothing('2026-11-20', '5'));
       await w.auto('2026-11-26');
       expect(await w.auto('2026-11-27')).toMatchObject({ asked: [since('2026-09-27')], imported: 0 });
     });
@@ -560,6 +560,20 @@ describe('a sync that may ask for the recent transactions alone', () => {
     w.bank.gives = (one, from) => one !== first && ((one as BankTransaction).booking_date ?? '') >= from;
     expect(await w.auto('2026-11-27')).toMatchObject({ asked: [since('2026-09-27')], fetched: 2, imported: 0 });
     expect(w.holds()).toHaveLength(4);
+  });
+
+  it('imports nothing twice that 1.x did under a transaction_id, and brings one alike', async () => {
+    const bare = (id: string) => tx('2026-11-20', { entry_reference: undefined, transaction_id: id });
+    const w = world([OLD, bare('T1')]);
+    w.host.held.push(former(bare('T1'), 'wf'));
+    expect(await w.auto('2026-11-26')).toMatchObject({ asked: [LONGEST], imported: 1, duplicates: 1 });
+
+    w.bank.list = [OLD, bare('T1-again')];
+    expect(await w.auto('2026-11-27')).toMatchObject({ asked: [since('2026-09-27')], imported: 0, duplicates: 1 });
+    w.bank.list = [OLD, bare('T2'), bare('T1-later')];
+    expect(await w.auto('2026-11-28')).toMatchObject({ asked: [since('2026-09-28')], imported: 1, duplicates: 1 });
+    expect(await w.auto('2026-11-29')).toMatchObject({ asked: [since('2026-09-29')], imported: 0, duplicates: 2 });
+    expect(await w.manual('2026-11-29')).toMatchObject({ asked: [LONGEST], imported: 0, duplicates: 3 });
   });
 
   it('brings an activity the user deleted back as before, at once when recent and within a week when old', async () => {
