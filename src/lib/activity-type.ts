@@ -13,3 +13,20 @@ export function activityTypeFor(isCredit: boolean, accountType: string | undefin
   if (!isCredit) return 'WITHDRAWAL';
   return accountType === CREDIT_CARD ? 'TRANSFER_IN' : 'DEPOSIT';
 }
+
+const MONEY_IN: readonly string[] = ['DEPOSIT', 'TRANSFER_IN', 'CREDIT', 'INTEREST'];
+const MONEY_OUT: readonly string[] = ['WITHDRAWAL', 'TRANSFER_OUT', 'FEE', 'TAX'];
+
+/** The asset Wealthfolio may give an activity that is only cash. */
+const CASH_ASSET = /^\$?CASH[-_:][A-Z]{3}$/i;
+
+/**
+ * The way an activity moves money, as the bank would tell it. Undefined when it moves more than money, as a purchase of
+ * shares does, whose amount is a total Wealthfolio checks.
+ */
+export function moneyDirection(activityType: string, assetId?: string | null): 'CRDT' | 'DBIT' | undefined {
+  const asset = assetId?.trim();
+  if (asset && !CASH_ASSET.test(asset)) return undefined;
+  if (MONEY_IN.includes(activityType)) return 'CRDT';
+  return MONEY_OUT.includes(activityType) ? 'DBIT' : undefined;
+}

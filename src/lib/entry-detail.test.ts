@@ -1,7 +1,16 @@
 import type { ActivityDetails } from '@wealthfolio/addon-sdk';
 import { describe, expect, it } from 'vitest';
 import type { BankTransaction } from './bank-transaction';
-import { bankDates, changedSince, entryNote, importProblem, willCreate, type NoteContext } from './entry-detail';
+import { LEGACY_ADDON_ID, LEGACY_SOURCE_PREFIX, SOURCE_PREFIX } from './addon-id';
+import {
+  bankDates,
+  changedSince,
+  entryNote,
+  importProblem,
+  twiceNote,
+  willCreate,
+  type NoteContext,
+} from './entry-detail';
 import { entryItems, type EntryItem } from './entry-list';
 import { formatEnglish, msg } from './message';
 import type { AccountResult, Connection, LinkedAccount } from './state';
@@ -420,5 +429,57 @@ describe('an activity changed in Wealthfolio', () => {
 
   it('says nothing of one not imported', () => {
     expect(changedSince(itemOf(bank(linked())))).toEqual([]);
+  });
+});
+
+describe('what is said of a transaction that may be twice', () => {
+  const other = (more: object = {}) => ({ id: 'x', date: '2026-12-15T09:00:00+00:00', ...more }) as ActivityDetails;
+  const own = other({ id: 'own', sourceRecordId: `${SOURCE_PREFIX}h:1` });
+  const former = other({
+    sourceRecordId: `${LEGACY_SOURCE_PREFIX}T1`,
+    metadata: { addons: { [LEGACY_ADDON_ID]: { raw: tx() } } },
+  });
+  const say = (activity: ActivityDetails | undefined, doubles?: ActivityDetails[]) => {
+    const found = twiceNote({ ...itemOf(bank(linked())), activity, doubles });
+    return found && formatEnglish(found);
+  };
+
+  it('never says that it is, nor which one to delete', () => {
+    expect(say(own, [other()])).toBe(
+      'This Wealthfolio account holds another activity of the same amount, on the same day or close to it. If it is the same transaction, it is there twice. Compare them before you delete one: the addon deletes nothing.',
+    );
+    expect(say(own, [other(), other()])).toBe(
+      'This Wealthfolio account holds 2 other activities of the same amount, on the same day or close to it. If it is the same transaction, it is there several times. Compare them before you delete any: the addon deletes nothing.',
+    );
+  });
+
+  it('says what the guide does of the pair of 1.x and 2.0.0, and of that pair alone', () => {
+    expect(say(own, [former])).toMatch(
+      /twice\. The other activity comes from version 1 of the addon\. If it is indeed the same, delete that one\. If you had edited it, make the same changes on this one first\.$/,
+    );
+    // The one of 1.x is the transaction's own, and the other came another way.
+    expect(say(former, [other()])).toMatch(/Compare them/);
+    expect(say(former, [former])).toMatch(/Compare them/);
+    expect(say(own, [former, other()])).toMatch(/Compare them/);
+  });
+
+  it('says nothing without another activity, nor in its place before an import', () => {
+    expect(say(own)).toBeUndefined();
+    expect(say(undefined, [other()])).toBeUndefined();
+  });
+
+  it('warns before an import, but where Wealthfolio refuses it or already says so', () => {
+    const twice = (more: Parameters<typeof note>[1] = {}) => {
+      const found = note(linked(), { item: { doubles: [other()] }, ...more }).twice;
+      return found && formatEnglish(found);
+    };
+    expect(twice()).toBe(
+      'This Wealthfolio account already holds an activity of the same amount, on the same day or close to it. If it is the same transaction, importing it would duplicate it.',
+    );
+    expect(twice({ item: { doubles: [other(), other()] } })).toMatch(/already holds 2 activities/);
+    expect(twice({ item: {} })).toBeUndefined();
+    expect(twice({ check: { state: 'held' } })).toBeUndefined();
+    expect(twice({ outcome: { state: 'held' } })).toBeUndefined();
+    expect(twice({ check: { state: 'refused', errors: [] } })).toBeUndefined();
   });
 });

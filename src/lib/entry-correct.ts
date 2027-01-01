@@ -1,6 +1,7 @@
 import type { ActivityDetails, ActivityUpdate } from '@wealthfolio/addon-sdk';
 import { inAccountTurn } from './account-turn';
 import { isRecord, storedMetadata } from './activity-raw';
+import { moneyDirection } from './activity-type';
 import { readAmount } from './bank-transaction';
 import { ABSENT, changedSince, entryWords } from './entry-detail';
 import type { EntryItem } from './entry-list';
@@ -33,22 +34,7 @@ export type Link = { state: 'linked'; other: OtherSide } | { state: 'unclear' } 
 /** Whether the detail offers the correction: `other` when it changes a linked transfer too. */
 export type RestoreOffer = { state: 'ready'; other?: OtherSide } | { state: 'unclear' } | { state: 'unread' };
 
-/** The types that move money alone: on any other, such as a purchase of shares, an amount is a total Wealthfolio checks. */
-const MONEY_TYPES: readonly string[] = [
-  'DEPOSIT',
-  'WITHDRAWAL',
-  'TRANSFER_IN',
-  'TRANSFER_OUT',
-  'CREDIT',
-  'FEE',
-  'TAX',
-  'INTEREST',
-];
-
-/** The asset Wealthfolio may give an activity that is only cash. */
-const CASH_ASSET = /^\$?CASH[-_:][A-Z]{3}$/i;
 const hasAsset = ({ assetId }: HostActivity) => !!assetId?.trim();
-const isCash = (activity: HostActivity) => !hasAsset(activity) || CASH_ASSET.test(activity.assetId.trim());
 
 const isTransfer = ({ activityType }: HostActivity) =>
   activityType === 'TRANSFER_IN' || activityType === 'TRANSFER_OUT';
@@ -63,7 +49,7 @@ function correctable(item: EntryItem): HostActivity | undefined {
   if (!activity || !changedSince(item).includes('amount')) return undefined;
   // Wealthfolio refuses another currency on a side of a linked transfer.
   if (activity.currency !== currency && (groupOf(activity) || !isCurrency(currency))) return undefined;
-  return MONEY_TYPES.includes(activity.activityType) && isCash(activity) ? activity : undefined;
+  return moneyDirection(activity.activityType, activity.assetId) ? activity : undefined;
 }
 
 /** Whether the other side of its transfer must be read before anything is offered. */

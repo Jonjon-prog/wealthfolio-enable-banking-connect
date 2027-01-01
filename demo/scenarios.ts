@@ -1,4 +1,5 @@
 import { ApiError, HostNotApprovedError, TransactionsPeriodError, UnreachableError } from '../src/lib/client';
+import { LEGACY_ADDON_ID, LEGACY_SOURCE_PREFIX } from '../src/lib/addon-id';
 import { CREDIT_CARD } from '../src/lib/activity-type';
 import type { LogEntry } from '../src/lib/log';
 import { formatEnglish, msg, type Message } from '../src/lib/message';
@@ -108,6 +109,10 @@ export interface OtherActivity {
   date: string;
   activityType: 'DEPOSIT' | 'WITHDRAWAL';
   amount: string;
+  description?: string;
+  /** The id 1.x gave it, and what it kept: none for one that did not come from the bank. */
+  sourceRecordId?: string;
+  metadata?: object;
 }
 
 export interface DemoWorld {
@@ -980,6 +985,54 @@ function changedAmounts(world: DemoWorld) {
     '98001003': { accountId: 'wf-usd', amount: '82.50', currency: 'USD' },
     '98001004': undefined,
   };
+}
+
+/**
+ * Transactions that are there twice, or may be: one typed by hand, a file, the pair of 1.x and 2.0.0, one whose amount
+ * was changed besides; and two purchases alike that the bank gives both, of which nothing is told.
+ */
+function doubles(world: DemoWorld) {
+  connected(world);
+  const one = (daysAgo: number, amount: string, text: string, entry_reference?: string): BankTransaction => ({
+    ...(entry_reference ? { entry_reference } : { transaction_id: `T-${daysAgo}` }),
+    transaction_amount: { amount, currency: 'EUR' },
+    credit_debit_indicator: 'DBIT',
+    booking_date: isoDaysAgo(daysAgo),
+    value_date: isoDaysAgo(daysAgo),
+    remittance_information: [text],
+  });
+  const bakery = one(4, '4.20', 'CARD PAYMENT 1234 BAKERY LANE');
+  world.transactions['uid-checking'] = [
+    one(1, '18.50', 'CARD PAYMENT 1234 BOOKSHOP AVENUE', '99001000'),
+    one(1, '23.40', 'CARD PAYMENT 1234 GARDEN CENTER', '99001001'),
+    one(2, '31.00', 'CARD PAYMENT 1234 CINEMA', '99001002'),
+    one(2, '2.10', 'CARD PAYMENT 1234 PARKING METER', '99001003'),
+    one(2, '2.10', 'CARD PAYMENT 1234 PARKING METER', '99001004'),
+    one(3, '46.80', 'CARD PAYMENT 1234 RESTAURANT RIVERSIDE', '99001005'),
+    bakery,
+    ...world.transactions['uid-checking'],
+  ];
+  world.notImported = { 'uid-checking': 1 };
+  world.changed = { '99001002': { amount: '35.00' } };
+  const typed = (daysAgo: number, amount: string, time = '18:20', description?: string): OtherActivity => ({
+    accountId: 'wf-checking',
+    date: `${isoDaysAgo(daysAgo)}T${time}:00+00:00`,
+    activityType: 'WITHDRAWAL',
+    amount,
+    ...(description && { description }),
+  });
+  world.otherActivities = [
+    typed(1, '18.50'),
+    typed(2, '23.40', '12:05', 'Plants for the balcony'),
+    typed(2, '31.00'),
+    typed(3, '46.80', '00:00', 'CARD PAYMENT 1234 RESTAURANT RIVERSIDE'),
+    typed(4, '46.80', '20:45', 'Dinner'),
+    {
+      ...typed(4, '4.20', '06:00', bakery.remittance_information![0]),
+      sourceRecordId: `${LEGACY_SOURCE_PREFIX}${bakery.transaction_id}`,
+      metadata: { addons: { [LEGACY_ADDON_ID]: { raw: bakery } } },
+    },
+  ];
 }
 
 /** Answers a request for transactions with what `failures` holds for that account, from its second one on. */
@@ -2581,6 +2634,14 @@ export const SCENARIOS: Scenario[] = [
       "Open each line of yesterday, tagged Different amount. The amount of GARDEN CENTER was changed in Wealthfolio: Restore the bank's amount writes it back; the one of CINEMA fails, by a toast if its detail is closed first. The transfer to HOUSEHOLD BUDGET is linked, so a dialog tells first what changes in the other account, and the one to TRAVEL IN DOLLARS changes in proportion there. HOTEL ABROAD is in dollars in Wealthfolio, and goes back to euros with its amount. The other side of the transfer to A CLOSED ACCOUNT cannot be found, so it has no button.",
     entries: true,
     apply: changedAmounts,
+  },
+  {
+    id: 'entries-doubles',
+    title: 'Transactions: possible duplicates',
+    description:
+      'Four lines of Example Bank · Checking are tagged Possible duplicate, and a fourth tab shows them alone. GARDEN CENTER was typed by hand the day before, RESTAURANT RIVERSIDE is there three times, CINEMA has another amount too, and BAKERY LANE is there from 1.x and from 2.0.0, so its detail says which one to delete. The two PARKING METER are two purchases the bank gives both: nothing is told. BOOKSHOP AVENUE is not imported yet: its detail says that an activity may be it already.',
+    entries: true,
+    apply: doubles,
   },
   {
     id: 'entries-failed',

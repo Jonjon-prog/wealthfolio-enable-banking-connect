@@ -687,6 +687,7 @@ export const it = {
     notLinked: 'Conto non collegato',
     beforeStartTag: 'Precedente alla data di inizio',
     amountDiffers: 'Importo diverso',
+    maybeTwice: 'Possibile duplicato',
     accountOption: '{{account}} · {{bank}}',
     archived_one: 'Transazioni non mostrate, conto archiviato in Wealthfolio: {{accounts}}.',
     archived_many: 'Transazioni non mostrate, conti archiviati in Wealthfolio: {{accounts}}.',
@@ -743,6 +744,32 @@ export const it = {
       note: 'Nota',
       given: '{{value}} presso la banca',
       differs: 'Questo movimento non corrisponde più a ciò che fornisce la banca: importo, valuta o data.',
+      double: {
+        activity: 'Altro movimento',
+        at: '{{date}} alle {{time}}',
+        other_one:
+          'Questo conto Wealthfolio contiene un altro movimento dello stesso importo, lo stesso giorno o quasi.',
+        other_many:
+          'Questo conto Wealthfolio contiene altri {{count}} di movimenti dello stesso importo, lo stesso giorno o quasi.',
+        other_other:
+          'Questo conto Wealthfolio contiene altri {{count}} movimenti dello stesso importo, lo stesso giorno o quasi.',
+        same_one: 'Se è la stessa transazione, è presente due volte.',
+        same_many: 'Se è la stessa transazione, è presente più volte.',
+        same_other: 'Se è la stessa transazione, è presente più volte.',
+        compare_one: 'Confrontali prima di eliminarne uno: il componente aggiuntivo non elimina nulla.',
+        compare_many: 'Confrontali prima di eliminarne: il componente aggiuntivo non elimina nulla.',
+        compare_other: 'Confrontali prima di eliminarne: il componente aggiuntivo non elimina nulla.',
+        former: 'L’altro movimento proviene dalla versione 1 del componente aggiuntivo.',
+        formerDelete: 'Se è davvero lo stesso, elimina quello.',
+        formerEdited: 'Se lo avevi modificato, fai prima le stesse modifiche su questo.',
+        already_one:
+          'Questo conto Wealthfolio contiene già un movimento dello stesso importo, lo stesso giorno o quasi.',
+        already_many:
+          'Questo conto Wealthfolio contiene già {{count}} di movimenti dello stesso importo, lo stesso giorno o quasi.',
+        already_other:
+          'Questo conto Wealthfolio contiene già {{count}} movimenti dello stesso importo, lo stesso giorno o quasi.',
+        importing: 'Se è la stessa transazione, importarla la duplicherebbe.',
+      },
       restore: {
         action: 'Ripristina l’importo della banca',
         busy: 'Ripristino…',

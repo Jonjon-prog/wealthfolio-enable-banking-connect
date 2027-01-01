@@ -2,8 +2,9 @@ import type { ActivityDetails } from '@wealthfolio/addon-sdk';
 import { accountTitle, accountWithCurrency } from './accounts';
 import { bankInitials, connectionColor, renewalMatches, sameBank } from './bank';
 import { bankText, bookedOn, moneyOf, type BankTransaction, type ReadAnswer } from './bank-transaction';
+import { possibleDoubles } from './doubles';
 import { toEntryRows, type EntryRow, type EntryStatus } from './entries';
-import { dayAt, timeAt } from './formatting';
+import { dayAt, daysReader, timeAt } from './formatting';
 import type { HostStatus } from './host-approval';
 import { msg, wordingOf, type Message, type Wording } from './message';
 import {
@@ -327,7 +328,15 @@ export interface EntryItem extends EntryRow<ActivityDetails> {
   reason?: EntryReason;
   /** What Wealthfolio holds of its account is not known: it could not be read again, or its accounts could not. */
   outdated?: true;
+  /**
+   * The other activities of its Wealthfolio account that may be this same transaction, once imported, or that may be it
+   * already, before it is.
+   */
+  doubles?: readonly ActivityDetails[];
 }
+
+/** Whether a transaction may be twice in Wealthfolio: one not imported yet is there once at most. */
+export const maybeTwice = ({ activity, doubles }: EntryItem): boolean => activity !== undefined && !!doubles;
 
 function reasonOf(account: LinkedAccount, row: EntryRow): EntryReason {
   if (accountState(account) !== 'linked') return 'notLinked';
@@ -343,6 +352,45 @@ export interface ListSources {
   types: ReadonlyMap<string, string>;
   /** The Wealthfolio accounts whose activities the last read could not give. */
   unread: ReadonlyMap<string, unknown>;
+  /** The time zone of Wealthfolio's settings, and the one of the device: the device's own when undefined. */
+  timeZone?: string;
+  deviceZone?: string;
+}
+
+/**
+ * The possible doubles of each transaction, over all the accounts gave. Nothing is told of a Wealthfolio account that
+ * could not be read again, nor while the list of one of the bank accounts that feed it is missing: an activity nothing
+ * claims may then be a transaction of that one.
+ */
+function doublesOf(
+  items: readonly EntryItem[],
+  { connections, loads, activities, timeZone, deviceZone }: ListSources,
+): ReadonlyMap<EntryItem, readonly ActivityDetails[]> {
+  const daysOf = daysReader(timeZone, deviceZone);
+  const feeding = new Map<string, Array<AccountLoad['fetched']>>();
+  for (const { account } of inScope(connections)) {
+    if (!account.accountId) continue;
+    const lists = feeding.get(account.accountId) ?? [];
+    feeding.set(account.accountId, [...lists, loads.get(account.uid)?.fetched]);
+  }
+  const found = new Map<EntryItem, readonly ActivityDetails[]>();
+  for (const [accountId, lists] of feeding) {
+    const rows = items.filter((item) => item.accountId === accountId);
+    if (!rows.length || rows[0].outdated) continue;
+    const held = lists.filter((list) => list !== undefined);
+    if (held.length < lists.length) continue;
+    const at = Math.min(...held.map((list) => list.at));
+    const window = {
+      after: held.reduce((last, { since }) => (since > last ? since : last), ''),
+      until: daysOf(new Date(at).toISOString()).sort().at(-1)!,
+      at,
+    };
+    for (const [item, others] of possibleDoubles(rows, activities.get(accountId) ?? [], window, daysOf)) {
+      // Left out by the user, as what came before the start date often came from a file.
+      if (item.reason !== 'beforeStart') found.set(item, others);
+    }
+  }
+  return found;
 }
 
 /**
@@ -350,17 +398,17 @@ export interface ListSources {
  * the account gave, before the period cuts it. An account linked whose activities are still to read has no line yet:
  * nothing says which ones Wealthfolio holds.
  */
-export function entryItems(
-  { connections, loads, activities, names, types, unread }: ListSources,
-  from: string,
-): EntryItem[] {
-  const items = inScope(connections).flatMap(({ connection, account, index }) => {
+export function entryItems(sources: ListSources, from: string): EntryItem[] {
+  const { connections, loads, activities, names, types, unread } = sources;
+  const all = inScope(connections).flatMap(({ connection, account, index }) => {
     const fetched = loads.get(account.uid)?.fetched;
     const { accountId } = account;
     const stored = accountId ? activities.get(accountId) : [];
     if (!fetched || !stored) return [];
     const accountType = accountId ? types.get(accountId) : undefined;
     const given = fetched.transactions;
+    const bankAccount = accountWithCurrency(account, connection.accounts);
+    const title = accountId ? accountTitle(account, connection.accounts, names) : bankAccount;
     const rows = toEntryRows<ActivityDetails & StoredActivity>(
       account.uid,
       given,
@@ -378,7 +426,6 @@ export function entryItems(
     };
     return rows
       .map((row) => ({ ...row, key: keyOf(row.raw) }))
-      .filter((row) => row.date >= from)
       .map<EntryItem>((row) => ({
         ...row,
         given,
@@ -386,10 +433,8 @@ export function entryItems(
         bank: connection.aspsp.name,
         initials: bankInitials(connection.aspsp.name),
         color: connectionColor(connection, index),
-        account: accountId
-          ? accountTitle(account, connection.accounts, names)
-          : accountWithCurrency(account, connection.accounts),
-        bankAccount: accountWithCurrency(account, connection.accounts),
+        account: title,
+        bankAccount,
         ...(accountId && { accountId }),
         accountType,
         ...(row.status === 'not-imported' && { reason: reasonOf(account, row) }),
@@ -397,7 +442,11 @@ export function entryItems(
         ...(accountId && (unread.has(accountId) || !names.has(accountId)) && { outdated: true }),
       }));
   });
-  return items.sort((a, b) => (a.date === b.date ? 0 : a.date < b.date ? 1 : -1));
+  const doubles = doublesOf(all, sources);
+  return all
+    .filter((item) => item.date >= from)
+    .map((item) => (doubles.has(item) ? { ...item, doubles: doubles.get(item) } : item))
+    .sort((a, b) => (a.date === b.date ? 0 : a.date < b.date ? 1 : -1));
 }
 
 /** A transaction imported since the last filter: its line then, the account it went into, and its id there. */
@@ -427,7 +476,8 @@ export function justImported(items: readonly EntryItem[], done: readonly Done[])
 }
 
 export interface EntryFilter {
-  status: 'all' | EntryStatus;
+  /** `doubles`: those that may be twice in Wealthfolio, which are imported too. */
+  status: 'all' | EntryStatus | 'doubles';
   /** The uid of one bank account; every one without. */
   account?: string;
   query: string;
@@ -446,7 +496,12 @@ export function filterEntries(items: readonly EntryItem[], { status, account, qu
       matches(`${i.counterparty} ${i.remittance} ${i.reference ?? ''}`),
   );
   const statusOf = (i: EntryItem) => (just.has(i) ? 'imported' : i.status);
-  const counts: Record<EntryFilter['status'], number> = { all: scoped.length, imported: 0, 'not-imported': 0 };
+  const counts: Record<EntryFilter['status'], number> = {
+    all: scoped.length,
+    imported: 0,
+    'not-imported': 0,
+    doubles: scoped.filter(maybeTwice).length,
+  };
   for (const item of scoped) counts[statusOf(item)]++;
   return {
     counts,
@@ -455,7 +510,9 @@ export function filterEntries(items: readonly EntryItem[], { status, account, qu
     matching:
       status === 'all'
         ? scoped
-        : scoped.filter((i) => statusOf(i) === status || (status === 'not-imported' && just.has(i))),
+        : status === 'doubles'
+          ? scoped.filter(maybeTwice)
+          : scoped.filter((i) => statusOf(i) === status || (status === 'not-imported' && just.has(i))),
   };
 }
 

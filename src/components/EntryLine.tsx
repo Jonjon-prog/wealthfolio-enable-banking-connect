@@ -4,7 +4,7 @@ import type { BankSync } from '../hooks/useBankSync';
 import type { OpenEntry } from '../hooks/useOpenEntry';
 import { useI18n } from '../i18n';
 import { changedSince, REASONS } from '../lib/entry-detail';
-import type { EntryItem } from '../lib/entry-list';
+import { maybeTwice, type EntryItem } from '../lib/entry-list';
 import { calendarDate, signedAmount } from '../lib/formatting';
 import { EntryDetail } from './EntryDetail';
 import { BankMark } from './ui';
@@ -35,6 +35,7 @@ export function EntryLine({
   // The start date is the user's own choice: nothing to do about it.
   const todo = reason !== undefined && reason !== 'beforeStart';
   const differs = !reason && !open?.restore.done && changedSince(item).includes('amount');
+  const twice = maybeTwice(item);
   const words = [counterparty, remittance === counterparty ? '' : remittance].filter(Boolean);
   const account = text(item.account);
 
@@ -59,17 +60,22 @@ export function EntryLine({
           <span className="ebs-tx-ref ebs-mono ebs-ellipsis" title={reference}>
             {reference ?? '—'}
           </span>
-          {reason && (
-            <span className={`ebs-badge ebs-tx-why ${todo ? 'warn' : 'plain'}`}>
-              {todo && <Icons.AlertTriangle aria-hidden="true" />}
-              {text(REASONS[reason])}
-            </span>
-          )}
-          {differs && <span className="ebs-badge ebs-tx-why warn">{t('entries.amountDiffers')}</span>}
-          {just && !differs && (
-            <span className="ebs-tx-why ebs-tx-done">
-              <Icons.Check aria-hidden="true" />
-              {t('entries.detail.justImported')}
+          {(reason || differs || twice || just) && (
+            <span className="ebs-tx-tags">
+              {reason && (
+                <span className={`ebs-badge ebs-tx-why ${todo ? 'warn' : 'plain'}`}>
+                  {todo && <Icons.AlertTriangle aria-hidden="true" />}
+                  {text(REASONS[reason])}
+                </span>
+              )}
+              {differs && <span className="ebs-badge ebs-tx-why warn">{t('entries.amountDiffers')}</span>}
+              {twice && <span className="ebs-badge ebs-tx-why warn">{t('entries.maybeTwice')}</span>}
+              {just && !differs && (
+                <span className="ebs-tx-why ebs-tx-done">
+                  <Icons.Check aria-hidden="true" />
+                  {t('entries.detail.justImported')}
+                </span>
+              )}
             </span>
           )}
         </span>

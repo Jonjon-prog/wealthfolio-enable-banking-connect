@@ -16,10 +16,12 @@ import { toTop } from '../components/to-top';
 import { Details, Sentences } from '../components/ui';
 import type { BankSync } from '../hooks/useBankSync';
 import { useOpenEntry } from '../hooks/useOpenEntry';
+import { takeFocus } from '../hooks/useRestore';
 import { useI18n } from '../i18n';
 import {
   filterEntries,
   justImported,
+  maybeTwice,
   PAGE,
   PERIODS,
   type Done,
@@ -28,6 +30,7 @@ import {
 } from '../lib/entry-list';
 
 const ALL = 'all';
+type Tab = [key: EntryFilter['status'], label: string];
 const SKELETON = Array.from({ length: 8 }, (_, i) => i);
 
 /** What the banks gave, beside what Wealthfolio holds: read from memory first, then from the banks. */
@@ -44,6 +47,7 @@ export function EntriesView({ app }: { app: BankSync }) {
   const [limit, setLimit] = useState(PAGE);
   const [done, setDone] = useState<readonly Done[]>([]);
   const notImported = useRef<HTMLButtonElement>(null);
+  const all = useRef<HTMLButtonElement>(null);
   const search = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLUListElement>(null);
   const top = useRef<HTMLDivElement>(null);
@@ -69,6 +73,17 @@ export function EntriesView({ app }: { app: BankSync }) {
   // filter then goes back to every account, rather than keep one that no longer shows.
   const chosen = entries.accounts.find((o) => o.uid === account);
   const uid = chosen ? account : undefined;
+  // The last double of the account deleted in Wealthfolio, the tab goes away: a search that finds none leaves it there.
+  const twice = useMemo(
+    () => items.some((i) => maybeTwice(i) && (uid === undefined || i.accountUid === uid)),
+    [items, uid],
+  );
+  if (status === 'doubles' && !twice) setStatus(ALL);
+  const shownStatus = useRef(status);
+  useEffect(() => {
+    if (shownStatus.current === 'doubles' && status === ALL) takeFocus(all.current);
+    shownStatus.current = status;
+  }, [status]);
   const just = useMemo(() => justImported(items, done), [items, done]);
   const { counts, todo, matching } = useMemo(
     () => filterEntries(items, { status, account: uid, query, just }),
@@ -111,10 +126,12 @@ export function EntriesView({ app }: { app: BankSync }) {
     search.current?.focus();
   };
 
-  const tabs: Array<[EntryFilter['status'], string]> = [
+  const marked: Partial<Record<EntryFilter['status'], number>> = { 'not-imported': todo, doubles: counts.doubles };
+  const tabs: Tab[] = [
     ['all', t('entries.all')],
     ['imported', t('entries.imported')],
     ['not-imported', t('entries.notImported')],
+    ...(counts.doubles || status === 'doubles' ? [['doubles', t('entries.maybeTwice')] satisfies Tab] : []),
   ];
   const periods: Record<(typeof PERIODS)[number], string> = {
     30: t('entries.last30'),
@@ -186,8 +203,8 @@ export function EntriesView({ app }: { app: BankSync }) {
               {tabs.map(([key, label]) => (
                 <button
                   key={key}
-                  ref={key === 'not-imported' ? notImported : undefined}
-                  className={`ebs-tx-tab${key === 'not-imported' && todo ? ' todo' : ''}`}
+                  ref={key === 'not-imported' ? notImported : key === ALL ? all : undefined}
+                  className={`ebs-tx-tab${marked[key] ? ' todo' : ''}`}
                   aria-pressed={status === key}
                   onClick={() => filtered(() => setStatus(key))}
                 >

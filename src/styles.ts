@@ -793,7 +793,7 @@ button.ebs-adv-toggle{cursor:pointer}
 .ebs-tx-account .ebs-mark{width:1.5rem;height:1.5rem}
 .ebs-tx-words{grid-column:3;display:flex;min-width:0}
 .ebs-tx-words>*{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.ebs-tx-why{grid-column:4}
+.ebs-tx-tags{grid-column:4;display:flex;flex-direction:column;align-items:flex-start;gap:.25rem}
 .ebs-tx-why.plain{color:var(--muted-foreground);font-weight:400}
 .ebs-tx-amount{grid-column:5;justify-self:end;font-variant-numeric:tabular-nums;white-space:nowrap}
 .ebs-tx-caret{grid-column:6}
@@ -810,6 +810,9 @@ button.ebs-adv-toggle{cursor:pointer}
 .ebs-tx-fields>div{display:contents}
 .ebs-tx-fields dt{color:var(--muted-foreground);font-size:.75rem;overflow-wrap:anywhere}
 .ebs-tx-fields dd{min-width:0;margin:0;overflow-wrap:anywhere}
+.ebs-tx-other{margin-block-start:.75rem;padding-block-start:.75rem;border-block-start:1px solid color-mix(in oklab,currentColor 20%,transparent)}
+.ebs-tx-other>h3{margin-block-end:.25rem;font-size:.875rem;line-height:1.25rem;font-weight:600}
+.ebs-tx-other dd{color:var(--foreground)}
 .ebs-tx-was{display:flex;flex-wrap:wrap;gap:0 .5rem}
 .ebs-tx-changed{padding-inline:.375rem;border-radius:calc(var(--radius) - .25rem);background-color:var(--warning-subtle);color:var(--warning-subtle-foreground);font-weight:600}
 .ebs-tx-will{font-size:.875rem;overflow-wrap:anywhere}
@@ -856,6 +859,7 @@ button.ebs-adv-toggle{cursor:pointer}
 @container ebs-page (width<56rem){
 .ebs-tx-row{grid-template-columns:minmax(0,1fr) auto;gap:.25rem .75rem;padding-block:.625rem;padding-inline:calc(.75rem - 3px) .75rem}
 .ebs-tx-meta{display:flex;flex-wrap:wrap;align-items:center;gap:.25rem .625rem;grid-area:2/1/3/3;min-width:0;padding-inline-end:1.5rem}
+.ebs-tx-tags{display:contents}
 .ebs-tx-why{max-width:100%;white-space:normal}
 .ebs-tx-account{max-width:100%}
 .ebs-tx-account .ebs-mark{width:1.25rem;height:1.25rem}
@@ -866,6 +870,10 @@ button.ebs-adv-toggle{cursor:pointer}
 .ebs-tx-detail{padding-inline:.75rem}
 .ebs-tx-skel{grid-template-columns:minmax(0,1fr) 4rem;padding:.75rem;min-height:3.75rem}
 .ebs-tx-skel i:nth-child(-n+2){display:none}
+}
+@container ebs-page (width<24rem){
+.ebs-tx-other .ebs-tx-fields{grid-template-columns:minmax(0,1fr);row-gap:0}
+.ebs-tx-other dd{margin-block-end:.375rem}
 }
 @container ebs-page (width<20rem){
 .ebs-lctl-m{gap:.5rem}
@@ -894,7 +902,7 @@ button.ebs-adv-toggle{cursor:pointer}
 .ebs-tx-none{display:inline}
 .ebs-tx-account>.unlinked{display:none}
 .ebs-tx-words{grid-column:4}
-.ebs-tx-why{grid-column:5}
+.ebs-tx-tags{grid-column:5}
 .ebs-tx-amount{grid-column:7}
 .ebs-tx-caret{grid-column:8}
 .ebs-tx-detail>*{max-width:70rem}

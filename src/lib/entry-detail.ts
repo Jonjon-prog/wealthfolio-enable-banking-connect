@@ -2,8 +2,9 @@ import type { ActivityDetails } from '@wealthfolio/addon-sdk';
 import { CREDIT_CARD } from './activity-type';
 import { consentEnded, lastResultOf, lastSync } from './bank';
 import { bookedOn, type BankTransaction } from './bank-transaction';
+import { isFormerCopy } from './doubles';
 import type { EntryCheck, ImportOutcome } from './entry-import';
-import { isoDate, periodStart, type EntryItem, type EntryReason } from './entry-list';
+import { isoDate, maybeTwice, periodStart, type EntryItem, type EntryReason } from './entry-list';
 import { calendarDate, dayAt, isFormatted } from './formatting';
 import type { HostStatus } from './host-approval';
 import { msg, type Message, type Wording } from './message';
@@ -57,6 +58,8 @@ export interface EntryNote {
   waits: boolean;
   /** An import that did not go through, which says nothing of the transaction. */
   failed?: { title: Message; text?: Wording };
+  /** An activity already there may be it. */
+  twice?: Message;
 }
 
 /** What is known of the last sync of its account; nothing when none succeeded, which another sentence tells. */
@@ -121,7 +124,11 @@ function newNote(context: NoteContext, account: LinkedAccount): Omit<EntryNote, 
         : outcome?.state === 'absent'
           ? { title: msg('entries.detail.failed'), text: ABSENT[outcome.absent] }
           : undefined;
-  const base = { errors: [], ...(failed && { failed }) };
+  const count = item.doubles?.length;
+  const twice = count
+    ? sentences(msg('entries.detail.double.already', { count }), msg('entries.detail.double.importing'))
+    : undefined;
+  const base = { errors: [], ...(failed && { failed }), ...(twice && { twice }) };
   const waits = !!context.syncing && account.syncEnabled !== false;
   const why = waits ? msg('entries.detail.syncing') : stopped(context, account);
   if (item.doubt || outcome?.state === 'doubt') {
@@ -219,6 +226,25 @@ export function importProblem(item: EntryItem, outcome: AloneOutcome): Message |
     default:
       return undefined;
   }
+}
+
+/**
+ * What to say of a transaction that may be twice in Wealthfolio. Nothing proves it, so no sentence does as if: which one
+ * to delete is only said of the pair 2.0.0 made, as the guide does.
+ */
+export function twiceNote(item: EntryItem): Message | undefined {
+  const { activity, doubles = [] } = item;
+  if (!maybeTwice(item)) return undefined;
+  const count = doubles.length;
+  const start = [msg('entries.detail.double.other', { count }), msg('entries.detail.double.same', { count })] as const;
+  return count === 1 && isFormerCopy(activity, doubles[0])
+    ? sentences(
+        ...start,
+        msg('entries.detail.double.former'),
+        msg('entries.detail.double.formerDelete'),
+        msg('entries.detail.double.formerEdited'),
+      )
+    : sentences(...start, msg('entries.detail.double.compare', { count }));
 }
 
 /** Whether the activity is on the day of the bank, or at its moment: one given with its time may be on another in UTC. */

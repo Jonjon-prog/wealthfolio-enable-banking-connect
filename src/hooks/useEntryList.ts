@@ -57,6 +57,7 @@ export function useEntryList({
   accounts,
   now,
   apiHost,
+  timeZone,
   onNoCredentials,
 }: {
   api: Api;
@@ -68,6 +69,8 @@ export function useEntryList({
   accounts: readonly Account[];
   now: number;
   apiHost?: HostStatus;
+  /** The one of Wealthfolio's settings. */
+  timeZone?: string;
   onNoCredentials: () => void;
 }) {
   const [days, setDays] = useState<Period>(30);
@@ -236,8 +239,8 @@ export function useEntryList({
   const types = useMemo(() => new Map(accounts.map((a) => [a.id, a.accountType as string])), [accounts]);
   const from = periodStart(days, now);
   const items = useMemo(
-    () => entryItems({ connections, loads, activities, names, types, unread }, from),
-    [connections, loads, activities, names, types, unread, from],
+    () => entryItems({ connections, loads, activities, names, types, unread, timeZone }, from),
+    [connections, loads, activities, names, types, unread, timeZone, from],
   );
   const told = useMemo(
     () => withUnread({ connections, loads, activities }, unread, days),

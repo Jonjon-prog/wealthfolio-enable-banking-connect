@@ -33,7 +33,8 @@ function legacyId(sourceRecordId: string | undefined): string | undefined {
 }
 
 /** The reference of the bank, as it is, in an id of the other addon: that one never numbers it. */
-const otherAddonRef = (sourceRecordId: string | undefined) => OTHER_ADDON_REF.exec(legacyId(sourceRecordId) ?? '')?.[1];
+export const otherAddonRef = (sourceRecordId: string | undefined) =>
+  OTHER_ADDON_REF.exec(legacyId(sourceRecordId) ?? '')?.[1];
 
 const legacyRef = (sourceRecordId: string | undefined) => otherAddonRef(sourceRecordId) ?? legacyId(sourceRecordId);
 
@@ -66,7 +67,7 @@ export function daysApart(a: string | undefined, b: string | undefined): number 
 }
 
 /** The reference of the bank without the spaces around it, as Wealthfolio stores an id; one of spaces alone is none. */
-const referenceOf = (tx: BankTransaction) => tx.entry_reference?.trim() || undefined;
+export const referenceOf = (tx: BankTransaction) => tx.entry_reference?.trim() || undefined;
 
 /** What tells apart the transactions of one reference: the money that moved, and the day. */
 interface Content {
@@ -215,7 +216,7 @@ function holdsAnother(activity: StoredActivity | undefined, fields: readonly unk
 }
 
 /** As Wealthfolio stores it, without the spaces around. `isReadable` does not check this field, as no import needs it. */
-const transactionIdOf = ({ transaction_id: id }: BankTransaction) => (typeof id === 'string' ? id.trim() : '');
+export const transactionIdOf = ({ transaction_id: id }: BankTransaction) => (typeof id === 'string' ? id.trim() : '');
 
 /** A transaction without a reference, and the activity 1.x made of it. */
 interface Unreferenced<A> {

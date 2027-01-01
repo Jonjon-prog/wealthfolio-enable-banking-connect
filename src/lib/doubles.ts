@@ -1,0 +1,239 @@
+import type { ActivityDetails } from '@wealthfolio/addon-sdk';
+import { formerTransaction, importedTransaction } from './activity-raw';
+import { moneyDirection } from './activity-type';
+import { LEGACY_SOURCE_PREFIX, SOURCE_PREFIX } from './addon-id';
+import {
+  amountOf,
+  bankText,
+  bookedOn,
+  isReadable,
+  readAmount,
+  type BankText,
+  type BankTransaction,
+} from './bank-transaction';
+import { calendarDate, isFormatted } from './formatting';
+import { daysApart, importedRef, otherAddonRef, referenceOf, transactionIdOf } from './record-id';
+
+/*
+ * The transactions that may be twice in Wealthfolio: an activity no transaction of the bank claims, such as one typed by
+ * hand, of a CSV or left by 1.x, looks like one the bank gives. Nothing here proves it, and nothing is ever deleted.
+ */
+
+/** How far from the day of the bank one that did not come from it may be: typed on the day of the purchase, or later. */
+export const DOUBLE_DAYS = 2;
+
+/** A transaction of the bank, with the activity made of it. */
+export interface DoubleRow {
+  accountUid: string;
+  raw: BankTransaction;
+  activity?: ActivityDetails;
+}
+
+/** What the lists of the bank tell: past it, an activity nothing claims may be a transaction they do not hold. */
+export interface DoubleWindow {
+  /** The first day held by every bank account that feeds the Wealthfolio account. That day itself may be cut. */
+  after: string;
+  /** The day the oldest of these lists was read. */
+  until: string;
+  /** The moment it was read. */
+  at: number;
+}
+
+type Money = string;
+const money = (direction: string, amount: number, currency: string): Money =>
+  JSON.stringify([direction, amount, currency.toUpperCase()]);
+const moneyOfBank = (raw: BankTransaction) =>
+  money(raw.credit_debit_indicator, amountOf(raw), raw.transaction_amount.currency);
+
+const plain = (text: string | null | undefined) => (text ?? '').trim().replace(/\s+/g, ' ').toLowerCase();
+
+/** An activity no transaction claims, and the transactions of the bank it may be. */
+interface Extra {
+  activity: ActivityDetails;
+  days: readonly string[];
+  /** Its words, for one that did not come from the bank through this addon. */
+  words: readonly string[];
+  /** For one this addon imported: whether the bank gave it as this same transaction. */
+  isOf?: (row: Known) => boolean;
+}
+
+interface Known {
+  row: DoubleRow;
+  day: string;
+  /** The day of the purchase, when the bank tells it beside the one it booked. */
+  doneOn?: string;
+  text: BankText;
+  words: ReadonlySet<string>;
+  /** The first day its bank account gave. */
+  first: string;
+  /** Tells it from any other, whatever the order the bank gives them in. */
+  own: string;
+}
+
+function known(row: DoubleRow, first: string): Known {
+  const { raw, activity } = row;
+  const day = bookedOn(raw).slice(0, 10);
+  // `isReadable` only checks the date an import takes.
+  const done: unknown = raw.transaction_date;
+  const doneOn = typeof done === 'string' ? calendarDate(done) : undefined;
+  const text = bankText(raw);
+  return {
+    row,
+    day,
+    ...(isFormatted(doneOn) && 'calendarDate' in doneOn && { doneOn: doneOn.calendarDate }),
+    text,
+    words: new Set([plain(text.counterparty), plain(text.remittance)].filter(Boolean)),
+    first,
+    own: JSON.stringify([day, text, referenceOf(raw) ?? '', activity?.id ?? '']),
+  };
+}
+
+/** An activity of this addon, as the bank gave it then: what the user changed since says nothing of it. */
+function importedBefore(activity: ActivityDetails): { money: Money; extra: Extra } | undefined {
+  const kept: unknown = importedTransaction(activity);
+  if (isReadable(kept)) {
+    const [reference, id, words] = [referenceOf(kept), transactionIdOf(kept), JSON.stringify(bankText(kept))];
+    const isOf = ({ row: { raw }, text }: Known) =>
+      JSON.stringify(text) === words ||
+      (reference !== undefined && referenceOf(raw) === reference) ||
+      (id !== '' && transactionIdOf(raw) === id);
+    return { money: moneyOfBank(kept), extra: { activity, days: [bookedOn(kept).slice(0, 10)], words: [], isOf } };
+  }
+  // The other addon keeps nothing but the reference, in the id.
+  const reference = otherAddonRef(activity.sourceRecordId)?.trim();
+  const found = reference ? moneyOfHost(activity) : undefined;
+  if (!found) return undefined;
+  const days = [activity.date.slice(0, 10)];
+  return { money: found, extra: { activity, days, words: [], isOf: ({ row }) => referenceOf(row.raw) === reference } };
+}
+
+function moneyOfHost({ activityType, assetId, amount, currency, status }: ActivityDetails): Money | undefined {
+  const direction = status === 'VOID' ? undefined : moneyDirection(activityType, assetId);
+  const read = readAmount(amount);
+  return direction && read ? money(direction, read, currency) : undefined;
+}
+
+/**
+ * How well an activity fits a transaction, the lowest first: the day the bank booked it, with the same words then
+ * without, the day of the purchase, then a day close to one of them. Undefined when it does not.
+ */
+function rank({ days, words, isOf }: Extra, one: Known): { level: number; apart: number } | undefined {
+  const from = (day: string | undefined) => Math.min(...days.map((d) => daysApart(d, day) ?? Infinity));
+  const booked = from(one.day);
+  if (isOf) return booked === 0 && isOf(one) ? { level: 0, apart: 0 } : undefined;
+  const apart = Math.min(booked, from(one.doneOn));
+  // Before the first day its account gave, it may be one the bank no longer gives.
+  if (apart > DOUBLE_DAYS || (booked > 0 && days.some((d) => d < one.first))) return undefined;
+  const sameWords = words.some((w) => one.words.has(w));
+  if (booked === 0) return { level: sameWords ? 0 : 1, apart };
+  if (apart === 0) return { level: 2, apart };
+  return { level: sameWords ? 3 : 4, apart };
+}
+
+/**
+ * Gives each activity to the one transaction it fits best. At the same rank, one not imported yet comes first, as the
+ * activity is then the only one of it. A transaction takes a second one only once each took one. Nothing depends on
+ * the order the bank nor Wealthfolio gives them in.
+ */
+function share(extras: readonly Extra[], rows: readonly Known[]): Array<[Known, Extra]> {
+  const pairs = extras.flatMap((extra) =>
+    rows.flatMap((one) => {
+      const fits = rank(extra, one);
+      return fits ? [{ extra, one, order: [fits.level, one.row.activity ? 1 : 0, fits.apart] }] : [];
+    }),
+  );
+  const text = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+  pairs.sort(
+    (a, b) =>
+      a.order[0] - b.order[0] ||
+      a.order[1] - b.order[1] ||
+      a.order[2] - b.order[2] ||
+      text(a.one.own, b.one.own) ||
+      text(a.extra.activity.id, b.extra.activity.id),
+  );
+  const left = new Set(pairs.map(({ extra }) => extra));
+  const given: Array<[Known, Extra]> = [];
+  while (left.size) {
+    const served = new Set<Known>();
+    for (const { extra, one } of pairs) {
+      if (!left.has(extra) || served.has(one)) continue;
+      served.add(one);
+      left.delete(extra);
+      given.push([one, extra]);
+    }
+  }
+  return given;
+}
+
+const grouped = <T, K>(items: readonly T[], keyOf: (item: T) => K) => {
+  const groups = new Map<K, T[]>();
+  for (const item of items) {
+    const key = keyOf(item);
+    const group = groups.get(key);
+    if (group) group.push(item);
+    else groups.set(key, [item]);
+  }
+  return groups;
+};
+
+/**
+ * The other activities that may be the same transaction, for each one that has some. `rows`: all that the bank accounts
+ * feeding one Wealthfolio account gave, whatever the page shows. `activities`: all those of that account.
+ */
+export function possibleDoubles<R extends DoubleRow>(
+  rows: readonly R[],
+  activities: readonly ActivityDetails[],
+  { after, until, at }: DoubleWindow,
+  daysOf: (date: string) => string[],
+): Map<R, ActivityDetails[]> {
+  const claimed = new Set(rows.flatMap(({ activity }) => activity?.id ?? []));
+  const firsts = new Map<string, string>();
+  for (const { accountUid, raw } of rows) {
+    const day = bookedOn(raw).slice(0, 10);
+    if (day < (firsts.get(accountUid) ?? '9999')) firsts.set(accountUid, day);
+  }
+  const byMoney = grouped(
+    rows.map((row) => known(row, firsts.get(row.accountUid)!)),
+    ({ row }) => moneyOfBank(row.raw),
+  );
+
+  const extras = activities.flatMap((activity): Array<{ money: Money; extra: Extra }> => {
+    if (claimed.has(activity.id)) return [];
+    if (importedRef(activity.sourceRecordId) !== undefined) {
+      // Imported since the list was read, it may be a transaction the list does not hold.
+      const found = Date.parse(activity.createdAt) > at ? undefined : importedBefore(activity);
+      return found ? [found] : [];
+    }
+    const found = moneyOfHost(activity);
+    // Reading a day takes time, and Wealthfolio may hold years of activities.
+    if (!found || !byMoney.has(found)) return [];
+    const words = [plain(activity.description), plain(activity.comment)].filter(Boolean);
+    return [{ money: found, extra: { activity, days: daysOf(activity.date), words } }];
+  });
+  const sure = extras.filter(({ extra: { days } }) => days.length && days.every((day) => day > after && day <= until));
+
+  const doubles = new Map<R, ActivityDetails[]>();
+  for (const [key, group] of grouped(sure, (one) => one.money)) {
+    const among = byMoney.get(key) ?? [];
+    const found = group.map(({ extra }) => extra);
+    // A copy this addon left is of its own transaction: it takes the place of no other activity.
+    for (const some of [found.filter((e) => e.isOf), found.filter((e) => !e.isOf)]) {
+      for (const [{ row }, { activity }] of share(some, among)) {
+        doubles.set(row as R, [...(doubles.get(row as R) ?? []), activity]);
+      }
+    }
+  }
+  for (const found of doubles.values()) {
+    found.sort((a, b) => Date.parse(a.date) - Date.parse(b.date) || (a.id < b.id ? -1 : 1));
+  }
+  return doubles;
+}
+
+/**
+ * Whether the other activity is the one 1.x made of a transaction 2.0.0 imported again: of such a pair, the former is
+ * the one to delete, as the guide says, or a copy may come back at each sync.
+ */
+export const isFormerCopy = (activity: ActivityDetails | undefined, other: ActivityDetails): boolean =>
+  !!activity?.sourceRecordId?.startsWith(SOURCE_PREFIX) &&
+  !!other.sourceRecordId?.startsWith(LEGACY_SOURCE_PREFIX) &&
+  formerTransaction(other) !== undefined;
