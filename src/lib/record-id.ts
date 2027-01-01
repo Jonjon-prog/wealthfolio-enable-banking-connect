@@ -65,6 +65,9 @@ export function daysApart(a: string | undefined, b: string | undefined): number 
   return Number.isNaN(days) ? undefined : days;
 }
 
+/** The reference of the bank without the spaces around it, as Wealthfolio stores an id; one of spaces alone is none. */
+const referenceOf = (tx: BankTransaction) => tx.entry_reference?.trim() || undefined;
+
 /** What tells apart the transactions of one reference: the money that moved, and the day. */
 interface Content {
   money: string;
@@ -120,7 +123,7 @@ function byReference<A extends StoredActivity>(activities: readonly A[], given: 
     // addon numbered it under its former id too.
     const asGiven = given.has(id) || otherAddonRef(activity.sourceRecordId) !== undefined;
     const numbered = asGiven ? undefined : /^(.+)#\d+$/.exec(id)?.[1];
-    const reference = (isReadable(kept) && kept.entry_reference) || (numbered ?? id);
+    const reference = (isReadable(kept) && referenceOf(kept)) || (numbered ?? id).trim();
     group(found, reference).push({
       activity,
       ...(isReadable(kept) && { kept: contentOf(kept), words: wordsOf(bankText(kept)) }),
@@ -239,7 +242,7 @@ function formersOf<A extends StoredActivity>(activities: readonly A[], held: Rea
     const kept: unknown = formerTransaction(activity);
     if (!isReadable(kept)) return [{ activity, id }];
     // Under a reference, a hash or the id of another addon, the transaction it kept says nothing here.
-    if (kept.entry_reference || transactionIdOf(kept) !== id) return [];
+    if (referenceOf(kept) || transactionIdOf(kept) !== id) return [];
     return [{ activity, id, kept: { fields: fieldsOf(kept, bankText(kept)), content: contentOf(kept) } }];
   });
 }
@@ -320,7 +323,7 @@ export function identify<A extends StoredActivity>(
   });
   const groups = new Map<string, Sought<A>[]>();
   for (const one of found) {
-    const reference = one.raw.entry_reference;
+    const reference = referenceOf(one.raw);
     if (reference) group(groups, reference).push(one);
   }
   const known = byReference(activities, new Set(groups.keys()));
@@ -352,7 +355,7 @@ export function identify<A extends StoredActivity>(
   const unreferenced = new Map(
     found.flatMap((one): Array<[typeof one, Unreferenced<A>]> => {
       const { raw, content, text } = one;
-      return raw.entry_reference ? [] : [[one, { raw, content, fields: fieldsOf(raw, text), rank: 0 }]];
+      return referenceOf(raw) ? [] : [[one, { raw, content, fields: fieldsOf(raw, text), rank: 0 }]];
     }),
   );
   recognize([...unreferenced.values()], formersOf(activities, held));
@@ -377,7 +380,7 @@ export function identify<A extends StoredActivity>(
   return found.map((one) => {
     const { raw, date, text, activity } = one;
     const base = { raw, date, isCredit: raw.credit_debit_indicator === 'CRDT', ...text };
-    const reference = raw.entry_reference;
+    const reference = referenceOf(raw);
     if (reference) {
       if (activity) return { ...base, id: importedRef(activity.sourceRecordId)!, activity };
       const doubt = doubtful(one, known.get(reference) ?? []);
