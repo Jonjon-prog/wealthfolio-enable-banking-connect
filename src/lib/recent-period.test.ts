@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { recentStart } from './recent-period';
+import { former } from '../test-utils/wealthfolio';
+import type { BankTransaction } from './bank-transaction';
+import { needsWholeHistory, recentStart } from './recent-period';
+import { identify } from './record-id';
 import type { AccountResult, LinkedAccount } from './state';
 
 const TODAY = '2026-11-27';
@@ -89,5 +92,33 @@ describe('the first day the next auto sync asks the bank for', () => {
   it('stays short after a failure that says nothing of it, which keeps the proof', () => {
     const failure: AccountResult = { at: AT + 1, accountId: 'wf', failure: { cause: 'rateLimit' } };
     expect(start({ lastResult: failure })).toBe('2026-09-27');
+  });
+});
+
+describe('whether only the whole history tells what a transaction is, beside an activity of 1.x', () => {
+  const tx = (day: string, value: string): BankTransaction => ({
+    entry_reference: 'R',
+    transaction_amount: { amount: value, currency: 'EUR' },
+    credit_debit_indicator: 'DBIT',
+    booking_date: day,
+    remittance_information: ['SHOP'],
+  });
+  const asks = (given: BankTransaction, imported: BankTransaction, changed = {}) =>
+    identify([given], [former(imported, 'wf', changed)], '2026-11-26').map((one) =>
+      needsWholeHistory(one, '2026-09-27'),
+    );
+
+  it('is not while it is the transaction the activity kept, whatever the user changed', () => {
+    const one = tx('2026-11-20', '5.00');
+    expect(asks(one, one)).toEqual([false]);
+    expect(asks(one, one, { amount: '12', date: '2026-08-01T00:00:00+00:00' })).toEqual([false]);
+  });
+
+  it('is not for another amount, which is a new transaction', () => {
+    expect(asks(tx('2026-11-20', '5.00'), tx('2026-02-01', '9.00'))).toEqual([false]);
+  });
+
+  it('is when the activity was imported for another day, before the period', () => {
+    expect(asks(tx('2026-09-28', '5.00'), tx('2026-09-20', '5.00'))).toEqual([true]);
   });
 });

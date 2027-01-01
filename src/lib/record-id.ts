@@ -1,4 +1,4 @@
-import { formerTransaction, keptTransaction, type WithMetadata } from './activity-raw';
+import { formerTransaction, importedTransaction, type WithMetadata } from './activity-raw';
 import { LEGACY_SOURCE_PREFIX, SOURCE_PREFIX } from './addon-id';
 import {
   amountOf,
@@ -115,7 +115,7 @@ function byReference<A extends StoredActivity>(activities: readonly A[], given: 
   for (const activity of activities) {
     const id = importedRef(activity.sourceRecordId);
     if (id === undefined) continue;
-    const kept: unknown = keptTransaction(activity);
+    const kept: unknown = importedTransaction(activity);
     // Without the transaction, only the list tells whether the bank ends that reference with a number of its own. This
     // addon numbered it under its former id too.
     const asGiven = given.has(id) || otherAddonRef(activity.sourceRecordId) !== undefined;
@@ -205,7 +205,7 @@ const hashId = (fields: readonly unknown[], rank: number) => `h:${hashOf(fields)
 
 /** Whether the activity stored under the hash of these fields is of another transaction, which only shares it. */
 function holdsAnother(activity: StoredActivity | undefined, fields: readonly unknown[]): boolean {
-  const kept: unknown = activity && (keptTransaction(activity) ?? formerTransaction(activity));
+  const kept: unknown = activity && importedTransaction(activity);
   if (!isReadable(kept)) return false;
   const then = fieldsOf(kept, bankText(kept));
   return hashOf(then) === hashOf(fields) && JSON.stringify(then) !== JSON.stringify(fields);

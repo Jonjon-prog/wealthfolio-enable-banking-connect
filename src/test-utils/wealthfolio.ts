@@ -15,13 +15,13 @@ export interface Held {
 }
 
 /**
- * The activity 1.x made of a debit the bank gave without a reference, as Wealthfolio stored it: its id and what it kept
- * are both under the former id of the addon.
+ * The activity 1.x made of a debit, as Wealthfolio stored it: its id, the reference of the bank or else the
+ * `transaction_id`, and what it kept are both under the former id of the addon.
  */
 export const former = (raw: BankTransaction, accountId: string, more: Partial<Held> = {}): Held => ({
-  id: `former-${raw.transaction_id}`,
+  id: `former-${raw.entry_reference ?? raw.transaction_id}`,
   accountId,
-  sourceRecordId: `${LEGACY_SOURCE_PREFIX}${raw.transaction_id}`,
+  sourceRecordId: `${LEGACY_SOURCE_PREFIX}${(raw.entry_reference ?? raw.transaction_id)?.trim()}`,
   date: `${raw.booking_date}T00:00:00+00:00`,
   amount: String(Number(raw.transaction_amount.amount)),
   activityType: 'WITHDRAWAL',
