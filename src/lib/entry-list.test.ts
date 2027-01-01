@@ -55,7 +55,7 @@ const tx = (ref: string, date: string, more: Partial<BankTransaction> = {}): Ban
   ...more,
 });
 const fetched = (transactions: BankTransaction[] = [], more: Partial<NonNullable<AccountLoad['fetched']>> = {}) => ({
-  fetched: { transactions, unreadable: [], days: 30, since: '2026-11-15', at: NOW, run: 1, ...more },
+  fetched: { transactions, unreadable: [], days: 30, since: '2026-11-15', at: NOW, sentAt: NOW, run: 1, ...more },
 });
 const failed = (failure: LoadFailure, more: Partial<NonNullable<AccountLoad['failed']>> = {}) => ({
   failed: { days: 30 as Period, at: NOW, run: 2, failure, ...more },
@@ -106,7 +106,7 @@ describe('recordLoads', () => {
 
   it('keeps what a longer answer gave before the one of a refused period starts', () => {
     const outcome = (run: number, days: Period, refs: string[], more: object = {}): LoadOutcome => ({
-      ...{ uid: 'a', at: NOW, run, days, unreadable: [] },
+      ...{ uid: 'a', at: NOW, sentAt: NOW, run, days, unreadable: [] },
       transactions: refs.map((day) => tx(day, day)),
       ...more,
     });
@@ -140,10 +140,21 @@ describe('recordLoads', () => {
 
   describe('beside a shorter period asked again', () => {
     const answered = (days: Period, transactions: BankTransaction[], at = NOW): LoadOutcome => ({
-      ...{ uid: 'a', at, run: at, days, unreadable: [] },
+      ...{ uid: 'a', at, sentAt: at, run: at, days, unreadable: [] },
       transactions,
     });
     const plain = (date: string) => tx('', date);
+
+    it('was asked for when the older of the two was, while it reaches back to that one', () => {
+      const day = 24 * 60 * 60_000;
+      const sent = (...outcomes: LoadOutcome[]) => recordLoads(new Map(), outcomes).get('a')!.fetched!.sentAt - NOW;
+      const held = [plain('2026-10-01')];
+      expect(sent(answered(90, held, NOW - 5), answered(30, []))).toBe(-5);
+      expect(sent(answered(30, [], NOW - 5), answered(90, held))).toBe(0);
+      // Days are missing between the two: the older one tells nothing any more.
+      expect(sent(answered(90, held, NOW - 40 * day), answered(30, []))).toBe(0);
+    });
+
     const after = (held: BankTransaction[], answer: BankTransaction[], heldAt = NOW - 1) =>
       recordLoads(new Map(), [answered(90, held, heldAt), answered(30, answer)]).get('a')!;
     const lines = (load: AccountLoad) =>
@@ -777,7 +788,7 @@ describe('unreadableNote', () => {
 
   it('keeps those of the days before a shorter period asked again, and counts none twice', () => {
     const outcome = (days: Period, unreadable: Array<string | undefined>, run: number): LoadOutcome => ({
-      ...{ uid: 'a', at: NOW, run, days, transactions: [] },
+      ...{ uid: 'a', at: NOW, sentAt: NOW, run, days, transactions: [] },
       unreadable,
     });
     const long = outcome(90, ['2026-10-01', '2026-12-10', undefined], 1);
@@ -790,7 +801,7 @@ describe('unreadableNote', () => {
   it('counts one once, however often the list is asked again', () => {
     const again = (outcome: (run: number) => LoadOutcome) =>
       [1, 2, 3].reduce<Loads>((loads, run) => recordLoads(loads, [outcome(run)]), new Map()).get('a')!.fetched!;
-    const base = (run: number) => ({ uid: 'a', at: NOW + run, run });
+    const base = (run: number) => ({ uid: 'a', at: NOW + run, sentAt: NOW + run, run });
     // Before the first transaction the bank gives in place of a period it refuses.
     const refused = again((run) => ({
       ...{ ...base(run), days: 90, limited: true },
@@ -818,7 +829,7 @@ describe('limitedNote', () => {
     return found && formatEnglish(found);
   };
   const outcome = (days: Period, dates: string[], more: object = {}): LoadOutcome => ({
-    ...{ uid: 'a', days, at: NOW, run: 2, unreadable: [] },
+    ...{ uid: 'a', days, at: NOW, sentAt: NOW, run: 2, unreadable: [] },
     transactions: dates.map((date) => tx(date, date)),
     ...more,
   });

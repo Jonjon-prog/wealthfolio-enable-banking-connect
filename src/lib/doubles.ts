@@ -33,9 +33,9 @@ export interface DoubleRow {
 export interface DoubleWindow {
   /** The first day held by every bank account that feeds the Wealthfolio account. That day itself may be cut. */
   after: string;
-  /** The day the oldest of these lists was read. */
+  /** The day the oldest of these lists was asked for. */
   until: string;
-  /** The moment it was read. */
+  /** That moment: an activity imported while the bank answered may be of a transaction the answer does not hold. */
   at: number;
 }
 
@@ -74,7 +74,7 @@ interface Known {
 }
 
 function known(row: DoubleRow, first: string): Known {
-  const { raw, activity } = row;
+  const { accountUid, raw, activity } = row;
   const day = bookedOn(raw).slice(0, 10);
   // `isReadable` only checks the date an import takes.
   const done: unknown = raw.transaction_date;
@@ -88,7 +88,7 @@ function known(row: DoubleRow, first: string): Known {
     words: new Set([plain(text.counterparty), plain(text.remittance)].filter(Boolean)),
     counted: activity !== undefined && !isVoid(activity),
     first,
-    own: JSON.stringify([day, text, referenceOf(raw) ?? '', activity?.id ?? '']),
+    own: JSON.stringify([day, text, referenceOf(raw) ?? '', activity?.id ?? '', accountUid]),
   };
 }
 
@@ -114,8 +114,11 @@ function importedBefore(activity: ActivityDetails): { money: Money; extra: Extra
     const [reference, words] = [referenceOf(kept), JSON.stringify(bankText(kept))];
     const isOf = ({ row: { raw }, text }: Known) => {
       if (ofOthers(raw, kept)) return undefined;
-      if ((reference !== undefined && referenceOf(raw) === reference) || sameId(raw, kept)) return 0;
-      return JSON.stringify(text) === words ? 1 : undefined;
+      // Some banks repeat a reference, and a reference of its own may have been worded otherwise since.
+      if (sameId(raw, kept)) return 0;
+      const sameWords = JSON.stringify(text) === words;
+      if (reference !== undefined && referenceOf(raw) === reference) return sameWords ? 1 : 2;
+      return sameWords ? 3 : undefined;
     };
     return { money: moneyOfBank(kept), extra: { activity, days: [bookedOn(kept).slice(0, 10)], words: [], isOf } };
   }
@@ -168,14 +171,17 @@ function rank({ days, words, isOf }: Extra, one: Known): { level: number; exact:
  * one. Nothing depends on the order the bank nor Wealthfolio gives them in.
  */
 function share(extras: readonly Extra[], rows: readonly Known[]): Array<[Known, Extra]> {
-  const pairs = extras.flatMap((extra) =>
-    rows.flatMap((one) => {
+  const pairs = extras.flatMap((extra) => {
+    const fitting = rows.flatMap((one) => {
       const fits = rank(extra, one);
       return fits
         ? [{ extra, one, order: [fits.level, fits.exact ? fits.off : 0, one.counted ? 1 : 0, fits.off] }]
         : [];
-    }),
-  );
+    });
+    // A copy is of the transaction it is surest of, even one that took another copy.
+    const surest = Math.min(...fitting.map(({ order }) => order[0]));
+    return extra.isOf ? fitting.filter(({ order }) => order[0] === surest) : fitting;
+  });
   const text = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
   pairs.sort(
     (a, b) =>
@@ -235,7 +241,7 @@ export function possibleDoubles<R extends DoubleRow>(
   const extras = activities.flatMap((activity): Array<{ money: Money; extra: Extra }> => {
     if (claimed.has(activity.id) || isVoid(activity)) return [];
     if (importedRef(activity.sourceRecordId) !== undefined) {
-      // Imported since the list was read, it may be a transaction the list does not hold.
+      // Imported since the list was asked for, it may be a transaction the list does not hold.
       const found = Date.parse(activity.createdAt) > at ? undefined : importedBefore(activity);
       return found ? [found] : [];
     }

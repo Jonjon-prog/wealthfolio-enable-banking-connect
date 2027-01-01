@@ -54,7 +54,20 @@ const itemOf = (
     {
       connections: [connection],
       loads: new Map([
-        ['u1', { fetched: { transactions: [raw], unreadable: [], days: 365, since: '2025-12-15', at: NOW, run: 1 } }],
+        [
+          'u1',
+          {
+            fetched: {
+              transactions: [raw],
+              unreadable: [],
+              days: 365,
+              since: '2025-12-15',
+              at: NOW,
+              sentAt: NOW,
+              run: 1,
+            },
+          },
+        ],
       ]),
       activities: new Map([['wf', activities]]),
       names: new Map([['wf', 'Checking']]),

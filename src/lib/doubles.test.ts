@@ -99,7 +99,18 @@ function items(
         ? [
             [
               uids[i],
-              { fetched: { transactions, unreadable: [], days: 30, since: '2026-11-15', at: NOW, run: 1, ...load } },
+              {
+                fetched: {
+                  transactions,
+                  unreadable: [],
+                  days: 30,
+                  since: '2026-11-15',
+                  at: NOW,
+                  sentAt: NOW,
+                  run: 1,
+                  ...load,
+                },
+              },
             ],
           ]
         : [],
@@ -329,6 +340,16 @@ describe('which transaction an activity nothing claims goes to', () => {
       'KIOSK',
     ]);
   });
+
+  it('gives one to each line even when both have the words of the first', () => {
+    const [first, second] = [tx('2026-12-05', { text: 'KIOSK' }), tx('2026-12-05', { text: 'BAKERY' })];
+    const typedTwice = ['x', 'y'].map((id) => typed('2026-12-05', { id, description: 'Kiosk' }));
+    const list = items([{ transactions: [first, second] }], [imported(first), imported(second), ...typedTwice]);
+    expect(told(list)).toEqual([
+      ['2026-12-05', 'KIOSK', ['x']],
+      ['2026-12-05', 'BAKERY', ['y']],
+    ]);
+  });
 });
 
 describe('a copy this addon left itself', () => {
@@ -428,6 +449,36 @@ describe('a copy this addon left itself', () => {
         ['SHOP', [second]],
       ]);
     }
+  });
+
+  it('goes by the id, then by the reference with the same words, when the bank repeats a reference', () => {
+    const shop = (text: string, id?: string) =>
+      tx('2026-12-05', { entry_reference: 'R', text, ...(id && { transaction_id: id }) });
+    const goesTo = (all: BankTransaction[], kept: BankTransaction) => {
+      const copy = former(kept, { sourceRecordId: `${LEGACY_SOURCE_PREFIX}old` });
+      return told(items([{ transactions: all }], [...all.map((t) => imported(t, {}, all)), copy])).map(
+        ([, text]) => text,
+      );
+    };
+    const [a, z] = [shop('A SHOP', 'T1'), shop('Z SHOP', 'T2')];
+    expect(goesTo([a, z], z)).toEqual(['Z SHOP']);
+    expect(goesTo([z, a], z)).toEqual(['Z SHOP']);
+    // Worded otherwise since, its id still tells it.
+    expect(goesTo([a, z], { ...z, remittance_information: ['A SHOP'] })).toEqual(['Z SHOP']);
+    expect(goesTo([shop('A SHOP'), shop('Z SHOP')], shop('Z SHOP'))).toEqual(['Z SHOP']);
+    // The reference alone comes before the words alone.
+    const other = tx('2026-12-05', { entry_reference: 'S', text: 'A SHOP' });
+    expect(goesTo([other, shop('Z SHOP')], shop('A SHOP'))).toEqual(['Z SHOP']);
+  });
+
+  it('stays with the transaction it is surest of, even when another copy is there', () => {
+    const all = ['1', '2'].map((n) => tx('2026-12-05', { entry_reference: `R${n}`, transaction_id: `T${n}` }));
+    const copies = ['c1', 'c2'].map((id) => former(all[0], { id, sourceRecordId: `${LEGACY_SOURCE_PREFIX}${id}` }));
+    const list = items([{ transactions: all }], [...all.map((t) => imported(t, {}, all)), ...copies]);
+    expect(list.map(({ reference, doubles }) => [reference, doubles?.length])).toEqual([
+      ['R1', 2],
+      ['R2', undefined],
+    ]);
   });
 
   it('is none of a bank account whose number the bank tells otherwise', () => {
@@ -537,6 +588,41 @@ describe('what the lists of the bank do not tell', () => {
     const only = tx('2026-12-05');
     expect(tells('2026-12-04', [only])).toBe(0);
     expect(tells('2026-12-06', [only])).toBe(1);
+  });
+
+  it('depends on no order of the bank accounts, when two give the same transaction', () => {
+    const given = { transactions: [tx('2026-11-20', { amount: '9.00' }), raw] };
+    const tells = (first: string, second: string) =>
+      items(
+        [
+          { ...given, link: { uid: first } },
+          { ...given, link: { uid: second } },
+        ],
+        [typed('2026-12-05')],
+        {
+          loads: new Map(
+            [first, second].map((uid) => [
+              uid,
+              { fetched: { ...given, unreadable: [], days: 30, since: '2026-11-15', at: NOW, sentAt: NOW, run: 1 } },
+            ]),
+          ),
+        },
+      )
+        .filter((item) => item.doubles)
+        .map((item) => item.accountUid);
+    expect(tells('x', 'y')).toHaveLength(1);
+    expect(tells('y', 'x')).toEqual(tells('x', 'y'));
+  });
+
+  it('waits as well for one imported while the bank was answering', () => {
+    const twin = imported(raw, {
+      createdAt: new Date(NOW - 30_000).toISOString(),
+      sourceRecordId: `${SOURCE_PREFIX}Z`,
+    });
+    const tells = (sentAt: number) =>
+      told(items([{ transactions: [raw], load: { sentAt } }], [imported(raw), twin])).length;
+    expect(tells(NOW - 60_000)).toBe(0);
+    expect(tells(NOW - 10_000)).toBe(1);
   });
 
   it('waits for the next list before it tells one this addon imported since', () => {

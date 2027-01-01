@@ -190,7 +190,7 @@ async function linesOf(id: string, daysOf: (uid: string) => number) {
     accounts.map(async ({ uid }): Promise<[string, AccountLoad]> => {
       const from = new Date(NOW - daysOf(uid) * 86_400_000).toISOString().slice(0, 10);
       const { transactions } = await fetchHistory(deps.getTransactions, uid, { dateFrom: from });
-      return [uid, { fetched: { transactions, unreadable: [], days: 365, since: from, at: NOW, run: 1 } }];
+      return [uid, { fetched: { transactions, unreadable: [], days: 365, since: from, at: NOW, sentAt: NOW, run: 1 } }];
     }),
   );
   const linked = accounts.flatMap((a) => a.accountId ?? []);
