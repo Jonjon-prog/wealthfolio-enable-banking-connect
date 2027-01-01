@@ -689,6 +689,7 @@ export const fr = {
     notLinked: 'Compte non lié',
     beforeStartTag: 'Antérieure à la date de début',
     amountDiffers: 'Montant différent',
+    maybeTwice: 'Peut-être en double',
     accountOption: '{{account}} · {{bank}}',
     archived_one: 'Transactions non affichées, compte archivé dans Wealthfolio\u00a0: {{accounts}}.',
     archived_many: 'Transactions non affichées, comptes archivés dans Wealthfolio\u00a0: {{accounts}}.',
@@ -745,6 +746,30 @@ export const fr = {
       note: 'Note',
       given: '{{value}} à la banque',
       differs: 'Cette activité ne correspond plus à ce que donne la banque\u00a0: montant, devise ou date.',
+      double: {
+        activity: 'Autre activité',
+        at: '{{date}} à {{time}}',
+        other_one: 'Ce compte Wealthfolio contient une autre activité de même montant, le même jour ou presque.',
+        other_many:
+          'Ce compte Wealthfolio contient {{count}} d’autres activités de même montant, le même jour ou presque.',
+        other_other:
+          'Ce compte Wealthfolio contient {{count}} autres activités de même montant, le même jour ou presque.',
+        same_one: 'Si c’est la même transaction, elle y est deux fois.',
+        same_many: 'Si c’est la même transaction, elle y est plusieurs fois.',
+        same_other: 'Si c’est la même transaction, elle y est plusieurs fois.',
+        compare_one: 'Comparez-les avant d’en supprimer une\u00a0: l’extension ne supprime rien.',
+        compare_many: 'Comparez-les avant d’en supprimer\u00a0: l’extension ne supprime rien.',
+        compare_other: 'Comparez-les avant d’en supprimer\u00a0: l’extension ne supprime rien.',
+        former: 'L’autre activité vient de la version 1 de l’extension.',
+        formerDelete: 'Si c’est bien la même, supprimez celle-là.',
+        formerEdited: 'Si vous l’aviez modifiée, refaites d’abord les mêmes changements sur celle-ci.',
+        already_one: 'Ce compte Wealthfolio contient déjà une activité de même montant, le même jour ou presque.',
+        already_many:
+          'Ce compte Wealthfolio contient déjà {{count}} d’activités de même montant, le même jour ou presque.',
+        already_other:
+          'Ce compte Wealthfolio contient déjà {{count}} activités de même montant, le même jour ou presque.',
+        importing: 'Si c’est la même transaction, l’importer la mettrait en double.',
+      },
       restore: {
         action: 'Rétablir le montant de la banque',
         busy: 'Rétablissement du montant…',

@@ -648,6 +648,7 @@ export const de = {
     notLinked: 'Konto nicht verknüpft',
     beforeStartTag: 'Vor dem Startdatum',
     amountDiffers: 'Abweichender Betrag',
+    maybeTwice: 'Vielleicht doppelt',
     accountOption: '{{account}} · {{bank}}',
     archived_one: 'Transaktionen nicht angezeigt, Konto in Wealthfolio archiviert: {{accounts}}.',
     archived_other: 'Transaktionen nicht angezeigt, Konten in Wealthfolio archiviert: {{accounts}}.',
@@ -691,6 +692,27 @@ export const de = {
       note: 'Notiz',
       given: '{{value}} bei der Bank',
       differs: 'Diese Aktivität entspricht nicht mehr den Angaben der Bank: Betrag, Währung oder Datum.',
+      double: {
+        activity: 'Andere Aktivität',
+        at: '{{date}} um {{time}}',
+        other_one:
+          'Dieses Wealthfolio-Konto enthält eine weitere Aktivität mit demselben Betrag, am selben Tag oder kurz davor oder danach.',
+        other_other:
+          'Dieses Wealthfolio-Konto enthält {{count}} weitere Aktivitäten mit demselben Betrag, am selben Tag oder kurz davor oder danach.',
+        same_one: 'Falls es dieselbe Transaktion ist, ist sie doppelt vorhanden.',
+        same_other: 'Falls es dieselbe Transaktion ist, ist sie mehrfach vorhanden.',
+        compare_one: 'Vergleichen Sie beide, bevor Sie eine löschen: Das Add-on löscht nichts.',
+        compare_other: 'Vergleichen Sie sie, bevor Sie welche löschen: Das Add-on löscht nichts.',
+        former: 'Die andere Aktivität stammt aus Version 1 des Add-ons.',
+        formerDelete: 'Falls es wirklich dieselbe ist, löschen Sie die andere.',
+        formerEdited:
+          'Falls Sie die andere bearbeitet hatten, nehmen Sie zuerst dieselben Änderungen an dieser hier vor.',
+        already_one:
+          'Dieses Wealthfolio-Konto enthält bereits eine Aktivität mit demselben Betrag, am selben Tag oder kurz davor oder danach.',
+        already_other:
+          'Dieses Wealthfolio-Konto enthält bereits {{count}} Aktivitäten mit demselben Betrag, am selben Tag oder kurz davor oder danach.',
+        importing: 'Falls es dieselbe Transaktion ist, wäre sie nach dem Import doppelt vorhanden.',
+      },
       restore: {
         action: 'Betrag der Bank wiederherstellen',
         busy: 'Wird wiederhergestellt…',

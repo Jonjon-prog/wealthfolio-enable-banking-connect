@@ -1157,6 +1157,118 @@ describe('EntriesView: what is left to do', () => {
   });
 });
 
+describe('EntriesView: the transactions that may be twice', () => {
+  const TAG = 'Possible duplicate';
+  const OTHER = { ...ACTIVITY, id: 'typed', date: '2026-12-09T18:20:00+00:00', description: 'Coffee' };
+  const twice = (ref: string, more: Partial<EntryItem> = {}) =>
+    item(ref, { doubles: [OTHER] as unknown as EntryItem['doubles'], ...more });
+  const items = [
+    item('1'),
+    twice('2'),
+    twice('3', { accountUid: 'uid-2' }),
+    missing('4', { doubles: twice('2').doubles }),
+  ];
+  const doubles = () => screen.queryByRole('button', { name: /^Possible duplicate \d|^Possible duplicate –/ });
+  const pressed = () => document.querySelector('.ebs-tx-tab[aria-pressed=true]')!.textContent;
+  const tags = (row: number) => [...rows()[row].querySelectorAll('.ebs-tx-why')].map((b) => b.textContent);
+
+  it('tags their line, beside another amount, and not one still to import', () => {
+    const changed = { ...ACTIVITY, amount: '15' } as EntryItem['activity'];
+    show({ items: [...items, twice('5', { activity: changed })] });
+    expect([0, 1, 3, 4].map(tags)).toEqual([[], [TAG], ['Not imported yet'], ['Different amount', TAG]]);
+    // In the name of the line, as a screen reader says it, and never in the color of a line to import.
+    expect(screen.getByRole('button', { name: /TEXT 2.*Possible duplicate|Possible duplicate.*TEXT 2/ })).toBe(
+      rows()[1],
+    );
+    expect(rows()[1].closest('li')!.className).toBe('ebs-tx-item');
+  });
+
+  it('has a tab for them, there only with some, whose number follows the account and the search', async () => {
+    const { user } = show({ items });
+    expect(doubles()!.textContent).toBe(`${TAG} 2`);
+    await user.click(doubles()!);
+    expect(words()).toEqual(['TEXT 2', 'TEXT 3']);
+    await user.type(field(), 'TEXT 3{Enter}');
+    expect([doubles()!.textContent, words()]).toEqual([`${TAG} 1`, ['TEXT 3']]);
+    // A search that finds none does not take the open tab away.
+    await user.clear(field());
+    await user.type(field(), 'TEXT 1{Enter}');
+    expect([doubles()!.textContent, pressed(), words()]).toEqual([`${TAG} 0`, `${TAG} 0`, []]);
+    // Left open, it is one of the others: gone with nothing to show.
+    await user.click(tab(/^All/));
+    expect(doubles()).toBeNull();
+    cleanup();
+    show({ items: [item('1')] });
+    expect(doubles()).toBeNull();
+    cleanup();
+    show({ items, pending: true });
+    expect(doubles()!.textContent).toBe(`${TAG} –`);
+  });
+
+  it('goes back to all once the last one was deleted in Wealthfolio, and keeps the focus', async () => {
+    const shown = show({ items });
+    await shown.user.click(doubles()!);
+    expect(document.activeElement).toBe(doubles());
+    again(shown, { items: [item('1'), item('2'), twice('3', { accountUid: 'uid-2' })] });
+    expect([pressed(), words()]).toEqual([`${TAG} 1`, ['TEXT 3']]);
+    again(shown, { items: [item('1'), item('2'), item('3', { accountUid: 'uid-2' })] });
+    expect([pressed(), words()]).toEqual(['All 3', ['TEXT 1', 'TEXT 2', 'TEXT 3']]);
+    expect(document.activeElement).toBe(tab(/^All/));
+    // One that comes back does not open the tab again by itself.
+    again(shown, { items });
+    expect(pressed()).toBe('All 4');
+  });
+
+  it('goes back to all with the search kept, and leaves the focus where the user is', async () => {
+    const shown = show({ items });
+    await shown.user.click(doubles()!);
+    await shown.user.type(field(), 'TEXT 2{Enter}');
+    again(shown, { items: [item('1'), item('2')] });
+    expect([pressed(), words()]).toEqual(['All 1', ['TEXT 2']]);
+    expect(document.activeElement).toBe(field());
+  });
+
+  it('keeps the detail open on its line, and its focus, when its double is the one deleted', async () => {
+    const shown = show({ items });
+    await shown.user.click(doubles()!);
+    await shown.user.click(rows()[0]);
+    await shown.user.click(button('Open activities')!);
+    again(shown, { items: [item('1'), item('2')] });
+    expect([pressed(), words()]).toEqual(['All 2', ['TEXT 1', 'TEXT 2']]);
+    expect(detail().closest('li')!.textContent).toContain('TEXT 2');
+    expect(document.activeElement).toBe(button('Open activities'));
+  });
+
+  it('shows the other activity with its time in the detail, and a way to the activities alone', async () => {
+    const { app, user } = show({ items: [twice('2')] });
+    await user.click(rows()[0]);
+    const box = within(detail()).getByRole('status');
+    expect(box.querySelector('strong')!.textContent).toBe(TAG);
+    expect(within(box).getByRole('heading').textContent).toBe('Other activity');
+    expect([...box.querySelectorAll('dd')].map((d) => d.textContent)).toEqual([
+      'Withdrawal',
+      'Coffee',
+      expect.stringMatching(/12\.00/),
+      expect.stringMatching(/2026.* at \d/),
+    ]);
+    expect(filled()).toEqual(['Reload from banks']);
+    const names = within(detail())
+      .getAllByRole('button')
+      .map((b) => b.textContent);
+    expect(names).toEqual(['Open activities', 'Raw data and identifiers']);
+    await user.click(button('Open activities')!);
+    expect(app.api.navigation.navigate).toHaveBeenCalledWith('/activities');
+  });
+
+  it('warns by the import button of one not imported yet', async () => {
+    const { user } = show({ items: [items[3]] });
+    await user.click(rows()[0]);
+    expect(detail().textContent).toContain('importing it would duplicate it.');
+    expect(within(detail()).queryByText('Other activity')).toBeNull();
+    expect(button('Import this transaction')).not.toBeNull();
+  });
+});
+
 describe('EntriesView: the amount of the bank restored', () => {
   const RESTORE = "Restore the bank's amount";
   const DONE = "Bank's amount restored";

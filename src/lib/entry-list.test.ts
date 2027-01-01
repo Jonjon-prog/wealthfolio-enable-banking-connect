@@ -506,10 +506,10 @@ describe('filterEntries', () => {
   };
 
   it('counts every tab over the account and the search chosen, whatever the tab', () => {
-    expect(refs({}).counts).toEqual([4, 1, 3]);
-    expect(refs({ status: 'imported' })).toEqual({ counts: [4, 1, 3], refs: ['CB-1'], todo: 2 });
-    expect(refs({ account: 'a' }).counts).toEqual([3, 1, 2]);
-    expect(refs({ query: 'vir' }).counts).toEqual([1, 0, 1]);
+    expect(refs({}).counts).toEqual([4, 1, 3, 0]);
+    expect(refs({ status: 'imported' })).toEqual({ counts: [4, 1, 3, 0], refs: ['CB-1'], todo: 2 });
+    expect(refs({ account: 'a' }).counts).toEqual([3, 1, 2, 0]);
+    expect(refs({ query: 'vir' }).counts).toEqual([1, 0, 1, 0]);
   });
 
   it('searches the payee, the text and the reference, in any order, whatever the accents and the case', () => {
@@ -549,9 +549,9 @@ describe('filterEntries', () => {
       return [Object.values(counts), matching.map((i) => i.ref), todo];
     };
     // Its activity read since, then not.
-    expect(shown(['CB-1'], 'not-imported')).toEqual([[4, 1, 3], ['CB-1', 'CB-2', 'VIR-4', 'CB-3'], 2]);
-    expect(shown(['CB-2'], 'not-imported')).toEqual([[4, 2, 2], ['CB-2', 'VIR-4', 'CB-3'], 1]);
-    expect(shown(['CB-2'], 'imported')).toEqual([[4, 2, 2], ['CB-1', 'CB-2'], 1]);
+    expect(shown(['CB-1'], 'not-imported')).toEqual([[4, 1, 3, 0], ['CB-1', 'CB-2', 'VIR-4', 'CB-3'], 2]);
+    expect(shown(['CB-2'], 'not-imported')).toEqual([[4, 2, 2, 0], ['CB-2', 'VIR-4', 'CB-3'], 1]);
+    expect(shown(['CB-2'], 'imported')).toEqual([[4, 2, 2, 0], ['CB-1', 'CB-2'], 1]);
   });
 });
 

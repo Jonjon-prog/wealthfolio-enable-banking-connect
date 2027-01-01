@@ -627,6 +627,7 @@ export const en = {
     notLinked: 'Account not linked',
     beforeStartTag: 'Before the start date',
     amountDiffers: 'Different amount',
+    maybeTwice: 'Possible duplicate',
     accountOption: '{{account}} · {{bank}}',
     archived_one: 'Transactions not shown, account archived in Wealthfolio: {{accounts}}.',
     archived_other: 'Transactions not shown, accounts archived in Wealthfolio: {{accounts}}.',
@@ -670,6 +671,26 @@ export const en = {
       note: 'Note',
       given: '{{value}} at the bank',
       differs: 'This activity no longer matches what the bank gives: amount, currency or date.',
+      double: {
+        activity: 'Other activity',
+        at: '{{date}} at {{time}}',
+        other_one:
+          'This Wealthfolio account holds another activity of the same amount, on the same day or close to it.',
+        other_other:
+          'This Wealthfolio account holds {{count}} other activities of the same amount, on the same day or close to it.',
+        same_one: 'If it is the same transaction, it is there twice.',
+        same_other: 'If it is the same transaction, it is there several times.',
+        compare_one: 'Compare them before you delete one: the addon deletes nothing.',
+        compare_other: 'Compare them before you delete any: the addon deletes nothing.',
+        former: 'The other activity comes from version 1 of the addon.',
+        formerDelete: 'If it is indeed the same, delete that one.',
+        formerEdited: 'If you had edited it, make the same changes on this one first.',
+        already_one:
+          'This Wealthfolio account already holds an activity of the same amount, on the same day or close to it.',
+        already_other:
+          'This Wealthfolio account already holds {{count}} activities of the same amount, on the same day or close to it.',
+        importing: 'If it is the same transaction, importing it would duplicate it.',
+      },
       restore: {
         action: "Restore the bank's amount",
         busy: 'Restoring…',

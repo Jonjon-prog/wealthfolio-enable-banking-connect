@@ -120,6 +120,23 @@ export function dayReader(
   };
 }
 
+/**
+ * The days an activity may have been given for, where `dayReader` picks the earlier of two: one typed by hand is stored
+ * at the moment the device showed, so the morning of Auckland is the day before in UTC. Its day on the device and the one
+ * Wealthfolio shows both count, and the UTC one at midnight UTC, where a day given without a time is stored.
+ */
+export function daysReader(timeZone: string | undefined, deviceZone?: string): (date: string | Date) => string[] {
+  const inSettings = zoneReader(timeZone);
+  const onDevice = zoneReader(deviceZone);
+  return (date) => {
+    if (typeof date === 'string' && !ZONED.test(date)) return [calendarDate(date).calendarDate];
+    const moment = new Date(date);
+    if (Number.isNaN(moment.getTime())) return [];
+    const utc = moment.getTime() % 86_400_000 === 0 ? [calendarDate(moment).calendarDate] : [];
+    return [...new Set([onDevice(moment).day, inSettings(moment).day, ...utc])];
+  };
+}
+
 /** The day a date picker means, read in local time: it gives the local midnight of the day picked. */
 export function isoDay(date: Date): string {
   const pad = (n: number, size = 2) => String(n).padStart(size, '0');

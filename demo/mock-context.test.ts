@@ -3,10 +3,10 @@ import { describe, expect, it, onTestFinished } from 'vitest';
 import { createClient, createSyncDeps } from '../src/lib/api-deps';
 import { renewConnection } from '../src/lib/bank';
 import { readAnswer } from '../src/lib/bank-transaction';
-import { changedSince, entryNote } from '../src/lib/entry-detail';
+import { changedSince, entryNote, twiceNote } from '../src/lib/entry-detail';
 import { correctAlone, linkOf, type HostActivity } from '../src/lib/entry-correct';
 import { checkAlone } from '../src/lib/entry-import';
-import { entryItems, type AccountLoad } from '../src/lib/entry-list';
+import { entryItems, maybeTwice, type AccountLoad } from '../src/lib/entry-list';
 import { mapEntry } from '../src/lib/mapping';
 import { formatEnglish } from '../src/lib/message';
 import { sessionAccounts, withAccountHashes } from '../src/lib/session-accounts';
@@ -178,6 +178,40 @@ describe('the demo host, on a renewal only the hashes tell', () => {
   });
 });
 
+const NOW = Date.now();
+
+/** The lines of a scenario, each account over the days given. */
+async function linesOf(id: string, daysOf: (uid: string) => number) {
+  const api = await open(id);
+  const deps = await createSyncDeps(api);
+  const connections = await loadConnections(api.storage);
+  const accounts = connections.flatMap((c) => c.accounts);
+  const loads = await Promise.all(
+    accounts.map(async ({ uid }): Promise<[string, AccountLoad]> => {
+      const from = new Date(NOW - daysOf(uid) * 86_400_000).toISOString().slice(0, 10);
+      const { transactions } = await fetchHistory(deps.getTransactions, uid, { dateFrom: from });
+      return [uid, { fetched: { transactions, unreadable: [], days: 365, since: from, at: NOW, run: 1 } }];
+    }),
+  );
+  const linked = accounts.flatMap((a) => a.accountId ?? []);
+  const activities = await Promise.all(
+    linked.map(async (id): Promise<[string, ActivityDetails[]]> => [id, await api.activities.getAll(id)]),
+  );
+  const wfAccounts = await api.accounts.getAll();
+  const items = entryItems(
+    {
+      connections,
+      loads: new Map(loads),
+      activities: new Map(activities),
+      names: new Map(wfAccounts.map((a) => [a.id, a.name])),
+      types: new Map(wfAccounts.map((a) => [a.id, a.accountType as string])),
+      unread: new Map(),
+    },
+    '',
+  );
+  return { api, deps, connections, items };
+}
+
 describe('the scenario with each reason a transaction is not in Wealthfolio', () => {
   it('gives each bank its own accounts at a renewal, so every link is carried over', async () => {
     const api = await open('entries-reasons');
@@ -193,37 +227,11 @@ describe('the scenario with each reason a transaction is not in Wealthfolio', ()
     }
   });
 
-  const NOW = Date.now();
-
   /** The lines of the list over a year, each with the note its detail gives once Wealthfolio checked it. */
   async function notes() {
-    const api = await open('entries-reasons');
-    const deps = await createSyncDeps(api);
-    const connections = await loadConnections(api.storage);
-    const accounts = connections.flatMap((c) => c.accounts);
-    const loads = await Promise.all(
-      accounts.map(async ({ uid }): Promise<[string, AccountLoad]> => {
-        // Over a month, but for the account whose old transaction shows over a year alone.
-        const from = new Date(NOW - (uid === 'uid-checking' ? 365 : 30) * 86_400_000).toISOString().slice(0, 10);
-        const { transactions } = await fetchHistory(deps.getTransactions, uid, { dateFrom: from });
-        return [uid, { fetched: { transactions, unreadable: [], days: 365, since: from, at: NOW, run: 1 } }];
-      }),
-    );
-    const linked = accounts.flatMap((a) => a.accountId ?? []);
-    const activities = await Promise.all(
-      linked.map(async (id): Promise<[string, ActivityDetails[]]> => [id, await api.activities.getAll(id)]),
-    );
-    const wfAccounts = await api.accounts.getAll();
-    const items = entryItems(
-      {
-        connections,
-        loads: new Map(loads),
-        activities: new Map(activities),
-        names: new Map(wfAccounts.map((a) => [a.id, a.name])),
-        types: new Map(wfAccounts.map((a) => [a.id, a.accountType as string])),
-        unread: new Map(),
-      },
-      '',
+    // Over a month, but for the account whose old transaction shows over a year alone.
+    const { api, deps, connections, items } = await linesOf('entries-reasons', (uid) =>
+      uid === 'uid-checking' ? 365 : 30,
     );
     const told = await Promise.all(
       items
@@ -340,6 +348,25 @@ describe('the scenario of amounts to set back to the bank', () => {
     const api = await open('entries-changed');
     await expect(restore(api, '98001001')).rejects.toThrow('Database is locked');
     expect(await restore(api, '98001004')).toMatchObject({ link: { state: 'unclear' }, outcome: { state: 'moved' } });
+  });
+});
+
+describe('the scenario with transactions that may be twice', () => {
+  it('tells each of them, and nothing of two purchases alike', async () => {
+    const { items } = await linesOf('entries-doubles', () => 90);
+    const told = items.filter((item) => item.doubles);
+    expect(
+      told.map((i) => [i.raw.remittance_information?.[0].split(' ').at(-1), maybeTwice(i), i.doubles!.length]),
+    ).toEqual([
+      ['AVENUE', false, 1],
+      ['CENTER', true, 1],
+      ['CINEMA', true, 1],
+      ['RIVERSIDE', true, 2],
+      ['LANE', true, 1],
+    ]);
+    expect(formatEnglish(twiceNote(told[4])!)).toMatch(/version 1 of the addon/);
+    expect(changedSince(told[2])).toEqual(['amount']);
+    expect(items.filter((i) => JSON.stringify(i.raw).includes('PARKING METER'))).toHaveLength(2);
   });
 });
 

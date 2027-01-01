@@ -3236,6 +3236,7 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
     accounts,
     now,
     apiHost,
+    timeZone: timezone,
     onNoCredentials: useCallback(() => setConfigured(false), []),
   });
 

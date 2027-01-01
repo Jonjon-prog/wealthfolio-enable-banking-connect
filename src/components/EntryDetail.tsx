@@ -6,9 +6,9 @@ import type { Restore } from '../hooks/useRestore';
 import { useI18n } from '../i18n';
 import { activityTypeLabel } from '../lib/entries';
 import { erasesSplit } from '../lib/entry-correct';
-import { bankDates, changedSince, entryWords, willCreate } from '../lib/entry-detail';
+import { bankDates, changedSince, entryWords, twiceNote, willCreate } from '../lib/entry-detail';
 import type { EntryItem } from '../lib/entry-list';
-import { calendarDate, signedAmount } from '../lib/formatting';
+import { calendarDate, dayAt, signedAmount, timeAt } from '../lib/formatting';
 import { msg, type Message } from '../lib/message';
 import { sentences } from '../lib/overview';
 import { AlertBox } from './AlertBox';
@@ -112,6 +112,7 @@ export function EntryDetail({
           {restore.failure !== undefined && (
             <AlertBox tone="bad" boxed title={t('entries.detail.restore.failed')} text={restore.failure} />
           )}
+          <MaybeTwice item={item} />
           {(activity || just) && (
             <div className="ebs-tx-acts">
               {offer && offer.state !== 'unclear' && (
@@ -171,7 +172,6 @@ function Activity({
 }) {
   const { t, text } = useI18n();
   const { formatAmount } = useAmountFormatting();
-  const { description, comment } = activity;
   const given = formatAmount(Math.abs(item.amount), item.currency);
   // Just restored, it is the bank's, even when Wealthfolio could not be read again.
   const changed = changedSince(item).filter((what) => what !== 'amount' || !restore.done);
@@ -188,11 +188,7 @@ function Activity({
       <Fields
         fields={[
           [t('entries.field.activityType'), text(activityTypeLabel(activity.activityType, item.accountType))],
-          ...(description
-            ? [[t('entries.detail.activityText'), <Own>{description}</Own>] satisfies Field]
-            : comment
-              ? [[t('entries.detail.note'), <Own>{comment}</Own>] satisfies Field]
-              : []),
+          ...textOf(t, activity),
           [t('entries.field.amount'), changed.includes('amount') ? <Changed bank={given}>{amount}</Changed> : amount],
           [
             t('entries.field.date'),
@@ -210,6 +206,43 @@ function Activity({
   );
 }
 
+/** The text of an activity, or the note older versions wrote in its place. */
+function textOf(
+  t: ReturnType<typeof useI18n>['t'],
+  { description, comment }: Pick<NonNullable<EntryItem['activity']>, 'description' | 'comment'>,
+): Field[] {
+  if (description) return [[t('entries.detail.activityText'), <Own>{description}</Own>]];
+  return comment ? [[t('entries.detail.note'), <Own>{comment}</Own>]] : [];
+}
+
+/** The other activities that may be this transaction, each with its time, as 1.x and 2.0.0 made two that only differ by it. */
+function MaybeTwice({ item }: { item: EntryItem }) {
+  const { t, text } = useI18n();
+  const { formatAmount } = useAmountFormatting();
+  const note = twiceNote(item);
+  if (!note) return null;
+  return (
+    <AlertBox tone="warn" boxed role="status" title={t('entries.maybeTwice')} text={note}>
+      {item.doubles!.map((other) => {
+        const at = Date.parse(other.date);
+        return (
+          <section key={other.id} className="ebs-tx-other">
+            <h3>{t('entries.detail.double.activity')}</h3>
+            <Fields
+              fields={[
+                [t('entries.field.activityType'), text(activityTypeLabel(other.activityType, item.accountType))],
+                ...textOf(t, other),
+                [t('entries.field.amount'), other.amount === null ? '—' : formatAmount(other.amount, other.currency)],
+                [t('entries.field.date'), text(msg('entries.detail.double.at', { date: dayAt(at), time: timeAt(at) }))],
+              ]}
+            />
+          </section>
+        );
+      })}
+    </AlertBox>
+  );
+}
+
 function Missing({ item, open, note }: { item: EntryItem; open: OpenEntry; note: NonNullable<OpenEntry['note']> }) {
   const { t, text } = useI18n();
   const { formatAmount } = useAmountFormatting();
@@ -223,6 +256,11 @@ function Missing({ item, open, note }: { item: EntryItem; open: OpenEntry; note:
       {action === 'import' && (
         <p className="ebs-muted ebs-tx-will">
           {text(willCreate(item, formatAmount(Math.abs(item.amount), item.currency), open.check))}
+        </p>
+      )}
+      {note.twice && (
+        <p className="ebs-muted ebs-tx-will">
+          <Sentences wording={note.twice} />
         </p>
       )}
       {failed && <AlertBox tone="bad" boxed title={text(failed.title)} text={failed.text} />}

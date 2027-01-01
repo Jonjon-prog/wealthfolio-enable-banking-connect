@@ -510,6 +510,27 @@ describe('useEntryList: Wealthfolio cannot tell what it holds', () => {
   });
 });
 
+describe('useEntryList: the possible doubles', () => {
+  it('follow what Wealthfolio holds on each return, and ask no bank for it', async () => {
+    const raw = tx('1');
+    getTransactions.mockResolvedValue([raw]);
+    const common = { currency: 'EUR', amount: '5', activityType: 'WITHDRAWAL', date: '2026-12-10T13:00:00+00:00' };
+    const own = { ...common, id: 'own', sourceRecordId: 'addon:enable-banking-connect:1' };
+    const page = open([bank('s1', [account('a', { accountId: 'wf-1' })])], { active: false });
+    page.getAll.mockResolvedValue([own, { ...common, id: 'typed' }]);
+    await page.set({ active: true });
+    const told = () => page.list().items.map((i) => i.doubles?.map((d) => d.id));
+    expect(told()).toEqual([['typed']]);
+    expect(page.getAll).toHaveBeenCalledTimes(1);
+
+    page.getAll.mockResolvedValue([own]);
+    await page.set({ visit: {} });
+    expect(told()).toEqual([undefined]);
+    expect(getTransactions).toHaveBeenCalledTimes(1);
+    expect(page.warn).not.toHaveBeenCalled();
+  });
+});
+
 describe('useEntryList: what the log gets', () => {
   it('names the bank, the account and the route, never an id nor a transaction', async () => {
     getTransactions.mockRejectedValue(refused(400, 'Error interacting with ASPSP'));
