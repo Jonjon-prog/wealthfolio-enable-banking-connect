@@ -2,7 +2,7 @@ import { DONT_IMPORT, NEW_ACCOUNT, type AccountSettings } from './account-draft'
 import { importedTransaction, type WithMetadata } from './activity-raw';
 import { bookedOn, isReadable } from './bank-transaction';
 import { importedRef } from './record-id';
-import { calendarDate, isStorable } from './formatting';
+import { dayReader } from './formatting';
 
 export interface ImportStart {
   /** Activities that came from elsewhere, such as a CSV, before the first day of this addon's own. */
@@ -21,21 +21,15 @@ const DAY_MS = 86_400_000;
 export const isEarlier = (now: string | undefined, from: string | undefined): boolean =>
   from !== undefined && (now === undefined || now < from);
 
-// The host returns a UTC timestamp, and stores a bare date at an instant that falls on that day in UTC
-// (`calendar_day_instant`), so the UTC day is the day of the activity.
-function dayOf(date: string | Date): string | undefined {
-  if (date instanceof Date && Number.isNaN(date.getTime())) return undefined;
-  const day = calendarDate(date);
-  return isStorable(day) ? day.calendarDate : undefined;
-}
+const utcDay = dayReader('UTC', 'UTC');
 
 /**
  * The day of an activity of this addon, as the bank gave it: the user may have moved the activity, and a time the bank
- * gives may fall on the day before in UTC.
+ * gives may fall on the day before in UTC. Otherwise its UTC day, as the addon stores it at 10:00 UTC.
  */
 function importedDay(activity: Activity): string | undefined {
   const kept: unknown = importedTransaction(activity);
-  return isReadable(kept) ? bookedOn(kept).slice(0, 10) : dayOf(activity.date);
+  return isReadable(kept) ? bookedOn(kept).slice(0, 10) : utcDay(activity.date)?.calendarDate;
 }
 
 /**
@@ -44,14 +38,20 @@ function importedDay(activity: Activity): string | undefined {
  * activities of this addon do not count: they are already deduplicated, and starting after them
  * would skip the entries of their last day still to import. Nor does one from elsewhere count from
  * the first day of these on: a single one typed by hand since would skip weeks without a word,
- * where a double shows.
+ * where a double shows. `timeZone` is the one of Wealthfolio's settings, `deviceZone` the
+ * one of the device, each the device's own when undefined.
  */
-export function importStartSuggestion(activities: readonly Activity[]): ImportStart | undefined {
+export function importStartSuggestion(
+  activities: readonly Activity[],
+  timeZone: string | undefined,
+  deviceZone?: string,
+): ImportStart | undefined {
+  const dayOf = dayReader(timeZone, deviceZone);
   const elsewhere: string[] = [];
   let first: string | undefined;
   for (const activity of activities) {
     const ours = importedRef(activity.sourceRecordId) !== undefined;
-    const day = ours ? importedDay(activity) : dayOf(activity.date);
+    const day = ours ? importedDay(activity) : dayOf(activity.date)?.calendarDate;
     if (day === undefined) continue;
     if (!ours) elsewhere.push(day);
     else if (first === undefined || day < first) first = day;
