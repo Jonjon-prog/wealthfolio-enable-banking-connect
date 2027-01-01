@@ -608,6 +608,78 @@ describe('a reference the bank itself ends with a number', () => {
   });
 });
 
+describe('a reference with spaces around it, which Wealthfolio stores without', () => {
+  const [S1, S2, S3] = [A, B, C].map((one) => ({ ...one, entry_reference: ' R ' }));
+
+  it('brings each transaction of a repeated one, after the first is stored', async () => {
+    const { sync, holds } = start();
+    expect(await sync([S1])).toEqual([[1, 0]]);
+    expect(await sync([S2, S1])).toEqual([[1, 1]]);
+    expect(await sync([S3, S2])).toEqual([[1, 1]]);
+    expect(holds()).toEqual([
+      ['R', '10.00'],
+      ['R#1', '20.00'],
+      ['R#2', '30.00'],
+    ]);
+    expect(await sync([S1, S2, S3])).toEqual([[0, 3]]);
+  });
+
+  it('brings both of a repeated one at the first sync', async () => {
+    const { sync, holds } = start();
+    expect(await sync([S1, S2])).toEqual([[2, 0]]);
+    expect(holds()).toHaveLength(2);
+    expect(await sync([S2, S1])).toEqual([[0, 2]]);
+  });
+
+  it('shares no id with the same one without spaces', async () => {
+    const { sync, holds } = start();
+    expect(await sync([S1, B])).toEqual([[2, 0]]);
+    expect(new Set(holds().map(([id]) => id)).size).toBe(2);
+    expect(await sync([B, S1])).toEqual([[0, 2]]);
+  });
+
+  it.each([
+    ['none to some', 'R', 'R '],
+    ['some to none', ' R ', 'R'],
+    ['some to others', ' R', 'R  '],
+  ])('is the same one when the bank goes from %s', async (_name, before, now) => {
+    const given = (reference: string) => ({ ...A, entry_reference: reference });
+    const { sync } = start();
+    expect(await sync([given(before)])).toEqual([[1, 0]]);
+    expect(await sync([given(now), B])).toEqual([[1, 1]]);
+
+    const of1x = start();
+    of1x.held.push(formerIn(given(before), 'wf-1'));
+    expect(await of1x.sync([given(now)])).toEqual([[0, 1]]);
+  });
+
+  it.each([
+    ['its own', `${SOURCE_PREFIX}R`, 'R'],
+    ['one numbered after the spaces', `${SOURCE_PREFIX}R #1`, 'R #1'],
+    ['the one of the other addon', `${LEGACY_SOURCE_PREFIX}ref: R |2026-12-01|-10.00`, ' R '],
+  ])('is known by its id alone, %s, when the activity kept nothing of the bank', (_name, sourceRecordId, id) => {
+    const activity = { sourceRecordId };
+    expect(identify([S1], [activity])).toMatchObject([{ id, activity }]);
+  });
+
+  it('is none when it holds spaces alone, which Wealthfolio stores as no id', () => {
+    const blank = { ...A, entry_reference: '  ' };
+    expect(identify([blank]).map(({ id }) => id)).toEqual(identify([{ ...A, entry_reference: null }]).map((l) => l.id));
+  });
+
+  it('keeps the ids stored before, numbered after the spaces', () => {
+    const stored = [S1, S2].map((raw, i) => ({
+      sourceRecordId: `${SOURCE_PREFIX}${['R', 'R #1'][i]}`,
+      metadata: { addons: { 'enable-banking-connect': { raw } } },
+    }));
+    expect(identify([S3, S2, S1], stored).map(({ id, activity }) => [id, activity])).toEqual([
+      ['R#1', undefined],
+      ['R #1', stored[1]],
+      ['R', stored[0]],
+    ]);
+  });
+});
+
 describe('a reference that looks like an id computed by the addon', () => {
   it('is known again like any other', async () => {
     const { sync } = start();

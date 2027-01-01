@@ -30,7 +30,8 @@ export const former = (raw: BankTransaction, accountId: string, more: Partial<He
 });
 
 /**
- * Wealthfolio as it stores activities: an id once per account, whatever the user then changes, and the newest first.
+ * Wealthfolio as it stores activities: an id once per account, without the spaces around it, whatever the user then
+ * changes, and the newest first.
  * Given its `accounts`, it also hides the activities of an archived one, and refuses one it does not hold, as 3.14.1
  * does; the test archives, restores or removes them in place. `ignoresArgument`: a later version that would never give
  * the archived accounts.
@@ -52,7 +53,7 @@ export function wealthfolio(accounts?: HostAccount[], { ignoresArgument = false 
     if (!rows.every((row) => exists(row.accountId))) throw new Error('Record not found');
     const summary = { imported: 0, duplicates: 0, skipped: 0, success: rows.length > 0 };
     for (const row of rows) {
-      const sourceRecordId = `${SOURCE_PREFIX}${row.sourceRecordId}`;
+      const sourceRecordId = `${SOURCE_PREFIX}${row.sourceRecordId?.trim()}`;
       if (held.some((h) => h.accountId === row.accountId && h.sourceRecordId === sourceRecordId)) {
         summary.duplicates++;
         summary.skipped++;
