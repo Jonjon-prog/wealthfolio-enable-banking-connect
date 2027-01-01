@@ -64,6 +64,8 @@ interface Known {
   doneOn?: string;
   text: BankText;
   words: ReadonlySet<string>;
+  /** Whether Wealthfolio counts it already: an activity may else be the only one of it. */
+  counted: boolean;
   /** The first day its bank account gave. */
   first: string;
   /** Tells it from any other, whatever the order the bank gives them in. */
@@ -83,6 +85,7 @@ function known(row: DoubleRow, first: string): Known {
     ...(isFormatted(doneOn) && 'calendarDate' in doneOn && { doneOn: doneOn.calendarDate }),
     text,
     words: new Set([plain(text.counterparty), plain(text.remittance)].filter(Boolean)),
+    counted: activity !== undefined && !isVoid(activity),
     first,
     own: JSON.stringify([day, text, referenceOf(raw) ?? '', activity?.id ?? '']),
   };
@@ -107,8 +110,11 @@ function importedBefore(activity: ActivityDetails): { money: Money; extra: Extra
   return { money: found, extra: { activity, days, words: [], isOf: ({ row }) => referenceOf(row.raw) === reference } };
 }
 
-function moneyOfHost({ activityType, assetId, amount, currency, status }: ActivityDetails): Money | undefined {
-  const direction = status === 'VOID' ? undefined : moneyDirection(activityType, assetId);
+/** Wealthfolio counts no activity made void. */
+const isVoid = (activity: ActivityDetails | undefined) => activity?.status === 'VOID';
+
+function moneyOfHost({ activityType, assetId, amount, currency }: ActivityDetails): Money | undefined {
+  const direction = moneyDirection(activityType, assetId);
   const read = readAmount(amount);
   return direction && read ? money(direction, read, currency) : undefined;
 }
@@ -139,7 +145,7 @@ function share(extras: readonly Extra[], rows: readonly Known[]): Array<[Known, 
   const pairs = extras.flatMap((extra) =>
     rows.flatMap((one) => {
       const fits = rank(extra, one);
-      return fits ? [{ extra, one, order: [fits.level, one.row.activity ? 1 : 0, fits.apart] }] : [];
+      return fits ? [{ extra, one, order: [fits.level, one.counted ? 1 : 0, fits.apart] }] : [];
     }),
   );
   const text = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
@@ -198,7 +204,7 @@ export function possibleDoubles<R extends DoubleRow>(
   );
 
   const extras = activities.flatMap((activity): Array<{ money: Money; extra: Extra }> => {
-    if (claimed.has(activity.id)) return [];
+    if (claimed.has(activity.id) || isVoid(activity)) return [];
     if (importedRef(activity.sourceRecordId) !== undefined) {
       // Imported since the list was read, it may be a transaction the list does not hold.
       const found = Date.parse(activity.createdAt) > at ? undefined : importedBefore(activity);
@@ -219,6 +225,7 @@ export function possibleDoubles<R extends DoubleRow>(
     // A copy this addon left is of its own transaction: it takes the place of no other activity.
     for (const some of [found.filter((e) => e.isOf), found.filter((e) => !e.isOf)]) {
       for (const [{ row }, { activity }] of share(some, among)) {
+        if (isVoid(row.activity)) continue;
         doubles.set(row as R, [...(doubles.get(row as R) ?? []), activity]);
       }
     }

@@ -173,6 +173,25 @@ describe('the possible doubles of a transaction', () => {
     expect(one(shop, typed('2026-12-05', { status: 'VOID' }))).toBe(0);
   });
 
+  it('counts an activity made void for none, whether it is the other one or the one of the transaction', () => {
+    const own = tx('2026-12-05', { transaction_id: 'T1' });
+    const list = (mine: Made, left: ActivityDetails, all = [own]) =>
+      told(
+        items(
+          [{ transactions: all }],
+          [imported(own, mine, all), left, ...all.slice(1).map((t) => imported(t, {}, all))],
+        ),
+      );
+    expect(list({}, former(own))).toHaveLength(1);
+    expect(list({}, former(own, { status: 'VOID' }))).toEqual([]);
+    expect(list({ status: 'VOID' }, former(own))).toEqual([]);
+    expect(list({ status: 'VOID' }, typed('2026-12-05'))).toEqual([]);
+    // The one typed is then the only one of that transaction, never a second one of its neighbor.
+    expect(
+      list({ id: 'z', status: 'VOID' }, typed('2026-12-05'), [own, tx('2026-12-05', { transaction_id: 'T2' })]),
+    ).toEqual([]);
+  });
+
   it('tells a transfer typed by hand on both sides, linked or not', () => {
     const transfer = typed('2026-12-05', { activityType: 'TRANSFER_OUT' });
     expect(one(shop, { ...transfer, sourceGroupId: 'wf-transfer-1' } as ActivityDetails)).toBe(1);
@@ -409,6 +428,35 @@ describe('what the lists of the bank do not tell', () => {
     // Left out of imports, or feeding another account: it has no say.
     expect(withOther({ link: { accountId: undefined, ignored: true } })).toHaveLength(1);
     expect(withOther({ link: { accountId: 'wf-2' } })).toHaveLength(1);
+  });
+
+  it('says nothing before the first day each bank account really gave, as a bank may give less without a word', () => {
+    const since = { since: '2026-01-01' };
+    const fee = tx('2026-07-01', { text: 'MONTHLY FEE', transaction_id: 'A1' });
+    const early = tx('2026-02-01', { amount: '7.00' });
+    // The fee of the other account, imported then, that its bank no longer gives.
+    const gone = imported({ ...fee, transaction_id: 'B1' }, { id: 'gone', sourceRecordId: `${SOURCE_PREFIX}B1` });
+    const withOther = (left: ActivityDetails, ...given: BankTransaction[]) =>
+      told(
+        items(
+          [
+            { transactions: [fee, early], load: since },
+            { transactions: given, load: since },
+          ],
+          [imported(fee), imported(early), left, ...given.map((t) => imported(t))],
+          { from: '2026-01-01' },
+        ),
+      ).length;
+    const later = tx('2026-09-15', { amount: '9.00' });
+    const older = tx('2026-06-15', { amount: '9.00' });
+    for (const left of [gone, other('2026-07-01T17:20:00+00:00')]) {
+      expect(withOther(left, later)).toBe(0);
+      // That first day itself may be cut.
+      expect(withOther(left, later, tx('2026-07-01', { amount: '9.00' }))).toBe(0);
+      // Nothing tells how far an empty answer goes back.
+      expect(withOther(left)).toBe(0);
+      expect(withOther(left, later, older)).toBe(1);
+    }
   });
 
   it('takes the activity of the other bank account for no double once its list tells it', () => {
