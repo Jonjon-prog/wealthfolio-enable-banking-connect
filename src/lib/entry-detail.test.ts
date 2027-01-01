@@ -433,7 +433,8 @@ describe('an activity changed in Wealthfolio', () => {
 });
 
 describe('what is said of a transaction that may be twice', () => {
-  const other = (more: object = {}) => ({ id: 'x', date: '2026-12-15T09:00:00+00:00', ...more }) as ActivityDetails;
+  const other = (more: object = {}) =>
+    ({ id: 'x', date: '2026-12-15T09:00:00+00:00', amount: '18.5', currency: 'EUR', ...more }) as ActivityDetails;
   const own = other({ id: 'own', sourceRecordId: `${SOURCE_PREFIX}h:1` });
   const former = other({
     sourceRecordId: `${LEGACY_SOURCE_PREFIX}T1`,
@@ -461,6 +462,31 @@ describe('what is said of a transaction that may be twice', () => {
     expect(say(former, [other()])).toMatch(/Compare them/);
     expect(say(former, [former])).toMatch(/Compare them/);
     expect(say(own, [former, other()])).toMatch(/Compare them/);
+  });
+
+  it('speaks of neither the amount nor the day once one shown has another', () => {
+    const like =
+      'This Wealthfolio account holds another activity that looks like this transaction. If it is the same transaction, it is there twice.';
+    for (const edited of [
+      { amount: '20' },
+      { amount: null },
+      { currency: 'USD' },
+      { date: '2026-12-18T09:00:00+00:00' },
+      { date: '2026-12-09T09:00:00+00:00' },
+    ]) {
+      expect(say(own, [other(edited)])).toContain(like);
+      expect(say(own, [{ ...former, ...edited } as ActivityDetails])).toContain(
+        `${like} The other activity comes from`,
+      );
+      const found = note(linked(), { item: { doubles: [other(edited)] } }).twice!;
+      expect(formatEnglish(found)).toMatch(
+        /^This Wealthfolio account already holds an activity that looks like this tr/,
+      );
+    }
+    for (const same of [{ amount: '-18.50' }, { date: '2026-12-13T09:00:00+00:00' }]) {
+      expect(say(own, [other(same)])).toContain('another activity of the same amount, on the same day or close to it.');
+    }
+    expect(say(own, [other(), other({ amount: '20' })])).toContain('2 other activities that look like');
   });
 
   it('says nothing without another activity, nor in its place before an import', () => {

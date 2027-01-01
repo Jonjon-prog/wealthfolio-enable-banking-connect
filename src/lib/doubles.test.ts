@@ -264,6 +264,14 @@ describe('which transaction an activity nothing claims goes to', () => {
     expect(where(typed('2026-12-05'))).toEqual(['KIOSK']);
   });
 
+  it('goes to a line not imported yet before a nearer one, when neither is of its day', () => {
+    const [near, far] = [tx('2026-12-05'), tx('2026-12-08')];
+    const tells = (activities: ActivityDetails[]) =>
+      told(items([{ transactions: [near, far] }], [...activities, typed('2026-12-06')])).map(([day]) => day);
+    expect(tells([imported(near), imported(far)])).toEqual(['2026-12-05']);
+    expect(tells([imported(near)])).toEqual(['2026-12-08']);
+  });
+
   it('goes by the day of the purchase before a day close to it', () => {
     const [bought, near] = [tx('2026-12-08', { transaction_date: '2026-12-04' }), tx('2026-12-06')];
     const before = tx('2026-12-01', { amount: '9.00' });
@@ -330,7 +338,7 @@ describe('a copy this addon left itself', () => {
     const [copy, left] = [imported(raw), former(raw)];
     const [item] = items([{ transactions: [raw] }], [left, copy]);
     expect([item.activity?.id, item.doubles?.map((d) => d.id)]).toEqual([copy.id, [left.id]]);
-    expect(isFormerCopy(item.activity, item.doubles![0])).toBe(true);
+    expect(isFormerCopy(item, item.doubles![0])).toBe(true);
     const edited = former(raw, { amount: '7.00', date: '2026-12-09T00:00:00+00:00' });
     expect(told(items([{ transactions: [raw] }], [edited, imported(raw)]))).toHaveLength(1);
   });
@@ -340,10 +348,10 @@ describe('a copy this addon left itself', () => {
     // 1.x alone imported it: the other one is the one that came later.
     const [item] = items([{ transactions: [raw] }], [left, hand]);
     expect([item.activity?.id, item.doubles?.map((d) => d.id)]).toEqual([left.id, [hand.id]]);
-    expect(isFormerCopy(item.activity, hand)).toBe(false);
-    expect(isFormerCopy(left, left)).toBe(false);
+    expect(isFormerCopy(item, hand)).toBe(false);
+    expect(isFormerCopy({ raw, activity: left }, left)).toBe(false);
     const foreign = other('2026-12-05T00:00:00+00:00', { sourceRecordId: `${LEGACY_SOURCE_PREFIX}ref:R|2026-12-05|5` });
-    expect(isFormerCopy(imported(raw), foreign)).toBe(false);
+    expect(isFormerCopy({ raw, activity: imported(raw) }, foreign)).toBe(false);
   });
 
   it('tells the one of a transaction whose reference the bank changed', () => {
@@ -400,6 +408,56 @@ describe('a copy this addon left itself', () => {
     expect(one(given, foreign('R1'))).toBe(1);
     expect(one(given, foreign('R2'))).toBe(0);
     expect(one(given, bare)).toBe(0);
+  });
+
+  it('goes to the transaction with its id before one with the same words alone', () => {
+    const [worded, same] = [
+      tx('2026-12-05', { transaction_id: 'T1', text: 'ZSHOP' }),
+      tx('2026-12-05', { transaction_id: 'T2', text: 'SHOP' }),
+    ];
+    const before = { ...worded, remittance_information: ['SHOP'] };
+    for (const [first, second] of [
+      ['f1', 'f2'],
+      ['f2', 'f1'],
+    ]) {
+      const all = [worded, same];
+      const copies = [former(before, { id: first }), former(same, { id: second })];
+      const list = items([{ transactions: all }], [...all.map((t) => imported(t, {}, all)), ...copies]);
+      expect(told(list).map(([, text, ids]) => [text, ids])).toEqual([
+        ['ZSHOP', [first]],
+        ['SHOP', [second]],
+      ]);
+    }
+  });
+
+  it('is none of a bank account whose number the bank tells otherwise', () => {
+    const held = (iban: unknown, more: Partial<BankTransaction> = {}) =>
+      tx('2026-12-05', { debtor_account: { iban } as BankTransaction['debtor_account'], ...more });
+    const tells = (mine: BankTransaction, theirs: BankTransaction) =>
+      told(items([{ transactions: [mine] }], [imported(mine), former(theirs)])).length;
+    expect(tells(held('FR76 1111'), held('FR762222'))).toBe(0);
+    expect(tells(held('FR76 1111', { transaction_id: 'T' }), held('FR762222', { transaction_id: 'T' }))).toBe(0);
+    expect(tells(held('FR76 1111'), held('fr761111'))).toBe(1);
+    for (const unknown of [undefined, null, '', 7]) expect(tells(held('FR76 1111'), held(unknown))).toBe(1);
+    // The other party's number says nothing of the account.
+    const paid = (iban: string) => tx('2026-12-05', { creditor_account: { iban } });
+    expect(tells(paid('FR761111'), paid('FR762222'))).toBe(1);
+    const got = (iban: string) => ({ ...paid(iban), credit_debit_indicator: 'CRDT' as const });
+    expect(tells(got('FR761111'), got('FR762222'))).toBe(0);
+  });
+
+  it('is not said to be the one to delete when only its words are the same, under another reference', () => {
+    const say = (mine: Partial<BankTransaction>, theirs: Partial<BankTransaction>) => {
+      const given = tx('2026-12-05', mine);
+      const left = former(tx('2026-12-05', theirs), { sourceRecordId: `${LEGACY_SOURCE_PREFIX}RB` });
+      const [item] = items([{ transactions: [given] }], [imported(given), left]);
+      return [item.doubles?.length, isFormerCopy(item, left)];
+    };
+    expect(say({ entry_reference: 'RA' }, { entry_reference: 'RB' })).toEqual([1, false]);
+    expect(say({ entry_reference: 'RA', transaction_id: 'T' }, { entry_reference: 'RB', transaction_id: 'T' })).toEqual(
+      [1, true],
+    );
+    expect(say({ entry_reference: 'RA' }, {})).toEqual([1, true]);
   });
 
   it('takes the place of no other activity', () => {
@@ -566,5 +624,21 @@ describe('the day of an activity, in each time zone', () => {
     expect(day('2026-12-05T00:00:00+00:00', 'Pacific/Auckland')).toEqual(['2026-12-05']);
     expect(day('2026-12-05', 'America/New_York')).toEqual(['2026-12-05']);
     expect(day('2026-12-05T20:00:00+00:00', 'Pacific/Auckland', PARIS)).toEqual(['2026-12-05']);
+  });
+
+  it('goes by the day given without a time before the one it falls on west of UTC', () => {
+    const zone = { timeZone: 'America/New_York', deviceZone: 'America/New_York' };
+    const days = (date: string, all: BankTransaction[], known = all) =>
+      told(items([{ transactions: all }], [...known.map((t) => imported(t, {}, all)), other(date)], zone)).map(
+        ([day]) => day,
+      );
+    const [before, own] = [tx('2026-12-04'), tx('2026-12-05')];
+    expect(days('2026-12-05T00:00:00+00:00', [before, own])).toEqual(['2026-12-05']);
+    // Even when the one of the day before is not imported yet.
+    expect(days('2026-12-05T00:00:00+00:00', [before, own], [own])).toEqual(['2026-12-05']);
+    // Typed there in the evening, it is of the day the device showed.
+    expect(days('2026-12-05T00:30:00+00:00', [before, own])).toEqual(['2026-12-04']);
+    // Alone, the other day still counts.
+    expect(days('2026-12-05T00:00:00+00:00', [tx('2026-12-01', { amount: '9.00' }), before])).toEqual(['2026-12-04']);
   });
 });

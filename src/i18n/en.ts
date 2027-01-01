@@ -678,6 +678,8 @@ export const en = {
           'This Wealthfolio account holds another activity of the same amount, on the same day or close to it.',
         other_other:
           'This Wealthfolio account holds {{count}} other activities of the same amount, on the same day or close to it.',
+        like_one: 'This Wealthfolio account holds another activity that looks like this transaction.',
+        like_other: 'This Wealthfolio account holds {{count}} other activities that look like this transaction.',
         same_one: 'If it is the same transaction, it is there twice.',
         same_other: 'If it is the same transaction, it is there several times.',
         compare_one: 'Compare them before you delete one: the addon deletes nothing.',
@@ -689,6 +691,9 @@ export const en = {
           'This Wealthfolio account already holds an activity of the same amount, on the same day or close to it.',
         already_other:
           'This Wealthfolio account already holds {{count}} activities of the same amount, on the same day or close to it.',
+        alreadyLike_one: 'This Wealthfolio account already holds an activity that looks like this transaction.',
+        alreadyLike_other:
+          'This Wealthfolio account already holds {{count}} activities that look like this transaction.',
         importing: 'If it is the same transaction, importing it would duplicate it.',
       },
       restore: {

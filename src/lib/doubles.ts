@@ -50,11 +50,12 @@ const plain = (text: string | null | undefined) => (text ?? '').trim().replace(/
 /** An activity no transaction claims, and the transactions of the bank it may be. */
 interface Extra {
   activity: ActivityDetails;
+  /** Each day it may have been given for, the likeliest first. */
   days: readonly string[];
   /** Its words, for one that did not come from the bank through this addon. */
   words: readonly string[];
-  /** For one this addon imported: whether the bank gave it as this same transaction. */
-  isOf?: (row: Known) => boolean;
+  /** For one this addon imported: how surely the bank gave it as this same transaction, the lowest first. */
+  isOf?: (row: Known) => number | undefined;
 }
 
 interface Known {
@@ -91,15 +92,31 @@ function known(row: DoubleRow, first: string): Known {
   };
 }
 
+const sameId = (a: BankTransaction, b: BankTransaction) =>
+  transactionIdOf(a) !== '' && transactionIdOf(a) === transactionIdOf(b);
+
+/** The number of the bank account itself, when the bank gives it. No import needs it, so `isReadable` does not check it. */
+function holderOf({ credit_debit_indicator, creditor_account, debtor_account }: BankTransaction): string | undefined {
+  const iban: unknown = (credit_debit_indicator === 'CRDT' ? creditor_account : debtor_account)?.iban;
+  return (typeof iban === 'string' && iban.replace(/\s/g, '').toUpperCase()) || undefined;
+}
+
+/** A bank account that fed this Wealthfolio account before, and no longer does, leaves its activities there. */
+function ofOthers(a: BankTransaction, b: BankTransaction): boolean {
+  const [one, other] = [holderOf(a), holderOf(b)];
+  return one !== undefined && other !== undefined && one !== other;
+}
+
 /** An activity of this addon, as the bank gave it then: what the user changed since says nothing of it. */
 function importedBefore(activity: ActivityDetails): { money: Money; extra: Extra } | undefined {
   const kept: unknown = importedTransaction(activity);
   if (isReadable(kept)) {
-    const [reference, id, words] = [referenceOf(kept), transactionIdOf(kept), JSON.stringify(bankText(kept))];
-    const isOf = ({ row: { raw }, text }: Known) =>
-      JSON.stringify(text) === words ||
-      (reference !== undefined && referenceOf(raw) === reference) ||
-      (id !== '' && transactionIdOf(raw) === id);
+    const [reference, words] = [referenceOf(kept), JSON.stringify(bankText(kept))];
+    const isOf = ({ row: { raw }, text }: Known) => {
+      if (ofOthers(raw, kept)) return undefined;
+      if ((reference !== undefined && referenceOf(raw) === reference) || sameId(raw, kept)) return 0;
+      return JSON.stringify(text) === words ? 1 : undefined;
+    };
     return { money: moneyOfBank(kept), extra: { activity, days: [bookedOn(kept).slice(0, 10)], words: [], isOf } };
   }
   // The other addon keeps nothing but the reference, in the id.
@@ -107,7 +124,10 @@ function importedBefore(activity: ActivityDetails): { money: Money; extra: Extra
   const found = reference ? moneyOfHost(activity) : undefined;
   if (!found) return undefined;
   const days = [activity.date.slice(0, 10)];
-  return { money: found, extra: { activity, days, words: [], isOf: ({ row }) => referenceOf(row.raw) === reference } };
+  return {
+    money: found,
+    extra: { activity, days, words: [], isOf: ({ row }) => (referenceOf(row.raw) === reference ? 0 : undefined) },
+  };
 }
 
 /** Wealthfolio counts no activity made void. */
@@ -121,31 +141,39 @@ function moneyOfHost({ activityType, assetId, amount, currency }: ActivityDetail
 
 /**
  * How well an activity fits a transaction, the lowest first: the day the bank booked it, with the same words then
- * without, the day of the purchase, then a day close to one of them. Undefined when it does not.
+ * without, the day of the purchase, then a day close to one of them. `off`: how far its likeliest day is from there.
+ * Undefined when it does not fit.
  */
-function rank({ days, words, isOf }: Extra, one: Known): { level: number; apart: number } | undefined {
-  const from = (day: string | undefined) => Math.min(...days.map((d) => daysApart(d, day) ?? Infinity));
+function rank({ days, words, isOf }: Extra, one: Known): { level: number; exact: boolean; off: number } | undefined {
+  const from = (day: string | undefined, all = days) => Math.min(...all.map((d) => daysApart(d, day) ?? Infinity));
+  const likeliest = days.slice(0, 1);
   const booked = from(one.day);
-  if (isOf) return booked === 0 && isOf(one) ? { level: 0, apart: 0 } : undefined;
+  if (isOf) {
+    const level = booked === 0 ? isOf(one) : undefined;
+    return level === undefined ? undefined : { level, exact: true, off: 0 };
+  }
   const apart = Math.min(booked, from(one.doneOn));
   // Before the first day its account gave, it may be one the bank no longer gives.
   if (apart > DOUBLE_DAYS || (booked > 0 && days.some((d) => d < one.first))) return undefined;
   const sameWords = words.some((w) => one.words.has(w));
-  if (booked === 0) return { level: sameWords ? 0 : 1, apart };
-  if (apart === 0) return { level: 2, apart };
-  return { level: sameWords ? 3 : 4, apart };
+  if (booked === 0) return { level: sameWords ? 0 : 1, exact: true, off: from(one.day, likeliest) };
+  if (apart === 0) return { level: 2, exact: true, off: from(one.doneOn, likeliest) };
+  const off = Math.min(from(one.day, likeliest), from(one.doneOn, likeliest));
+  return { level: sameWords ? 3 : 4, exact: false, off };
 }
 
 /**
- * Gives each activity to the one transaction it fits best. At the same rank, one not imported yet comes first, as the
- * activity is then the only one of it. A transaction takes a second one only once each took one. Nothing depends on
- * the order the bank nor Wealthfolio gives them in.
+ * Gives each activity to the one transaction it fits best. At the same rank, its likeliest day counts first, then one
+ * not imported yet, as the activity is then the only one of it. A transaction takes a second one only once each took
+ * one. Nothing depends on the order the bank nor Wealthfolio gives them in.
  */
 function share(extras: readonly Extra[], rows: readonly Known[]): Array<[Known, Extra]> {
   const pairs = extras.flatMap((extra) =>
     rows.flatMap((one) => {
       const fits = rank(extra, one);
-      return fits ? [{ extra, one, order: [fits.level, one.counted ? 1 : 0, fits.apart] }] : [];
+      return fits
+        ? [{ extra, one, order: [fits.level, fits.exact ? fits.off : 0, one.counted ? 1 : 0, fits.off] }]
+        : [];
     }),
   );
   const text = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
@@ -154,6 +182,7 @@ function share(extras: readonly Extra[], rows: readonly Known[]): Array<[Known, 
       a.order[0] - b.order[0] ||
       a.order[1] - b.order[1] ||
       a.order[2] - b.order[2] ||
+      a.order[3] - b.order[3] ||
       text(a.one.own, b.one.own) ||
       text(a.extra.activity.id, b.extra.activity.id),
   );
@@ -238,9 +267,14 @@ export function possibleDoubles<R extends DoubleRow>(
 
 /**
  * Whether the other activity is the one 1.x made of a transaction 2.0.0 imported again: of such a pair, the former is
- * the one to delete, as the guide says, or a copy may come back at each sync.
+ * the one to delete, as the guide says, or a copy may come back at each sync. Never on its words alone when the bank
+ * gave it another reference, as it may be a real one, left by another bank account.
  */
-export const isFormerCopy = (activity: ActivityDetails | undefined, other: ActivityDetails): boolean =>
-  !!activity?.sourceRecordId?.startsWith(SOURCE_PREFIX) &&
-  !!other.sourceRecordId?.startsWith(LEGACY_SOURCE_PREFIX) &&
-  formerTransaction(other) !== undefined;
+export function isFormerCopy({ activity, raw }: Pick<DoubleRow, 'activity' | 'raw'>, other: ActivityDetails): boolean {
+  if (!activity?.sourceRecordId?.startsWith(SOURCE_PREFIX)) return false;
+  if (!other.sourceRecordId?.startsWith(LEGACY_SOURCE_PREFIX)) return false;
+  const kept: unknown = formerTransaction(other);
+  if (!isReadable(kept)) return false;
+  const [now, then] = [referenceOf(raw), referenceOf(kept)];
+  return now === undefined || then === undefined || now === then || sameId(raw, kept);
+}

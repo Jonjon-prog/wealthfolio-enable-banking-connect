@@ -753,6 +753,10 @@ export const it = {
           'Questo conto Wealthfolio contiene altri {{count}} di movimenti dello stesso importo, lo stesso giorno o quasi.',
         other_other:
           'Questo conto Wealthfolio contiene altri {{count}} movimenti dello stesso importo, lo stesso giorno o quasi.',
+        like_one: 'Questo conto Wealthfolio contiene un altro movimento che somiglia a questa transazione.',
+        like_many:
+          'Questo conto Wealthfolio contiene altri {{count}} di movimenti che somigliano a questa transazione.',
+        like_other: 'Questo conto Wealthfolio contiene altri {{count}} movimenti che somigliano a questa transazione.',
         same_one: 'Se è la stessa transazione, è presente due volte.',
         same_many: 'Se è la stessa transazione, è presente più volte.',
         same_other: 'Se è la stessa transazione, è presente più volte.',
@@ -768,6 +772,11 @@ export const it = {
           'Questo conto Wealthfolio contiene già {{count}} di movimenti dello stesso importo, lo stesso giorno o quasi.',
         already_other:
           'Questo conto Wealthfolio contiene già {{count}} movimenti dello stesso importo, lo stesso giorno o quasi.',
+        alreadyLike_one: 'Questo conto Wealthfolio contiene già un movimento che somiglia a questa transazione.',
+        alreadyLike_many:
+          'Questo conto Wealthfolio contiene già {{count}} di movimenti che somigliano a questa transazione.',
+        alreadyLike_other:
+          'Questo conto Wealthfolio contiene già {{count}} movimenti che somigliano a questa transazione.',
         importing: 'Se è la stessa transazione, importarla la duplicherebbe.',
       },
       restore: {
