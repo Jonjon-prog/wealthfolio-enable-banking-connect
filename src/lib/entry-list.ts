@@ -358,6 +358,15 @@ export interface ListSources {
 }
 
 /**
+ * The first day a list surely tells: a bank may give less than asked without a word, and what it left out of one bank
+ * account would pass for a double in another. Never, for an empty one.
+ */
+const surelyFrom = ({ since, transactions }: NonNullable<AccountLoad['fetched']>) => {
+  const first = transactions.map((tx) => bookedOn(tx).slice(0, 10)).reduce((a, b) => (a < b ? a : b), '9999');
+  return first > since ? first : since;
+};
+
+/**
  * The possible doubles of each transaction, over all the accounts gave. Nothing is told of a Wealthfolio account that
  * could not be read again, nor while the list of one of the bank accounts that feed it is missing: an activity nothing
  * claims may then be a transaction of that one.
@@ -381,7 +390,7 @@ function doublesOf(
     if (held.length < lists.length) continue;
     const at = Math.min(...held.map((list) => list.at));
     const window = {
-      after: held.reduce((last, { since }) => (since > last ? since : last), ''),
+      after: held.map((list) => (held.length > 1 ? surelyFrom(list) : list.since)).reduce((a, b) => (a > b ? a : b)),
       until: daysOf(new Date(at).toISOString()).sort().at(-1)!,
       at,
     };
