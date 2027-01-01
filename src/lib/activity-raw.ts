@@ -47,3 +47,7 @@ export function formerTransaction(activity: WithMetadata): Record<string, unknow
   const own = isRecord(addons) ? addons[LEGACY_ADDON_ID] : undefined;
   return isRecord(own) && isRecord(own.raw) ? own.raw : undefined;
 }
+
+/** The same whichever version of this addon imported the activity. */
+export const importedTransaction = (activity: WithMetadata): Record<string, unknown> | undefined =>
+  keptTransaction(activity) ?? formerTransaction(activity);

@@ -470,6 +470,120 @@ describe('an activity that kept nothing of the bank', () => {
   });
 });
 
+describe('an activity 1.x imported under a reference of the bank, with what the bank gave then', () => {
+  const former = (raw: BankTransaction, more?: Partial<Held>) => formerIn(raw, 'wf-1', more);
+
+  it('is not taken by a new transaction of its reference once it left the history', async () => {
+    const { sync, holds, held } = start();
+    held.push(former(A));
+    expect(await sync([B])).toEqual([[1, 0]]);
+    expect(holds()).toEqual([
+      [`${LEGACY_SOURCE_PREFIX}R`, '10'],
+      ['R#1', '20.00'],
+    ]);
+    expect(await sync([C, B])).toEqual([[1, 1]]);
+    expect(await sync([B, C])).toEqual([[0, 2]]);
+  });
+
+  it('is not taken by either of two new ones', async () => {
+    const { sync, holds, held } = start();
+    held.push(former(A));
+    expect(await sync([C, B])).toEqual([[2, 0]]);
+    expect(holds().map(([id]) => id)).toEqual([`${LEGACY_SOURCE_PREFIX}R`, 'R#1', 'R#2']);
+    expect(await sync([B, C])).toEqual([[0, 2]]);
+  });
+
+  it('is not taken by a new one of the same amount, for a payment that comes back', async () => {
+    const { sync, held } = start();
+    held.push(former(tx('R', '10.00', '2026-11-05')));
+    expect(await sync([A])).toEqual([[1, 0]]);
+    expect(await sync([A])).toEqual([[0, 1]]);
+  });
+
+  const onDay = (day: string): Partial<Held> => ({ date: `${day}T00:00:00+00:00` });
+  const OLDER = tx('R', '20.00', '2026-11-20');
+  const SAME = tx('R', '10.00', '2026-12-05');
+  it.each<[string, string, Partial<Held>, BankTransaction]>([
+    ['amount', 'an older one', { amount: '99' }, OLDER],
+    ['amount', 'a newer one', { amount: '99' }, B],
+    ['day', 'an older one', onDay('2026-06-01'), OLDER],
+    ['day', 'a newer one', onDay('2026-06-01'), B],
+    ['day, now the one of the other', 'a newer one of the same amount', onDay('2026-12-05'), SAME],
+  ])('is still the same after the user changed its %s, beside %s', async (_what, _other, more, other) => {
+    for (const answer of [
+      [A, other],
+      [other, A],
+    ]) {
+      const activity = former(A, more);
+      const lines = identify(answer, [activity], '2026-12-10');
+      expect(lines.find(({ raw }) => raw === A)).toMatchObject({ id: 'R', activity });
+      expect(lines.find(({ raw }) => raw === other)).not.toHaveProperty('activity');
+
+      const { sync, held } = start();
+      held.push(activity);
+      expect(await sync(answer)).toEqual([[1, 1]]);
+      expect(await sync(answer)).toEqual([[0, 2]]);
+    }
+  });
+
+  it('leaves the transaction of another bank account to import, under the same reference', async () => {
+    const { sync, held } = start([{}, {}]);
+    held.push(former(A));
+    expect(await sync([A], [B])).toEqual([
+      [0, 1],
+      [1, 0],
+    ]);
+    expect(await sync([A], [B])).toEqual([
+      [0, 1],
+      [0, 1],
+    ]);
+  });
+
+  it('is known with the spaces the bank sets around its reference, which Wealthfolio stores without', async () => {
+    const { sync, held } = start();
+    const spaced = tx(' R1 ', '10.00', '2026-12-01');
+    held.push(former(spaced));
+    expect(held[0].sourceRecordId).toBe(`${LEGACY_SOURCE_PREFIX}R1`);
+    expect(await sync([spaced])).toEqual([[0, 1]]);
+  });
+
+  it('is known on a day the bank corrected, as one of 2.0 is', async () => {
+    const { sync, held } = start();
+    held.push(former(A));
+    expect(await sync([tx('R', '10.00', '2026-12-11')])).toEqual([[0, 1]]);
+  });
+
+  it.each([
+    ['its amount', tx('R', '11.00', '2026-12-01')],
+    ['its day by more than ten days', tx('R', '10.00', '2026-12-12')],
+  ])('comes in again beside itself once the bank changed %s: a double shows, a loss does not', async (_name, now) => {
+    const { sync, held } = start();
+    held.push(former(A));
+    expect(await sync([now])).toEqual([[1, 0]]);
+    expect(held).toHaveLength(2);
+  });
+
+  it.each([
+    ['nothing', undefined],
+    ['a text that is no JSON', 'not json'],
+    ['a transaction without an amount', { addons: { 'enable-banking-sync': { raw: { entry_reference: 'R' } } } }],
+    ['what another addon of that id keeps', { addons: { 'enable-banking-sync': { transactionId: 'T' } } }],
+  ])('is known by its id alone when it kept %s', (_name, metadata) => {
+    for (const id of ['R', 'ref:R|2026-12-01|-10.00']) {
+      const activity = { sourceRecordId: `${LEGACY_SOURCE_PREFIX}${id}`, date: '2026-01-01', amount: '99', metadata };
+      expect(identify([B], [activity as never])).toMatchObject([{ id: 'R', activity }]);
+    }
+  });
+
+  it('is known under a transaction_id the bank gives today as the reference of the same transaction', async () => {
+    const { sync, held, holds } = start();
+    const bare = tx(null, '10.00', '2026-12-01', { transaction_id: 'T1' });
+    held.push(former(bare, { amount: '99' }));
+    expect(await sync([{ ...bare, entry_reference: 'T1' }])).toEqual([[0, 1]]);
+    expect(holds()).toEqual([[`${LEGACY_SOURCE_PREFIX}T1`, '99']]);
+  });
+});
+
 describe('a reference the bank itself ends with a number', () => {
   const OWN = tx('R#1', '50.00', '2026-12-02');
 

@@ -12,7 +12,10 @@ import {
   UnreachableError,
   type TransactionsOptions,
 } from './client';
+import { toEntryRows } from './entries';
+import { importAlone } from './entry-import';
 import { msg } from './message';
+import { lastSyncDay } from './setup';
 import type { Connection, LinkedAccount } from './state';
 import { recordSyncs, syncConnection, type SyncDeps } from './sync';
 
@@ -533,6 +536,16 @@ describe('a sync that may ask for the recent transactions alone', () => {
       expect(await w.auto('2026-11-27')).toMatchObject({ asked: [since('2026-09-27')], imported: 0 });
     });
 
+    it('tells a new transaction from the one 1.x imported, without asking more', async () => {
+      const first = P('2026-02-01', '5.00');
+      const w = world([OLD, first]);
+      w.host.held.push(former(first, 'wf', { amount: '7' }));
+      expect(await w.auto('2026-11-26')).toMatchObject({ imported: 1, duplicates: 1 });
+      w.bank.list.push(P('2026-11-27', '30.00'));
+      expect(await w.auto('2026-11-27')).toMatchObject({ asked: [since('2026-09-27')], imported: 1 });
+      expect(await w.auto('2026-11-28')).toMatchObject({ asked: [since('2026-09-28')], imported: 0 });
+    });
+
     it('asks the bank out of the turn of its account, and reads the activities again after', async () => {
       const w = world([OLD, P('2026-02-01', '5.00'), P('2026-11-20', '10.00')]);
       await w.auto('2026-11-26');
@@ -574,6 +587,34 @@ describe('a sync that may ask for the recent transactions alone', () => {
     expect(await w.auto('2026-11-28')).toMatchObject({ asked: [since('2026-09-28')], imported: 1, duplicates: 1 });
     expect(await w.auto('2026-11-29')).toMatchObject({ asked: [since('2026-09-29')], imported: 0, duplicates: 2 });
     expect(await w.manual('2026-11-29')).toMatchObject({ asked: [LONGEST], imported: 0, duplicates: 3 });
+  });
+
+  it('brings each payment under one reference, though 1.x imported one that left the history', async () => {
+    const rent = (month: string) => tx(`2026-${month}-05`, { entry_reference: 'RENT', ...amount('700.00') });
+    const w = world([OLD, rent('10')]);
+    w.host.held.push(former(rent('07'), 'wf'));
+    // The list of Transactions, a transaction imported alone and a sync, whole or short, all agree.
+    const listed = async () => {
+      const activities = await w.host.getActivities('wf');
+      const rows = toEntryRows('u', w.bank.list as BankTransaction[], activities, 'CASH', lastSyncDay(w.account()));
+      return rows.map(({ status, doubt }) => (doubt ? 'doubt' : status));
+    };
+    const alone = (given: readonly BankTransaction[]) =>
+      importAlone(
+        { raw: given.at(-1)!, given, accountId: 'wf' },
+        { ...w.deps, account: w.account, hostAccount: async () => ({ type: 'CASH' }), rewrites: [] },
+      );
+
+    expect(await listed()).toEqual(['not-imported', 'not-imported']);
+    expect(await w.auto('2026-10-06')).toMatchObject({ asked: [LONGEST], imported: 2 });
+    w.bank.list = [OLD, rent('10'), rent('11')];
+    expect(await listed()).toEqual(['imported', 'imported', 'not-imported']);
+    expect(await w.auto('2026-10-07')).toMatchObject({ asked: [since('2026-08-07')], imported: 1 });
+    w.bank.list = [OLD, rent('11'), rent('12')];
+    expect(await listed()).toEqual(['imported', 'imported', 'not-imported']);
+    expect(await alone(w.bank.list as BankTransaction[])).toEqual({ state: 'imported', id: 'RENT#3' });
+    expect(await listed()).toEqual(['imported', 'imported', 'imported']);
+    expect(await w.manual('2026-12-06')).toMatchObject({ asked: [LONGEST], imported: 0, duplicates: 3 });
   });
 
   it('brings an activity the user deleted back as before, at once when recent and within a week when old', async () => {

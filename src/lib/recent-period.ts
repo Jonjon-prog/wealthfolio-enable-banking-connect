@@ -1,4 +1,4 @@
-import { keptTransaction } from './activity-raw';
+import { importedTransaction } from './activity-raw';
 import type { FailureCause } from './api-problem';
 import { amountOf, bookedOn, isReadable, readAmount } from './bank-transaction';
 import { isEarlier } from './import-start';
@@ -79,7 +79,7 @@ export function needsWholeHistory({ raw, date, activity, doubt }: Identified<Sto
   if (doubt) return true;
   if (!activity || !raw.entry_reference) return false;
   const day = date.slice(0, 10);
-  const kept: unknown = keptTransaction(activity);
+  const kept: unknown = importedTransaction(activity);
   if (isReadable(kept)) {
     const keptDay = bookedOn(kept).slice(0, 10);
     return keptDay !== day && keptDay < daysAfter(from, CORRECTED_DAYS);
