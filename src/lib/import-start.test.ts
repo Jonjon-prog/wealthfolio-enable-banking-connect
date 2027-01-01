@@ -4,6 +4,7 @@ import { importStartSuggestion, ownStart, readsStart, startRead } from './import
 
 const other = (date: string | Date, sourceRecordId?: string) => ({ date, sourceRecordId });
 const ours = (date: string) => ({ date, sourceRecordId: 'addon:enable-banking-connect:ref-1' });
+const former = (date: string) => ({ date, sourceRecordId: 'addon:enable-banking-sync:ref-2' });
 
 describe('importStartSuggestion', () => {
   it('proposes nothing for an account with no activity', () => {
@@ -29,6 +30,101 @@ describe('importStartSuggestion', () => {
         other('2026-11-15T00:00:00+00:00', 'addon:other-addon:7'),
       ]),
     ).toEqual({ count: 3, last: '2026-11-30', suggested: '2026-12-01' });
+  });
+
+  describe.each([
+    ['this addon', ours],
+    ['this addon under its former id', former],
+  ])('once %s imported some', (_name, imported) => {
+    const IMPORTED = [imported('2026-11-26T10:00:00+00:00'), imported('2026-10-03T10:00:00+00:00')];
+
+    it('skips no day for one typed by hand since', () => {
+      expect(importStartSuggestion([other('2026-12-20T00:00:00+00:00'), ...IMPORTED])).toBeUndefined();
+    });
+
+    it('skips none for one typed between two of them', () => {
+      expect(importStartSuggestion([other('2026-11-10T00:00:00+00:00'), ...IMPORTED])).toBeUndefined();
+    });
+
+    it('proposes the day after a CSV imported before them, whatever was typed since', () => {
+      const csv = [other('2026-09-29T00:00:00+00:00'), other('2026-09-30T00:00:00+00:00')];
+      const before = { count: 2, last: '2026-09-30', suggested: '2026-10-01' };
+      expect(importStartSuggestion([...csv, ...IMPORTED])).toEqual(before);
+      expect(importStartSuggestion([other('2026-12-20T00:00:00+00:00'), ...csv, ...IMPORTED])).toEqual(before);
+    });
+
+    it('does not count one of the day of the first of them, which would leave out the rest of that day', () => {
+      expect(importStartSuggestion([other('2026-10-03T00:00:00+00:00'), ...IMPORTED])).toBeUndefined();
+      expect(
+        importStartSuggestion([other('2026-10-03T00:00:00+00:00'), other('2026-10-02T23:59:59Z'), ...IMPORTED]),
+      ).toEqual({ count: 1, last: '2026-10-02', suggested: '2026-10-03' });
+    });
+
+    // The price of the rule: what the CSV holds comes in again where Wealthfolio does not know it by its text.
+    it('proposes nothing for a CSV imported since, which may not hold every day', () => {
+      const csv = ['2026-12-01', '2026-12-10', '2026-12-20'].map((day) => ({
+        ...other(`${day}T00:00:00+00:00`),
+        sourceSystem: 'CSV',
+      }));
+      expect(importStartSuggestion([...csv, ...IMPORTED])).toBeUndefined();
+    });
+
+    it('proposes nothing either for the CSV of a second bank account, once the first one feeds the same account', () => {
+      const first = [imported('2026-06-01T10:00:00+00:00'), imported('2026-12-15T10:00:00+00:00')];
+      const csvOfSecond = [other('2026-06-15T00:00:00+00:00'), other('2026-11-30T00:00:00+00:00')];
+      expect(importStartSuggestion([...first, ...csvOfSecond])).toBeUndefined();
+    });
+  });
+
+  describe('the first day of the addon', () => {
+    const CSV = [other('2026-11-29T00:00:00+00:00'), other('2026-11-30T00:00:00+00:00')];
+    const AFTER_CSV = { count: 2, last: '2026-11-30', suggested: '2026-12-01' };
+    const kept = (addonId: string, date: string, booking_date: string) => ({
+      date,
+      sourceRecordId: `addon:${addonId}:R`,
+      metadata: {
+        addons: {
+          [addonId]: {
+            raw: {
+              entry_reference: 'R',
+              transaction_amount: { amount: '5.00', currency: 'EUR' },
+              credit_debit_indicator: 'DBIT',
+              booking_date,
+            },
+          },
+        },
+      },
+    });
+
+    it.each(['enable-banking-connect', 'enable-banking-sync'])('is the one the bank gave, under %s', (addonId) => {
+      const moved = kept(addonId, '2026-03-01T00:00:00+00:00', '2026-12-01');
+      expect(importStartSuggestion([moved, ...CSV])).toEqual(AFTER_CSV);
+      // Midnight of the bank, still the day before in UTC.
+      const local = kept(addonId, '2026-11-30T23:00:00+00:00', '2026-12-01T00:00:00+01:00');
+      expect(importStartSuggestion([local, ...CSV])).toEqual(AFTER_CSV);
+    });
+
+    it('skips no day when the user moved the first one later', () => {
+      const moved = kept('enable-banking-connect', '2026-12-25T00:00:00+00:00', '2026-11-01');
+      expect(importStartSuggestion([moved, other('2026-12-20')])).toBeUndefined();
+    });
+
+    it('is the one of the activity when what it kept cannot be read', () => {
+      const unreadable = kept('enable-banking-connect', '2026-12-01T10:00:00+00:00', 'soon');
+      expect(importStartSuggestion([unreadable, ...CSV])).toEqual(AFTER_CSV);
+    });
+  });
+
+  it('reads the first day of the addon whatever the order, and past a date that cannot be read', () => {
+    expect(
+      importStartSuggestion([
+        ours('not a date'),
+        ours('2026-12-05'),
+        other('2026-11-30'),
+        ours('2026-12-01'),
+        other('2026-12-03'),
+      ]),
+    ).toEqual({ count: 1, last: '2026-11-30', suggested: '2026-12-01' });
   });
 
   it('counts every activity of the last day', () => {

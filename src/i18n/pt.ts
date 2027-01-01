@@ -541,11 +541,11 @@ export const pt = {
     importFrom: 'Importar transações contabilizadas a partir de',
     importFromHint: 'Deixe vazio para importar tudo.',
     importFromSuggested_one:
-      '{{account}} já tem {{count}} transação importada de outro jeito, de {{date}}. A data proposta é o dia seguinte, para evitar duplicatas.',
+      'Até {{date}}, {{account}} já tem {{count}} transação importada de outro jeito. A data proposta é o dia seguinte, para evitar duplicatas.',
     importFromSuggested_many:
-      '{{account}} já tem {{count}} de transações importadas de outro jeito, a última de {{date}}. A data proposta é o dia seguinte, para evitar duplicatas.',
+      'Até {{date}}, {{account}} já tem {{count}} de transações importadas de outro jeito. A data proposta é o dia seguinte, para evitar duplicatas.',
     importFromSuggested_other:
-      '{{account}} já tem {{count}} transações importadas de outro jeito, a última de {{date}}. A data proposta é o dia seguinte, para evitar duplicatas.',
+      'Até {{date}}, {{account}} já tem {{count}} transações importadas de outro jeito. A data proposta é o dia seguinte, para evitar duplicatas.',
     more: 'Saiba mais',
     less: 'Menos',
     moreDate:

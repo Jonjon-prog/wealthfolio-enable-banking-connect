@@ -458,7 +458,7 @@ export const ko = {
     importFrom: '이 날짜부터 기록된 거래 가져오기',
     importFromHint: '모두 가져오려면 비워 두세요.',
     importFromSuggested_other:
-      '{{account}}에 다른 방법으로 가져온 거래가 이미 {{count}}건 있으며, 마지막 거래일은 {{date}}입니다. 중복을 피하도록 그다음 날을 제안합니다.',
+      '{{account}}에는 {{date}}까지의 거래 중 다른 방법으로 가져온 거래가 이미 {{count}}건 있습니다. 중복을 피하도록 그다음 날을 제안합니다.',
     more: '자세히 보기',
     less: '간단히',
     moreDate:

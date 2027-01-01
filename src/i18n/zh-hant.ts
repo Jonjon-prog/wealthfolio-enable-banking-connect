@@ -451,7 +451,7 @@ export const zhHant = {
     importFrom: '匯入此日期起入帳的交易',
     importFromHint: '留空即匯入全部。',
     importFromSuggested_other:
-      '{{account}} 中已有 {{count}} 筆以其他方式匯入的交易，最後一筆在 {{date}}。建議日期為其後一天，以免重複。',
+      '截至 {{date}}，{{account}} 中已有 {{count}} 筆以其他方式匯入的交易。建議日期為其後一天，以免重複。',
     more: '了解更多',
     less: '收合',
     moreDate: '如果此帳戶已有以其他方式（例如 CSV 檔案）匯入的較早交易，請填寫日期，這樣它們不會被重複匯入。',

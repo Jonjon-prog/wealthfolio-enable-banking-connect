@@ -629,7 +629,7 @@ describe('Edit account dialog: the import start proposed for the chosen account'
     expect(app.suggestImportStart).toHaveBeenCalledWith('wf-2');
     expect(
       screen.getByText(
-        /^Savings already holds 214 transactions imported another way, the last one dated .+\. The proposed date is the day after, to avoid duplicates\.$/,
+        /^Up to .+, Savings already holds 214 transactions imported another way\. The proposed date is the day after, to avoid duplicates\.$/,
       ),
     ).toBeTruthy();
   });
@@ -699,7 +699,7 @@ describe('Edit account dialog: the import start proposed for the chosen account'
     await pick(user, 'Savings');
 
     await waitFor(() => expect(dateValue()).toBe('2026-12-01'));
-    expect(screen.getByText(/^Savings already holds 214 transactions/)).toBeTruthy();
+    expect(screen.getByText(/^Up to .+, Savings already holds 214 transactions/)).toBeTruthy();
     expect(app.suggestImportStart).toHaveBeenCalledExactlyOnceWith('wf-2');
   });
 
@@ -823,7 +823,7 @@ describe('Edit account dialog: the import start proposed for the chosen account'
 
     await pick(user, 'Joint');
     await waitFor(() => expect(dateValue()).toBe('2026-10-15'));
-    expect(screen.getByText(/^Joint already holds 1 transaction/)).toBeTruthy();
+    expect(screen.getByText(/^Up to .+, Joint already holds 1 transaction/)).toBeTruthy();
 
     await pick(user, 'Create a Wealthfolio account');
     expect(dateValue()).toBe('');
@@ -856,7 +856,7 @@ describe('Edit account dialog: the import start proposed for the chosen account'
     await act(async () => reads[0].answer(SAVINGS));
 
     expect(dateValue()).toBe('2026-10-15');
-    expect(screen.getByText(/^Joint already holds/)).toBeTruthy();
+    expect(screen.getByText(/^Up to .+, Joint already holds/)).toBeTruthy();
   });
 
   it('drops an answer that comes after the dialog closed', async () => {
