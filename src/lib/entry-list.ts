@@ -54,6 +54,8 @@ interface Fetched {
   /** The first day held with none missing after it: of the period asked, else of the first transaction given. */
   since: string;
   at: number;
+  /** When it was asked for, the earliest when it joins two answers: what was booked since may be missing. */
+  sentAt: number;
   /** The place of its request among all: an answer never replaces a later request's. */
   run: number;
   /** The shortest period the bank refused: it gave its default one, all there is for that one and longer ones. */
@@ -84,6 +86,7 @@ interface Outcome {
   run: number;
 }
 interface Answered extends Outcome, ReadAnswer {
+  sentAt: number;
   /** The bank refused that period: it gave its default one. */
   limited?: true;
 }
@@ -195,7 +198,7 @@ function unreadBefore(start: string, held: Fetched['unreadable'], answer: Fetche
  * when it was asked for before the first day of the answer, unless less than a day ago: days are missing between the two.
  */
 function holding(held: Fetched | undefined, answer: Answered): Fetched {
-  const { transactions, unreadable, days, at, run } = answer;
+  const { transactions, unreadable, days, at, sentAt, run } = answer;
   // Nothing tells where a default period starts, but its first transaction.
   const first = answer.limited
     ? transactions.reduce((first, tx) => (bookedOn(tx) < first ? bookedOn(tx) : first), '9999')
@@ -204,14 +207,16 @@ function holding(held: Fetched | undefined, answer: Answered): Fetched {
   const older = held ? olderThan(first, held, transactions) : [];
   const start = first.slice(0, 10);
   const joined = held !== undefined && (isoDate(held.at) >= start || at - held.at < DAY_MS);
+  const longer = joined && held.since < start;
   const refused = joined && held.limited !== undefined && held.limited > days ? held.limited : undefined;
   const limited = answer.limited ? Math.min(days, held?.limited ?? days) : refused;
   return {
     transactions: older.length ? [...transactions, ...older] : transactions,
     unreadable: [...unreadable, ...unreadBefore(start, held?.unreadable ?? [], unreadable)],
     days: Math.max(answer.limited ? 0 : days, joined ? held.days : 0),
-    since: joined && held.since < start ? held.since : start,
+    since: longer ? held.since : start,
     at,
+    sentAt: longer ? Math.min(held.sentAt, sentAt) : sentAt,
     run,
     ...(limited !== undefined && { limited }),
   };
@@ -267,8 +272,8 @@ export function followLoads(
     const load = from && loads.get(from.uid);
     if (load?.fetched) {
       const again = load.failed !== undefined || asking.has(from!.uid);
-      const { transactions, unreadable, days, since, at, run } = load.fetched;
-      next.set(account.uid, { fetched: { transactions, unreadable, since, at, run, days: again ? 0 : days } });
+      const { transactions, unreadable, days, since, at, sentAt, run } = load.fetched;
+      next.set(account.uid, { fetched: { transactions, unreadable, since, at, sentAt, run, days: again ? 0 : days } });
     }
   }
   return next;
@@ -388,7 +393,7 @@ function doublesOf(
     if (!rows.length || rows[0].outdated) continue;
     const held = lists.filter((list) => list !== undefined);
     if (held.length < lists.length) continue;
-    const at = Math.min(...held.map((list) => list.at));
+    const at = Math.min(...held.map((list) => list.sentAt));
     const window = {
       after: held.map((list) => (held.length > 1 ? surelyFrom(list) : list.since)).reduce((a, b) => (a > b ? a : b)),
       until: daysOf(new Date(at).toISOString()).sort().at(-1)!,

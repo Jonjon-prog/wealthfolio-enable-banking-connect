@@ -154,6 +154,7 @@ export function useEntryList({
               return { failure };
             }
           };
+          const sentAt = Date.now();
           const got = await answer();
           const latest = askedRef.current.get(uid);
           const overtaken = latest !== undefined && latest.run > run;
@@ -171,6 +172,7 @@ export function useEntryList({
               ? { ...base, failure: got.failure }
               : {
                   ...base,
+                  sentAt,
                   transactions: got.transactions,
                   unreadable: got.unreadable,
                   ...(got.limited && { limited: true }),

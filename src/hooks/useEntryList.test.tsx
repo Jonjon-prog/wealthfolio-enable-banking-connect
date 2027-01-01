@@ -531,6 +531,33 @@ describe('useEntryList: the possible doubles', () => {
   });
 });
 
+describe('useEntryList: a transaction imported while its bank answers', () => {
+  it('is told as no double of one alike, as the answer may not hold it', async () => {
+    const calls = heldBank();
+    const raw = { ...tx('1'), remittance_information: ['FARE'] };
+    const start = Date.now();
+    const own = (ref: string, seconds: number) => ({
+      ...{ id: ref, currency: 'EUR', amount: '5', activityType: 'WITHDRAWAL', date: '2026-12-10T10:00:00+00:00' },
+      sourceRecordId: `addon:enable-banking-connect:${ref}`,
+      metadata: { addons: { 'enable-banking-connect': { raw: { ...raw, entry_reference: ref } } } },
+      createdAt: new Date(start + seconds * 1000).toISOString(),
+    });
+    const told = async (seconds: number) => {
+      const page = open([bank('s1', [account('a', { accountId: 'wf-1' })])], { active: false });
+      page.getAll.mockResolvedValue([own('1', -3600), own('2', seconds)]);
+      vi.setSystemTime(start);
+      await page.set({ active: true });
+      vi.setSystemTime(start + 60_000);
+      await calls.at(-1)!.answer([raw]);
+      const [item] = page.list().items;
+      cleanup();
+      return item.doubles?.length;
+    };
+    expect(await told(30)).toBeUndefined();
+    expect(await told(-30)).toBe(1);
+  });
+});
+
 describe('useEntryList: what the log gets', () => {
   it('names the bank, the account and the route, never an id nor a transaction', async () => {
     getTransactions.mockRejectedValue(refused(400, 'Error interacting with ASPSP'));
