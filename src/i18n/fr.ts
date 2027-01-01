@@ -547,11 +547,11 @@ export const fr = {
     importFrom: 'Importer les transactions à partir du',
     importFromHint: 'Laissez vide pour tout importer.',
     importFromSuggested_one:
-      '{{account}} contient déjà {{count}} transaction importée autrement, datée du {{date}}. La date proposée est le lendemain, pour éviter les doublons.',
+      'Jusqu’au {{date}}, {{account}} contient déjà {{count}} transaction importée autrement. La date proposée est le lendemain, pour éviter les doublons.',
     importFromSuggested_many:
-      '{{account}} contient déjà {{count}} de transactions importées autrement, la dernière datée du {{date}}. La date proposée est le lendemain, pour éviter les doublons.',
+      'Jusqu’au {{date}}, {{account}} contient déjà {{count}} de transactions importées autrement. La date proposée est le lendemain, pour éviter les doublons.',
     importFromSuggested_other:
-      '{{account}} contient déjà {{count}} transactions importées autrement, la dernière datée du {{date}}. La date proposée est le lendemain, pour éviter les doublons.',
+      'Jusqu’au {{date}}, {{account}} contient déjà {{count}} transactions importées autrement. La date proposée est le lendemain, pour éviter les doublons.',
     more: 'En savoir plus',
     less: 'Réduire',
     moreDate:

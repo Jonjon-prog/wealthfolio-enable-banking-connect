@@ -465,7 +465,7 @@ export const ja = {
     importFrom: 'この日以降に記帳された取引をインポート',
     importFromHint: 'すべてインポートするには空欄のままにします。',
     importFromSuggested_other:
-      '{{account}} には、別の方法でインポートした取引がすでに {{count}} 件あり、最後は {{date}} です。重複を避けるため、その翌日を提案しています。',
+      '{{account}} には、{{date}} までの取引のうち、別の方法でインポートしたものがすでに {{count}} 件あります。重複を避けるため、その翌日を提案しています。',
     more: '詳しく',
     less: '閉じる',
     moreDate:

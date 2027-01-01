@@ -450,7 +450,7 @@ export const zh = {
     importFrom: '导入此日期起入账的交易',
     importFromHint: '留空即导入全部。',
     importFromSuggested_other:
-      '{{account}} 中已有 {{count}} 笔通过其他方式导入的交易，最后一笔在 {{date}}。建议日期为其后一天，以免重复。',
+      '截至 {{date}}，{{account}} 中已有 {{count}} 笔通过其他方式导入的交易。建议日期为其后一天，以免重复。',
     more: '了解更多',
     less: '收起',
     moreDate: '如果此账户已有以其他方式（例如 CSV 文件）导入的较早交易，请填写日期，这样它们不会被重复导入。',

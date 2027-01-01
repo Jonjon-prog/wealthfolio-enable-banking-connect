@@ -497,9 +497,9 @@ export const en = {
     importFrom: 'Import transactions booked from',
     importFromHint: 'Leave empty to import everything.',
     importFromSuggested_one:
-      '{{account}} already holds {{count}} transaction imported another way, dated {{date}}. The proposed date is the day after, to avoid duplicates.',
+      'Up to {{date}}, {{account}} already holds {{count}} transaction imported another way. The proposed date is the day after, to avoid duplicates.',
     importFromSuggested_other:
-      '{{account}} already holds {{count}} transactions imported another way, the last one dated {{date}}. The proposed date is the day after, to avoid duplicates.',
+      'Up to {{date}}, {{account}} already holds {{count}} transactions imported another way. The proposed date is the day after, to avoid duplicates.',
     more: 'Learn more',
     less: 'Less',
     moreDate:

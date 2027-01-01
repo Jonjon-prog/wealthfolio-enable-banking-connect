@@ -955,7 +955,9 @@ describe('Add a bank: the accounts found', () => {
 
     await pick(user, 'JANE DOE', 'Checking');
 
-    expect(await screen.findByText(/^Checking already holds 214 transactions imported another way/)).toBeTruthy();
+    expect(
+      await screen.findByText(/^Up to .+, Checking already holds 214 transactions imported another way/),
+    ).toBeTruthy();
     expect((document.querySelector('input[name="importFrom-uid-1"]') as HTMLInputElement).value).toBe('2026-12-01');
     await user.click(linkButton());
     expect(app.linkAccounts).toHaveBeenCalledWith('session-1', [
@@ -1026,12 +1028,12 @@ describe('Add a bank: the accounts found', () => {
     const app = found({ suggestImportStart });
     renderIn(<AddBankView app={app} />);
     await pick(user, 'JANE DOE', 'Checking');
-    expect(await screen.findByText(/^Checking already holds 214 transactions/)).toBeTruthy();
+    expect(await screen.findByText(/^Up to .+, Checking already holds 214 transactions/)).toBeTruthy();
     expect(historyOf('JANE DOE')!.textContent).toContain('Starting from');
 
     await pickHistory(user, 'JANE DOE', 'Full history');
     expect(dateGroup()).toBeNull();
-    expect(screen.queryByText(/^Checking already holds 214 transactions/)).toBeNull();
+    expect(screen.queryByText(/^Up to .+, Checking already holds 214 transactions/)).toBeNull();
     await user.click(linkButton());
     expect(app.linkAccounts).toHaveBeenCalledWith('session-1', [
       expect.objectContaining({ uid: 'uid-1', patch: { accountId: 'wf-1', importFrom: undefined } }),
@@ -1047,7 +1049,7 @@ describe('Add a bank: the accounts found', () => {
     await pickHistory(user, 'JANE DOE', 'Starting from');
     await pickHistory(user, 'JANE DOE', 'Full history');
     await pick(user, 'JANE DOE', 'Checking');
-    expect(await screen.findByText(/^Checking already holds 214 transactions/)).toBeTruthy();
+    expect(await screen.findByText(/^Up to .+, Checking already holds 214 transactions/)).toBeTruthy();
     await user.click(linkButton());
     expect(app.linkAccounts).toHaveBeenCalledWith('session-1', [
       expect.objectContaining({ uid: 'uid-1', patch: { accountId: 'wf-1', importFrom: '2026-12-01' } }),

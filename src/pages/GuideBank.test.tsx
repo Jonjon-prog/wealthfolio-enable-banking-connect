@@ -318,7 +318,7 @@ describe('GuideView: step 3, the accounts found', () => {
     it('replaces the start of the first one, and says why', async () => {
       const app = show(from('2026-12-21'));
       await pick('JANE DOE', 'Card');
-      expect(await screen.findByText(/^Card already holds 3 transactions/)).toBeTruthy();
+      expect(await screen.findByText(/^Up to .+, Card already holds 3 transactions/)).toBeTruthy();
       await userEvent.click(button('Link 1 account and continue'));
       expect(linkedFrom(app)).toEqual({ accountId: 'wf-2', importFrom: '2026-07-01' });
     });
@@ -356,7 +356,7 @@ describe('GuideView: step 3, the accounts found', () => {
     it('leaves a date the user had saved with the first one, and shows it again there', async () => {
       const app = show(from('2026-11-05'));
       await pick('JANE DOE', 'Card');
-      expect(await screen.findByText(/^Card already holds 3 transactions/)).toBeTruthy();
+      expect(await screen.findByText(/^Up to .+, Card already holds 3 transactions/)).toBeTruthy();
       await pick('JANE DOE', 'Checking');
       await userEvent.click(button('Link 1 account and continue'));
       expect(linkedFrom(app)).toEqual({ accountId: 'wf-1', importFrom: '2026-11-05' });

@@ -513,9 +513,9 @@ export const de = {
     importFrom: 'Transaktionen importieren, gebucht ab',
     importFromHint: 'Leer lassen, um alles zu importieren.',
     importFromSuggested_one:
-      '{{account}} enthält bereits {{count}} anders importierte Transaktion vom {{date}}. Das vorgeschlagene Datum ist der Tag danach, um Duplikate zu vermeiden.',
+      'Bis zum {{date}} enthält {{account}} bereits {{count}} anders importierte Transaktion. Das vorgeschlagene Datum ist der Tag danach, um Duplikate zu vermeiden.',
     importFromSuggested_other:
-      '{{account}} enthält bereits {{count}} anders importierte Transaktionen, die letzte vom {{date}}. Das vorgeschlagene Datum ist der Tag danach, um Duplikate zu vermeiden.',
+      'Bis zum {{date}} enthält {{account}} bereits {{count}} anders importierte Transaktionen. Das vorgeschlagene Datum ist der Tag danach, um Duplikate zu vermeiden.',
     more: 'Mehr erfahren',
     less: 'Weniger',
     moreDate:

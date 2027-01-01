@@ -223,7 +223,9 @@ describe('sentenceBlocks', () => {
     });
     const result = blocks(suggested, 'fr');
     expect(result).toHaveLength(2);
-    expect(result[0].text).toMatch(/24 déc\. 2026\.$/);
+    expect(result[0].text).toBe(
+      'Jusqu’au 24 déc. 2026, Compte joint contient déjà 3 transactions importées autrement.',
+    );
     expect(result[0].after).toBe(' ');
   });
 

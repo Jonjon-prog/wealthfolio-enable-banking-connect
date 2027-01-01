@@ -1,9 +1,11 @@
 import { DONT_IMPORT, NEW_ACCOUNT, type AccountSettings } from './account-draft';
+import { importedTransaction, type WithMetadata } from './activity-raw';
+import { bookedOn, isReadable } from './bank-transaction';
 import { importedRef } from './record-id';
 import { calendarDate, isStorable } from './formatting';
 
 export interface ImportStart {
-  /** Activities that came from elsewhere, such as a CSV. */
+  /** Activities that came from elsewhere, such as a CSV, before the first day of this addon's own. */
   count: number;
   /** The day of the last of them, `YYYY-MM-DD`. */
   last: string;
@@ -11,7 +13,7 @@ export interface ImportStart {
   suggested: string;
 }
 
-type Activity = { date: string | Date; sourceRecordId?: string };
+type Activity = WithMetadata & { date: string | Date; sourceRecordId?: string };
 
 const DAY_MS = 86_400_000;
 
@@ -28,24 +30,37 @@ function dayOf(date: string | Date): string | undefined {
 }
 
 /**
+ * The day of an activity of this addon, as the bank gave it: the user may have moved the activity, and a time the bank
+ * gives may fall on the day before in UTC.
+ */
+function importedDay(activity: Activity): string | undefined {
+  const kept: unknown = importedTransaction(activity);
+  return isReadable(kept) ? bookedOn(kept).slice(0, 10) : dayOf(activity.date);
+}
+
+/**
  * The day to import a bank account from when it feeds a Wealthfolio account that already holds
  * activities from elsewhere: the day after the last of them, so none is imported twice. The
  * activities of this addon do not count: they are already deduplicated, and starting after them
- * would skip the entries of their last day still to import.
+ * would skip the entries of their last day still to import. Nor does one from elsewhere count from
+ * the first day of these on: a single one typed by hand since would skip weeks without a word,
+ * where a double shows.
  */
 export function importStartSuggestion(activities: readonly Activity[]): ImportStart | undefined {
-  let count = 0;
-  let last: string | undefined;
+  const elsewhere: string[] = [];
+  let first: string | undefined;
   for (const activity of activities) {
-    if (importedRef(activity.sourceRecordId) !== undefined) continue;
-    const day = dayOf(activity.date);
+    const ours = importedRef(activity.sourceRecordId) !== undefined;
+    const day = ours ? importedDay(activity) : dayOf(activity.date);
     if (day === undefined) continue;
-    count++;
-    if (last === undefined || day > last) last = day;
+    if (!ours) elsewhere.push(day);
+    else if (first === undefined || day < first) first = day;
   }
+  const counted = elsewhere.filter((day) => first === undefined || day < first);
+  const last = counted.sort().at(-1);
   if (last === undefined) return undefined;
   const suggested = new Date(Date.parse(`${last}T00:00:00Z`) + DAY_MS).toISOString().slice(0, 10);
-  return { count, last, suggested };
+  return { count: counted.length, last, suggested };
 }
 
 /** What reading a Wealthfolio account gave: the start to propose, none, or `'unread'`, which says nothing of it. */
