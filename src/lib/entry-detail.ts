@@ -1,8 +1,8 @@
 import type { ActivityDetails } from '@wealthfolio/addon-sdk';
 import { CREDIT_CARD } from './activity-type';
 import { consentEnded, lastResultOf, lastSync } from './bank';
-import { bookedOn, type BankTransaction } from './bank-transaction';
-import { isFormerCopy } from './doubles';
+import { bookedOn, readAmount, type BankTransaction } from './bank-transaction';
+import { DOUBLE_DAYS, isFormerCopy } from './doubles';
 import type { EntryCheck, ImportOutcome } from './entry-import';
 import { isoDate, maybeTwice, periodStart, type EntryItem, type EntryReason } from './entry-list';
 import { calendarDate, dayAt, isFormatted } from './formatting';
@@ -10,6 +10,7 @@ import type { HostStatus } from './host-approval';
 import { msg, type Message, type Wording } from './message';
 import { consentFailed, sentences } from './overview';
 import { recentStart } from './recent-period';
+import { daysApart } from './record-id';
 import { isSynced } from './setup';
 import type { Connection, LinkedAccount } from './state';
 
@@ -126,7 +127,12 @@ function newNote(context: NoteContext, account: LinkedAccount): Omit<EntryNote, 
           : undefined;
   const count = item.doubles?.length;
   const twice = count
-    ? sentences(msg('entries.detail.double.already', { count }), msg('entries.detail.double.importing'))
+    ? sentences(
+        looksSame(item)
+          ? msg('entries.detail.double.already', { count })
+          : msg('entries.detail.double.alreadyLike', { count }),
+        msg('entries.detail.double.importing'),
+      )
     : undefined;
   const base = { errors: [], ...(failed && { failed }), ...(twice && { twice }) };
   const waits = !!context.syncing && account.syncEnabled !== false;
@@ -229,15 +235,30 @@ export function importProblem(item: EntryItem, outcome: AloneOutcome): Message |
 }
 
 /**
+ * Whether each of the other activities shows the amount of the transaction on a day close to it: one the user changed
+ * since may not, nor one of the day of the purchase when the bank booked it much later.
+ */
+const looksSame = ({ amount, currency, date, doubles = [] }: EntryItem): boolean =>
+  doubles.every(
+    (other) =>
+      Math.abs(readAmount(other.amount) ?? NaN) === Math.abs(amount) &&
+      other.currency === currency &&
+      (daysApart(other.date.slice(0, 10), date.slice(0, 10)) ?? Infinity) <= DOUBLE_DAYS,
+  );
+
+/**
  * What to say of a transaction that may be twice in Wealthfolio. Nothing proves it, so no sentence does as if: which one
  * to delete is only said of the pair 2.0.0 made, as the guide does.
  */
 export function twiceNote(item: EntryItem): Message | undefined {
-  const { activity, doubles = [] } = item;
+  const { doubles = [] } = item;
   if (!maybeTwice(item)) return undefined;
   const count = doubles.length;
-  const start = [msg('entries.detail.double.other', { count }), msg('entries.detail.double.same', { count })] as const;
-  return count === 1 && isFormerCopy(activity, doubles[0])
+  const start = [
+    looksSame(item) ? msg('entries.detail.double.other', { count }) : msg('entries.detail.double.like', { count }),
+    msg('entries.detail.double.same', { count }),
+  ] as const;
+  return count === 1 && isFormerCopy(item, doubles[0])
     ? sentences(
         ...start,
         msg('entries.detail.double.former'),

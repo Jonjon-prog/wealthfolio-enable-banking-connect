@@ -739,6 +739,9 @@ export const pt = {
           'Esta conta do Wealthfolio contém outros {{count}} de atividades do mesmo valor, no mesmo dia ou quase.',
         other_other:
           'Esta conta do Wealthfolio contém outras {{count}} atividades do mesmo valor, no mesmo dia ou quase.',
+        like_one: 'Esta conta do Wealthfolio contém outra atividade parecida com esta transação.',
+        like_many: 'Esta conta do Wealthfolio contém outros {{count}} de atividades parecidas com esta transação.',
+        like_other: 'Esta conta do Wealthfolio contém outras {{count}} atividades parecidas com esta transação.',
         same_one: 'Se for a mesma transação, ela está lá duas vezes.',
         same_many: 'Se for a mesma transação, ela está lá várias vezes.',
         same_other: 'Se for a mesma transação, ela está lá várias vezes.',
@@ -753,6 +756,9 @@ export const pt = {
           'Esta conta do Wealthfolio já contém {{count}} de atividades do mesmo valor, no mesmo dia ou quase.',
         already_other:
           'Esta conta do Wealthfolio já contém {{count}} atividades do mesmo valor, no mesmo dia ou quase.',
+        alreadyLike_one: 'Esta conta do Wealthfolio já contém uma atividade parecida com esta transação.',
+        alreadyLike_many: 'Esta conta do Wealthfolio já contém {{count}} de atividades parecidas com esta transação.',
+        alreadyLike_other: 'Esta conta do Wealthfolio já contém {{count}} atividades parecidas com esta transação.',
         importing: 'Se for a mesma transação, importá-la a duplicaria.',
       },
       restore: {

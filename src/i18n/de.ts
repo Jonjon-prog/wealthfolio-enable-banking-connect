@@ -699,6 +699,8 @@ export const de = {
           'Dieses Wealthfolio-Konto enthält eine weitere Aktivität mit demselben Betrag, am selben Tag oder kurz davor oder danach.',
         other_other:
           'Dieses Wealthfolio-Konto enthält {{count}} weitere Aktivitäten mit demselben Betrag, am selben Tag oder kurz davor oder danach.',
+        like_one: 'Dieses Wealthfolio-Konto enthält eine weitere Aktivität, die dieser Transaktion ähnelt.',
+        like_other: 'Dieses Wealthfolio-Konto enthält {{count}} weitere Aktivitäten, die dieser Transaktion ähneln.',
         same_one: 'Falls es dieselbe Transaktion ist, ist sie doppelt vorhanden.',
         same_other: 'Falls es dieselbe Transaktion ist, ist sie mehrfach vorhanden.',
         compare_one: 'Vergleichen Sie beide, bevor Sie eine löschen: Das Add-on löscht nichts.',
@@ -711,6 +713,9 @@ export const de = {
           'Dieses Wealthfolio-Konto enthält bereits eine Aktivität mit demselben Betrag, am selben Tag oder kurz davor oder danach.',
         already_other:
           'Dieses Wealthfolio-Konto enthält bereits {{count}} Aktivitäten mit demselben Betrag, am selben Tag oder kurz davor oder danach.',
+        alreadyLike_one: 'Dieses Wealthfolio-Konto enthält bereits eine Aktivität, die dieser Transaktion ähnelt.',
+        alreadyLike_other:
+          'Dieses Wealthfolio-Konto enthält bereits {{count}} Aktivitäten, die dieser Transaktion ähneln.',
         importing: 'Falls es dieselbe Transaktion ist, wäre sie nach dem Import doppelt vorhanden.',
       },
       restore: {

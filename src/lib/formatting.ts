@@ -123,7 +123,8 @@ export function dayReader(
 /**
  * The days an activity may have been given for, where `dayReader` picks the earlier of two: one typed by hand is stored
  * at the moment the device showed, so the morning of Auckland is the day before in UTC. Its day on the device and the one
- * Wealthfolio shows both count, and the UTC one at midnight UTC, where a day given without a time is stored.
+ * Wealthfolio shows both count, and the UTC one at midnight UTC, where a day given without a time is stored. The likeliest
+ * comes first.
  */
 export function daysReader(timeZone: string | undefined, deviceZone?: string): (date: string | Date) => string[] {
   const inSettings = zoneReader(timeZone);
@@ -133,7 +134,7 @@ export function daysReader(timeZone: string | undefined, deviceZone?: string): (
     const moment = new Date(date);
     if (Number.isNaN(moment.getTime())) return [];
     const utc = moment.getTime() % 86_400_000 === 0 ? [calendarDate(moment).calendarDate] : [];
-    return [...new Set([onDevice(moment).day, inSettings(moment).day, ...utc])];
+    return [...new Set([...utc, onDevice(moment).day, inSettings(moment).day])];
   };
 }
 
