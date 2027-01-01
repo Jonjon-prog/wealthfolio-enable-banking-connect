@@ -1,7 +1,9 @@
 import type { Aspsp } from '../lib/client';
 // @vitest-environment jsdom
 import type { ActivityImport, AddonContext } from '@wealthfolio/addon-sdk';
+import { FormattingProvider } from '@wealthfolio/ui';
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
+import type { ReactNode } from 'react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { resources } from '../i18n';
 import { translate } from '../i18n/format';
@@ -5767,6 +5769,33 @@ describe('useBankSync: the import start proposed for a Wealthfolio account', () 
 
     expect(api.activities.getAll).toHaveBeenCalledWith('wf-2');
     expect(proposal).toEqual({ count: 2, last: '2026-11-30', suggested: '2026-12-01' });
+  });
+
+  it('reads their day in the time zone of Wealthfolio, even one changed since, without reading anything again', async () => {
+    const { ctx, api } = makeCtx();
+    let timezone = 'Europe/Paris';
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <FormattingProvider locale="en-US" timezone={timezone}>
+        {children}
+      </FormattingProvider>
+    );
+    const { result, rerender } = renderHook(() => useBankSync(ctx, ''), { wrapper });
+    await waitFor(() => expect(result.current.savedUnread).toBe(false));
+    const before = api.accounts.getAll.mock.calls.length;
+    const { suggestImportStart } = result.current;
+
+    timezone = 'America/New_York';
+    rerender();
+
+    expect(result.current.suggestImportStart).toBe(suggestImportStart);
+    expect(api.accounts.getAll.mock.calls.length).toBe(before);
+    // An evening in New York, already the day after in UTC.
+    api.activities.getAll.mockResolvedValue([{ date: '2026-12-01T01:30:00+00:00' }]);
+    expect(await act(() => suggestImportStart('wf-2'))).toEqual({
+      count: 1,
+      last: '2026-11-30',
+      suggested: '2026-12-01',
+    });
   });
 
   it('proposes nothing, and only warns without details, when the activities cannot be read', async () => {

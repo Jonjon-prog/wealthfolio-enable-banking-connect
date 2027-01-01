@@ -69,6 +69,57 @@ export function calendarDate(value: string | Date): CalendarDate {
   return { calendarDate: DATE_PART.exec(value)?.[0] ?? value };
 }
 
+const ZONED = /T.*(?:Z|[+-]\d\d:?\d\d)$/i;
+
+/** The day of a moment in a time zone, the device's when undefined, and whether it is the midnight that starts it. */
+function zoneReader(timeZone: string | undefined) {
+  const format = new Intl.DateTimeFormat('en-US', {
+    timeZone,
+    calendar: 'iso8601',
+    numberingSystem: 'latn',
+    hourCycle: 'h23',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+  });
+  return (moment: Date) => {
+    const part = Object.fromEntries(format.formatToParts(moment).map(({ type, value }) => [type, value]));
+    return {
+      day: `${part.year}-${part.month}-${part.day}`,
+      midnight: `${part.hour}:${part.minute}:${part.second}` === '00:00:00',
+    };
+  };
+}
+
+/**
+ * Reads the calendar day an activity was given. Wealthfolio's import page stores a day of a file at the midnight of the
+ * device (`deviceZone`, its own when undefined), the day before in UTC east of it, whatever zone its settings say
+ * (`timeZone`). Midnight UTC is a day given without a time. Any other time does not tell the day it was given for, so
+ * the earlier of the two counts, in UTC or in Wealthfolio: an import that starts too early shows a double, one that
+ * starts too late skips a day without a word.
+ */
+export function dayReader(
+  timeZone: string | undefined,
+  deviceZone?: string,
+): (date: string | Date) => CalendarDate | undefined {
+  const inSettings = zoneReader(timeZone);
+  const onDevice = zoneReader(deviceZone);
+  return (date) => {
+    if (typeof date === 'string' && !ZONED.test(date)) return storable(calendarDate(date));
+    const moment = new Date(date);
+    if (Number.isNaN(moment.getTime())) return undefined;
+    const utc = calendarDate(moment);
+    if (moment.getTime() % 86_400_000 === 0) return storable(utc);
+    const device = onDevice(moment);
+    if (device.midnight) return storable(calendarDate(device.day));
+    const { day } = inSettings(moment);
+    return storable(day < utc.calendarDate ? calendarDate(day) : utc);
+  };
+}
+
 /** The day a date picker means, read in local time: it gives the local midnight of the day picked. */
 export function isoDay(date: Date): string {
   const pad = (n: number, size = 2) => String(n).padStart(size, '0');
@@ -119,6 +170,8 @@ export function isFormatted(value: unknown): value is Formatted {
 
 /** Whether a formatted value may be stored: only a calendar date, which stays true. */
 export const isStorable = (value: unknown): value is CalendarDate => isFormatted(value) && 'calendarDate' in value;
+
+const storable = (day: CalendarDate): CalendarDate | undefined => (isStorable(day) ? day : undefined);
 
 const relativeFormats = new Map<string, Intl.RelativeTimeFormat>();
 

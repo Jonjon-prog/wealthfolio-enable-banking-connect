@@ -1,4 +1,5 @@
 import type { Account, AddonContext } from '@wealthfolio/addon-sdk';
+import { useLocalizationSettings } from '@wealthfolio/ui';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useI18n } from '../i18n';
 import { NEW_ACCOUNT, type AccountSettings, type ShownSettings } from '../lib/account-draft';
@@ -278,6 +279,11 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
     wordedRef.current = wordedNow;
   }, [wordedNow]);
   const text = useCallback((wording: Wording) => wordedRef.current(wording), []);
+  const { timezone } = useLocalizationSettings();
+  const timezoneRef = useRef(timezone);
+  useEffect(() => {
+    timezoneRef.current = timezone;
+  }, [timezone]);
   // The bank's answer in the address shows at once, before its session opens, on Add a bank until its sign-in tells
   // whether it renews a bank.
   const [view, showView] = useState<View>(() => (parseCallback(search) ? 'add' : 'opening'));
@@ -697,7 +703,7 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
   const suggestImportStart = useCallback(
     async (accountId: string): Promise<ImportStart | 'unread' | undefined> => {
       try {
-        return importStartSuggestion(await api.activities.getAll(accountId));
+        return importStartSuggestion(await api.activities.getAll(accountId), timezoneRef.current);
       } catch {
         api.logger.warn('The activities of the chosen account could not be read');
         return 'unread';

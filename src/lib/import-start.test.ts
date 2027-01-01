@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { DONT_IMPORT, NEW_ACCOUNT } from './account-draft';
-import { importStartSuggestion, ownStart, readsStart, startRead } from './import-start';
+import { importStartSuggestion as suggestionIn, ownStart, readsStart, startRead } from './import-start';
+
+const importStartSuggestion = (activities: Parameters<typeof suggestionIn>[0]) => suggestionIn(activities, 'UTC');
 
 const other = (date: string | Date, sourceRecordId?: string) => ({ date, sourceRecordId });
 const ours = (date: string) => ({ date, sourceRecordId: 'addon:enable-banking-connect:ref-1' });
@@ -137,21 +139,82 @@ describe('importStartSuggestion', () => {
     ).toEqual({ count: 3, last: '2026-11-30', suggested: '2026-12-01' });
   });
 
-  it.each([
-    ['a bare date', '2026-11-30'],
-    ['a day stored at UTC midnight, east of UTC', '2026-11-30T00:00:00+00:00'],
-    ['a day stored at local midnight, west of UTC', '2026-11-30T05:00:00+00:00'],
-    ['a time just before midnight UTC', '2026-11-30T23:59:59Z'],
-    ['a time with milliseconds', '2026-11-30T23:59:59.999Z'],
-  ])('reads the calendar day of %s, never shifted by the time zone', (_, date) => {
-    expect(importStartSuggestion([other(date)])).toEqual({ count: 1, last: '2026-11-30', suggested: '2026-12-01' });
-  });
+  describe('the day of an activity from elsewhere, the one Wealthfolio shows', () => {
+    const LAST = { count: 1, last: '2026-11-30', suggested: '2026-12-01' };
 
-  it('reads a Date in UTC', () => {
-    expect(importStartSuggestion([other(new Date('2026-11-30T23:30:00Z'))])).toEqual({
-      count: 1,
-      last: '2026-11-30',
-      suggested: '2026-12-01',
+    it.each([
+      // Wealthfolio's own import page: the midnight of the user, so the day before in UTC east of it.
+      ['a CSV in Paris', 'Europe/Paris', '2026-11-29T23:00:00+00:00'],
+      ['a CSV in Tokyo', 'Asia/Tokyo', '2026-11-29T15:00:00+00:00'],
+      ['a CSV in Auckland, in summer', 'Pacific/Auckland', '2026-11-29T11:00:00+00:00'],
+      ['a CSV in Kiritimati', 'Pacific/Kiritimati', '2026-11-29T10:00:00+00:00'],
+      ['a CSV in London', 'Europe/London', '2026-11-30T00:00:00+00:00'],
+      ['a CSV in New York', 'America/New_York', '2026-11-30T05:00:00+00:00'],
+      // A day without a time (`calendar_day_instant`).
+      ['a bare day in Paris', 'Europe/Paris', '2026-11-30T00:00:00+00:00'],
+      ['a bare day in Kiritimati', 'Pacific/Kiritimati', '2026-11-30T00:00:00+00:00'],
+      ['a bare day in Pago Pago', 'Pacific/Pago_Pago', '2026-11-30T11:00:00+00:00'],
+      ['a bare day stored before Wealthfolio moved it, in New York', 'America/New_York', '2026-11-30T00:00:00Z'],
+      ['a date the host did not turn into a time', 'America/New_York', '2026-11-30'],
+      ['an evening in New York', 'America/New_York', '2026-12-01T01:30:00+00:00'],
+      ['the last moment of a day in Paris', 'Europe/Paris', '2026-11-30T22:59:59.999Z'],
+      ['a moment told in another offset', 'Europe/Paris', '2026-11-29T18:00:00-05:00'],
+    ])('is right for %s', (_, timeZone, date) => {
+      expect(suggestionIn([other(date)], timeZone, timeZone)).toEqual(LAST);
+      expect(suggestionIn([other(date.length > 10 ? new Date(date) : date)], timeZone, timeZone)).toEqual(LAST);
+    });
+
+    // Wealthfolio's import page takes the midnight of the device, whatever its settings say.
+    it.each([
+      ['Europe/Paris', 'UTC', '2026-11-29T23:00:00+00:00'],
+      ['America/New_York', 'America/Los_Angeles', '2026-11-30T05:00:00+00:00'],
+      ['Asia/Tokyo', 'Europe/Paris', '2026-11-29T15:00:00+00:00'],
+    ])('is right for a CSV read on a device in %s, with Wealthfolio in %s', (device, timeZone, date) => {
+      expect(suggestionIn([other(date)], timeZone, device)).toEqual(LAST);
+    });
+
+    // A day skipped shows nowhere, a double shows.
+    it.each([
+      ['noon UTC in Auckland, already the day after there', 'Pacific/Auckland', '2026-11-30T12:00:00+00:00'],
+      ['11:30 UTC in Tongatapu', 'Pacific/Tongatapu', '2026-11-30T11:30:00+00:00'],
+      ['a morning in Auckland, still the day before in UTC', 'Pacific/Auckland', '2026-11-30T19:00:00+00:00'],
+    ])('is the earlier one when the time does not tell: %s', (_, timeZone, date) => {
+      expect(suggestionIn([other(date)], timeZone, timeZone)).toEqual(LAST);
+    });
+
+    it('trusts the midnight of the device alone: 16:00 in London is no day of Singapore', () => {
+      expect(suggestionIn([other('2026-11-30T16:00:00+00:00')], 'Asia/Singapore', 'Europe/London')).toEqual(LAST);
+    });
+
+    it('is a day early at worst once the time zone moved west, which skips nothing', () => {
+      // The midnight of New York, read in Los Angeles.
+      expect(suggestionIn([other('2026-12-01T05:00:00+00:00')], 'America/Los_Angeles', 'America/Los_Angeles')).toEqual(
+        LAST,
+      );
+    });
+
+    it('follows the summer time of the zone', () => {
+      const summer = { count: 1, last: '2026-07-14', suggested: '2026-07-15' };
+      expect(suggestionIn([other('2026-07-13T22:00:00+00:00')], 'Europe/Paris', 'Europe/Paris')).toEqual(summer);
+    });
+
+    it('is the one of the device while Wealthfolio has no time zone', () => {
+      const midnight = new Date(2026, 10, 30).toISOString();
+      expect(suggestionIn([other(midnight)], undefined)).toEqual(LAST);
+    });
+
+    it('counts a CSV that ends the day before the addon began, not one of its first day', () => {
+      const began = ours('2026-12-01T10:00:00+00:00');
+      expect(suggestionIn([other('2026-11-29T23:00:00+00:00'), began], 'Europe/Paris', 'Europe/Paris')).toEqual(LAST);
+      expect(suggestionIn([other('2026-11-30T23:00:00+00:00'), began], 'Europe/Paris', 'Europe/Paris')).toBeUndefined();
+    });
+
+    it('never moves the first day of the addon, stored at an hour of its UTC day', () => {
+      const began = ours('2026-12-01T10:00:00+00:00');
+      // 1 December in Kiritimati, where 10:00 UTC is already the 2nd.
+      expect(
+        suggestionIn([other('2026-11-30T10:00:00+00:00'), began], 'Pacific/Kiritimati', 'Pacific/Kiritimati'),
+      ).toBeUndefined();
     });
   });
 
