@@ -493,16 +493,17 @@ export function successor(connections: Connection[], gone: Connection, uid?: str
 
 /**
  * Why a change on `gone` was not made, or why the dialog showing it moved: `created` names the Wealthfolio
- * account a "create and link" made before the bank changed.
+ * account a "create and link" made before the bank changed, and `removing` says the change was the bank's removal.
  */
 export function goneNotice(
   gone: Connection,
   next: Successor,
-  { uid, created }: { uid?: string; created?: string } = {},
+  { uid, created, removing = false }: { uid?: string; created?: string; removing?: boolean } = {},
 ) {
   const bank = gone.aspsp.name;
   if (created) return msg('changedElsewhere.createdUnlinked', { account: created, bank });
   if (!next.connection) return msg('changedElsewhere.removed', { bank });
+  if (removing) return msg('manageBank.renewedElsewhere', { bank });
   const account = gone.accounts.find((a) => a.uid === uid);
   // `successor` finds none when several could be it, its link changed or it has no name: it is gone only if
   // nothing there may be it.

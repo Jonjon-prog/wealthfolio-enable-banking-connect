@@ -1489,6 +1489,27 @@ describe('useBankSync: a change on a bank another tab renewed or removed', () =>
     expect(result.current.dialog).toEqual({ kind: 'remove', sessionId: 'sess-a2' });
   });
 
+  it.each<[string, Array<'focus' | 'visibilitychange'>, boolean]>([
+    ['as the user comes back', ['focus', 'visibilitychange'], false],
+    ['as the click on Remove brings the focus back', ['focus'], true],
+  ])('says once that nothing was removed, %s', async (_label, events, confirmed) => {
+    const { result, api, data } = await showing({ kind: 'remove', sessionId: 'sess-a' });
+    data.set('eb-connections', JSON.stringify([RENEWED]));
+
+    const back = comeBack(...events);
+    if (confirmed) await act(() => result.current.removeBank('sess-a'));
+    await back;
+
+    expect(result.current.dialog).toEqual({ kind: 'remove', sessionId: 'sess-a2' });
+    expect(stored(data)).toEqual([RENEWED]);
+    expect(deleteSession).not.toHaveBeenCalled();
+    expect(api.toast.warning.mock.calls).toEqual([
+      [
+        'The consent for Bank A was renewed in another tab, so nothing was removed. Check the new consent, then remove the bank again if you still want to.',
+      ],
+    ]);
+  });
+
   it('changes nothing and closes the editor once another tab removed the bank', async () => {
     const { result, api, data } = await showing({ kind: 'account', sessionId: 'sess-a', uid: 'a-1' });
     data.set('eb-connections', JSON.stringify([BANK_B]));
