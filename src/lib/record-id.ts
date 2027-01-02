@@ -23,7 +23,12 @@ export interface StoredActivity extends WithMetadata {
   amount?: string | number | null;
 }
 
-// The other addon that used the former id stores `ref:<entry_reference>|<date>|<amount>`.
+/*
+ * The other addon that used the former id stores `ref:<reference>|<day>|<amount>`, the amount with a `-` for a debit,
+ * and no more of the transaction that an import could be known by. Read from its end, as a bank may write a `|` in a
+ * reference. An id of more than 120 characters is a hash, `ref:<hex>`, which names no reference.
+ */
+const OTHER_ADDON_ID = /^ref:(.+)\|(\d{4}-\d{2}-\d{2})\|(-?)(\d+(?:\.\d+)?)$/s;
 const OTHER_ADDON_REF = /^ref:([^|]+)\|/;
 
 function legacyId(sourceRecordId: string | undefined): string | undefined {
@@ -32,9 +37,17 @@ function legacyId(sourceRecordId: string | undefined): string | undefined {
     : undefined;
 }
 
+/** What an id of the other addon tells of the transaction: the currency is not in it. */
+function otherAddonId(sourceRecordId: string | undefined): { reference: string; given: Given } | undefined {
+  const found = OTHER_ADDON_ID.exec(legacyId(sourceRecordId) ?? '');
+  if (!found) return undefined;
+  const [, reference, day, sign, amount] = found;
+  return { reference, given: { money: sumOf(sign ? 'DBIT' : 'CRDT', Number(amount)), day } };
+}
+
 /** The reference of the bank, as it is, in an id of the other addon: that one never numbers it. */
 export const otherAddonRef = (sourceRecordId: string | undefined) =>
-  OTHER_ADDON_REF.exec(legacyId(sourceRecordId) ?? '')?.[1];
+  otherAddonId(sourceRecordId)?.reference ?? OTHER_ADDON_REF.exec(legacyId(sourceRecordId) ?? '')?.[1];
 
 const legacyRef = (sourceRecordId: string | undefined) => otherAddonRef(sourceRecordId) ?? legacyId(sourceRecordId);
 
@@ -69,13 +82,38 @@ export function daysApart(a: string | undefined, b: string | undefined): number 
 /** The reference of the bank without the spaces around it, as Wealthfolio stores an id; one of spaces alone is none. */
 export const referenceOf = (tx: BankTransaction) => tx.entry_reference?.trim() || undefined;
 
-/** What tells apart the transactions of one reference: the money that moved, and the day. */
+/** What tells apart the transactions of one reference: the money that moved, without its currency too, and the day. */
 interface Content {
+  money: string;
+  sum: string;
+  day: string;
+}
+
+/** What the bank gave of the transaction an activity was made of. `money`: a `sum` where nothing tells the currency. */
+interface Given {
   money: string;
   day: string;
 }
 
-const contentOf = (tx: BankTransaction): Content => ({ money: moneyOf(tx), day: bookedOn(tx).slice(0, 10) });
+const sumOf = (direction: BankTransaction['credit_debit_indicator'], amount: number) =>
+  JSON.stringify([direction, amount]);
+
+const contentOf = (tx: BankTransaction): Content => ({
+  money: moneyOf(tx),
+  sum: sumOf(tx.credit_debit_indicator, amountOf(tx)),
+  day: bookedOn(tx).slice(0, 10),
+});
+const isSameMoney = (given: Given | undefined, { money, sum }: Content) =>
+  given?.money === money || given?.money === sum;
+
+/** What the bank gave of the transaction of an activity, as the activity kept it, else as its id tells. */
+function givenOf(activity: StoredActivity): Given | undefined {
+  const kept: unknown = importedTransaction(activity);
+  return isReadable(kept) ? contentOf(kept) : otherAddonId(activity.sourceRecordId)?.given;
+}
+
+/** The day the bank gave of the transaction of an activity, when anything still tells it: the user may have moved it. */
+export const givenDay = (activity: StoredActivity): string | undefined => givenOf(activity)?.day;
 const wordsOf = (text: BankText) => JSON.stringify(text);
 
 const apart = (a: string | undefined, b: string | undefined) => daysApart(a, b) ?? Infinity;
@@ -91,7 +129,7 @@ interface Sought<A> {
 /** An activity imported under a reference of the bank: what the bank gave then, else only what the user sees of it. */
 interface Known<A> {
   activity: A;
-  kept?: Content;
+  kept?: Given;
   words?: string;
   own: Own;
 }
@@ -120,6 +158,7 @@ function byReference<A extends StoredActivity>(activities: readonly A[], given: 
     const id = importedRef(activity.sourceRecordId);
     if (id === undefined) continue;
     const kept: unknown = importedTransaction(activity);
+    const bank = givenOf(activity);
     // Without the transaction, only the list tells whether the bank ends that reference with a number of its own. This
     // addon numbered it under its former id too.
     const asGiven = given.has(id) || otherAddonRef(activity.sourceRecordId) !== undefined;
@@ -127,7 +166,8 @@ function byReference<A extends StoredActivity>(activities: readonly A[], given: 
     const reference = (isReadable(kept) && referenceOf(kept)) || (numbered ?? id).trim();
     group(found, reference).push({
       activity,
-      ...(isReadable(kept) && { kept: contentOf(kept), words: wordsOf(bankText(kept)) }),
+      ...(bank && { kept: bank }),
+      ...(isReadable(kept) && { words: wordsOf(bankText(kept)) }),
       own: ownOf(activity),
     });
   }
@@ -167,23 +207,26 @@ function pair<A>(
   // What the bank gave then, on the same day: two alike take one activity each. The same words first, or of two that
   // differ by them alone, one imported before the other, the new one would take the activity of the former.
   const days = ({ content }: Sought<A>, { kept }: Known<A>) =>
-    kept?.money === content.money ? apart(kept.day, content.day) : Infinity;
+    isSameMoney(kept, content) ? apart(kept?.day, content.day) : Infinity;
   take((one, k) => (one.words === k.words ? sameDay(days(one, k)) : undefined));
   take((one, k) => sameDay(days(one, k)));
   // On a day the bank corrected. A reference given once each time tells it; under a repeated one, the bank must give
   // the former day no more, in a list that goes back to it. Past that, only for a transaction the last sync of the
   // account saw too: after a long pause, a payment that comes back is a new one. Those seen come first, as one that
   // was not may be new, then the nearest.
-  const given = new Set(sought.map(({ content }) => JSON.stringify(content)));
+  const keyOf = (money: string, day: string) => JSON.stringify([money, day]);
+  const given = new Set(sought.flatMap(({ content: { money, sum, day } }) => [keyOf(money, day), keyOf(sum, day)]));
   const once = sought.length === 1 && known.length === 1;
   const seen = ({ content }: Sought<A>) => content.day < syncedOn;
   take((one, k) => {
-    if (!k.kept || !(once || (!given.has(JSON.stringify(k.kept)) && (k.kept.day >= listFrom || seen(one))))) return;
+    if (!k.kept || !(once || (!given.has(keyOf(k.kept.money, k.kept.day)) && (k.kept.day >= listFrom || seen(one)))))
+      return;
     const at = corrected(days(one, k));
     return at === undefined || seen(one) ? at : at + CORRECTED_DAYS;
   });
 
-  // An activity that kept nothing is one of them by its id: the one it still looks like, else the oldest.
+  // An activity of which nothing tells what the bank gave is one of them by its id: the one it still looks like, else
+  // the oldest.
   const looks = ({ raw, content }: Sought<A>, { kept, own }: Known<A>) =>
     !kept && amountOf(raw) === own.amount ? apart(own.day, content.day) : Infinity;
   take((one, k) => sameDay(looks(one, k)));
@@ -335,7 +378,7 @@ export function identify<A extends StoredActivity>(
   const doubtful = ({ content }: Sought<A>, others: readonly Known<A>[]) =>
     others.some(
       ({ activity, kept }) =>
-        !held.has(activity) && kept?.money === content.money && apart(kept.day, content.day) <= CORRECTED_DAYS,
+        !held.has(activity) && isSameMoney(kept, content) && apart(kept?.day, content.day) <= CORRECTED_DAYS,
     );
 
   const byId = new Map(activities.map((a) => [importedRef(a.sourceRecordId), a]));

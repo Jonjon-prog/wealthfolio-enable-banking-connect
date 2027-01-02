@@ -122,7 +122,7 @@ function importedBefore(activity: ActivityDetails): { money: Money; extra: Extra
     };
     return { money: moneyOfBank(kept), extra: { activity, days: [bookedOn(kept).slice(0, 10)], words: [], isOf } };
   }
-  // The other addon keeps nothing but the reference, in the id.
+  // The other addon keeps no whole transaction: the reference, in the id, is what the bank gave of it.
   const reference = otherAddonRef(activity.sourceRecordId)?.trim();
   const found = reference ? moneyOfHost(activity) : undefined;
   if (!found) return undefined;

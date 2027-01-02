@@ -1,6 +1,6 @@
 import type { ActivityUpdate } from '@wealthfolio/addon-sdk';
 import { describe, expect, it, vi } from 'vitest';
-import { wealthfolio } from '../test-utils/wealthfolio';
+import { foreign, wealthfolio } from '../test-utils/wealthfolio';
 import { inAccountTurn } from './account-turn';
 import type { BankTransaction } from './bank-transaction';
 import {
@@ -17,6 +17,7 @@ import {
 } from './entry-correct';
 import type { EntryItem } from './entry-list';
 import { formatEnglish, type Message } from './message';
+import { toEntryRows } from './entries';
 import { identify } from './record-id';
 import type { LinkedAccount } from './state';
 import { syncConnection } from './sync';
@@ -405,6 +406,28 @@ describe('a sync after the amount was restored', () => {
       expect(await sync()).toEqual([0, 1]);
       expect(host.held).toHaveLength(1);
     }
+  });
+});
+
+describe('beside an activity of the other addon, under a reference the bank repeats', () => {
+  const before = { ...RAW, booking_date: '2026-01-10' };
+  const now = { ...RAW, transaction_amount: { amount: '7.50', currency: 'EUR' } };
+  const held = (more = {}) => ({ ...ACTIVITY, ...foreign(before, 'wf-1', more) });
+  const line = (raw: BankTransaction, activity: ReturnType<typeof held>) => {
+    const [row] = toEntryRows('u1', [raw], [activity], 'CASH', '2026-12-01');
+    return { ...row, accountId: 'wf-1' } as unknown as EntryItem;
+  };
+
+  it('offers nothing on a new transaction: that activity is of another one, and its amount is right', () => {
+    const shown = line(now, held());
+    expect(shown.status).toBe('not-imported');
+    expect(offerOf(shown)).toBeUndefined();
+  });
+
+  it('still offers the amount of the bank on the activity of the transaction, once the user changed it', () => {
+    const shown = line(before, held({ amount: '15' }));
+    expect(shown.status).toBe('imported');
+    expect(offerOf(shown)).toBeDefined();
   });
 });
 

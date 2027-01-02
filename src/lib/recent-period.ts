@@ -1,8 +1,7 @@
-import { importedTransaction } from './activity-raw';
 import type { FailureCause } from './api-problem';
-import { amountOf, bookedOn, isReadable, readAmount } from './bank-transaction';
+import { amountOf, readAmount } from './bank-transaction';
 import { isEarlier } from './import-start';
-import { CORRECTED_DAYS, type Identified, type StoredActivity } from './record-id';
+import { CORRECTED_DAYS, givenDay, type Identified, type StoredActivity } from './record-id';
 import { lastSyncDay } from './setup';
 import type { LinkedAccount, WholeRead } from './state';
 
@@ -73,17 +72,14 @@ export function recentStart(account: LinkedAccount, today: string): string | und
  * Whether only the whole history tells if a transaction is new, among those since the day `from`: `identify` says so,
  * or gave it an activity that may be the one of an older transaction, which the bank was not asked for. Such an activity
  * was imported for another day, before `from` or so close after it that the bank may since have moved its transaction
- * before, or kept nothing of the bank and no longer looks like the transaction.
+ * before, or nothing tells what the bank gave of it and it no longer looks like the transaction.
  */
 export function needsWholeHistory({ raw, date, activity, doubt }: Identified<StoredActivity>, from: string): boolean {
   if (doubt) return true;
   if (!activity || !raw.entry_reference) return false;
   const day = date.slice(0, 10);
-  const kept: unknown = importedTransaction(activity);
-  if (isReadable(kept)) {
-    const keptDay = bookedOn(kept).slice(0, 10);
-    return keptDay !== day && keptDay < daysAfter(from, CORRECTED_DAYS);
-  }
+  const then = givenDay(activity);
+  if (then) return then !== day && then < daysAfter(from, CORRECTED_DAYS);
   const own = activity.date instanceof Date ? activity.date.toISOString() : (activity.date ?? '');
   return own.slice(0, 10) !== day || readAmount(activity.amount) !== amountOf(raw);
 }

@@ -30,6 +30,25 @@ export const former = (raw: BankTransaction, accountId: string, more: Partial<He
 });
 
 /**
+ * The activity the other addon made of a transaction: nothing of the whole transaction, but its day and its signed
+ * amount in the id.
+ */
+export const foreign = (raw: BankTransaction, accountId: string, more: Partial<Held> = {}): Held => {
+  const { amount } = raw.transaction_amount;
+  const id = `ref:${raw.entry_reference}|${raw.booking_date}|${raw.credit_debit_indicator === 'DBIT' ? '-' : ''}${amount}`;
+  return {
+    id: `foreign-${id}`,
+    accountId,
+    sourceRecordId: `${LEGACY_SOURCE_PREFIX}${id}`,
+    date: `${raw.booking_date}T00:00:00+00:00`,
+    amount: String(Number(amount)),
+    activityType: raw.credit_debit_indicator === 'DBIT' ? 'WITHDRAWAL' : 'DEPOSIT',
+    metadata: { addons: { 'enable-banking-sync': { source: 'enable-banking', entryReference: raw.entry_reference } } },
+    ...more,
+  };
+};
+
+/**
  * Wealthfolio as it stores activities: an id once per account, without the spaces around it, whatever the user then
  * changes, and the newest first.
  * Given its `accounts`, it also hides the activities of an archived one, and refuses one it does not hold, as 3.14.1
