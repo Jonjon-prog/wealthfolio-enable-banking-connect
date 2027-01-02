@@ -15,6 +15,7 @@ import {
   type CheckedApplication,
   type CredentialDeps,
 } from './credentials';
+import { fakeJwt } from '../test-utils/jwt';
 import type { SignJwtOptions } from './jwt';
 import { AddonError, msg } from './message';
 import type { Connection, LinkedAccount } from './state';
@@ -24,6 +25,11 @@ const SAVED_ID = '11111111-1111-4111-8111-111111111111';
 const NEW_ID = '22222222-2222-4222-8222-222222222222';
 // Local noon, so the local day of the check is December 11 in every time zone.
 const NOW = new Date(2026, 11, 11, 12, 0, 0).getTime() / 1000;
+
+/** The token of the saved credentials, valid for a while. */
+const LIVE = fakeJwt(SAVED_ID, NOW + 1000);
+/** What the addon signs with the new ones. */
+const SIGNED = fakeJwt(NEW_ID, NOW + 3600, 'NEW-PEM');
 
 const APPLICATION = {
   name: 'My app',
@@ -38,13 +44,16 @@ const APPLICATION = {
 
 const reply = (status: number, body: unknown) => ({ status, headers: {}, body: JSON.stringify(body) });
 
+const sign = async ({ applicationId, privateKeyPem, now, ttlSeconds }: SignJwtOptions) =>
+  fakeJwt(applicationId, now + ttlSeconds, privateKeyPem);
+
 function deps(response: () => Promise<Awaited<ReturnType<NetworkLike['request']>>>) {
   const secrets = new Map<string, string>([
     ['eb-app-id', SAVED_ID],
     ['eb-private-key', 'SAVED-PEM'],
-    ['eb-jwt', 'live-jwt'],
+    ['eb-jwt', LIVE],
   ]);
-  const storage = new Map<string, string>([['eb-jwt-exp', String(NOW + 1000)]]);
+  const storage = new Map<string, string>();
   // What the token secret held when the request went out, as the host reads it then.
   const sent: Array<string | undefined> = [];
   const request = vi.fn<NetworkLike['request']>(async (req) => {
@@ -63,7 +72,7 @@ function deps(response: () => Promise<Awaited<ReturnType<NetworkLike['request']>
       delete: async (k) => void storage.delete(k),
     },
     network: { request },
-    sign: vi.fn(async ({ applicationId, privateKeyPem }) => `jwt(${applicationId},${privateKeyPem})`),
+    sign: vi.fn(sign),
     now: () => NOW,
     clock: () => NOW * 1000,
   };
@@ -73,8 +82,7 @@ function deps(response: () => Promise<Awaited<ReturnType<NetworkLike['request']>
 const untouched = (secrets: Map<string, string>, storage: Map<string, string>) => {
   expect(secrets.get('eb-app-id')).toBe(SAVED_ID);
   expect(secrets.get('eb-private-key')).toBe('SAVED-PEM');
-  expect(secrets.get('eb-jwt')).toBe('live-jwt');
-  expect(storage.get('eb-jwt-exp')).toBe(String(NOW + 1000));
+  expect(secrets.get('eb-jwt')).toBe(LIVE);
   expect(storage.has('eb-application')).toBe(false);
 };
 
@@ -122,7 +130,7 @@ describe('checkCredentials', () => {
         auth: { type: 'bearer', secretKey: CHECK_TOKEN_SECRET },
       }),
     );
-    expect(sent).toEqual([`jwt(${NEW_ID},NEW-PEM)`]);
+    expect(sent).toEqual([fakeJwt(NEW_ID, NOW + 120, 'NEW-PEM')]);
   });
 
   it('gives no verdict when Enable Banking answers for another application, as a check in another tab crossed it', async () => {
@@ -187,7 +195,7 @@ describe('checkCredentials', () => {
     const result = await checkCredentials(d, { appId: NEW_ID });
 
     expect('application' in result).toBe(true);
-    expect(sent).toEqual([`jwt(${NEW_ID},SAVED-PEM)`]);
+    expect(sent).toEqual([fakeJwt(NEW_ID, NOW + 120, 'SAVED-PEM')]);
   });
 
   it('trims the id it sends and keeps', async () => {
@@ -376,8 +384,7 @@ describe('storeCredentials', () => {
 
     expect(secrets.get('eb-app-id')).toBe(NEW_ID);
     expect(secrets.get('eb-private-key')).toBe('NEW-PEM');
-    expect(secrets.get('eb-jwt')).toBe(`jwt(${NEW_ID},NEW-PEM)`);
-    expect(storage.get('eb-jwt-exp')).toBe(String(NOW + 3600));
+    expect(secrets.get('eb-jwt')).toBe(SIGNED);
     expect(JSON.parse(storage.get('eb-application')!)).toEqual(stored);
   });
 
@@ -394,12 +401,12 @@ describe('storeCredentials', () => {
 
     const stored = await storeCredentials(d, { appId: NEW_ID, privateKey: 'NEW-PEM' }, { ...CHECKED, checkedAt: 100 });
 
-    expect(secrets.get('eb-jwt')).toBe(`jwt(${NEW_ID},NEW-PEM)`);
+    expect(secrets.get('eb-jwt')).toBe(SIGNED);
     expect(stored).toEqual({ ...CHECKED, checkedAt: 530 });
   });
 
   it('still saves when the new token cannot be signed, and blanks the previous one so no request carries it', async () => {
-    const { d, secrets, storage } = deps(async () => reply(200, APPLICATION));
+    const { d, secrets } = deps(async () => reply(200, APPLICATION));
     d.sign = vi.fn(async () => {
       throw new Error('Signing failed');
     });
@@ -410,7 +417,6 @@ describe('storeCredentials', () => {
     ).resolves.toEqual({ ...CHECKED, checkedAt: 999 });
     expect(secrets.get('eb-app-id')).toBe(NEW_ID);
     expect(secrets.get('eb-jwt')).toBe('');
-    expect(storage.has('eb-jwt-exp')).toBe(false);
   });
 
   it('writes nothing when the saved application is no longer the one the user agreed to replace', async () => {
@@ -451,7 +457,7 @@ describe('storeCredentials', () => {
   });
 
   it('keeps the cached token of the restored pair when a write fails, so sync goes on with it', async () => {
-    const { d, storage } = deps(async () => reply(200, APPLICATION));
+    const { d, secrets } = deps(async () => reply(200, APPLICATION));
     const set = d.secrets.set;
     d.secrets.set = vi.fn(async (k: string, v: string) => {
       if (k === 'eb-app-id' && v === NEW_ID) throw new Error('The secret store is unavailable');
@@ -459,26 +465,72 @@ describe('storeCredentials', () => {
     });
 
     await expect(storeCredentials(d, { appId: NEW_ID, privateKey: 'NEW-PEM' }, CHECKED)).rejects.toThrow();
-    expect(storage.get('eb-jwt-exp')).toBe(String(NOW + 1000));
+    expect(secrets.get('eb-jwt')).toBe(LIVE);
+    await ensureToken(d);
+    expect(secrets.get('eb-jwt')).toBe(LIVE);
   });
 
-  it('undoes the save when the token expiry cannot be dropped, so it never reports a save sync would not use', async () => {
-    const { d, secrets, storage } = deps(async () => reply(200, APPLICATION));
-    const drop = d.storage.delete;
-    d.storage.delete = async (k: string) => {
-      if (secrets.get('eb-app-id') === NEW_ID) throw new Error('Storage is unavailable');
-      return drop(k);
-    };
+  it.each([
+    ['another application', NEW_ID],
+    ['the same application, whose key id says nothing of the change', SAVED_ID],
+  ])(
+    'undoes the save of %s when the token cannot be written, so no request carries the former one',
+    async (_, appId) => {
+      for (const written of [false, true]) {
+        const { d, secrets, storage } = deps(async () => reply(200, APPLICATION));
+        const set = d.secrets.set;
+        d.secrets.set = vi.fn(async (k: string, v: string) => {
+          if (k !== 'eb-jwt' || v === LIVE) return set(k, v);
+          // The vault may fail once the value is in.
+          if (written) await set(k, v);
+          throw new Error('The secret store is unavailable');
+        });
 
-    await expect(storeCredentials(d, { appId: NEW_ID, privateKey: 'NEW-PEM' }, CHECKED)).rejects.toThrow(
-      'Storage is unavailable',
+        await expect(storeCredentials(d, { appId, privateKey: 'NEW-PEM' }, CHECKED)).rejects.toThrow(
+          'The secret store is unavailable',
+        );
+        untouched(secrets, storage);
+      }
+    },
+  );
+
+  it('drops a token it can neither replace nor put back, so the next request signs one with the restored pair', async () => {
+    const { d, secrets } = deps(async () => reply(200, APPLICATION));
+    const set = d.secrets.set;
+    d.secrets.set = vi.fn(async (k: string, v: string) => {
+      if (k === 'eb-jwt') throw new Error('The secret store is unavailable');
+      return set(k, v);
+    });
+
+    await expect(storeCredentials(d, { appId: SAVED_ID, privateKey: 'NEW-PEM' }, CHECKED)).rejects.toThrow(
+      'The secret store is unavailable',
     );
-    untouched(secrets, storage);
+    expect([secrets.get('eb-app-id'), secrets.get('eb-private-key')]).toEqual([SAVED_ID, 'SAVED-PEM']);
+    expect(secrets.has('eb-jwt')).toBe(false);
+  });
+
+  it('never leaves a token of the key it replaces once the new one is saved, for the same application', async () => {
+    const { d, secrets } = deps(async () => reply(200, APPLICATION));
+    await storeCredentials(d, { appId: SAVED_ID, privateKey: 'NEW-PEM' }, CHECKED);
+    expect(secrets.get('eb-jwt')).toBe(fakeJwt(SAVED_ID, NOW + 3600, 'NEW-PEM'));
+  });
+
+  it('leaves the former token in place until the new one, so a sync under way always has one to send', async () => {
+    const { d, secrets } = deps(async () => reply(200, APPLICATION));
+    const held: Array<string | undefined> = [];
+    const set = d.secrets.set;
+    d.secrets.set = vi.fn(async (k: string, v: string) => {
+      held.push(secrets.get('eb-jwt'));
+      return set(k, v);
+    });
+    await storeCredentials(d, { appId: NEW_ID, privateKey: 'NEW-PEM' }, CHECKED);
+    expect(held).toEqual([LIVE, LIVE, LIVE]);
+    expect(secrets.get('eb-jwt')).toBe(SIGNED);
   });
 
   it('makes a token refresh wait for the writes, then sign with the new pair', async () => {
-    const { d, secrets, storage } = deps(async () => reply(200, APPLICATION));
-    storage.delete('eb-jwt-exp');
+    const { d, secrets } = deps(async () => reply(200, APPLICATION));
+    secrets.delete('eb-jwt');
     const set = d.secrets.set;
     let release = () => {};
     const gate = new Promise<void>((resolve) => (release = resolve));
@@ -487,24 +539,20 @@ describe('storeCredentials', () => {
       await set(k, v);
       if (k === 'eb-private-key') await gate;
     });
-    const sign = vi.fn(
-      async ({ applicationId, privateKeyPem }: SignJwtOptions) => `jwt(${applicationId},${privateKeyPem})`,
-    );
-    const tokenDeps = { secrets: d.secrets, storage: d.storage, sign, now: () => NOW };
+    const refresh = vi.fn(sign);
 
     const saving = storeCredentials(d, { appId: NEW_ID, privateKey: 'NEW-PEM' }, CHECKED);
     await vi.waitFor(() => expect(secrets.get('eb-private-key')).toBe('NEW-PEM'));
-    const refreshing = ensureToken(tokenDeps);
+    const refreshing = ensureToken({ ...d, sign: refresh });
     await new Promise((resolve) => setTimeout(resolve, 20));
-    expect(sign).not.toHaveBeenCalled();
+    expect(refresh).not.toHaveBeenCalled();
 
     release();
     await saving;
     await expect(refreshing).resolves.toBe('eb-jwt');
     // The save signed the token with the new pair under the same lock: the refresh found it valid.
-    expect(sign).not.toHaveBeenCalled();
-    expect(secrets.get('eb-jwt')).toBe(`jwt(${NEW_ID},NEW-PEM)`);
-    expect(storage.get('eb-jwt-exp')).toBe(String(NOW + 3600));
+    expect(refresh).not.toHaveBeenCalled();
+    expect(secrets.get('eb-jwt')).toBe(SIGNED);
   });
 
   it('deletes a first key when the id cannot be written, leaving no key without its id', async () => {
@@ -521,17 +569,17 @@ describe('storeCredentials', () => {
     expect(secrets.has('eb-private-key')).toBe(false);
   });
 
-  it('deletes a first id too when the token expiry cannot be dropped, so the failed save leaves no id behind', async () => {
+  it('deletes a first id too when the token cannot be written, so the failed save leaves nothing behind', async () => {
     const { d, secrets } = deps(async () => reply(200, APPLICATION));
-    secrets.delete('eb-app-id');
-    secrets.delete('eb-private-key');
-    d.storage.delete = async () => {
-      throw new Error('Storage is unavailable');
-    };
+    secrets.clear();
+    const set = d.secrets.set;
+    d.secrets.set = vi.fn(async (k: string, v: string) => {
+      await set(k, v);
+      if (k === 'eb-jwt') throw new Error('The secret store is unavailable');
+    });
 
     await expect(storeCredentials(d, { appId: NEW_ID, privateKey: 'NEW-PEM' }, CHECKED)).rejects.toThrow();
-    expect(secrets.has('eb-app-id')).toBe(false);
-    expect(secrets.has('eb-private-key')).toBe(false);
+    expect([...secrets]).toEqual([]);
   });
 
   it.each([
@@ -578,24 +626,27 @@ describe('storeCredentials', () => {
     });
 
     it('drops the cached token and the summary, so neither hides a pair that may not match', async () => {
-      const { d, storage } = broken();
+      const { d, secrets, storage } = broken();
       storage.set('eb-application', JSON.stringify({ ...CHECKED, kid: SAVED_ID }));
 
       await expect(storeCredentials(d, { appId: NEW_ID, privateKey: 'NEW-PEM' }, CHECKED)).rejects.toThrow();
-      expect(storage.has('eb-jwt-exp')).toBe(false);
+      expect(secrets.has('eb-jwt')).toBe(false);
       expect(storage.has('eb-application')).toBe(false);
     });
 
-    it('expires the cached token where it cannot be dropped', async () => {
-      const { d, storage } = broken();
-      d.storage.delete = async () => Promise.reject(new Error('Storage is unavailable'));
+    it('blanks the cached token where the vault cannot delete it', async () => {
+      const { d, secrets } = broken();
+      d.secrets.delete = undefined;
+      const set = d.secrets.set;
+      d.secrets.set = async (k: string, v: string) => (k === 'eb-jwt' ? void secrets.set(k, v) : set(k, v));
 
       await expect(storeCredentials(d, { appId: NEW_ID, privateKey: 'NEW-PEM' }, CHECKED)).rejects.toThrow();
-      expect(storage.get('eb-jwt-exp')).toBe('0');
+      expect(secrets.get('eb-jwt')).toBe('');
     });
 
-    it('tells it even when the storage fails too', async () => {
+    it('tells it even when the storage and the vault fail altogether', async () => {
       const { d } = broken();
+      d.secrets.delete = async () => Promise.reject(new Error('The secret store is unavailable'));
       d.storage.delete = async () => Promise.reject(new Error('Storage is unavailable'));
       d.storage.set = async () => Promise.reject(new Error('Storage is unavailable'));
 
@@ -606,7 +657,7 @@ describe('storeCredentials', () => {
   });
 
   it('keeps the saved credentials when only the summary cannot be written, as it is a display cache', async () => {
-    const { d, secrets, storage } = deps(async () => reply(200, APPLICATION));
+    const { d, secrets } = deps(async () => reply(200, APPLICATION));
     d.storage.set = async () => {
       throw new Error('Storage is full');
     };
@@ -616,7 +667,7 @@ describe('storeCredentials', () => {
     });
     expect(secrets.get('eb-app-id')).toBe(NEW_ID);
     expect(secrets.get('eb-private-key')).toBe('NEW-PEM');
-    expect(storage.has('eb-jwt-exp')).toBe(false);
+    expect(secrets.get('eb-jwt')).toBe(SIGNED);
   });
 });
 

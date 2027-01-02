@@ -1,10 +1,9 @@
-import type { SignJwtOptions } from './jwt';
+import { readJwt, type SignJwtOptions } from './jwt';
 import { AddonError, msg } from './message';
 
 export const APP_ID_SECRET = 'eb-app-id';
 export const PRIVATE_KEY_SECRET = 'eb-private-key';
-const TOKEN_SECRET = 'eb-jwt';
-export const TOKEN_EXP_KEY = 'eb-jwt-exp';
+export const TOKEN_SECRET = 'eb-jwt';
 const TTL_SECONDS = 3600;
 const REFRESH_MARGIN_SECONDS = 300;
 
@@ -29,36 +28,33 @@ export class MissingCredentialsError extends AddonError {
 
 export interface TokenDeps {
   secrets: { get(k: string): Promise<string | null>; set(k: string, v: string): Promise<void> };
-  storage: { get(k: string): Promise<string | null>; set(k: string, v: string): Promise<void> };
   sign(options: SignJwtOptions): Promise<string>;
   now(): number;
 }
 
-/** Returns the secret key holding a valid JWT, for use as `auth.secretKey` in brokered requests. */
-export function ensureToken(deps: TokenDeps) {
-  return withCredentialsLock(async () => {
-    const exp = Number(await deps.storage.get(TOKEN_EXP_KEY));
-    if (exp - deps.now() > REFRESH_MARGIN_SECONDS) return TOKEN_SECRET;
-    return signToken(deps);
-  });
-}
-
-/** Blanks the cached token, which the host then refuses as a bearer: no request carries credentials replaced since. */
-export const blankToken = (secrets: TokenDeps['secrets']) => secrets.set(TOKEN_SECRET, '');
+/** A token of the credentials given, for an hour. Written nowhere. */
+export const makeToken = (
+  { sign, now }: Pick<TokenDeps, 'sign' | 'now'>,
+  credentials: Pick<SignJwtOptions, 'applicationId' | 'privateKeyPem'>,
+) => sign({ ...credentials, now: now(), ttlSeconds: TTL_SECONDS });
 
 /**
- * Signs a new token with the saved credentials, whatever the cached one. Only under `withCredentialsLock`: a save of
- * new credentials calls it once they are written, so every request sent after it uses them.
+ * Returns the secret key holding a valid JWT, for use as `auth.secretKey` in brokered requests. What the token says of
+ * itself decides whether it still serves, as nothing kept beside it is sure to be about it: Wealthfolio copies the
+ * storage of the addon to the paired devices, and not its secrets. One that expires later than a token signed now was
+ * signed before the clock went back.
  */
-export async function signToken({ secrets, storage, sign, now }: TokenDeps) {
-  const current = now();
-  const [applicationId, privateKeyPem] = await Promise.all([
-    secrets.get(APP_ID_SECRET),
-    secrets.get(PRIVATE_KEY_SECRET),
-  ]);
-  if (!applicationId || !privateKeyPem) throw new MissingCredentialsError();
+export function ensureToken(deps: TokenDeps) {
+  const { secrets, now } = deps;
+  return withCredentialsLock(async () => {
+    const [held, applicationId] = await Promise.all([secrets.get(TOKEN_SECRET), secrets.get(APP_ID_SECRET)]);
+    const token = held ? readJwt(held) : undefined;
+    const left = token && token.kid === applicationId ? token.exp - now() : 0;
+    if (left > REFRESH_MARGIN_SECONDS && left <= TTL_SECONDS) return TOKEN_SECRET;
 
-  await secrets.set(TOKEN_SECRET, await sign({ applicationId, privateKeyPem, now: current, ttlSeconds: TTL_SECONDS }));
-  await storage.set(TOKEN_EXP_KEY, String(current + TTL_SECONDS));
-  return TOKEN_SECRET;
+    const privateKeyPem = applicationId && (await secrets.get(PRIVATE_KEY_SECRET));
+    if (!applicationId || !privateKeyPem) throw new MissingCredentialsError();
+    await secrets.set(TOKEN_SECRET, await makeToken(deps, { applicationId, privateKeyPem }));
+    return TOKEN_SECRET;
+  });
 }

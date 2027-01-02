@@ -4,7 +4,7 @@ import { ApiError, EnableBankingClient, type Application, type NetworkLike } fro
 import type { SignJwtOptions } from './jwt';
 import { AddonError, msg, wordingOf, type Wording } from './message';
 import type { Connection } from './state';
-import { APP_ID_SECRET, PRIVATE_KEY_SECRET, TOKEN_EXP_KEY, blankToken, signToken, withCredentialsLock } from './token';
+import { APP_ID_SECRET, PRIVATE_KEY_SECRET, TOKEN_SECRET, makeToken, withCredentialsLock } from './token';
 
 /**
  * Holds the token signed with the credentials being checked, apart from `eb-jwt`, so a sync running meanwhile
@@ -185,12 +185,13 @@ export class ReplacedMeanwhileError extends Error {
 
 /**
  * Saves checked credentials: the key, the id, a token signed with them, and the summary, which it returns. A token
- * refresh waits until the writes end (`withCredentialsLock`), so it never signs with half of them. The acceptance is
- * dated once the token is signed, not at the check: a request sent before still used the previous credentials, so
- * its refusal is theirs. Whatever fails before the token expiry is dropped puts
- * the previous id and key back, whose cached token stays valid; a first id or key is deleted instead. When they cannot
- * be put back either, the vault may hold an id and a key that do not go together: the cached token and the summary go,
- * as both would hide it, and the error says so. Throws only when the credentials were not saved.
+ * refresh waits until the writes end (`withCredentialsLock`), so it never signs with half of them. The token is signed
+ * before the first write and written last: the key id of the former one is the same when the key alone changes, so
+ * nothing else would tell that it is of the previous key, and another tab that found none meanwhile would sign one with
+ * half of the new pair. The acceptance is dated once it is written, not at the check: a request sent before still used
+ * the previous credentials, so its refusal is theirs. A write that fails puts all three back, or deletes a first one.
+ * When the id or the key cannot be put back either, the vault may hold two that do not go together: the token and the
+ * summary go, as both would hide it, and the error says so. Throws only when the credentials were not saved.
  */
 export function storeCredentials(
   deps: CredentialDeps,
@@ -201,14 +202,20 @@ export function storeCredentials(
 ) {
   const { secrets, storage } = deps;
   return withCredentialsLock(async () => {
-    const [previousId, previousKey] = await Promise.all([secrets.get(APP_ID_SECRET), secrets.get(PRIVATE_KEY_SECRET)]);
+    const [previousId, previousKey, previousToken] = await Promise.all(
+      [APP_ID_SECRET, PRIVATE_KEY_SECRET, TOKEN_SECRET].map((key) => secrets.get(key)),
+    );
     // Another tab may have saved other credentials since the user was asked.
     const replaces = previousId && previousKey && !sameId(previousId, candidate.appId) ? previousId : undefined;
     if (agreed && replaces !== undefined && replaces !== agreed.replacing) throw new ReplacedMeanwhileError();
+    const applicationId = candidate.appId.trim();
+    const privateKeyPem = candidate.privateKey.trim();
+    // The host refuses an empty token as a bearer, and the next request signs one itself.
+    const token = await makeToken(deps, { applicationId, privateKeyPem }).catch(() => '');
     try {
-      await secrets.set(PRIVATE_KEY_SECRET, candidate.privateKey.trim());
-      await secrets.set(APP_ID_SECRET, candidate.appId.trim());
-      await storage.delete(TOKEN_EXP_KEY);
+      await secrets.set(PRIVATE_KEY_SECRET, privateKeyPem);
+      await secrets.set(APP_ID_SECRET, applicationId);
+      await secrets.set(TOKEN_SECRET, token);
     } catch (e) {
       const putBack = (key: string, value: string | null) =>
         value ? secrets.set(key, value) : dropSecret(secrets, key);
@@ -216,16 +223,14 @@ export function storeCredentials(
         putBack(PRIVATE_KEY_SECRET, previousKey),
         putBack(APP_ID_SECRET, previousId),
       ]);
-      if (restored.every((r) => r.status === 'fulfilled')) throw e;
-      await Promise.allSettled([
-        storage.delete(TOKEN_EXP_KEY).catch(() => storage.set(TOKEN_EXP_KEY, '0')),
-        storage.delete(APPLICATION_KEY),
-      ]);
+      const whole = restored.every((r) => r.status === 'fulfilled');
+      // Without it, the next request signs one with the pair the vault holds.
+      const dropToken = () => dropSecret(secrets, TOKEN_SECRET).catch(() => {});
+      await (whole ? putBack(TOKEN_SECRET, previousToken).catch(dropToken) : dropToken());
+      if (whole) throw e;
+      await storage.delete(APPLICATION_KEY).catch(() => {});
       throw new AddonError(msg('settings.notRestored', { error: wordingOf(e) }), { cause: e });
     }
-    // The next request signs one itself, as the expiry is gone; until then a sync under way would send the previous
-    // token, whose refusal would then count against the new credentials.
-    await signToken(deps).catch(() => blankToken(secrets).catch(() => undefined));
     const saved = { ...application, checkedAt: deps.clock() };
     // Only what Settings shows without a call: the saved credentials stand without it.
     await saveApplication(storage, saved).catch(() => {});
