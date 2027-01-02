@@ -50,8 +50,10 @@ Every activity carries:
 
 - **A stable id**, the bank's `entry_reference` (else a deterministic hash),
   stored by Wealthfolio as `addon:enable-banking-connect:<id>`. That is what
-  makes a second sync a no-op. The bank's `transaction_id` is never used, as
-  Enable Banking says it can change from one fetch to the next. See
+  makes a second sync a no-op. The bank's `transaction_id` never makes an id, as
+  Enable Banking says it can change from one fetch to the next. It only helps to
+  recognize what version 1.x imported: see
+  [Migrating from enable-banking-sync](#migrating-from-enable-banking-sync). See also
   [References the bank repeats](#references-the-bank-repeats).
 - **A description**, the bank's text for the transaction. When the bank sends none,
   it is the name of the other party.
@@ -68,10 +70,10 @@ The addon creates cash accounts when you ask it to, and you can link a bank
 account to any account you already have.
 
 Versions up to 2.0 wrote the name and the text together in the note, as
-"name — text". Transactions imported by them stay as they are and are not imported
-again. Spending rules test the note, the description and the payee each on its own, so
-check yours after the update: a rule written for "name — text" as a whole no longer
-matches, and a `^$` rule now matches every new transaction, by its empty note.
+"name — text". Transactions imported by them stay as they are, and this change alone
+never imports them again. Spending rules test the note, the description and the payee each
+on its own, so check yours after the update: a rule written for "name — text" as a whole no
+longer matches, and a `^$` rule now matches every new transaction, by its empty note.
 
 ### Which account is which
 
@@ -187,6 +189,20 @@ The activity is read again just before the write: nothing is written if its amou
 or type changed in Wealthfolio since the detail showed it, or its transfer. A note or a category
 changed meanwhile stops nothing, and stays.
 
+When the same Wealthfolio account holds another activity that looks like a transaction, such as
+one typed by hand, one of a CSV or a copy left by an earlier version, its line has the tag
+**Possible duplicate**, and a tab shows these lines alone. Open the line to compare them, then
+delete one in Wealthfolio if they are the same: the addon deletes nothing. For a pair made by 1.x
+and 2.0.0, the detail says which one to delete when it can tell.
+
+A transaction not imported yet has no tag: its detail warns you, beside **Import this
+transaction**, when an activity may already be it.
+
+This is only a hint. Two real payments of the same amount, two days apart at most, can be told as
+duplicates when the bank gives only one of them. An activity typed by hand or from a CSV is not
+told when its amount differs from the bank's, and nothing is told near the start of the history
+loaded.
+
 Type in the search field, then press Enter: it looks in the name of the other party, the
 bank's text and the bank reference. The number on each tab follows the search and the
 account chosen.
@@ -220,8 +236,8 @@ bank corrected: the detail then says that only a sync can tell.
 | Bank color          | Manage bank  | by position | The badge that marks a bank in the overview                                                   |
 | Description rewrite | Settings     | no rule     | Find and replace in each transaction's description before import                              |
 
-There is no period to choose and nothing to re-import. Transactions already in Wealthfolio
-are skipped, so repeating a sync is safe. **Settings** holds your Enable Banking
+There is no period to choose and nothing to re-import. Transactions the addon already
+imported are skipped, so repeating a sync is safe. **Settings** holds your Enable Banking
 credentials, the return address and the description rewrite.
 
 ### What a sync asks the bank for
@@ -310,16 +326,16 @@ Up to 1.x this addon had the id `enable-banking-sync`, which two other Enable Ba
 
 - **Nothing carries over.** Storage and secrets belong to the old id. Enter your Enable Banking application and key again, connect each bank again, and link each bank account to the Wealthfolio account it already fed. Do not let the addon create new accounts.
 - **The return address changes** to `wealthfolio://addon/enable-banking-connect/callback`, and on a self-hosted Wealthfolio to `https://<your-wealthfolio-host>/addon-callback/enable-banking-connect`. Update your return page, or the whitelisted URL at Enable Banking.
-- **Activities already imported stay where they are**, stored as `addon:enable-banking-sync:<id>`. Wealthfolio only matches ids within one addon id, so on its own it would import them again. Before importing, the addon reads each linked account's activities and skips every transaction whose bank reference is already there under the old id, in the format of this addon or of the other Enable Banking Sync addon. The sync counts them as already known.
+- **Activities already imported stay where they are**, stored as `addon:enable-banking-sync:<id>`. Wealthfolio only matches ids within one addon id, so on its own it would import them again. Before importing, the addon reads each linked account's activities and skips the transactions whose bank reference is already there under the old id, in the format of this addon or of the other Enable Banking Sync addon. The sync counts them as already known. One that 1.x imported still comes in again if the bank has since changed its amount or moved it by more than ten days, and so does any whose activity you moved to another Wealthfolio account.
 - **Transactions without a bank reference** were imported by this addon up to 1.x under the bank's `transaction_id`, which can change. The addon knows them again from the bank's data 1.x kept with each activity, even one you edited in Wealthfolio. One still comes in twice when the bank has since changed its day or its amount, changed both its text and its `transaction_id`, or given it a reference.
-- **Version 2.0.0 did not know those**, and imported them a second time. Nothing is deleted for you: of each pair, remove the activity 1.x made, the one with the earlier time of the two, as 2.0.0 dated its own at noon UTC. If you changed the date of one, or both show the same time, do not go by the time: look at `sourceRecordId` in the activities Wealthfolio exports, which starts with `addon:enable-banking-sync:` for the one 1.x made. If you edited that one, make the same changes on the other first, as they go with it. Once removed, it comes back only if the bank has changed that transaction since, its text for example. Remove that one rather than the copy of 2.0.0: among several transactions of one day with the same amount and text, a copy may come back at each sync.
-- **What the other addon imported without a bank reference** is not matched, nor is a CSV or a manual entry. For those, set **Import from** on each account to the day of the last activity imported before.
+- **Version 2.0.0 did not know those**, and imported them a second time. Nothing is deleted for you: of each pair, remove the activity 1.x made. **All transactions** tags these pairs **Possible duplicate**, and the detail says which one to delete when it can tell. Without that, it is the one with the earlier time, as 2.0.0 dated its own at noon UTC. If you changed a date, or both show the same time, look at `sourceRecordId` in the activities Wealthfolio exports: it starts with `addon:enable-banking-sync:` for the one 1.x made. If you edited that one, make the same changes on the other first, as they go with it. Once removed, it comes back only if the bank has changed that transaction since, its text for example. Remove that one rather than the copy of 2.0.0: among several transactions of one day with the same amount and text, a copy may come back at each sync.
+- **What the other addon imported without a bank reference** is not matched, nor is a CSV or a manual entry. For those, set **Import from** on each account to the day after the last one. When you link an account, the addon proposes that date for a CSV or manual entries, but only counts those dated before the first transaction an Enable Banking addon imported there. Otherwise, set it yourself.
 
 In this order:
 
 1. Turn off auto sync in the old addon, or uninstall it. If both sync the same accounts, the old one imports again what the new one added. Uninstalling an addon leaves its activities in Wealthfolio.
 2. Install this addon and enter your application and key.
-3. Connect each bank and link its accounts to your existing Wealthfolio accounts, setting **Import from** where needed.
-4. Sync one account first, and check in **All transactions** that nothing appears twice.
+3. Connect a bank and link **one account only** to its existing Wealthfolio account, with **Import from** where needed: the first sync imports every account you linked.
+4. Once it has synced, look at the **Possible duplicate** tab of **All transactions**, which only shows when there are some, then at the activities in Wealthfolio: a transaction whose amount changed, or that is in another Wealthfolio account, is not told. If all is well, link the other accounts.
 
 See also [Connecting Enable Banking](enable-banking.md).
