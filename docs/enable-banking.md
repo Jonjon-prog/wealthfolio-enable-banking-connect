@@ -90,6 +90,10 @@ Press **Check and save**. The addon first asks Enable Banking which application 
 
 Once saved, the card shows the application, its environment, its id, whether it is active and when Enable Banking last accepted it. **Check again** asks once more. The key goes into Wealthfolio's secrets vault and is never shown again: the card only says that one is saved, and **Replace** takes a new file. When Enable Banking refuses the saved credentials, in this check or in a sync, the card says since when, until it accepts them again. Credentials saved by an older version show "Not checked yet" until you press **Check now**.
 
+**Several devices.** If you pair devices in Wealthfolio, save the key on one of them only, and sync there. Wealthfolio copies the addon's settings and bank list to the others, but not the key, so they say that the credentials are missing, which is expected. The transactions reach them through Wealthfolio's own device sync. With the key on two devices, a sync run offline on one can undo a bank you added or renewed on the other.
+
+**Uninstalling.** First remove each bank in the addon, so that its consent is closed, then uninstall the addon. Wealthfolio deletes the addon's settings and bank list, but keeps the saved key in its secrets vault. To make that key useless, remove the application in the Enable Banking Control Panel, from the menu with three dots.
+
 **Return address.** It is the address from [step 1](#1-choose-your-return-address), exactly as declared on the application, and **How it works** in the card sums up what to do with it:
 
 - **In a browser**, the card shows the address Wealthfolio provides, which cannot be changed. **Copy** it for the application form, and **Use this address** saves it. If another address is saved, the card says so: the connection still works, your bank opens in a new tab and returns to the address you saved. **Enter another address** is there for a page of your own.
