@@ -35,8 +35,8 @@ export interface DoubleWindow {
   after: string;
   /** The day the oldest of these lists was asked for. */
   until: string;
-  /** That moment: an activity imported while the bank answered may be of a transaction the answer does not hold. */
-  at: number;
+  /** When a day was asked for: one imported while the bank answered may be of a transaction the answer does not hold. */
+  askedAt: (day: string) => number;
 }
 
 type Money = string;
@@ -224,7 +224,7 @@ const grouped = <T, K>(items: readonly T[], keyOf: (item: T) => K) => {
 export function possibleDoubles<R extends DoubleRow>(
   rows: readonly R[],
   activities: readonly ActivityDetails[],
-  { after, until, at }: DoubleWindow,
+  { after, until, askedAt }: DoubleWindow,
   daysOf: (date: string) => string[],
 ): Map<R, ActivityDetails[]> {
   const claimed = new Set(rows.flatMap(({ activity }) => activity?.id ?? []));
@@ -242,8 +242,8 @@ export function possibleDoubles<R extends DoubleRow>(
     if (claimed.has(activity.id) || isVoid(activity)) return [];
     if (importedRef(activity.sourceRecordId) !== undefined) {
       // Imported since the list was asked for, it may be a transaction the list does not hold.
-      const found = Date.parse(activity.createdAt) > at ? undefined : importedBefore(activity);
-      return found ? [found] : [];
+      const found = importedBefore(activity);
+      return !found || Date.parse(activity.createdAt) > askedAt(found.extra.days[0]) ? [] : [found];
     }
     const found = moneyOfHost(activity);
     // Reading a day takes time, and Wealthfolio may hold years of activities.

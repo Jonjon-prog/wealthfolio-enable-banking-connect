@@ -7,6 +7,7 @@ import {
   entryItems,
   filterEntries,
   maybeTwice,
+  recordLoads,
   type AccountLoad,
   type EntryItem,
   type ListSources,
@@ -623,6 +624,37 @@ describe('what the lists of the bank do not tell', () => {
       told(items([{ transactions: [raw], load: { sentAt } }], [imported(raw), twin])).length;
     expect(tells(NOW - 60_000)).toBe(0);
     expect(tells(NOW - 10_000)).toBe(1);
+  });
+
+  it('still tells the new ones after days of lists asked again', () => {
+    const day = 24 * 60 * 60_000;
+    const kept = [tx('2026-11-10', { amount: '9.00' }), tx('2026-11-20', { amount: '8.00' })];
+    const copyOf = (one: BankTransaction, createdAt: number) =>
+      imported(one, { createdAt: new Date(createdAt).toISOString(), sourceRecordId: `${SOURCE_PREFIX}Z` });
+    const tells = (held: BankTransaction[], left: (asked: number) => ActivityDetails) => {
+      const first = NOW - 5 * day;
+      const loads = [0, 1, 2, 3, 4, 5].reduce<ListSources['loads']>((all, n) => {
+        const at = first + n * day;
+        const from = new Date(at - 30 * day).toISOString().slice(0, 10);
+        const transactions = [...held, ...(n ? [tx('2026-12-14')] : [])].filter((t) => t.booking_date! >= from);
+        return recordLoads(all, [{ uid: 'a', days: 30, at, sentAt: at, run: n + 1, unreadable: [], transactions }]);
+      }, new Map());
+      return told(
+        items([{}], [...held, tx('2026-12-14')].map((t) => imported(t)).concat(left(first)), {
+          loads,
+          from: '2026-11-01',
+        }),
+      ).length;
+    };
+    for (const held of [kept, kept.slice(1)]) {
+      expect(tells(held, () => typed('2026-12-14'))).toBe(1);
+      expect(tells(held, (first) => copyOf(tx('2026-12-14'), first + 4.5 * day))).toBe(1);
+    }
+    // Of a day only the first list tells, which may not hold one imported after it.
+    const gone = tx('2026-11-12', { amount: '7.00' });
+    const early = [kept[0], gone, kept[1]];
+    expect(tells(early, (first) => copyOf(gone, first - day))).toBe(1);
+    expect(tells(early, (first) => copyOf(gone, first + day))).toBe(0);
   });
 
   it('waits for the next list before it tells one this addon imported since', () => {

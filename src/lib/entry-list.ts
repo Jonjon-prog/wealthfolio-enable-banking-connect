@@ -54,8 +54,10 @@ interface Fetched {
   /** The first day held with none missing after it: of the period asked, else of the first transaction given. */
   since: string;
   at: number;
-  /** When it was asked for, the earliest when it joins two answers: what was booked since may be missing. */
+  /** When it was asked for: what was booked since may be missing. */
   sentAt: number;
+  /** The days an earlier answer alone tells, up to `until`, and when the first of these was asked for. */
+  older?: { until: string; sentAt: number };
   /** The place of its request among all: an answer never replaces a later request's. */
   run: number;
   /** The shortest period the bank refused: it gave its default one, all there is for that one and longer ones. */
@@ -216,7 +218,8 @@ function holding(held: Fetched | undefined, answer: Answered): Fetched {
     days: Math.max(answer.limited ? 0 : days, joined ? held.days : 0),
     since: longer ? held.since : start,
     at,
-    sentAt: longer ? Math.min(held.sentAt, sentAt) : sentAt,
+    sentAt,
+    ...(longer && { older: { until: start, sentAt: held.older?.sentAt ?? held.sentAt } }),
     run,
     ...(limited !== undefined && { limited }),
   };
@@ -272,8 +275,8 @@ export function followLoads(
     const load = from && loads.get(from.uid);
     if (load?.fetched) {
       const again = load.failed !== undefined || asking.has(from!.uid);
-      const { transactions, unreadable, days, since, at, sentAt, run } = load.fetched;
-      next.set(account.uid, { fetched: { transactions, unreadable, since, at, sentAt, run, days: again ? 0 : days } });
+      const { limited: _, ...fetched } = load.fetched;
+      next.set(account.uid, { fetched: { ...fetched, days: again ? 0 : fetched.days } });
     }
   }
   return next;
@@ -393,11 +396,14 @@ function doublesOf(
     if (!rows.length || rows[0].outdated) continue;
     const held = lists.filter((list) => list !== undefined);
     if (held.length < lists.length) continue;
-    const at = Math.min(...held.map((list) => list.sentAt));
+    const askedAt = (day: string) =>
+      Math.min(...held.map(({ older, sentAt }) => (older && day <= older.until ? older.sentAt : sentAt)));
     const window = {
       after: held.map((list) => (held.length > 1 ? surelyFrom(list) : list.since)).reduce((a, b) => (a > b ? a : b)),
-      until: daysOf(new Date(at).toISOString()).sort().at(-1)!,
-      at,
+      until: daysOf(new Date(Math.min(...held.map((list) => list.sentAt))).toISOString())
+        .sort()
+        .at(-1)!,
+      askedAt,
     };
     for (const [item, others] of possibleDoubles(rows, activities.get(accountId) ?? [], window, daysOf)) {
       // Left out by the user, as what came before the start date often came from a file.
