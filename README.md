@@ -9,10 +9,12 @@ A Wealthfolio addon that connects to your banks through [Enable Banking](https:/
 
 ![The overview: three banks, how long each consent lasts, and the last syncs](docs/img/overview.png)
 
+_The overview: every bank, how long its consent lasts, and the last syncs._
+
 ## What you get
 
 - **A setup guide.** Four steps lead you from nothing to your first import. It opens on its own the first time.
-- **Any bank** Enable Banking supports, several at once.
+- **Any bank** Enable Banking supports, several at once. These are European banks, in [30 countries](https://enablebanking.com/docs/markets): the EU, Norway, Iceland and Liechtenstein.
 - **An overview.** Each bank shows its accounts and how long its consent still lasts. When a sync fails, it says which account, why, and what to do.
 - **A Transactions page.** It lists what each bank returned and whether it is in Wealthfolio. A transaction that is not says why.
 - **Safe to re-run.** A second sync skips what is already imported.
@@ -22,6 +24,14 @@ A Wealthfolio addon that connects to your banks through [Enable Banking](https:/
 - **Your key stays yours.** It lives in Wealthfolio's secrets vault. The addon only reads your bank accounts: it cannot move money.
 
 It only imports. Deciding what a transaction is, a transfer, groceries, salary, is left to Wealthfolio's rules or your own tooling.
+
+![The list of transactions, one open: what the bank gave beside what Wealthfolio holds](docs/img/transactions.png)
+
+_Each transaction the bank returned, and whether it is in Wealthfolio. Open one to see why it is not, and import it._
+
+![The overview after a failed sync: an alert names the two accounts and the cause, with a Retry button, and their lines are in red](docs/img/sync-failed.png)
+
+_When a sync fails: which accounts, why, and what to do next._
 
 ## Install
 
@@ -41,9 +51,15 @@ Coming from an addon with the id `enable-banking-sync`? Read [Migrating from ena
 
    To change them later, open **Settings → Add-ons**, choose Enable Banking Connect, then **View permissions**.
 
+   ![The permissions of Enable Banking Connect in Wealthfolio: of its four network hosts, api.enablebanking.com and tilisy.enablebanking.com are ticked](docs/img/approve-hosts.png)
+
+   _**View permissions**, where you can change the hosts later: here, the two you need are ticked. The install dialog lists the same four._
+
 Then open **Enable Banking Connect**. Its setup guide leads you through steps 3 to 5, and [Connecting Enable Banking](docs/enable-banking.md) explains each one in detail.
 
 ![The welcome page of the setup guide, with its four steps](docs/img/setup-guide.png)
+
+_The setup guide opens on its four steps._
 
 3. Create your own Enable Banking **production application** and give the addon its key.
 4. Activate the application with **Activate by linking accounts**, authorizing your own accounts. Until then it returns no account.
@@ -85,6 +101,16 @@ A Wealthfolio served over HTTPS needs no such page: it has its own, `/addon-call
 
 More in [Using the addon](docs/usage.md).
 
+## Your data
+
+Your transactions go from your bank to Enable Banking, then to your Wealthfolio. This addon has no server of its own, and no telemetry.
+
+- It only calls `api.enablebanking.com`, through Wealthfolio and once you approve that host. The other hosts in [`manifest.json`](manifest.json) are pages it opens in your browser.
+- Your private key stays in Wealthfolio's secrets vault. The addon signs its requests with it, and never sends it to Enable Banking.
+- Wealthfolio keeps each transaction with the bank's raw data, IBANs included when the bank sends them.
+
+More in [Security](SECURITY.md).
+
 ## Docs
 
 - [Connecting Enable Banking](docs/enable-banking.md)
@@ -95,6 +121,8 @@ More in [Using the addon](docs/usage.md).
 ## Credits
 
 This project started from [merlindorin/wealthfolio-enable-banking-sync](https://github.com/merlindorin/wealthfolio-enable-banking-sync) by merlindorin, released under the MIT License. Most of it has been rewritten since, and it is now maintained by Jonjon-prog. The original copyright line stays in [LICENSE.md](LICENSE.md), as the MIT License requires.
+
+This is an independent project, not affiliated with or endorsed by Wealthfolio or Enable Banking. Wealthfolio is a trademark of Teymz Inc.
 
 ## License
 
