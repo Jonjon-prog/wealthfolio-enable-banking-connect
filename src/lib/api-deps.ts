@@ -11,12 +11,14 @@ type Api = AddonContext['api'];
 
 /** Fails with `MissingCredentialsError` before any call without credentials. */
 export async function createClient(api: Api) {
-  const secretKey = await ensureToken({
-    secrets: api.secrets,
-    sign: signJwt,
-    now: () => Math.floor(Date.now() / 1000),
-  });
-  return new EnableBankingClient(api.network, secretKey, (message) => api.logger.warn(message));
+  const token = () =>
+    ensureToken({
+      secrets: api.secrets,
+      sign: signJwt,
+      now: () => Math.floor(Date.now() / 1000),
+    });
+  await token();
+  return new EnableBankingClient(api.network, token, (message) => api.logger.warn(message));
 }
 
 /** What a sync works with. Fails with `AccountsUnreadError` before any call to a bank when no account can be read. */

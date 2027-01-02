@@ -125,15 +125,22 @@ export async function autoSyncIfDue({
     const connections = withAbsent(await loadConnections(storage), syncDeps.absent ?? new Map());
     if (autoSyncPause(connections, now())) return false;
 
-    ran = true;
+    // Before each account: one may take long, and the next ones would then run past the claim.
+    const claimedDeps: SyncDeps = {
+      ...syncDeps,
+      getTransactions: async (uid, options) => {
+        await claim?.renew();
+        return syncDeps.getTransactions(uid, options);
+      },
+    };
     const outcomes: AccountOutcome[] = [];
     const totals = { imported: 0, duplicates: 0, limited: false };
+    let missing = false;
 
     for (const connection of connections) {
-      await claim?.renew();
       const sentAt = now();
       try {
-        const result = await syncConnection(connection, syncDeps, undefined, true);
+        const result = await syncConnection(connection, claimedDeps, undefined, true);
         result.reports.forEach((r) => {
           totals.imported += r.imported ?? 0;
           totals.duplicates += r.duplicates ?? 0;
@@ -141,18 +148,27 @@ export async function autoSyncIfDue({
           if (r.failure) log(failureLine('Auto sync', r.failure));
         });
         outcomes.push(...result.outcomes);
+        if (result.missing) {
+          missing = true;
+          break;
+        }
       } catch (error) {
         outcomes.push(...refusedBank(connection, error, now(), undefined, sentAt));
         log(`Auto sync skipped ${connection.aspsp.name}: ${formatEnglish(wordingOf(error))}`);
       }
     }
 
+    // Gone during the pass: it waits as when they are missing from the start, but for what it did before.
+    if (missing && !outcomes.length) return false;
+    ran = true;
+
     const leftOut = leftOutLine('Auto sync', outcomes);
     if (leftOut) log(leftOut);
 
     // Not on the list read above: a change made while the banks answered stays.
     await updateConnections(storage, (list) => recordSyncs(list, outcomes));
-    await lastRunTurn(() => storage.set(LAST_RUN_KEY, String(now())));
+    // No run while banks are left to sync: the next one is due as soon as the credentials are back.
+    if (!missing) await lastRunTurn(() => storage.set(LAST_RUN_KEY, String(now())));
     // Every account went meanwhile: a state, which the log does not tell.
     if (!outcomes.length) return true;
     const names = await accountNames(syncDeps);

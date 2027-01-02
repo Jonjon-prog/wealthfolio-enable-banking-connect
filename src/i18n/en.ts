@@ -110,6 +110,7 @@ export const en = {
     accountsUnread: 'Wealthfolio could not give the list of its accounts, so nothing was synced. Try again.',
     importRejected: 'Wealthfolio refused at least one transaction of this account, so it imported none.',
     tooManyPages: 'The bank sent more than {{pages}} pages of transactions, more than the addon reads at once.',
+    pagesRepeat: 'The bank keeps sending the same page of transactions, so the addon stopped reading it.',
     consentExpired: 'Bank consent for {{bank}} expired on {{date}}; reconnect it',
     notConfigured: 'Enable Banking credentials are not configured',
     unreachable:

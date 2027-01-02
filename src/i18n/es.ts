@@ -123,6 +123,8 @@ export const es = {
     importRejected: 'Wealthfolio rechazó al menos una transacción de esta cuenta, así que no importó ninguna.',
     tooManyPages:
       'El banco envió más de {{pages}} páginas de transacciones, más de las que el complemento lee de una vez.',
+    pagesRepeat:
+      'El banco envía una y otra vez la misma página de transacciones, así que el complemento ha dejado de leerla.',
     consentExpired: 'El consentimiento bancario de {{bank}} caducó el {{date}}; vuelve a conectarlo',
     notConfigured: 'Las credenciales de Enable Banking no están configuradas',
     unreachable:

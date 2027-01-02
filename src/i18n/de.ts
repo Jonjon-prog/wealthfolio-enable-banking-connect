@@ -117,6 +117,8 @@ export const de = {
     importRejected: 'Wealthfolio hat mindestens eine Transaktion dieses Kontos abgelehnt und daher keine importiert.',
     tooManyPages:
       'Die Bank hat mehr als {{pages}} Seiten Transaktionen gesendet, mehr als das Add-on auf einmal liest.',
+    pagesRepeat:
+      'Die Bank sendet immer wieder dieselbe Seite mit Transaktionen, deshalb hat das Add-on das Lesen abgebrochen.',
     consentExpired: 'Die Bankeinwilligung für {{bank}} ist am {{date}} abgelaufen; verbinden Sie die Bank erneut',
     notConfigured: 'Die Enable-Banking-Zugangsdaten sind nicht eingerichtet',
     unreachable:

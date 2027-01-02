@@ -123,6 +123,7 @@ export const pt = {
       'O Wealthfolio não conseguiu fornecer a lista das suas contas, por isso nada foi sincronizado. Tente novamente.',
     importRejected: 'O Wealthfolio recusou pelo menos uma transação desta conta, por isso não importou nenhuma.',
     tooManyPages: 'O banco enviou mais de {{pages}} páginas de transações, mais do que o complemento lê de uma vez.',
+    pagesRepeat: 'O banco envia sempre a mesma página de transações, por isso o complemento parou de lê-la.',
     consentExpired: 'O consentimento bancário de {{bank}} expirou em {{date}}; reconecte o banco',
     notConfigured: 'As credenciais do Enable Banking não estão configuradas',
     unreachable:

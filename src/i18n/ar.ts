@@ -146,6 +146,7 @@ export const ar = {
     accountsUnread: 'تعذّر على Wealthfolio تقديم قائمة حساباته، فلم تتم مزامنة أي شيء. حاول مرة أخرى.',
     importRejected: 'رفض Wealthfolio معاملة واحدة على الأقل من هذا الحساب، فلم يستورد أيًا منها.',
     tooManyPages: 'أرسل البنك أكثر من {{pages}} صفحة من المعاملات، وهذا أكثر مما تقرؤه الإضافة دفعة واحدة.',
+    pagesRepeat: 'يرسل البنك صفحة المعاملات نفسها بلا توقف، لذلك توقفت الإضافة عن قراءتها.',
     consentExpired: 'انتهت موافقة البنك {{bank}} في {{date}}؛ أعد ربطه',
     notConfigured: 'لم تُضبط بيانات اعتماد Enable Banking',
     unreachable:
