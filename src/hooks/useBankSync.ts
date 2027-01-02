@@ -166,6 +166,7 @@ import {
   type AccountFailure,
   type AccountOutcome,
   type SyncDeps,
+  type SyncResult,
 } from '../lib/sync';
 import {
   marked,
@@ -3101,21 +3102,24 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
     };
     const inScope = () => connectionsRef.current.filter((x) => !scope.sessionId || x.sessionId === scope.sessionId);
     show(seen(inScope()));
+    /** What stopped the sync before the accounts `uids`, which it tells of each in the guide. */
+    const stoppedBy = (e: unknown, uids: readonly string[]) => {
+      // Missing credentials are a state the overview tells, with the way to Settings: no toast on top of it.
+      if (e instanceof MissingCredentialsError) setConfigured(false);
+      else fail(e);
+      const failure: ImportFailure =
+        e instanceof MissingCredentialsError ? { cause: 'noCredentials' } : storedFailure(e);
+      steps?.mark(uids, { state: 'failed', failure });
+    };
+    const logStopped = (e: unknown) =>
+      writeLog({ at: Date.now(), kind, ok: false, title: msg('log.manualSyncFailed'), detail: wordingOf(e) });
     try {
       let deps: SyncDeps;
       try {
         deps = await createSyncDeps(api);
       } catch (e) {
-        // Missing credentials are a state the overview tells, with the way to Settings: no toast on top of it.
-        if (e instanceof MissingCredentialsError) setConfigured(false);
-        else fail(e);
-        const failure: ImportFailure =
-          e instanceof MissingCredentialsError ? { cause: 'noCredentials' } : storedFailure(e);
-        steps?.mark(
-          steps.jobs.map((job) => job.uid),
-          { state: 'failed', failure },
-        );
-        await writeLog({ at: Date.now(), kind, ok: false, title: msg('log.manualSyncFailed'), detail: wordingOf(e) });
+        stoppedBy(e, steps?.jobs.map((job) => job.uid) ?? []);
+        await logStopped(e);
         return;
       }
       const names = accountNames;
@@ -3132,7 +3136,8 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
         ? steps.jobs.map((job) => ({ connection: synced[asked.indexOf(job.connection)], uid: job.uid }))
         : synced.map((connection) => ({ connection, uid: scope.uid }));
 
-      for (const { connection: c, uid: only } of jobs) {
+      let missing: SyncResult['missing'];
+      for (const [at, { connection: c, uid: only }] of jobs.entries()) {
         if (only !== undefined) steps?.mark([only], { state: 'running' });
         const tried = outcomes.length;
         let duplicates = 0;
@@ -3148,6 +3153,7 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
             ended: (uid, outcome) => mark(uid, outcome && outcomeProgress(outcome)),
           });
           outcomes.push(...result.outcomes);
+          missing = result.missing;
           gone ||= result.stopped.length > 0;
           result.reports.forEach((r) => {
             totals.imported += r.imported ?? 0;
@@ -3187,11 +3193,21 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
               : { state: 'failed', failure: result.failure },
           );
         }
+        if (missing) {
+          stoppedBy(
+            missing,
+            jobs.slice(at).flatMap((job) => job.uid ?? []),
+          );
+          break;
+        }
         if (only !== undefined && tried === outcomes.length) steps?.drop(only);
       }
       if (gone) void readAccountsBack();
       // Each account asked for is archived or deleted in Wealthfolio, which the screen tells: nothing synced nor failed.
-      if (!outcomes.length) return;
+      if (!outcomes.length) {
+        if (missing) await logStopped(missing);
+        return;
+      }
 
       const leftOut = leftOutLine('Sync', outcomes);
       if (leftOut) api.logger.warn(leftOut);
@@ -3205,9 +3221,10 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
         ...summary,
         ...(first && summary.ok && outcomes.length > 0 && { title: msg('log.firstImport') }),
       });
+      if (missing) await logStopped(missing);
       // The overview tells every other failure, by its cause, on the band and on the account's line.
       if (toasted.length) api.toast.error(text(msg('sync.errors', { errors: failureMessages(toasted) })));
-      else if (summary.ok && !steps) {
+      else if (summary.ok && !steps && !missing) {
         api.toast.success(
           text(
             totals.limited || leftOut

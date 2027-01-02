@@ -101,6 +101,7 @@ export const zhHant = {
     accountsUnread: 'Wealthfolio 無法提供其帳戶清單，因此未同步任何內容。請重試。',
     importRejected: 'Wealthfolio 拒絕了此帳戶的至少一筆交易，因此未匯入任何交易。',
     tooManyPages: '銀行傳送的交易超過 {{pages}} 頁，超出附加元件一次讀取的量。',
+    pagesRepeat: '銀行不斷傳送同一頁交易，因此附加元件已停止讀取。',
     consentExpired: '{{bank}} 的銀行授權已於 {{date}} 到期；請重新連線',
     notConfigured: '尚未設定 Enable Banking 憑證',
     unreachable:

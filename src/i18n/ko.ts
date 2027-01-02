@@ -101,6 +101,7 @@ export const ko = {
     accountsUnread: 'Wealthfolio가 계좌 목록을 제공하지 못해 아무것도 동기화하지 않았습니다. 다시 시도하세요.',
     importRejected: 'Wealthfolio가 이 계좌의 거래를 하나 이상 거부하여 아무 거래도 가져오지 못했습니다.',
     tooManyPages: '은행이 {{pages}}페이지가 넘는 거래를 보냈습니다. 애드온이 한 번에 읽는 양보다 많습니다.',
+    pagesRepeat: '은행이 같은 거래 페이지를 계속 보내서 애드온이 읽기를 중단했습니다.',
     consentExpired: '{{bank}}의 은행 동의가 {{date}}에 만료되었습니다. 다시 연결하세요',
     notConfigured: 'Enable Banking 인증 정보가 설정되지 않았습니다',
     unreachable:

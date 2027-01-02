@@ -9,6 +9,7 @@ import {
   type NetworkLike,
 } from './client';
 import { AddonError, msg } from './message';
+import { MissingCredentialsError } from './token';
 
 const json = (body: unknown, status = 200) => ({ status, headers: {}, body: JSON.stringify(body) });
 
@@ -324,12 +325,120 @@ describe('EnableBankingClient', () => {
     expect(log.mock.calls[0][0].length).toBeLessThan(400);
   });
 
-  it('stops after a maximum number of pages to avoid endless loops', async () => {
-    const request = vi.fn().mockResolvedValue(json({ transactions: [], continuation_key: 'same' }));
-    const client = new EnableBankingClient({ request }, 's');
-    const error = await client.getTransactions('acc-secret', {}).catch((e) => e);
-    expect(error.wording).toEqual(msg('errors.tooManyPages', { pages: 50 }));
-    expect(error.message).not.toContain('acc-secret');
+  describe('reading page after page', () => {
+    const tx = (n: number) => ({ entry_reference: `REF-${n}` });
+    /** Answers each request by its continuation key and by how many requests came before. */
+    const paged = (answer: (key: string | null, call: number) => { transactions: unknown[]; next: string | null }) => {
+      let calls = 0;
+      const request = vi.fn(async ({ url }: { url: string }) => {
+        const { transactions, next } = answer(new URL(url).searchParams.get('continuation_key'), calls++);
+        return json({ transactions, continuation_key: next });
+      });
+      return { request, read: () => new EnableBankingClient({ request }, 's').getTransactions('acc-secret', {}) };
+    };
+
+    it.each([51, 1000])('reads %i pages, empty ones included', async (pages) => {
+      const { request, read } = paged((_key, n) => ({
+        transactions: n % 2 && n < pages - 1 ? [] : [tx(n)],
+        next: n < pages - 1 ? `k${n}` : null,
+      }));
+      const given = await read();
+      expect(given[0]).toEqual(tx(0));
+      expect(given.at(-1)).toEqual(tx(pages - 1));
+      expect(request).toHaveBeenCalledTimes(pages);
+    });
+
+    it('stops after a maximum number of pages, as an error and never as a list cut short', async () => {
+      const { request, read } = paged((_key, n) => ({ transactions: [tx(n)], next: `k${n}` }));
+      const error = await read().catch((e) => e);
+      expect(error.wording).toEqual(msg('errors.tooManyPages', { pages: 1000 }));
+      expect(error.message).not.toContain('acc-secret');
+      expect(request).toHaveBeenCalledTimes(1000);
+    });
+
+    it.each([
+      ['the same page again', ['a', 'a', 'a'], 3],
+      ['the same pages in turn', ['a', 'b', 'a', 'b'], 4],
+    ])('stops as an error once the bank gives %s under a key it gave before', async (_what, keys, calls) => {
+      const { request, read } = paged((key, n) => ({
+        transactions: [{ page: key }],
+        next: keys[n % keys.length],
+      }));
+      const error = await read().catch((e) => e);
+      expect(error.wording).toEqual(msg('errors.pagesRepeat'));
+      expect(error.message).not.toContain('acc-secret');
+      expect(request).toHaveBeenCalledTimes(calls);
+    });
+
+    it('goes on under the same key while the pages are empty, as the bank may not be ready', async () => {
+      const { read } = paged((_key, n) =>
+        n < 30 ? { transactions: [], next: 'k' } : { transactions: [tx(1)], next: null },
+      );
+      expect(await read()).toEqual([tx(1)]);
+    });
+
+    it('goes on under the same key while the pages differ, as for a bank that keeps its place itself', async () => {
+      const { read } = paged((_key, n) => ({ transactions: [tx(n)], next: n < 60 ? 'k' : null }));
+      expect(await read()).toHaveLength(61);
+    });
+
+    it.each([
+      ['one key for all', () => 'k'],
+      ['a key for each page', (n: number) => `k${Math.floor(n / 2)}`],
+    ])('goes on when each page comes empty first, however many there are, under %s', async (_what, keyAt) => {
+      const { read } = paged((_key, n) => ({
+        transactions: n % 2 ? [] : [tx(n)],
+        next: n < 120 ? keyAt(n + 1) : null,
+      }));
+      expect(await read()).toHaveLength(61);
+    });
+
+    it('goes on when each key is given twice and its pages are empty, as the next key is a step forward', async () => {
+      const { read } = paged((_key, n) => ({
+        transactions: n < 120 ? [] : [tx(n)],
+        next: n < 120 ? `k${Math.floor(n / 2)}` : null,
+      }));
+      expect(await read()).toEqual([tx(120)]);
+    });
+
+    it('stops as an error once pages come round again under the same key', async () => {
+      const { request, read } = paged((_key, n) => ({ transactions: [tx(n % 3)], next: 'k' }));
+      const error = await read().catch((e) => e);
+      expect(error.wording).toEqual(msg('errors.pagesRepeat'));
+      expect(request).toHaveBeenCalledTimes(5);
+    });
+
+    it('stops as an error when empty pages never end under the same key', async () => {
+      const { request, read } = paged(() => ({ transactions: [], next: 'k' }));
+      const error = await read().catch((e) => e);
+      expect(error.wording).toEqual(msg('errors.pagesRepeat'));
+      expect(request.mock.calls.length).toBeLessThan(60);
+    });
+  });
+
+  it.each([
+    ['the vault fails', () => new Error('keychain locked, eb-jwt=secret-token'), UnreachableError],
+    ['the credentials are gone', () => new MissingCredentialsError(), MissingCredentialsError],
+  ])('asks which token to send before each call, and gives the call up when %s', async (_what, failure, type) => {
+    const request = vi
+      .fn()
+      .mockResolvedValueOnce(json({ transactions: [], continuation_key: 'k1' }))
+      .mockResolvedValueOnce(json({ transactions: [], continuation_key: 'k2' }));
+    const token = vi.fn().mockResolvedValueOnce('one').mockResolvedValueOnce('two').mockRejectedValueOnce(failure());
+    const log = vi.fn();
+    const client = new EnableBankingClient({ request }, token, log);
+
+    await expect(client.getTransactions('acc-1', {})).rejects.toBeInstanceOf(type);
+    expect(request.mock.calls.map(([r]) => r.auth)).toEqual([
+      { type: 'bearer', secretKey: 'one' },
+      { type: 'bearer', secretKey: 'two' },
+    ]);
+    // The host's text stays out, as it may tell what the vault was given.
+    expect(log.mock.calls.flat()).toEqual(
+      type === UnreachableError
+        ? ['Enable Banking GET /accounts/{id}/transactions was not sent: the vault gave no token']
+        : [],
+    );
   });
 
   it('raises a dedicated error when the bank refuses the requested period', async () => {

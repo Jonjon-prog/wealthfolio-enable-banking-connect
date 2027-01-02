@@ -5165,6 +5165,36 @@ describe('useBankSync: a manual sync that cannot start', () => {
     expect(result.current.busy).toBeNull();
   });
 
+  it('keeps what synced before the credentials went, and tells them missing as if they were from the start', async () => {
+    const { ctx, api, data } = makeCtx();
+    const [checking, savings] = BANK_A.accounts;
+    const bank = { ...BANK_A, accounts: [checking, { ...savings, accountId: 'wf-2' }] };
+    data.set('eb-connections', JSON.stringify([bank]));
+    const { result } = renderHook(() => useBankSync(ctx, ''));
+    await waitFor(() => expect(result.current.configured).toBe(true));
+    syncDeps = {
+      ...heldSync().deps,
+      getTransactions: async (uid: string) => {
+        if (uid === 'a-2') throw new MissingCredentialsError();
+        return [];
+      },
+    };
+
+    await act(() => result.current.sync({}, 'manual'));
+
+    expect(result.current.configured).toBe(false);
+    expect(api.toast.error).not.toHaveBeenCalled();
+    expect(api.toast.success).not.toHaveBeenCalled();
+    const [first, second] = stored(data)[0].accounts;
+    expect(first.lastResult).toMatchObject({ imported: 0 });
+    expect(second.lastResult).toBeUndefined();
+    const log = JSON.parse(data.get('eb-sync-log')!) as Array<{ ok: boolean; title: string; detail: string }>;
+    expect(log).toMatchObject([
+      { ok: false, title: 'Manual sync failed', detail: 'Enable Banking credentials are not configured' },
+      { ok: true, title: 'Manual sync' },
+    ]);
+  });
+
   it('tells and logs that nothing synced when Wealthfolio cannot give its accounts', async () => {
     const { ctx, api, data } = makeCtx();
     data.set('eb-connections', JSON.stringify([BANK_A]));
@@ -11038,6 +11068,21 @@ describe("useBankSync: the setup guide's import", () => {
     return { ...made, result, getTransactions, asked, answer, start, ended };
   }
   const states = (result: { current: BankSync }) => result.current.firstImport?.lines.map((l) => l.progress);
+
+  it('tells the credentials missing on each account left once they go during the import', async () => {
+    const { result, answer, start, ended, getTransactions, api } = await importing([
+      { ...TWO, accounts: [...TWO.accounts, { uid: 'old-3', name: 'JOINT', currency: 'EUR', accountId: 'wf-3' }] },
+    ]);
+    await start();
+    await answer('old-1', 4);
+    await answer('old-2', new MissingCredentialsError());
+    await ended();
+    expect(getTransactions.mock.calls.map(([uid]) => uid)).toEqual(['old-1', 'old-2']);
+    const missing = { state: 'failed', failure: { cause: 'noCredentials' } };
+    expect(states(result)).toEqual([{ state: 'done', imported: 4, duplicates: 0 }, missing, missing]);
+    expect(result.current.configured).toBe(false);
+    expect(api.toast.error).not.toHaveBeenCalled();
+  });
 
   it('stays on its step, says where each account is, then what each brought, without a toast', async () => {
     const { result, answer, start, ended, asked, api, data } = await importing();

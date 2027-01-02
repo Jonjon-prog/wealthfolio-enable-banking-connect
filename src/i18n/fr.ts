@@ -123,6 +123,7 @@ export const fr = {
     importRejected: 'Wealthfolio a refusé au moins une transaction de ce compte, il n’en a donc importé aucune.',
     tooManyPages:
       'La banque a envoyé plus de {{pages}} pages de transactions, plus que ce que l’extension lit en une fois.',
+    pagesRepeat: 'La banque renvoie sans fin la même page de transactions, l’extension a donc arrêté de la lire.',
     consentExpired: 'Le consentement auprès de {{bank}} a expiré le {{date}}\u202f; renouvelez-le',
     notConfigured: 'Les identifiants Enable Banking ne sont pas configurés',
     unreachable:

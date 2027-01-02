@@ -1,8 +1,13 @@
 import { API_HOST, unapprovedHost } from './host-approval';
 import { AddonError, msg, type Message } from './message';
+import { MissingCredentialsError } from './token';
 
 const BASE_URL = `https://${API_HOST}`;
-const MAX_PAGES = 50;
+// Only against a bank that never ends: nothing says how few transactions a page may hold, and empty ones count.
+const MAX_PAGES = 1000;
+// How many empty pages in a row may come under continuation keys given before: Enable Banking does not say whether one
+// may repeat.
+const MAX_REPEATS = 50;
 const MAX_LOGGED_TEXT = 200;
 
 export interface NetworkLike {
@@ -167,7 +172,8 @@ export class HostNotApprovedError extends UnreachableError {
 export class EnableBankingClient {
   constructor(
     private readonly network: NetworkLike,
-    private readonly tokenSecretKey: string,
+    /** The secret that holds the token, or what gives it, asked before each call: a long pass outlives a token. */
+    private readonly token: string | (() => Promise<string>),
     /** Receives the host's own text when a call gets no answer, for `logger.warn`. */
     private readonly log?: (message: string) => void,
   ) {}
@@ -204,9 +210,15 @@ export class EnableBankingClient {
     await this.call<unknown>('DELETE', `/sessions/${encodeURIComponent(sessionId)}`);
   }
 
-  /** The transactions as the bank sent them, which nothing checked: `readAnswer` does. */
+  /**
+   * The transactions as the bank sent them, which nothing checked: `readAnswer` does. All the pages or an error, never
+   * a part of them, which would pass for the whole history. An empty page does not end them, as Enable Banking says.
+   */
   async getTransactions(accountUid: string, { dateFrom, strategy }: TransactionsOptions): Promise<unknown[]> {
     const all: unknown[] = [];
+    // The pages each key gave, as text; an empty one is not kept.
+    const pages = new Map<string, Set<string>>();
+    let idle = 0;
     let continuationKey: string | null | undefined;
 
     for (let page = 0; page < MAX_PAGES; page++) {
@@ -219,6 +231,15 @@ export class EnableBankingClient {
         'GET',
         `/accounts/${encodeURIComponent(accountUid)}/transactions?${params}`,
       );
+      if (continuationKey) {
+        // The same transactions again would be imported twice. An empty page may only mean they are not there yet. A
+        // new key or new transactions are a step forward, whatever came before.
+        const given = pages.get(continuationKey);
+        const content = data.transactions.length ? JSON.stringify(data.transactions) : undefined;
+        idle = given && !content ? idle + 1 : 0;
+        if ((content && given?.has(content)) || idle > MAX_REPEATS) throw new AddonError(msg('errors.pagesRepeat'));
+        pages.set(continuationKey, content ? new Set(given).add(content) : (given ?? new Set()));
+      }
       all.push(...data.transactions);
 
       if (!data.continuation_key) return all;
@@ -228,15 +249,29 @@ export class EnableBankingClient {
     throw new AddonError(msg('errors.tooManyPages', { pages: MAX_PAGES }));
   }
 
+  private async secretKey(method: string, path: string): Promise<string> {
+    if (typeof this.token === 'string') return this.token;
+    try {
+      return await this.token();
+    } catch (e) {
+      if (e instanceof MissingCredentialsError) throw e;
+      // As when Wealthfolio cannot read the secret itself: nothing was sent. Its text stays out, as the vault was just
+      // given a token.
+      this.log?.(`Enable Banking ${method} ${routeOf(path)} was not sent: the vault gave no token`);
+      throw new UnreachableError(msg('errors.unreachable'), { cause: e });
+    }
+  }
+
   private async call<R>(method: 'GET' | 'POST' | 'DELETE', path: string, body?: unknown): Promise<R> {
     const url = `${BASE_URL}${path}`;
+    const secretKey = await this.secretKey(method, path);
     const response = await this.network
       .request({
         url,
         method,
         headers: { Accept: 'application/json', ...(body ? { 'Content-Type': 'application/json' } : {}) },
         body: body ? JSON.stringify(body) : undefined,
-        auth: { type: 'bearer', secretKey: this.tokenSecretKey },
+        auth: { type: 'bearer', secretKey },
         timeoutSecs: 60,
       })
       .catch((e: unknown) => {

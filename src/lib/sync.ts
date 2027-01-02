@@ -14,6 +14,7 @@ import {
   type InVain,
 } from './recent-period';
 import { inAccountTurn } from './account-turn';
+import { MissingCredentialsError } from './token';
 import { accountLabel } from './accounts';
 import { apiProblem, problemCause, type FailureCause } from './api-problem';
 import { credentialsAccepted, credentialsVerdictOf, lastResultOf, sentAtOf } from './bank';
@@ -103,6 +104,8 @@ export interface SyncResult {
   reports: AccountReport[];
   /** The accounts whose Wealthfolio account went meanwhile: nothing is imported nor recorded, as before a sync. */
   stopped: string[];
+  /** The credentials went meanwhile, a state rather than a failure: it ended there, with nothing told of the rest. */
+  missing?: MissingCredentialsError;
 }
 
 /** Told of each account as its sync starts and ends: without an outcome for one that went meanwhile (`stopped`). */
@@ -324,6 +327,7 @@ export async function syncConnection(
   const reports: AccountReport[] = [];
   const outcomes: AccountOutcome[] = [];
   const stopped: string[] = [];
+  let missing: MissingCredentialsError | undefined;
   const now = deps.now ?? Date.now;
 
   for (const account of syncable(connection, only)) {
@@ -370,6 +374,11 @@ export async function syncConnection(
         watcher?.ended(account.uid, undefined);
         continue;
       }
+      if (error instanceof MissingCredentialsError) {
+        missing = error;
+        watcher?.ended(account.uid, undefined);
+        break;
+      }
       reports.push({ uid: account.uid, failure: accountFailure(connection, account, error) });
       outcomes.push({
         sessionId: connection.sessionId,
@@ -381,7 +390,7 @@ export async function syncConnection(
     watcher?.ended(account.uid, outcomes.at(-1));
   }
 
-  return { outcomes, reports, stopped };
+  return { outcomes, reports, stopped, ...(missing && { missing }) };
 }
 
 const SENTENCE_END = /[.!?…。！？؟]["'”’»)\]]*$/;

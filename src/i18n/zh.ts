@@ -100,6 +100,7 @@ export const zh = {
     accountsUnread: 'Wealthfolio 无法提供其账户列表，因此未同步任何内容。请重试。',
     importRejected: 'Wealthfolio 拒绝了此账户的至少一笔交易，因此未导入任何交易。',
     tooManyPages: '银行发送的交易超过 {{pages}} 页，超出了插件一次读取的量。',
+    pagesRepeat: '银行不断发送同一页交易，因此插件已停止读取。',
     consentExpired: '{{bank}} 的银行授权已于 {{date}} 过期；请重新连接',
     notConfigured: '尚未配置 Enable Banking 凭据',
     unreachable:

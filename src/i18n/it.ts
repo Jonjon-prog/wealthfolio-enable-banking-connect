@@ -127,6 +127,8 @@ export const it = {
       'Wealthfolio ha rifiutato almeno una transazione di questo conto, quindi non ne ha importata nessuna.',
     tooManyPages:
       'La banca ha inviato più di {{pages}} pagine di transazioni, più di quante il componente aggiuntivo ne legga in una volta.',
+    pagesRepeat:
+      'La banca continua a inviare la stessa pagina di transazioni, quindi il componente aggiuntivo ha smesso di leggerla.',
     consentExpired: 'Il consenso bancario per {{bank}} è scaduto il {{date}}; ricollega la banca',
     notConfigured: 'Le credenziali di Enable Banking non sono configurate',
     unreachable:

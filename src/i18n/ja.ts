@@ -105,6 +105,7 @@ export const ja = {
     importRejected:
       'Wealthfolio がこの口座の取引を少なくとも 1 件拒否したため、取引は 1 件もインポートされませんでした。',
     tooManyPages: '銀行から {{pages}} ページを超える取引が送られました。アドオンが一度に読み取る量を超えています。',
+    pagesRepeat: '銀行から同じ取引ページが繰り返し送られてくるため、アドオンは読み取りを中止しました。',
     consentExpired: '{{bank}} の銀行同意は {{date}} に期限切れになりました。再接続してください',
     notConfigured: 'Enable Banking の認証情報が設定されていません',
     unreachable:

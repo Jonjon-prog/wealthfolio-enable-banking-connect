@@ -430,6 +430,49 @@ describe('autoSyncIfDue', () => {
     expect(watcher).not.toHaveBeenCalled();
   });
 
+  it('waits as well once the credentials go during its pass: no run, no log entry, nothing on the accounts', async () => {
+    const { deps, store, syncDeps } = setup({ connections: [conn('a'), conn('b')] });
+    const watcher = vi.fn();
+    const stop = watchAutoSync(watcher);
+    try {
+      const before = store.get('eb-connections');
+      syncDeps.getTransactions.mockRejectedValue(new MissingCredentialsError());
+      expect(await autoSyncIfDue(deps)).toBe(false);
+      expect(syncDeps.getTransactions.mock.calls).toEqual([['a-u', { strategy: 'longest' }]]);
+      expect(store.get('eb-connections')).toBe(before);
+      expect(store.has('eb-last-auto-sync')).toBe(false);
+      expect(store.has('eb-sync-log')).toBe(false);
+      expect(deps.log).not.toHaveBeenCalled();
+      expect(watcher).not.toHaveBeenCalled();
+    } finally {
+      stop();
+    }
+  });
+
+  it('keeps what it synced before the credentials went, and runs again as soon as they are back', async () => {
+    const { deps, store, syncDeps } = setup({ connections: [conn('a'), conn('b')] });
+    syncDeps.importActivities.mockResolvedValue({ summary: { imported: 3, duplicates: 0, skipped: 0 } });
+    syncDeps.getTransactions.mockImplementation(async (uid) => {
+      if (uid === 'b-u') throw new MissingCredentialsError();
+      return [];
+    });
+    const results = () =>
+      (JSON.parse(store.get('eb-connections')!) as Connection[]).map(({ accounts: [{ lastResult }] }) =>
+        lastResult && 'imported' in lastResult ? lastResult.imported : undefined,
+      );
+
+    expect(await autoSyncIfDue(deps)).toBe(true);
+    expect(results()).toEqual([3, undefined]);
+    expect(store.has('eb-last-auto-sync')).toBe(false);
+    const log = JSON.parse(store.get('eb-sync-log')!) as LogEntry[];
+    expect(log).toMatchObject([{ ok: true, detail: 'New: 3, already in Wealthfolio: 0' }]);
+
+    syncDeps.getTransactions.mockResolvedValue([]);
+    expect(await autoSyncIfDue(deps)).toBe(true);
+    expect(results()).toEqual([3, 3]);
+    expect(store.has('eb-last-auto-sync')).toBe(true);
+  });
+
   it('waits while Wealthfolio cannot give its accounts: no run, no log entry, and the next check tries again', async () => {
     const { deps, store, syncDeps } = setup();
     deps.createSyncDeps = vi.fn(async () => syncDeps as never).mockRejectedValueOnce(new AccountsUnreadError());
@@ -654,8 +697,15 @@ describe('autoSyncIfDue in two tabs', () => {
     expect(store.has(CLAIM)).toBe(false);
   });
 
-  it('keeps its claim during a pass longer than it lasts', async () => {
-    const { load, deps, syncDeps, store } = await twoTabs({ connections: [conn('a'), conn('b'), conn('c')] });
+  const ofOneBank: Connection = {
+    ...conn('a'),
+    accounts: ['a', 'b', 'c'].map((id) => ({ ...conn(id).accounts[0]! })),
+  };
+  it.each([
+    ['of several banks', [conn('a'), conn('b'), conn('c')]],
+    ['of several accounts of one bank', [ofOneBank]],
+  ])('keeps its claim during a pass %s longer than it lasts', async (_what, connections) => {
+    const { load, deps, syncDeps, store } = await twoTabs({ connections });
     let now = deps.now();
     deps.now = () => now;
     const [a, b] = [await load('a', async () => {}), await load('b', async () => {})];
