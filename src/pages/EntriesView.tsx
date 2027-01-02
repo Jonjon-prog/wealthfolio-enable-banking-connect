@@ -73,12 +73,13 @@ export function EntriesView({ app }: { app: BankSync }) {
   // filter then goes back to every account, rather than keep one that no longer shows.
   const chosen = entries.accounts.find((o) => o.uid === account);
   const uid = chosen ? account : undefined;
-  // The last double of the account deleted in Wealthfolio, the tab goes away: a search that finds none leaves it there.
+  // The last double of the account deleted in Wealthfolio, the tab goes away: a search that finds none leaves it there,
+  // and so does an account still to load, as one renewed in another tab has no line for a moment.
   const twice = useMemo(
     () => items.some((i) => maybeTwice(i) && (uid === undefined || i.accountUid === uid)),
     [items, uid],
   );
-  if (status === 'doubles' && !twice) setStatus(ALL);
+  if (status === 'doubles' && !twice && !pending) setStatus(ALL);
   const shownStatus = useRef(status);
   useEffect(() => {
     if (shownStatus.current === 'doubles' && status === ALL) takeFocus(all.current);

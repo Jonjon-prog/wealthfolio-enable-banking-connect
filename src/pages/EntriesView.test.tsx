@@ -1219,6 +1219,18 @@ describe('EntriesView: the transactions that may be twice', () => {
     expect(pressed()).toBe('All 4');
   });
 
+  it('stays on its tab while the account of its duplicates loads, as after a renewal in another tab', async () => {
+    const shown = show({ items });
+    await shown.user.click(doubles()!);
+    again(shown, { items: [], pending: true });
+    expect(pressed()).toBe(`${TAG} –`);
+    again(shown, { items });
+    expect([pressed(), words()]).toEqual([`${TAG} 2`, ['TEXT 2', 'TEXT 3']]);
+    again(shown, { items: [], pending: true });
+    again(shown, { items: [item('1')] });
+    expect(pressed()).toBe('All 1');
+  });
+
   it('goes back to all with the search kept, and leaves the focus where the user is', async () => {
     const shown = show({ items });
     await shown.user.click(doubles()!);

@@ -145,14 +145,22 @@ describe('recordLoads', () => {
     });
     const plain = (date: string) => tx('', date);
 
-    it('was asked for when the older of the two was, while it reaches back to that one', () => {
+    it('keeps when the former answer was asked for, for the days it alone tells', () => {
       const day = 24 * 60 * 60_000;
-      const sent = (...outcomes: LoadOutcome[]) => recordLoads(new Map(), outcomes).get('a')!.fetched!.sentAt - NOW;
+      const times = (...outcomes: LoadOutcome[]) => {
+        const { sentAt, older } = recordLoads(new Map(), outcomes).get('a')!.fetched!;
+        return [sentAt - NOW, older && [older.until, older.sentAt - NOW]];
+      };
       const held = [plain('2026-10-01')];
-      expect(sent(answered(90, held, NOW - 5), answered(30, []))).toBe(-5);
-      expect(sent(answered(30, [], NOW - 5), answered(90, held))).toBe(0);
+      expect(times(answered(90, held, NOW - 5), answered(30, []))).toEqual([0, ['2026-11-15', -5]]);
+      expect(times(answered(30, [], NOW - 5), answered(90, held))).toEqual([0, undefined]);
+      // Joined again each day, the days left behind were asked for at the first of them at the earliest.
+      expect(times(answered(30, held, NOW - 2 * day), answered(30, [], NOW - day), answered(30, []))).toEqual([
+        0,
+        ['2026-11-15', -2 * day],
+      ]);
       // Days are missing between the two: the older one tells nothing any more.
-      expect(sent(answered(90, held, NOW - 40 * day), answered(30, []))).toBe(0);
+      expect(times(answered(90, held, NOW - 40 * day), answered(30, []))).toEqual([0, undefined]);
     });
 
     const after = (held: BankTransaction[], answer: BankTransaction[], heldAt = NOW - 1) =>
