@@ -34,7 +34,7 @@ You come back from the bank in one of two ways:
 - **Automatic return**, on the desktop app. After you confirm in Wealthfolio's dialog, which says the result comes back to this extension, your bank opens in your browser. Once you authorize, your page forwards its query string unchanged to `wealthfolio://addon/enable-banking-connect/callback`, exactly, with no trailing slash. `enable-banking-connect` is the `id` in the addon's `manifest.json`. Wealthfolio checks the `state` and hands the answer to the addon, which finishes the connection.
 - **Copy and paste**, on the mobile app, or when your page only shows the address it was opened with. Your bank opens in your browser if Wealthfolio can open it, otherwise copy the link the addon shows. After you authorize, copy the full address of your page and paste it into the addon, which checks the `state` and finishes the connection.
 
-The link and the paste field stay on screen in both cases, so you can always fall back to copy and paste, for example after declining the dialog or after the 10 minutes Wealthfolio waits for an automatic return.
+The link and the paste field stay on the page in both cases, under **The return doesn't happen on its own?**, so you can always fall back to copy and paste, for example after declining the dialog or after the 10 minutes Wealthfolio waits for an automatic return.
 
 If the bank refuses, the sign-in is over and nothing is connected. The addon says why in your language, and whether to try again now or later; the bank's own words stay under **What the bank answered** and in the sync history. **Try again** starts a new sign-in with the same bank.
 
@@ -46,16 +46,22 @@ You can change the redirect URLs of an application in the Control Panel later.
 
 Sign in at [enablebanking.com/sign-in](https://enablebanking.com/sign-in): enter your email and follow the one-time link they send you. A new account is created the first time. Then open **API applications** in the Control Panel and fill in the form to register a new application.
 
-| Field                             | What to enter                                                                                                                          |
-| --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| Environment                       | **Production**.                                                                                                                        |
-| Private key                       | Choose **Generate in the browser** and export the private key. The key is saved on your machine and not transmitted.                   |
-| Application name                  | Shown to you at your bank when you authorize access. Pick something you will recognize, such as `Wealthfolio`.                         |
-| Allowed redirect URLs             | The address from [step 1](#1-choose-your-return-address), exactly as the addon will use it. One URL per line.                          |
-| Description                       | Shown to end users during consent. One sentence is enough, for example `Personal import of my own bank transactions into Wealthfolio`. |
-| Email for data protection matters | Your own email address.                                                                                                                |
-| Privacy URL                       | A full `https://` URL, for example a page you host that says the data stays on your own Wealthfolio.                                   |
-| Terms URL                         | A full `https://` URL, for example a short page you host.                                                                              |
+| Field                             | What to enter                                                                                                                 |
+| --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| Environment                       | **Production**.                                                                                                               |
+| Private key                       | Choose **Generate in the browser** and export the private key. The key is saved on your machine and not transmitted.          |
+| Application name                  | Shown to you at your bank when you authorize access. Pick something you will recognize, such as `Wealthfolio`.                |
+| Allowed redirect URLs             | The address from [step 1](#1-choose-your-return-address), exactly as the addon will use it. One URL per line.                 |
+| Description                       | Shown to end users during consent. One sentence is enough, for example `Personal import of my transactions into Wealthfolio.` |
+| Email for data protection matters | Your own email address.                                                                                                       |
+| Privacy URL                       | A full `https://` URL, for example a page you host that says the data stays on your own Wealthfolio.                          |
+| Terms URL                         | A full `https://` URL, for example a short page you host.                                                                     |
+
+The addon's setup guide gives these values, ready to copy. In a browser served over HTTPS, your return address is already filled in.
+
+![Step 1 of the setup guide on the desktop app: each field of the form with its value and a Copy button, and the three steps of the return page](img/guide-application.png)
+
+_Step 1 of the setup guide, on the desktop app: the values to copy, and the return page to host._
 
 Enable Banking says it does not check the privacy and terms links or the email for an application activated in restricted mode. On a Production application the form does not mark them optional, unlike on a Sandbox one, so give real values.
 
@@ -83,6 +89,8 @@ The first time, **Enable Banking Connect** opens on a setup guide. It gives you 
 Without the guide, open **Enable Banking Connect → Settings** in Wealthfolio. The credentials and the return address have a card each, saved with its own button:
 
 ![Settings, with the credentials and the return address side by side](img/settings.png)
+
+_Settings, once Enable Banking has confirmed everything._
 
 **Enable Banking credentials.** Drop the `.pem` file, or click to choose it. Enable Banking names the file after the application id, so the file fills the **Application ID** too; type it yourself if the file was renamed. **Paste the text** takes the content of the file instead, including the `BEGIN` and `END` lines, and the id is then yours to type. An id you typed stays when you add a file named after another one: the card says that the two do not go together, and **Use this ID** takes the one of the file.
 
@@ -116,12 +124,24 @@ Two things it will refuse, with a message that says why: a **certificate** (`BEG
 
 The setup guide leads there after the key. Later, open **Enable Banking Connect → Add a bank**:
 
-![Choosing a bank](img/add-bank.png)
+![Choosing a bank: the country, the search, the list of banks and the button that opens the one chosen](img/add-bank.png)
+
+_A bank you already connected says so._
 
 1. Pick the country, then search your bank by name.
-2. Pick the bank whose accounts you linked in step 3 and press the button that opens it, such as **Open Example Bank**. Confirm in Wealthfolio's dialog, and your bank's own authorization page opens in your browser. If it does not, copy the link the addon shows into your browser.
-3. Log in and approve access again. You are sent back to the addon page. On the desktop app, see [Desktop app](#desktop-app) for how you come back.
-4. The addon lists the accounts your bank shared. For each one, choose a Wealthfolio account, **Create a Wealthfolio account**, or **Don't import**. Then say what to import: **Full history**, or **Starting from** a date.
+2. Pick the bank whose accounts you linked in step 3 and press the button that opens it, such as **Open Example Bank**. Confirm in Wealthfolio's dialog, and your bank's own authorization page opens in your browser.
+3. Log in and approve access again. You are sent back to the addon page. If your bank's page did not open, press **Reopen the bank page**. The link to copy and the field for the address you came back to are under **The return doesn't happen on its own?**: click it if they do not show. With Wealthfolio's own return page there is no field, as [step 1](#1-choose-your-return-address) explains. On the desktop app, see [Desktop app](#desktop-app).
+
+   ![Waiting for the bank: buttons to reopen its page or cancel, then the link to copy and the field where the address is pasted](img/sign-in-wait.png)
+
+   _While the bank answers: the link to copy, and the field for the address you came back to._
+
+4. The addon lists the accounts your bank shared. Choose where each one goes, and what to import.
+
+   ![Three accounts found: one linked to a Wealthfolio account with Starting from a date, one with Create a Wealthfolio account and Full history, one with Don't import](img/link-accounts.png)
+
+   _One account imported from a date, one created with its full history, one set to **Don't import**._
+
 5. In Wealthfolio's **Settings → Spending tracker**, check that Spending tracks these accounts, otherwise their activities show under Investments. The addon warns you when a cash or credit card account is not tracked.
 
 If the list of accounts is empty, see [Troubleshooting](#troubleshooting).
@@ -140,7 +160,15 @@ With Mock ASPSP, add at least one fictional account with **Add** before you conf
 
 ## Renewing a consent
 
-Open banking consents expire. When you add a bank, the addon asks for the longest consent the bank allows, often 180 days. The maximum is set by each bank and Enable Banking refuses a date past it, so the addon asks for an hour less, in case your computer's clock is ahead. A renewal reads the bank's maximum from Enable Banking's bank list first, so it asks for the same length as a new bank does. If that list cannot be read, or does not give a maximum for the bank, the addon asks for 90 days, so for a bank that allows less, check the date the overview shows. Enable Banking's sign-in page opens in Wealthfolio's language when it is translated into it (English, French, German, Italian or Spanish); otherwise it chooses the language itself. The overview shows a countdown for every bank. Before it ends, click **Renew** on its consent line: the addon opens a page named after the bank and waits while you authorize again, then comes back to the overview. If Wealthfolio closes before the bank answers, the overview tells the sign-in still waiting for a day: paste there the address the bank returned to, reopen the bank, or give it up. The new session replaces the old one and **keeps** your account links, import dates and bank color. A consent that ends does not delete anything already imported.
+Open banking consents expire, and the overview counts them down for every bank. Before one ends, click **Renew** on its consent line: the addon opens a page named after the bank and waits while you authorize again, then comes back to the overview. The new session replaces the old one and **keeps** your account links, import dates and bank color. A consent that ends does not delete anything already imported.
+
+![The overview with a consent that ends in 10 days: its line is highlighted, with a Renew button](img/consent-ending.png)
+
+_A consent about to end: **Renew** is on its line._
+
+If Wealthfolio closes before the bank answers, the overview tells the sign-in still waiting for a day: paste there the address the bank returned to, reopen the bank, or give it up.
+
+When you add a bank, the addon asks for the longest consent the bank allows, often 180 days. The maximum is set by each bank and Enable Banking refuses a date past it, so the addon asks for an hour less, in case your computer's clock is ahead. A renewal reads the bank's maximum from Enable Banking's bank list first, so it asks for the same length as a new bank does. If that list cannot be read, or does not give a maximum for the bank, the addon asks for 90 days, so for a bank that allows less, check the date the overview shows. Enable Banking's sign-in page opens in Wealthfolio's language when it is translated into it (English, French, German, Italian or Spanish); otherwise it chooses the language itself.
 
 ### A consent that could not be closed
 
@@ -149,6 +177,12 @@ When you remove or renew a bank, the addon closes the consent it no longer uses.
 If the overview says that Enable Banking does not know the consent, it was probably opened with another application than the one saved in Settings. Revoke it from your bank, or save that other application again and click **Retry**. The addon does not try such a consent on its own.
 
 ## Troubleshooting
+
+When a sync fails, the overview names the accounts and the cause, with a button when something can fix it. What Enable Banking answered is under **Details**.
+
+![The overview after a failed sync: an alert names the two accounts and the cause, with a Retry button, and their lines are in red](img/sync-failed.png)
+
+_When a sync fails: which accounts, why, and what to do next._
 
 | What you see                                                                                                 | What it means                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | ------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |

@@ -153,6 +153,8 @@ missed, as far as the bank's history goes. The doubles stay until you delete the
 
 ![The list of transactions, one open: what the bank gave beside what Wealthfolio holds](img/transactions.png)
 
+_Each transaction the bank returned, and whether it is in Wealthfolio. Open one to see why it is not, and import it._
+
 **All transactions**, on the overview, lists what each bank returned over the last 30,
 90 or 365 days, and whether it is in Wealthfolio. A transaction that is not says why:
 
@@ -192,10 +194,14 @@ changed meanwhile stops nothing, and stays.
 When the same Wealthfolio account holds another activity that looks like a transaction, such as
 one typed by hand, one of a CSV or a copy left by an earlier version, its line has the tag
 **Possible duplicate**, and a tab shows these lines alone. Open the line to compare them. If
-they are the same, delete the other one in Wealthfolio, not the one the addon imported: a later
-sync would bring that one back. The addon deletes nothing itself. For a pair made by 1.x and 2.0.0,
+they are the same, delete in Wealthfolio the one under **Other activity**, not the one the
+addon imported: a later sync would bring that one back. The addon deletes nothing itself. For a pair made by 1.x and 2.0.0,
 the detail says which one to delete when it can tell, and
 [Migrating from enable-banking-sync](#migrating-from-enable-banking-sync) says how to find it.
+
+![A line tagged Possible duplicate, open: under what the bank gave and what Wealthfolio holds, the other activity with its description, amount and date](img/possible-duplicate.png)
+
+_A possible duplicate: here **Other activity** is one typed by hand, a day earlier._
 
 A transaction not imported yet has no tag: its detail warns you, beside **Import this
 transaction**, when an activity may already be it.
@@ -273,6 +279,10 @@ empty to remove the match, or use `$1` to keep a captured part. Rules run top to
 bottom. The preview tries them, as you write them, on the last four transactions the
 addon imported, or on three examples before the first import. **Save rules** applies
 them; folding the card keeps the ones not saved yet, leaving Settings drops them.
+
+![The Description rewrite card: three rules on the left, and on the right the latest transactions before and after them](img/description-rewrite.png)
+
+_Each rule is tried on your latest transactions as you write it._
 
 | Find                 | Replace with | Effect                      |
 | -------------------- | ------------ | --------------------------- |
