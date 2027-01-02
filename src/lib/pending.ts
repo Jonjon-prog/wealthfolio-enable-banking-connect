@@ -1,5 +1,6 @@
 import type { Refusal } from './auth-callback';
 import { ApiError } from './client';
+import { AddonError, msg } from './message';
 
 const KEY_PREFIX = 'eb-pending:';
 // Storage cannot list its keys: the pending sign-ins are found again through this list of `{ state, at }`.
@@ -193,6 +194,14 @@ export function cancelPending(store: Store, state: string): Promise<void> {
 
 export async function wasCanceled(store: Pick<Store, 'get'>, state: string) {
   return (await readStates(store, CANCELED_KEY)).includes(state);
+}
+
+/** The answer of a sign-in the user gave up, or whose bank they removed, here or in another tab. */
+export class SignInEndedError extends AddonError {
+  constructor() {
+    super(msg('auth.ended'));
+    this.name = 'SignInEndedError';
+  }
 }
 
 /**

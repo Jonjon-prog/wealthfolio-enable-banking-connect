@@ -473,6 +473,7 @@ export const de = {
     },
     details: 'Details',
     unknownState: 'Unbekannter Autorisierungsstatus; starten Sie die Verbindung erneut',
+    ended: 'Diese Anmeldung wurde verworfen oder ihre Bank entfernt, daher wurde nichts verbunden.',
     noAnswerInAddress:
       'Diese Adresse enthält keine Antwort der Bank. Fügen Sie die vollständige Adresse der Seite ein, auf die Sie zurückgekehrt sind.',
   },

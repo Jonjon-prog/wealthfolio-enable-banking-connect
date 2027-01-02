@@ -503,6 +503,7 @@ export const it = {
     },
     details: 'Dettagli',
     unknownState: 'Stato di autorizzazione sconosciuto; avvia di nuovo la connessione',
+    ended: 'Questo accesso è stato scartato o la sua banca è stata rimossa, quindi non è stato collegato nulla.',
     noAnswerInAddress:
       'Questo indirizzo non contiene alcuna risposta della banca. Incolla l’indirizzo completo della pagina a cui sei tornato.',
   },

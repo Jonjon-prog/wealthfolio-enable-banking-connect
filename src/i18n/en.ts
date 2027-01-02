@@ -457,6 +457,7 @@ export const en = {
     stateMismatch: 'The answer from the bank does not match this sign-in',
     noAnswer: 'The bank sent no answer back',
     unknownState: 'Unknown authorization state; start the connection again',
+    ended: 'This sign-in was given up or its bank was removed, so nothing was connected.',
     noAnswerInAddress: 'This address has no answer from the bank. Paste the full address of the page you came back to.',
   },
   arrival: {

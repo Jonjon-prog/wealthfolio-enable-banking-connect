@@ -417,6 +417,7 @@ export const zhHant = {
     },
     details: '詳細資料',
     unknownState: '授權狀態不明；請重新開始連線',
+    ended: '此登入已被放棄，或其銀行已被移除，因此沒有連線任何項目。',
     noAnswerInAddress: '此網址中沒有銀行的回應。請貼上您返回的頁面的完整網址。',
   },
   arrival: {

@@ -422,6 +422,7 @@ export const ko = {
     },
     details: '세부정보',
     unknownState: '알 수 없는 승인 상태입니다. 연결을 다시 시작하세요',
+    ended: '이 로그인을 포기했거나 해당 은행이 제거되어 아무것도 연결되지 않았습니다.',
     noAnswerInAddress: '이 주소에는 은행의 응답이 없습니다. 돌아온 페이지의 전체 주소를 붙여넣으세요.',
   },
   arrival: {
