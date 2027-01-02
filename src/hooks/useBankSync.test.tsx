@@ -3292,6 +3292,7 @@ describe('useBankSync: the credentials', () => {
 });
 
 const RELAY = 'https://example.com/wf-callback';
+const SIGN_IN_ENDED = 'This sign-in was given up or its bank was removed, so nothing was connected.';
 const log = (data: Map<string, string>) =>
   JSON.parse(data.get('eb-sync-log') ?? '[]') as Array<{ ok: boolean; title: string; detail: string }>;
 
@@ -4418,7 +4419,7 @@ describe('useBankSync: a removal ends the sign-in to the same bank', () => {
 
     expect(createSession).not.toHaveBeenCalled();
     expect(stored(data)).toEqual([]);
-    expect(api.toast.error).toHaveBeenCalledWith('Unknown authorization state; start the connection again');
+    expect(api.toast.error).toHaveBeenCalledWith(SIGN_IN_ENDED);
   });
 
   it('says and logs that the consent a renewal opened during the removal is still open, when closing it fails', async () => {
@@ -4636,6 +4637,173 @@ describe('useBankSync: a removal ends the sign-in to the same bank', () => {
     await waitFor(() => expect(deleteSession).toHaveBeenCalledWith('sess-1'));
     expect(stored(data)).toEqual([]);
     expect(api.toast.success).not.toHaveBeenCalled();
+    expect(api.toast.error.mock.calls).toEqual([[SIGN_IN_ENDED]]);
+  });
+
+  describe('started in another tab', () => {
+    const waiting = (api: ReturnType<typeof makeCtx>['api']) =>
+      listPending(api.storage).then((list) => list.map((p) => p.state));
+    /** What the tab the bank came back to does with its answer. */
+    const answeredElsewhere = async (ctx: AddonContext, state: string) => {
+      const tab = renderHook(() => useBankSync(ctx, `?code=c&state=${state}`));
+      await waitFor(() => expect(tab.result.current.configured).toBe(true));
+      await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+      return tab;
+    };
+
+    it('ends with the bank, which its answer never brings back, and is no longer told waiting', async () => {
+      const made = await renewing([BANK_A]);
+      await savePending(made.api.storage, 'there', RENEWING);
+      await act(() => made.result.current.reload());
+      expect(made.result.current.waiting.map((p) => p.state)).toEqual(['there']);
+
+      await act(() => made.result.current.removeBank('sess-a'));
+
+      await waitFor(() => expect(made.result.current.waiting).toEqual([]));
+      expect(made.data.has('eb-pending:there')).toBe(false);
+      expect(made.api.toast.error).not.toHaveBeenCalled();
+
+      await answeredElsewhere(made.ctx, 'there');
+      expect(createSession).not.toHaveBeenCalled();
+      expect(stored(made.data)).toEqual([]);
+      expect(made.api.toast.error.mock.calls).toEqual([[SIGN_IN_ENDED]]);
+    });
+
+    it('goes on to another bank, or to a namesake of another country', async () => {
+      const { result, api } = await renewing([BANK_A, BANK_B]);
+      await savePending(api.storage, 'other', BANK_B.aspsp);
+      await savePending(api.storage, 'abroad', { ...RENEWING, country: 'DE' });
+
+      await act(() => result.current.removeBank('sess-a'));
+
+      expect((await waiting(api)).sort()).toEqual(['abroad', 'other']);
+    });
+
+    it('ends too when it starts while the consent is being closed', async () => {
+      const { result, api } = await renewing([BANK_A]);
+      let closed = () => {};
+      deleteSession.mockImplementationOnce(() => new Promise<void>((resolve) => (closed = resolve)));
+      let removing: Promise<void> = Promise.resolve();
+      try {
+        act(() => void (removing = result.current.removeBank('sess-a')));
+        await waitFor(() => expect(deleteSession).toHaveBeenCalled());
+        await savePending(api.storage, 'meanwhile', RENEWING);
+      } finally {
+        closed();
+      }
+      await act(() => removing);
+
+      expect(await waiting(api)).toEqual([]);
+    });
+
+    it('ends too, and leaves the screen, when it starts here while the consent is being closed', async () => {
+      const { result, api, startRedirectFlow } = await renewing([BANK_A]);
+      let closed = () => {};
+      deleteSession.mockImplementationOnce(() => new Promise<void>((resolve) => (closed = resolve)));
+      let removing: Promise<void> = Promise.resolve();
+      try {
+        act(() => void (removing = result.current.removeBank('sess-a')));
+        await waitFor(() => expect(deleteSession).toHaveBeenCalled());
+        act(() => void result.current.renew('sess-a'));
+        await waitFor(() => expect(startRedirectFlow).toHaveBeenCalledTimes(1));
+      } finally {
+        closed();
+      }
+      await act(() => removing);
+
+      expect(await waiting(api)).toEqual([]);
+      expect(result.current.authStatus).toBeUndefined();
+      expect(result.current.view).toBe('overview');
+    });
+
+    it('ends all the same when its record cannot be written, which the user is told', async () => {
+      const { result, api, data } = await renewing([BANK_A]);
+      await savePending(api.storage, 'there', RENEWING);
+      refuseWrites(api, 'eb-canceled');
+
+      await act(() => result.current.removeBank('sess-a'));
+
+      expect(stored(data)).toEqual([]);
+      expect(data.has('eb-pending:there')).toBe(false);
+      expect(log(data)[0]).toMatchObject({ ok: true, title: 'Bank removed' });
+      expect(api.toast.error.mock.calls).toEqual([['Storage unavailable']]);
+    });
+
+    it('connects the bank when it starts after the removal', async () => {
+      const { ctx, result, api, data } = await renewing([BANK_A]);
+      await act(() => result.current.removeBank('sess-a'));
+      await savePending(api.storage, 'after', RENEWING);
+
+      await answeredElsewhere(ctx, 'after');
+
+      expect(stored(data).map((c) => c.sessionId)).toEqual(['sess-1']);
+      expect(api.toast.error).not.toHaveBeenCalled();
+    });
+
+    it('goes on when an older list held the bank twice, and the other one stays', async () => {
+      const twin = { ...BANK_A, sessionId: 'sess-twin' };
+      const { result, api, data } = await renewing([BANK_A, twin]);
+      await savePending(api.storage, 'there', RENEWING);
+
+      await act(() => result.current.removeBank('sess-a'));
+
+      expect(stored(data)).toEqual([twin]);
+      expect(await waiting(api)).toEqual(['there']);
+    });
+
+    it('goes on when the removal could not be saved', async () => {
+      const { result, api, data } = await renewing([BANK_A]);
+      await savePending(api.storage, 'there', RENEWING);
+      refuseWrites(api, 'eb-connections');
+
+      await act(() => result.current.removeBank('sess-a'));
+
+      expect(stored(data)).toEqual([BANK_A]);
+      expect(await waiting(api)).toEqual(['there']);
+    });
+
+    it('goes on when the bank was renewed in another tab while its consent was being closed', async () => {
+      const { result, api, data } = await renewing([BANK_A]);
+      await savePending(api.storage, 'there', RENEWING);
+      const renewed = { ...BANK_A, sessionId: 'sess-a2' };
+      deleteSession.mockImplementationOnce(async () => void data.set('eb-connections', JSON.stringify([renewed])));
+
+      await act(() => result.current.removeBank('sess-a'));
+
+      expect(stored(data)).toEqual([renewed]);
+      expect(await waiting(api)).toEqual(['there']);
+    });
+
+    it('does not keep a bank from being removed when the sign-ins cannot be read', async () => {
+      const { result, api, data } = await renewing([BANK_A]);
+      await savePending(api.storage, 'there', RENEWING);
+      const get = api.storage.get.getMockImplementation()!;
+      api.storage.get.mockImplementation(async (key: string) => {
+        if (key === 'eb-pending-index') throw new Error('Storage is busy');
+        return get(key);
+      });
+
+      await act(() => result.current.removeBank('sess-a'));
+
+      expect(stored(data)).toEqual([]);
+      expect(log(data)[0]).toMatchObject({ ok: true, title: 'Bank removed', detail: 'Bank A' });
+      // The user is told, as the answer in the other tab may bring the bank back.
+      expect(api.toast.error.mock.calls).toEqual([['Storage is busy']]);
+      expect(api.logger.warn).toHaveBeenCalledWith(
+        'The sign-ins other tabs started to a removed bank could not be read',
+      );
+    });
+
+    it('goes on when the user only cancels the sign-in to that bank here', async () => {
+      const { result, api, startRedirectFlow } = await renewing([BANK_A]);
+      await savePending(api.storage, 'there', RENEWING);
+      act(() => void result.current.connect(RENEWING));
+      await waitFor(() => expect(startRedirectFlow).toHaveBeenCalledTimes(1));
+
+      await act(() => result.current.cancelSignIn());
+
+      expect(await waiting(api)).toEqual(['there']);
+    });
   });
 });
 
@@ -6489,7 +6657,7 @@ describe('useBankSync: the hash Enable Banking gives each account', () => {
     await waitFor(() => expect(result.current.flow).toEqual({ step: 'choose' }));
     expect(createSession).not.toHaveBeenCalled();
     expect(stored(data).map((c) => c.sessionId)).toEqual(['hash-given-up']);
-    expect(api.toast.error).not.toHaveBeenCalled();
+    expect(api.toast.error.mock.calls).toEqual([[SIGN_IN_ENDED]]);
   });
 
   it('opens no session for a bank removed here while its renewal waited for it, and tells nothing', async () => {
@@ -8985,13 +9153,13 @@ describe('useBankSync: the Renew page', () => {
    * Demo Bank listed. By default a desktop host whose redirect flow answers only when told; `web` opens the bank in
    * the browser, the answer coming back to another tab.
    */
-  async function onOverview({ web = false } = {}) {
+  async function onOverview({ web = false, host = {} }: { web?: boolean; host?: object } = {}) {
     const answers = new Map<string, (result: object) => void>();
     const startRedirectFlow = vi.fn(
       ({ state }: { state: string }) => new Promise<object>((resolve) => answers.set(state, resolve)),
     );
     const openExternal = vi.fn().mockResolvedValue(undefined);
-    const made = makeCtx({ navigation: web ? { openExternal } : { startRedirectFlow } });
+    const made = makeCtx({ navigation: web ? { openExternal } : { startRedirectFlow, ...host } });
     made.data.set('eb-redirect-url', RELAY);
     made.data.set('eb-connections', JSON.stringify([RENEWED]));
     startAuth.mockImplementation(async ({ state }: { state: string }) => ({
@@ -9130,6 +9298,206 @@ describe('useBankSync: the Renew page', () => {
     expect(createSession).not.toHaveBeenCalled();
     expect(api.toast.error).not.toHaveBeenCalled();
     expect(result.current.view).toBe('overview');
+  });
+
+  it('says nothing when the user cancels the renewal as its answer is being read', async () => {
+    const { result, api, answers, state } = await renewingHere();
+    const get = api.storage.get.getMockImplementation()!;
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    let reading = false;
+    api.storage.get.mockImplementation(async (key: string) => {
+      if (key === `eb-pending:${state}`) {
+        reading = true;
+        await gate;
+      }
+      return get(key);
+    });
+    try {
+      await act(async () => answers.get(state)!({ code: 'c', state }));
+      await waitFor(() => expect(reading).toBe(true));
+      await act(() => result.current.cancelSignIn());
+    } finally {
+      await act(async () => {
+        release();
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      });
+    }
+
+    expect(result.current.view).toBe('overview');
+    expect(createSession).not.toHaveBeenCalled();
+    for (const toast of Object.values(api.toast)) expect(toast).not.toHaveBeenCalled();
+  });
+
+  describe('once another tab removed its bank', () => {
+    /** What the other tab leaves in storage. */
+    const removedThere = async ({ api, data, state }: { state: string } & ReturnType<typeof makeCtx>) => {
+      data.set('eb-connections', '[]');
+      await cancelPending(api.storage, state);
+    };
+    /** Nothing left to wait for: the overview, without the bank. */
+    const over = (result: { current: BankSync }) => {
+      expect(result.current.view).toBe('overview');
+      expect(result.current.flow).toEqual({ step: 'choose' });
+      expect(result.current.authUrl).toBeUndefined();
+      expect(result.current.authStatus).toBeUndefined();
+      expect(result.current.waiting).toEqual([]);
+    };
+
+    it.each([
+      ['its own return page', { getRedirectUri: async () => RELAY }],
+      ['the desktop app', {}],
+    ])('leaves its wait as the answer comes back from %s, says why once, and connects nothing', async (_mode, host) => {
+      const made = await onOverview({ host });
+      act(() => void made.result.current.renew('sess-a'));
+      await waitFor(() => expect(made.result.current.authStatus).toBe('waiting'));
+      const [state] = states();
+      const { result, api, data, answers } = made;
+      await removedThere({ ...made, state });
+
+      await act(async () => answers.get(state)!({ code: 'c', state }));
+
+      await waitFor(() => expect(api.toast.error).toHaveBeenCalled());
+      over(result);
+      await comeBack();
+      over(result);
+      expect(result.current.connections).toEqual([]);
+      expect(createSession).not.toHaveBeenCalled();
+      expect(stored(data)).toEqual([]);
+      expect(log(data)).toEqual([]);
+      expect(api.toast.error.mock.calls).toEqual([[SIGN_IN_ENDED]]);
+      expect(api.toast.warning).not.toHaveBeenCalled();
+    });
+
+    it('leaves its wait without a word when the user comes back before the answer', async () => {
+      const made = await renewingHere();
+      const { result, api, answers, state } = made;
+      await removedThere(made);
+
+      await comeBack();
+      over(result);
+      await act(async () => answers.get(state)!({ code: 'c', state }));
+
+      over(result);
+      expect(createSession).not.toHaveBeenCalled();
+      for (const toast of Object.values(api.toast)) expect(toast).not.toHaveBeenCalled();
+    });
+
+    it('leaves its wait as the address is pasted there', async () => {
+      const made = await renewingInBrowser();
+      await removedThere(made);
+
+      await act(async () => {
+        await expect(made.result.current.submitReturnUrl(`${RELAY}?code=c&state=${made.state}`)).resolves.toBe(false);
+      });
+
+      over(made.result);
+      expect(createSession).not.toHaveBeenCalled();
+      expect(made.api.toast.error.mock.calls).toEqual([[SIGN_IN_ENDED]]);
+    });
+
+    it('says why all the same when the removal lands right before the answer is spent', async () => {
+      const made = await renewingHere();
+      const { result, api, answers, state } = made;
+      const get = api.storage.get.getMockImplementation()!;
+      let reads = 0;
+      api.storage.get.mockImplementation(async (key: string) => {
+        // The first read tells the bank of the sign-in, the second one takes it out of storage.
+        if (key === `eb-pending:${state}` && ++reads === 2) {
+          made.data.set('eb-connections', '[]');
+          made.data.set('eb-canceled', JSON.stringify([state]));
+          made.data.delete(key);
+        }
+        return get(key);
+      });
+
+      await act(async () => answers.get(state)!({ code: 'c', state }));
+
+      await waitFor(() => expect(api.toast.error.mock.calls).toEqual([[SIGN_IN_ENDED]]));
+      await comeBack();
+      over(result);
+      expect(createSession).not.toHaveBeenCalled();
+    });
+
+    it('closes the session it was opening meanwhile, even without a record of its sign-in', async () => {
+      const { result, api, data, answers, state } = await renewingHere();
+      deleteSession.mockResolvedValue(undefined);
+      let opened = () => {};
+      createSession.mockImplementationOnce(() => new Promise((resolve) => (opened = () => resolve(SESSION))));
+      try {
+        await act(async () => answers.get(state)!({ code: 'c', state }));
+        await waitFor(() => expect(createSession).toHaveBeenCalledTimes(1));
+        data.set('eb-connections', '[]');
+      } finally {
+        await act(async () => opened());
+      }
+
+      await waitFor(() => expect(api.toast.error).toHaveBeenCalled());
+      over(result);
+      expect(deleteSession.mock.calls).toEqual([['sess-1']]);
+      expect(stored(data)).toEqual([]);
+      expect(log(data)).toEqual([]);
+      expect(api.toast.error.mock.calls).toEqual([[SIGN_IN_ENDED]]);
+      expect(api.toast.success).not.toHaveBeenCalled();
+    });
+
+    it('does not put its answer back for a new try when Enable Banking fails to open the session meanwhile', async () => {
+      const { result, api, data, answers, state } = await renewingHere();
+      let refuse = (_error: Error) => {};
+      createSession.mockImplementationOnce(() => new Promise((_resolve, reject) => (refuse = reject)));
+      try {
+        await act(async () => answers.get(state)!({ code: 'c', state }));
+        await waitFor(() => expect(createSession).toHaveBeenCalledTimes(1));
+        data.set('eb-connections', '[]');
+      } finally {
+        await act(async () => refuse(new Error('Enable Banking is down')));
+      }
+
+      await waitFor(() => expect(api.toast.error.mock.calls).toEqual([[SIGN_IN_ENDED]]));
+      expect(data.has(`eb-pending:${state}`)).toBe(false);
+      await comeBack();
+      over(result);
+
+      await act(async () => {
+        await expect(result.current.submitReturnUrl(`${RELAY}?code=c&state=${state}`)).resolves.toBe(false);
+      });
+      expect(createSession).toHaveBeenCalledTimes(1);
+      expect(stored(data)).toEqual([]);
+    });
+
+    it('ends the wait of the tab that started the renewal when a third one was opening its session', async () => {
+      const { ctx, result, data, state } = await renewingInBrowser();
+      deleteSession.mockResolvedValue(undefined);
+      let opened = () => {};
+      createSession.mockImplementationOnce(() => new Promise((resolve) => (opened = () => resolve(SESSION))));
+      renderHook(() => useBankSync(ctx, `?code=c&state=${state}`));
+      try {
+        await waitFor(() => expect(createSession).toHaveBeenCalledTimes(1));
+        data.set('eb-connections', '[]');
+      } finally {
+        await act(async () => opened());
+      }
+      await waitFor(() => expect(deleteSession).toHaveBeenCalledWith('sess-1'));
+      expect(result.current.authStatus).toBe('opened');
+
+      await comeBack();
+
+      over(result);
+      expect(stored(data)).toEqual([]);
+    });
+
+    it('connects the bank again when its renewal started after the removal, over a list not read again yet', async () => {
+      const { result, api, data, answers } = await onOverview();
+      data.set('eb-connections', '[]');
+      act(() => void result.current.renew('sess-a'));
+      await waitFor(() => expect(result.current.authStatus).toBe('waiting'));
+      const [state] = states();
+
+      await act(async () => answers.get(state)!({ code: 'c', state }));
+
+      await waitFor(() => expect(stored(data).map((c) => c.sessionId)).toEqual(['sess-1']));
+      expect(api.toast.error).not.toHaveBeenCalled();
+    });
   });
 
   it('shows a bank that sent no account on Renew, with no other bank to choose', async () => {

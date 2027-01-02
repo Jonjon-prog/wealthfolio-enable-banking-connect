@@ -498,6 +498,7 @@ export const es = {
     },
     details: 'Detalles',
     unknownState: 'Estado de autorización desconocido; vuelve a iniciar la conexión',
+    ended: 'Este inicio de sesión se descartó o su banco se eliminó, así que no se conectó nada.',
     noAnswerInAddress:
       'Esta dirección no contiene ninguna respuesta del banco. Pega la dirección completa de la página a la que volviste.',
   },

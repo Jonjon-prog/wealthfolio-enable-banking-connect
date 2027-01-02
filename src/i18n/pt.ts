@@ -496,6 +496,7 @@ export const pt = {
     },
     details: 'Detalhes',
     unknownState: 'Estado de autorização desconhecido; inicie a conexão de novo',
+    ended: 'Este login foi descartado ou o banco dele foi removido, então nada foi conectado.',
     noAnswerInAddress:
       'Este endereço não contém resposta do banco. Cole o endereço completo da página para onde você voltou.',
   },

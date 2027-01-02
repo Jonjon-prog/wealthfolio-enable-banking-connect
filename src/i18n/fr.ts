@@ -502,6 +502,7 @@ export const fr = {
     },
     details: 'Détails',
     unknownState: 'État d’autorisation inconnu\u202f; relancez la connexion',
+    ended: 'Cette connexion a été abandonnée ou sa banque a été supprimée, donc rien n’a été connecté.',
     noAnswerInAddress:
       'Cette adresse ne contient aucune réponse de la banque. Collez l’adresse complète de la page affichée après votre banque.',
   },

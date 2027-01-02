@@ -101,6 +101,7 @@ import {
   savePending,
   saveRefused,
   settlePending,
+  SignInEndedError,
   SIGN_IN_STOPPED,
   wasCanceled,
   wasConnected,
@@ -1695,22 +1696,34 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
       const endedHere = () => canceledRef.current.has(state);
       const givenUp = () => silentRef.current.has(state);
       const ended = async () => endedHere() || (await wasCanceled(api.storage, state).catch(() => false));
+      const shownHere = () => shownRef.current !== undefined && state === shownStateRef.current;
+      /** Another tab ended it: this one, if it still shows it, leaves it, and its user is told why by the error. */
+      const leaveEnded = () => {
+        if (shownHere()) {
+          clearSignIn();
+          leaveSignIn();
+        }
+        return new SignInEndedError();
+      };
+      const unknown = async () => ((await ended()) ? leaveEnded() : new AddonError(msg('auth.unknownState')));
       const pending = await peekPending(api.storage, state);
       // Known as opening before any other wait, so a removal of its bank ends it.
       if (pending) openingRef.current.set(callback, pending);
       if (!pending || (await ended())) {
         if (pending) await dropPending(api.storage, state).catch(() => undefined);
-        throw new AddonError(msg('auth.unknownState'));
+        throw await unknown();
       }
       // Read from storage too: an answer read on load comes before the list on screen.
       const listed = await loadConnections(api.storage).catch(() => connectionsRef.current);
-      const renewal = [...listed, ...connectionsRef.current].some((c) => sameBank(c.aspsp, pending));
+      const holdsBank = (list: Connection[]) => list.some((c) => sameBank(c.aspsp, pending));
+      /** Whether another tab removed the bank since: it no longer found this sign-in in storage, to end it. */
+      const removedSince = (list: Connection[]) => holdsBank(listed) && !holdsBank(list);
+      const renewal = holdsBank([...listed, ...connectionsRef.current]);
       // A new bank whose sign-in is on screen, or read on load, waits on Add a bank for its accounts, unless found
       // accounts are on screen. Any other answer stays where it was given, such as the overview's card, with the way
       // to try again still there, until its session opens. A renewal read on load shows on Renew then.
       const opening = flowRef.current;
       const onLoad = opening.step === 'connecting' && !opening.bank;
-      const shownHere = () => shownRef.current !== undefined && state === shownStateRef.current;
       if (viewRef.current === 'settings' || viewRef.current === 'guide') {
         // The user stays there, with what they typed: the overview or a toast tells the answer.
       } else if (!renewal && (onLoad || shownHere()) && !(viewRef.current === 'add' && opening.step === 'accounts')) {
@@ -1723,9 +1736,12 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
       // Before the answer is spent, or a page closed during the wait would lose the renewal and leave its new session
       // open unseen.
       await awaitListedHashes(pending);
-      if (await ended()) return leaveConnecting();
+      if (await ended()) {
+        if (endedHere()) return leaveConnecting();
+        throw leaveEnded();
+      }
       // Consumed before the session opens, so a second answer to it, from a paste or another tab, cannot open another.
-      if (!(await consumePending(api.storage, state))) throw new AddonError(msg('auth.unknownState'));
+      if (!(await consumePending(api.storage, state))) throw await unknown();
       // The answer is spent: the sign-in on screen is over whatever comes of it. Sign-ins still waiting, such as one
       // answered by pasting instead, no longer speak for the screen. A newer one still starting is not on screen yet
       // and keeps its attempt: it opens the bank once ready.
@@ -1785,6 +1801,15 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
           detail: msg('log.consentOpen', { bank: pending.name, error: open.error }),
         });
       };
+      /** The sign-in ended while its session opened: nothing to tell when it was here, where the user just did it. */
+      const endOpened = async (opened: Session) => {
+        const told = endedHere() ? undefined : leaveEnded();
+        leaveConnecting();
+        // A third tab may still show it: nothing else would tell it that its wait is over.
+        if (told) await cancelPending(api.storage, state).catch(() => undefined);
+        await closeEnded(opened);
+        if (told) throw told;
+      };
 
       let session: Session;
       try {
@@ -1799,16 +1824,19 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
           return await stop('spent');
         }
         // Enable Banking was not reached or may answer later: the same answer can be tried again.
-        if (!(await ended())) await savePending(api.storage, state, pending).catch(() => undefined);
+        if (!(await ended())) {
+          if (removedSince(await loadConnections(api.storage).catch(() => listed))) {
+            await cancelPending(api.storage, state).catch(() => undefined);
+            throw leaveEnded();
+          }
+          await savePending(api.storage, state, pending).catch(() => undefined);
+        }
         throw e;
       }
       // The consent starts once its session opens: Enable Banking's answer gives no date.
       const consentStart = new Date().toISOString();
       const accounts = sessionAccounts(session.accounts);
-      if (await ended()) {
-        leaveConnecting();
-        return closeEnded(session);
-      }
+      if (await ended()) return endOpened(session);
       // A bank that sends no account to read is never listed: nothing could sync. A renewal keeps the consent it had.
       // One whose accounts are all blocked or closed did send them: linking them in the Control Panel would not help.
       if (!accounts.some(isReadable)) {
@@ -1823,13 +1851,14 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
         consentStart,
         accounts,
       };
-      // Still listed while written: a removal here before the change applies ends it, and nothing is written.
+      // Still listed while written: a removal here before the change applies ends it, and nothing is written. So does
+      // one in another tab.
       let applied = false;
       let previous: Connection[];
       let list: Connection[];
       try {
         ({ previous, list } = await updateConnections(api.storage, (existing) => {
-          if (endedHere()) return existing;
+          if (endedHere() || removedSince(existing)) return existing;
           applied = true;
           return renewConnection(existing, { ...connection, color: defaultBankColor(existing.length) });
         }));
@@ -1843,10 +1872,7 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
         );
         return await stop('notSaved');
       }
-      if (!applied) {
-        leaveConnecting();
-        return closeEnded(session);
-      }
+      if (!applied) return endOpened(session);
       started.delete(state);
       const replaced = previous.find((c) => sameBank(c.aspsp, pending) && c.sessionId !== session.session_id);
       const arrived = arrivalOf(seen(previous), seen(list), session.session_id);
@@ -1891,6 +1917,7 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
       text,
       clearSignIn,
       leaveConnecting,
+      leaveSignIn,
       closeDialogOf,
       connectionDetail,
       land,
@@ -2322,8 +2349,11 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
       }
       // An earlier sign-in that still comes back is valid: its state is in the pending store.
       // Once replaced on screen, its failure is not worth a toast: the user already moved on.
+      const awaited = expected();
       await completeAuthorization(callback).catch((e: unknown) => {
-        if (expected()) fail(e);
+        // One another tab ended has just left the screen: it is told if it was there as its answer came, unless the
+        // user ended it here meanwhile.
+        if (e instanceof SignInEndedError ? awaited && !canceledRef.current.has(state) : expected()) fail(e);
         if (onScreen()) setAuthStatus('manual');
       });
       return;
@@ -3019,7 +3049,8 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
   /**
    * Removes the bank the dialog shows, as storage holds it before its consent is closed and when it is removed:
    * once another tab renewed it, the user confirms again on the new consent, where the dialog moved (`follow`),
-   * and once another tab removed it, nothing is left to do.
+   * and once another tab removed it, nothing is left to do. The sign-ins other tabs started to it end once it left the
+   * list, so that a removal that fails ends none of them, and that one started while its consent was closed ends too.
    */
   const removeBank = (sessionId: string) =>
     changing(sessionId, async () => {
@@ -3058,6 +3089,19 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
       }
       revokedRef.current.delete(sessionId);
       if (!written.previous.some((c) => c.sessionId === sessionId)) return confirmAgain(written.list, bank.aspsp);
+      // An older list may hold the bank twice: the one that stays can still be renewed.
+      if (!written.list.some((c) => sameBank(c.aspsp, bank.aspsp))) {
+        // One started here meanwhile too, which leaves the screen.
+        await endSignIns(bank.aspsp, { removed: true });
+        try {
+          const left = (await listPending(api.storage)).filter((p) => sameBank(p.bank, bank.aspsp));
+          if (left.length) await endPending(left.map((p) => p.state));
+        } catch (e) {
+          // Told too: the answer to one of them may bring the bank back.
+          api.logger.warn('The sign-ins other tabs started to a removed bank could not be read');
+          fail(e);
+        }
+      }
       await writeLog({
         at: Date.now(),
         kind: 'bank',

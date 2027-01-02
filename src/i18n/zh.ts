@@ -416,6 +416,7 @@ export const zh = {
     },
     details: '详情',
     unknownState: '授权状态未知；请重新开始连接',
+    ended: '此登录已被放弃，或其银行已被移除，因此没有连接任何内容。',
     noAnswerInAddress: '此地址中没有银行的响应。请粘贴您返回到的页面的完整地址。',
   },
   arrival: {
