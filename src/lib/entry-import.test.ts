@@ -1,6 +1,6 @@
 import type { ActivityImport } from '@wealthfolio/addon-sdk';
 import { describe, expect, it, vi } from 'vitest';
-import { former, wealthfolio } from '../test-utils/wealthfolio';
+import { foreign, former, wealthfolio } from '../test-utils/wealthfolio';
 import { SOURCE_PREFIX } from './addon-id';
 import type { BankTransaction } from './bank-transaction';
 import { checkAlone, importAlone, type AloneDeps } from './entry-import';
@@ -93,6 +93,24 @@ describe('a transaction imported alone', () => {
         expect(texts().sort()).toEqual(['ONE', 'THREE', 'TWO']);
       }
     }
+  });
+
+  it('goes in beside an activity of the other addon for another payment of its reference, and is held once it is one', async () => {
+    const [before, now] = [tx('RENT', '800.00', '2026-09-05'), tx('RENT', '800.00', '2026-12-05')];
+    const { alone, held, ids, sync } = start();
+    held.push(foreign(before, 'wf-1'));
+    expect(await alone(now)).toEqual({ state: 'imported', id: 'RENT#1' });
+    expect(await alone(before, [now, before])).toEqual({ state: 'held' });
+    expect(ids()[1]).toBe('RENT#1');
+    expect(await sync([now, before])).toEqual([0, 2]);
+  });
+
+  it('is refused when it may be one the other addon imported, its day corrected since', async () => {
+    const [before, now] = [tx('R', '10.00', '2026-12-01'), tx('R', '10.00', '2026-12-07')];
+    const { alone, held, deps } = start();
+    held.push(foreign(before, 'wf-1'));
+    expect(await alone(now, [now, tx('R', '20.00', '2026-12-08')])).toEqual({ state: 'doubt' });
+    expect(deps.importActivities).not.toHaveBeenCalled();
   });
 
   it('takes the id left free by what Wealthfolio holds now, not when the list was read', async () => {

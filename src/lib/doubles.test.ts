@@ -429,6 +429,9 @@ describe('a copy this addon left itself', () => {
     const bare = other('2026-12-05T00:00:00+00:00', { sourceRecordId: `${LEGACY_SOURCE_PREFIX}T77` });
     expect(one(given, foreign('R1'))).toBe(1);
     expect(one(given, foreign('R2'))).toBe(0);
+    const piped = tx('2026-12-05', { entry_reference: 'R1|X' });
+    expect(one(piped, foreign('R1|X'))).toBe(1);
+    expect(one(piped, foreign('R1'))).toBe(0);
     expect(one(given, bare)).toBe(0);
   });
 
