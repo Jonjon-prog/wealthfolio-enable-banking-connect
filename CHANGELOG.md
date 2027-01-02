@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.1.1](https://github.com/Jonjon-prog/wealthfolio-enable-banking-connect/compare/v2.1.0...v2.1.1) (2027-01-02)
+
+
+### Documentation
+
+* show the key steps with captures ([92a12cf](https://github.com/Jonjon-prog/wealthfolio-enable-banking-connect/commit/92a12cf0e5e79f928eac3468167a2a275fa6084e))
+
 ## [2.1.0](https://github.com/Jonjon-prog/wealthfolio-enable-banking-connect/compare/v2.0.0...v2.1.0) (2027-01-02)
 
 
