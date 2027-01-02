@@ -285,6 +285,7 @@ async function bringRecent(account: Linked, deps: SyncDeps, from: string) {
   try {
     recent = readAnswer(await deps.getTransactions(account.uid, { strategy: 'default', dateFrom: from }));
   } catch (error) {
+    if (error instanceof MissingCredentialsError) throw error;
     const inVain: InVain = failureCause(error);
     if (needsWholeAfter(inVain)) return { inVain };
     throw error;

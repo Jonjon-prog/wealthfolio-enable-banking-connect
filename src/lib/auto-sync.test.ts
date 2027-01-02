@@ -473,6 +473,25 @@ describe('autoSyncIfDue', () => {
     expect(store.has('eb-last-auto-sync')).toBe(true);
   });
 
+  it('does not ask for the whole history once the credentials are gone, as the period is not why', async () => {
+    const syncedAt = Date.parse('2026-11-26T10:00:00Z');
+    const bank = conn('a');
+    Object.assign(bank.accounts[0], {
+      lastSyncedOn: '2026-11-26',
+      lastSyncedAt: syncedAt,
+      wholeRead: { on: '2026-11-26', at: syncedAt, since: '2026-01-05' },
+    });
+    const { deps, store, syncDeps } = setup({ connections: [bank] });
+    const before = store.get('eb-connections');
+    // The vault fails right after: a second request would be recorded as one without an answer.
+    syncDeps.getTransactions
+      .mockRejectedValueOnce(new MissingCredentialsError())
+      .mockRejectedValue(new UnreachableError(msg('errors.unreachable')));
+    expect(await autoSyncIfDue(deps)).toBe(false);
+    expect(syncDeps.getTransactions.mock.calls).toEqual([['a-u', { strategy: 'default', dateFrom: '2026-09-27' }]]);
+    expect(store.get('eb-connections')).toBe(before);
+  });
+
   it('waits while Wealthfolio cannot give its accounts: no run, no log entry, and the next check tries again', async () => {
     const { deps, store, syncDeps } = setup();
     deps.createSyncDeps = vi.fn(async () => syncDeps as never).mockRejectedValueOnce(new AccountsUnreadError());
