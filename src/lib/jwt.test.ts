@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { signJwt } from './jwt';
+import { readJwt, signJwt } from './jwt';
 
 const b64urlToBytes = (s: string) =>
   Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
@@ -70,5 +70,17 @@ describe('signJwt', () => {
         ttlSeconds: 10,
       }),
     ).rejects.toThrow(/PKCS#8/);
+  });
+});
+
+describe('readJwt', () => {
+  it('reads back the key id and the expiry of a token the addon signed', async () => {
+    const { pem } = await keyPair();
+    const token = await signJwt({ applicationId: 'app-ÿ?>', privateKeyPem: pem, now: 1_700_000_000, ttlSeconds: 3600 });
+    expect(readJwt(token)?.exp).toBe(1_700_003_600);
+    expect(readJwt(await signJwt({ applicationId: 'app-1', privateKeyPem: pem, now: 1, ttlSeconds: 10 }))).toEqual({
+      kid: 'app-1',
+      exp: 11,
+    });
   });
 });

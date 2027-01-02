@@ -9,10 +9,10 @@ import { ensureToken } from './token';
 
 type Api = AddonContext['api'];
 
+/** Fails with `MissingCredentialsError` before any call without credentials. */
 export async function createClient(api: Api) {
   const secretKey = await ensureToken({
     secrets: api.secrets,
-    storage: api.storage,
     sign: signJwt,
     now: () => Math.floor(Date.now() / 1000),
   });
