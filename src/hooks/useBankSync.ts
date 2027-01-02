@@ -1107,7 +1107,7 @@ export function useBankSync(ctx: AddonContext, search: string, visit?: unknown) 
       const uid = open.kind === 'account' ? open.uid : undefined;
       const next = successor(list, gone, uid);
       setDialog(dialogOn(open, next));
-      const notice = goneNotice(gone, next, { uid });
+      const notice = goneNotice(gone, next, { uid, removing: open.kind === 'remove' });
       const change = changingRef.current.get(gone.sessionId);
       if (change) change.notice = { message: notice, bank: gone.aspsp.name };
       else api.toast.warning(text(notice));

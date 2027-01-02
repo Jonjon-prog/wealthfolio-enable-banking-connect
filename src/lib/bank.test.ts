@@ -1426,6 +1426,15 @@ describe('goneNotice', () => {
     expect(formatEnglish(goneNotice(gone, successor([renewed], gone)))).toContain('renewed in another tab');
   });
 
+  it('says that nothing was removed when the user was removing the bank', () => {
+    expect(formatEnglish(goneNotice(gone, successor([renewed], gone), { removing: true }))).toBe(
+      'The consent for Bank was renewed in another tab, so nothing was removed. Check the new consent, then remove the bank again if you still want to.',
+    );
+    expect(formatEnglish(goneNotice(gone, successor([], gone), { removing: true }))).toBe(
+      'Bank was removed in another tab, so nothing was changed.',
+    );
+  });
+
   it('says the bank was removed', () => {
     expect(formatEnglish(goneNotice(gone, successor([], gone, 'o1'), { uid: 'o1' }))).toBe(
       'Bank was removed in another tab, so nothing was changed.',
